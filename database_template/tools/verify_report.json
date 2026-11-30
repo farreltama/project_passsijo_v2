@@ -1,0 +1,336 @@
+{
+ "checks": [
+  {
+   "name": "Full rebuild #1 (DDL, seed, 50k test data, views) without error",
+   "ok": true,
+   "detail": ""
+  },
+  {
+   "name": "Full rebuild #2 (DDL, seed, 50k test data, views) without error",
+   "ok": true,
+   "detail": ""
+  },
+  {
+   "name": "112 tables exist",
+   "ok": true,
+   "detail": "112"
+  },
+  {
+   "name": "Every table has at least 3 rows",
+   "ok": true,
+   "detail": "{}"
+  },
+  {
+   "name": "BNS_TRADE_ORDER = 9 SIM + 50,000 UJI rows",
+   "ok": true,
+   "detail": "50009"
+  },
+  {
+   "name": "UJI rows spread over 500 test accounts",
+   "ok": true,
+   "detail": "500|100|100"
+  },
+  {
+   "name": "BNS_CEK_VALIDASI returns 0 rows",
+   "ok": true,
+   "detail": "0"
+  },
+  {
+   "name": "BNS_LAP_TANPA_PASANGAN returns the deliberate parent (Rina)",
+   "ok": true,
+   "detail": "3|Akun Simulasi Rina|sim.rina"
+  },
+  {
+   "name": "BNS_LAP_RINGKASAN groups SIM orders by stock",
+   "ok": true,
+   "detail": "BMDK|2|1|500|3075000.00|4612.50; BNSA|4|2|1400|7460000.00|13350.00; PNGN|1|0|0|0|0; SURY|1|1|400|552000.00|828.00; TLNK|1|0|0|0|0"
+  },
+  {
+   "name": "BNS_QUERY_UTAMA returns rows for account 100042 in March 2026",
+   "ok": true,
+   "detail": "7|2026-03-05 03:27:00|2026-03-31 05:07:00"
+  },
+  {
+   "name": "Budi settled cash = 13,139,222; receivable (unsettled sale) = 2,154,600",
+   "ok": true,
+   "detail": "{'INVESTMENT_COST': '3737598.00', 'PAYABLE': '0.00', 'REALIZED_PNL': '31420.00', 'RECEIVABLE': '2154600.00', 'SEED_OFFSET': '19000000.00', 'SETTLED_CASH': '13139222.00'}"
+  },
+  {
+   "name": "Budi active buy reservations = 2,701,546.25 \u2192 available cash 10,437,675.75 (proceeds excluded)",
+   "ok": true,
+   "detail": "2701546.25"
+  },
+  {
+   "name": "03 #1 rejected: Status order hanya boleh nilai yang terdaftar",
+   "ok": true,
+   "detail": "ck_bns_trade_order_status | ERROR:  new row for relation \"bns_trade_order\" violates check constraint \"ck_bns_trade_order_status\""
+  },
+  {
+   "name": "03 #2 rejected: Username login unik",
+   "ok": true,
+   "detail": "uq_bns_app_users_username | ERROR:  duplicate key value violates unique constraint \"uq_bns_app_users_username\""
+  },
+  {
+   "name": "03 #3 rejected: Order harus milik akun yang ada",
+   "ok": true,
+   "detail": "fk_bns_trade_order_account | ERROR:  insert or update on table \"bns_trade_order\" violates foreign key constraint \"fk_bns_trade_order_account\""
+  },
+  {
+   "name": "03 #4 rejected: Sektor yang masih dipakai saham tidak boleh dihapus",
+   "ok": true,
+   "detail": "fk_bns_instrument_sector_assignment_sector | ERROR:  update or delete on table \"bns_sector\" violates foreign key constraint \"fk_bns_instrument_sector_assignment_sector\" on table \"bns_instrument_sector_assignment\""
+  },
+  {
+   "name": "03 #5 rejected: Deployment ini hanya untuk akun PAPER (bukan LIVE)",
+   "ok": true,
+   "detail": "ck_bns_investment_account_account_mode | ERROR:  new row for relation \"bns_investment_account\" violates check constraint \"ck_bns_investment_account_account_mode\""
+  },
+  {
+   "name": "03 #6 rejected: Saham settle tidak boleh melebihi total saham",
+   "ok": true,
+   "detail": "ck_bns_position_qty | ERROR:  new row for relation \"bns_position\" violates check constraint \"ck_bns_position_qty\""
+  },
+  {
+   "name": "03 #7 rejected: Reservasi harus menunjuk tepat satu sasaran (kas untuk BELI, posisi untuk JUAL)",
+   "ok": true,
+   "detail": "ck_bns_order_reservation_target | ERROR:  new row for relation \"bns_order_reservation\" violates check constraint \"ck_bns_order_reservation_target\""
+  },
+  {
+   "name": "03 #8 rejected: Postingan bersponsor wajib menyebut sponsor",
+   "ok": true,
+   "detail": "ck_bns_post_revision_sponsor | ERROR:  new row for relation \"bns_post_revision\" violates check constraint \"ck_bns_post_revision_sponsor\""
+  },
+  {
+   "name": "03 #9 rejected: Payload event order harus JSON yang valid",
+   "ok": true,
+   "detail": "ck_bns_order_event_payload_json | ERROR:  new row for relation \"bns_order_event\" violates check constraint \"ck_bns_order_event_payload_json\""
+  },
+  {
+   "name": "03 #10 rejected: Keputusan moderasi oleh SISTEM wajib punya versi kebijakan dan bukti flag",
+   "ok": true,
+   "detail": "ck_bns_moderation_action_actor | ERROR:  new row for relation \"bns_moderation_action\" violates check constraint \"ck_bns_moderation_action_actor\""
+  },
+  {
+   "name": "03 #11 rejected: Verifikasi perangkat tidak boleh lewat dari waktu kedaluwarsa",
+   "ok": true,
+   "detail": "ck_bns_device_verification_verified | ERROR:  new row for relation \"bns_device_verification\" violates check constraint \"ck_bns_device_verification_verified\""
+  },
+  {
+   "name": "03 #12 rejected: Kolom wajib (NOT NULL): nama pengguna harus diisi",
+   "ok": true,
+   "detail": "NOT NULL | ERROR:  null value in column \"username\" of relation \"bns_app_users\" violates not-null constraint"
+  },
+  {
+   "name": "Data unchanged after invalid tests (cek_validasi still 0)",
+   "ok": true,
+   "detail": "0"
+  },
+  {
+   "name": "06 scenario B fails exactly once, on ck_bns_order_reservation_amounts",
+   "ok": true,
+   "detail": "['ERROR:  new row for relation \"bns_order_reservation\" violates check constraint \"ck_bns_order_reservation_amounts\"']"
+  },
+  {
+   "name": "06 scenario A committed (order + reservation); scenario B rolled back",
+   "ok": true,
+   "detail": "1|1|0"
+  },
+  {
+   "name": "06 can be run again (cleanup at top)",
+   "ok": true,
+   "detail": "['ERROR:  new row for relation \"bns_order_reservation\" violates check constraint \"ck_bns_order_reservation_amounts\"']"
+  },
+  {
+   "name": "cek_validasi still 0 after 06",
+   "ok": true,
+   "detail": "0"
+  },
+  {
+   "name": "Negative control: an unbalanced journal shows up in cek_validasi",
+   "ok": true,
+   "detail": "JURNAL_TIDAK_SEIMBANG"
+  },
+  {
+   "name": "Negative control: FILLED order without fills shows up",
+   "ok": true,
+   "detail": "STATUS_TIDAK_SESUAI_EKSEKUSI\nRESERVASI_AKTIF_ORDER_SELESAI"
+  },
+  {
+   "name": "Twin plan uses the composite index after creation",
+   "ok": true,
+   "detail": "Nested Loop  (cost=0.29..1566.91 rows=7 width=131) \u2192 ->  Bitmap Index Scan on bns_idx_order_akun_waktu  (cost=0.00..4.38 rows=7 width=0)"
+  },
+  {
+   "name": "No empty strings (Oracle treats '' as NULL)",
+   "ok": true,
+   "detail": ""
+  }
+ ],
+ "counts": {
+  "post_revision": 5,
+  "research_document": 5,
+  "reconciliation_issue": 3,
+  "notification": 5,
+  "ai_evaluation_run": 3,
+  "document_chunk": 5,
+  "market_dataset": 3,
+  "instrument_rule": 6,
+  "outbox_event": 3,
+  "audit_event": 4,
+  "support_case": 4,
+  "ai_evaluation_result": 4,
+  "ai_tool_call": 4,
+  "research_author": 3,
+  "paper_transfer": 6,
+  "listing_board": 3,
+  "app_users": 509,
+  "ai_model_release": 3,
+  "order_event": 28,
+  "financial_metric_definition": 12,
+  "special_notation": 3,
+  "integration_inbox": 3,
+  "trading_idea": 3,
+  "community_topic": 4,
+  "post_attachment": 3,
+  "market_index": 3,
+  "notification_type": 8,
+  "document_version": 6,
+  "public_profile": 4,
+  "generated_document": 4,
+  "fee_schedule": 3,
+  "auth_identity": 3,
+  "external_account_link": 3,
+  "integration_provider": 3,
+  "automated_content_flag": 3,
+  "consent_policy": 7,
+  "user_role": 6,
+  "incident": 3,
+  "user_restriction_event": 3,
+  "moderation_action": 4,
+  "financial_metric_value": 15,
+  "venue": 3,
+  "risk_assessment": 4,
+  "account_application": 4,
+  "service_control_event": 3,
+  "ai_capability": 5,
+  "ai_feedback_review": 3,
+  "ai_message": 9,
+  "content_report": 3,
+  "document_generation_event": 4,
+  "fill_charge": 9,
+  "sector": 5,
+  "instrument_suspension": 3,
+  "instrument": 6,
+  "application_event": 10,
+  "incident_event": 6,
+  "ai_capability_event": 3,
+  "ai_feedback": 3,
+  "ai_answer_part": 8,
+  "research_workflow_event": 9,
+  "document_author": 5,
+  "consent_event": 10,
+  "role": 9,
+  "support_message": 5,
+  "ai_citation": 6,
+  "instrument_notation_assignment": 3,
+  "instrument_board_assignment": 7,
+  "instrument_sector_assignment": 6,
+  "ai_conversation": 4,
+  "analytics_bucket": 3,
+  "paper_run": 504,
+  "device_verification": 4,
+  "ledger_journal": 12,
+  "market_quote": 8,
+  "notification_delivery": 4,
+  "dividend_event": 3,
+  "external_balance_snapshot": 3,
+  "execution_fill": 4,
+  "device": 4,
+  "investment_account": 503,
+  "external_order_map": 3,
+  "market_daily_bar": 4,
+  "portfolio_snapshot": 3,
+  "company_financial_snapshot": 3,
+  "watchlist": 3,
+  "ledger_account": 18,
+  "ai_run": 5,
+  "notification_preference": 4,
+  "order_reservation": 8,
+  "index_daily_bar": 3,
+  "position": 3,
+  "session_phase": 6,
+  "community_post": 5,
+  "user_preference": 3,
+  "order_book_level": 12,
+  "trade_settlement": 4,
+  "ledger_entry": 23,
+  "snapshot_holding": 5,
+  "order_book_snapshot": 3,
+  "post_reaction": 3,
+  "post_research_link": 3,
+  "profile_relation": 4,
+  "research_access_grant": 3,
+  "trading_session": 730,
+  "watchlist_item": 5,
+  "paper_cash_account": 4,
+  "document_instrument": 4,
+  "post_topic": 4,
+  "topic_follow": 3,
+  "post_bookmark": 3,
+  "post_instrument": 3,
+  "trade_order": 50009
+ },
+ "lap_ringkasan": [
+  "BMDK|2|1|500|3075000.00|4612.50",
+  "BNSA|4|2|1400|7460000.00|13350.00",
+  "PNGN|1|0|0|0|0",
+  "SURY|1|1|400|552000.00|828.00",
+  "TLNK|1|0|0|0|0"
+ ],
+ "query_utama": "7|2026-03-05 03:27:00|2026-03-31 05:07:00",
+ "query_utama_rows": [
+  "20041|UJI-019041|BMDK|SELL|200|6150.00|EXPIRED|2026-03-05 03:27:00",
+  "14541|UJI-013541|BMDK|BUY|200|6150.00|REJECTED|2026-03-11 08:27:00",
+  "9041|UJI-008041|BMDK|BUY|200|6150.00|CANCELED|2026-03-17 06:47:00",
+  "46541|UJI-045541|BMDK|BUY|200|6150.00|CANCELED|2026-03-19 08:27:00",
+  "3541|UJI-002541|BMDK|SELL|200|6150.00|EXPIRED|2026-03-23 05:07:00",
+  "41041|UJI-040041|BMDK|SELL|200|6150.00|EXPIRED|2026-03-25 06:47:00",
+  "35541|UJI-034541|BMDK|BUY|200|6150.00|REJECTED|2026-03-31 05:07:00"
+ ],
+ "budi_ledger": {
+  "INVESTMENT_COST": "3737598.00",
+  "PAYABLE": "0.00",
+  "REALIZED_PNL": "31420.00",
+  "RECEIVABLE": "2154600.00",
+  "SEED_OFFSET": "19000000.00",
+  "SETTLED_CASH": "13139222.00"
+ },
+ "trx_stdout": [
+  "2|1120387.50|0",
+  "SIM-ORD-DEMO-A|PENDING_ACK|530795.00|ACTIVE",
+  "2|1120387.50|530795.00",
+  "0",
+  "0"
+ ],
+ "pg_plan": {
+  "before": [
+   "Nested Loop  (cost=0.29..1566.91 rows=7 width=131)",
+   "  Join Filter: (i.instrument_id = o.instrument_id)",
+   "  ->  Seq Scan on bns_instrument i  (cost=0.00..11.10 rows=110 width=90)",
+   "  ->  Materialize  (cost=0.29..1544.28 rows=7 width=57)",
+   "        ->  Index Scan using uq_bns_trade_order_client_order_key_account_id on bns_trade_order o  (cost=0.29..1544.24 rows=7 width=57)",
+   "              Index Cond: (account_id = 100042)",
+   "              Filter: ((submitted_at >= '2026-03-01 00:00:00'::timestamp without time zone) AND (submitted_at < '2026-04-01 00:00:00'::timestamp without time zone))"
+  ],
+  "after": [
+   "Hash Join  (cost=16.85..43.35 rows=7 width=131)",
+   "  Hash Cond: (o.instrument_id = i.instrument_id)",
+   "  ->  Bitmap Heap Scan on bns_trade_order o  (cost=4.38..30.85 rows=7 width=57)",
+   "        Recheck Cond: ((account_id = 100042) AND (submitted_at >= '2026-03-01 00:00:00'::timestamp without time zone) AND (submitted_at < '2026-04-01 00:00:00'::timestamp without time zone))",
+   "        ->  Bitmap Index Scan on bns_idx_order_akun_waktu  (cost=0.00..4.38 rows=7 width=0)",
+   "              Index Cond: ((account_id = 100042) AND (submitted_at >= '2026-03-01 00:00:00'::timestamp without time zone) AND (submitted_at < '2026-04-01 00:00:00'::timestamp without time zone))",
+   "  ->  Hash  (cost=11.10..11.10 rows=110 width=90)",
+   "        ->  Seq Scan on bns_instrument i  (cost=0.00..11.10 rows=110 width=90)"
+  ]
+ }
+}

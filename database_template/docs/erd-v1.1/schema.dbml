@@ -1,0 +1,1721 @@
+// BIONS ERD v1.1 — generated from schema_v11.json. Physical target: Oracle 23ai, prefix BNS_.
+Project bions_erd_v11 {
+  database_type: 'Oracle'
+  Note: 'Paper-trading MVP, community and AI research. 112 tables, 202 foreign keys.'
+}
+
+Table bns_app_users [headercolor: #0B6E79] {
+  user_id "NUMBER" [pk, increment, not null, note: 'Primary key (identity, starts at 1001; seed rows use explicit ids below 1000).']
+  username "VARCHAR2(50)" [not null, unique, note: 'Unique sign-in name for the demo/lab login. Simulated values only.']
+  password_hash "VARCHAR2(200)" [note: 'Lab login placeholder hash, never a real password. Null for users who sign in through the identity provider (auth_identity).']
+  role "VARCHAR2(20)" [not null, note: 'Login tier: CUSTOMER app, STAFF console or SYSTEM actor. Staff duties come from time-bound user_role grants. CHECK (role IN (\'CUSTOMER\', \'STAFF\', \'SYSTEM\'))']
+  status "VARCHAR2(24)" [not null, default: `'ACTIVE'`, note: 'ACTIVE / SUSPENDED / CLOSED. CHECK (status IN (\'ACTIVE\', \'SUSPENDED\', \'CLOSED\'))']
+  email_normalized "VARCHAR2(400)" [unique, note: 'Optional normalized contact; verify before use.']
+  email_verified_at "TIMESTAMP" [note: 'Verification completion.']
+  closed_at "TIMESTAMP" [note: 'Logical closure time.']
+  created_at "TIMESTAMP" [not null, default: `SYS_EXTRACT_UTC(SYSTIMESTAMP)`, note: 'UTC creation timestamp.']
+  Note: 'Identity & access | MVP | v1.0 (changed) | Private application identity; never use this table as a public community profile.'
+}
+Table bns_auth_identity [headercolor: #0B6E79] {
+  auth_identity_id "NUMBER" [pk, increment, not null, note: 'Primary key (identity, starts at 1001; seed rows use explicit ids below 1000).']
+  user_id "NUMBER" [not null, note: 'Owner.']
+  issuer "VARCHAR2(200)" [not null, note: 'Identity-provider issuer.']
+  subject "VARCHAR2(400)" [not null, note: 'Provider subject; not a display name.']
+  last_authenticated_at "TIMESTAMP" [note: 'Latest verified authentication.']
+  created_at "TIMESTAMP" [not null, default: `SYS_EXTRACT_UTC(SYSTIMESTAMP)`, note: 'UTC creation timestamp.']
+  indexes {
+    (issuer, subject) [unique, name: 'uq_bns_auth_identity_issuer_subject']
+  }
+  Note: 'Identity & access | MVP | v1.0 | Maps an external identity-provider subject to a local user.'
+}
+Table bns_role [headercolor: #0B6E79] {
+  role_id "NUMBER" [pk, increment, not null, note: 'Primary key (identity, starts at 1001; seed rows use explicit ids below 1000).']
+  code "VARCHAR2(40)" [not null, unique, note: 'CUSTOMER / MODERATOR / SUPPORT / RESEARCH_PUBLISHER / COMPLIANCE / TRADING_OPS / AI_OPS / SECURITY_OPS / ADMIN. CHECK (code IN (\'CUSTOMER\', \'MODERATOR\', \'SUPPORT\', \'RESEARCH_PUBLISHER\', \'COMPLIANCE\', \'TRADING_OPS\', \'AI_OPS\', \'SECURITY_OPS\', \'ADMIN\'))']
+  description "VARCHAR2(4000)" [not null, note: 'Role purpose.']
+  created_at "TIMESTAMP" [not null, default: `SYS_EXTRACT_UTC(SYSTIMESTAMP)`, note: 'UTC creation timestamp.']
+  Note: 'Identity & access | MVP | v1.0 (changed) | Staff or application role catalog.'
+}
+Table bns_user_role [headercolor: #0B6E79] {
+  user_role_id "NUMBER" [pk, increment, not null, note: 'Primary key (identity, starts at 1001; seed rows use explicit ids below 1000).']
+  user_id "NUMBER" [not null, note: 'Recipient.']
+  role_id "NUMBER" [not null, note: 'Assigned role.']
+  granted_by_user_id "NUMBER" [note: 'Approving staff; null for system grants.']
+  revoked_at "TIMESTAMP" [note: 'Null means active.']
+  valid_from "TIMESTAMP" [not null, note: 'Start of the grant window.']
+  expires_at "TIMESTAMP" [note: 'End of the grant window; checked at authorization time.']
+  grant_reason "VARCHAR2(400)" [not null, note: 'Why access was granted.']
+  approval_reference "VARCHAR2(120)" [note: 'Approval ticket or request reference.']
+  created_at "TIMESTAMP" [not null, default: `SYS_EXTRACT_UTC(SYSTIMESTAMP)`, note: 'UTC creation timestamp.']
+  indexes {
+    (user_id, role_id) [unique, name: 'ux_bns_user_role_active', note: 'WHERE revoked_at IS NULL']
+  }
+  Note: 'Identity & access | MVP | v1.0 (changed) | Auditable role grant; permission evaluation is server-side.'
+}
+Table bns_device [headercolor: #0B6E79] {
+  device_id "NUMBER" [pk, increment, not null, note: 'Primary key (identity, starts at 1001; seed rows use explicit ids below 1000).']
+  user_id "NUMBER" [not null, note: 'Owner.']
+  device_key_hash "VARCHAR2(120)" [not null, note: 'Hash of device registration identifier.']
+  status "VARCHAR2(24)" [not null, note: 'TRUSTED / REVOKED / PENDING. CHECK (status IN (\'TRUSTED\', \'REVOKED\', \'PENDING\'))']
+  last_seen_at "TIMESTAMP" [note: 'Last observed use.']
+  created_at "TIMESTAMP" [not null, default: `SYS_EXTRACT_UTC(SYSTIMESTAMP)`, note: 'UTC creation timestamp.']
+  indexes {
+    (user_id, device_key_hash) [unique, name: 'uq_bns_device_user_id_device_key_hash']
+  }
+  Note: 'Identity & access | MVP | v1.0 (changed) | Registered device metadata for session and fraud controls.'
+}
+Table bns_device_verification [headercolor: #0B6E79] {
+  device_verification_id "NUMBER" [pk, increment, not null, note: 'Primary key (identity, starts at 1001; seed rows use explicit ids below 1000).']
+  device_id "NUMBER" [not null, note: 'Device being verified.']
+  user_id "NUMBER" [not null, note: 'Owner; must equal device.user_id.']
+  purpose "VARCHAR2(24)" [not null, note: 'Why verification is required. CHECK (purpose IN (\'NEW_DEVICE_SIGN_IN\', \'RECOVERY\', \'SENSITIVE_ACTION\'))']
+  method "VARCHAR2(12)" [not null, note: 'Verification channel. CHECK (method IN (\'OTP_SMS\', \'OTP_EMAIL\', \'PUSH\'))']
+  challenge_reference "VARCHAR2(120)" [not null, unique, note: 'Opaque provider challenge handle; never the OTP itself.']
+  expires_at "TIMESTAMP" [not null, note: 'Challenge expiry.']
+  status "VARCHAR2(12)" [not null, default: `'PENDING'`, note: 'Challenge state. CHECK (status IN (\'PENDING\', \'VERIFIED\', \'EXPIRED\', \'FAILED\', \'CANCELED\'))']
+  attempt_count "NUMBER(10)" [not null, default: `0`, note: 'Attempts used (limit 5). CHECK (attempt_count BETWEEN 0 AND 5)']
+  verified_at "TIMESTAMP" [note: 'Successful verification time.']
+  created_at "TIMESTAMP" [not null, default: `SYS_EXTRACT_UTC(SYSTIMESTAMP)`, note: 'UTC creation timestamp.']
+  Note: 'Identity & access | MVP | v1.1 (new) | Single-use verification challenge for a new device or sensitive action.'
+}
+Table bns_user_preference [headercolor: #0B6E79] {
+  user_preference_id "NUMBER" [pk, increment, not null, note: 'Primary key (identity, starts at 1001; seed rows use explicit ids below 1000).']
+  user_id "NUMBER" [not null, unique, note: 'Owner.']
+  language_code "VARCHAR2(8)" [not null, default: `'id'`, note: 'Interface language. CHECK (language_code IN (\'id\', \'en\'))']
+  hide_balances "NUMBER(1)" [not null, default: `0`, note: 'Display preference only; not an authorization control. CHECK (hide_balances IN (0, 1))']
+  text_scale "NUMBER(3,2)" [not null, default: `1`, note: 'Text size multiplier. CHECK (text_scale BETWEEN 0.85 AND 1.5)']
+  theme "VARCHAR2(8)" [not null, default: `'SYSTEM'`, note: 'Colour theme. CHECK (theme IN (\'SYSTEM\', \'LIGHT\', \'DARK\'))']
+  updated_at "TIMESTAMP" [not null, note: 'Last change.']
+  created_at "TIMESTAMP" [not null, default: `SYS_EXTRACT_UTC(SYSTIMESTAMP)`, note: 'UTC creation timestamp.']
+  Note: 'Identity & access | MVP | v1.1 (new) | Display preferences of one user.'
+}
+Table bns_consent_policy [headercolor: #0B6E79] {
+  consent_policy_id "NUMBER" [pk, increment, not null, note: 'Primary key (identity, starts at 1001; seed rows use explicit ids below 1000).']
+  purpose_code "VARCHAR2(48)" [not null, note: 'PORTFOLIO_AI / ACCOUNT_LINK / OPTIONAL_ANALYTICS / WONDR_IDENTITY_SHARE / WONDR_PORTFOLIO_DISPLAY / TERMS_ACCEPTANCE / MARKETING_COMMUNICATIONS. CHECK (purpose_code IN (\'PORTFOLIO_AI\', \'ACCOUNT_LINK\', \'OPTIONAL_ANALYTICS\', \'WONDR_IDENTITY_SHARE\', \'WONDR_PORTFOLIO_DISPLAY\', \'TERMS_ACCEPTANCE\', \'MARKETING_COMMUNICATIONS\'))']
+  version "NUMBER(10)" [not null, note: 'Published version.']
+  text_uri "VARCHAR2(500)" [not null, note: 'Controlled copy of displayed text.']
+  text_sha256 "VARCHAR2(64)" [not null, note: 'Digest of displayed text.']
+  published_at "TIMESTAMP" [not null, note: 'Publication time.']
+  policy_kind "VARCHAR2(12)" [not null, note: 'CONSENT (revocable permission), TERMS (accepted version) or NOTICE (information only). CHECK (policy_kind IN (\'CONSENT\', \'TERMS\', \'NOTICE\'))']
+  created_at "TIMESTAMP" [not null, default: `SYS_EXTRACT_UTC(SYSTIMESTAMP)`, note: 'UTC creation timestamp.']
+  indexes {
+    (purpose_code, version) [unique, name: 'uq_bns_consent_policy_purpose_code_version']
+  }
+  Note: 'Consent & onboarding | MVP | v1.0 (changed) | Immutable version of a purpose-specific consent text.'
+}
+Table bns_consent_event [headercolor: #0B6E79] {
+  consent_event_id "NUMBER" [pk, increment, not null, note: 'Primary key (identity, starts at 1001; seed rows use explicit ids below 1000).']
+  user_id "NUMBER" [not null, note: 'Data subject.']
+  consent_policy_id "NUMBER" [not null, note: 'Exact text version.']
+  action "VARCHAR2(16)" [not null, note: 'GRANT / REVOKE (CONSENT policies), ACCEPT / DECLINE (TERMS policies). CHECK (action IN (\'GRANT\', \'REVOKE\', \'ACCEPT\', \'DECLINE\'))']
+  occurred_at "TIMESTAMP" [not null, note: 'Effective decision time.']
+  sequence_no "NUMBER(19)" [not null, note: 'Monotonic sequence within user and purpose.']
+  evidence_ref "VARCHAR2(500)" [note: 'Protected evidence reference.']
+  created_at "TIMESTAMP" [not null, default: `SYS_EXTRACT_UTC(SYSTIMESTAMP)`, note: 'UTC creation timestamp.']
+  Note: 'Consent & onboarding | MVP | v1.0 (changed) | Append-only consent decision history.'
+}
+Table bns_account_application [headercolor: #0B6E79] {
+  application_id "NUMBER" [pk, increment, not null, note: 'Primary key (identity, starts at 1001; seed rows use explicit ids below 1000).']
+  user_id "NUMBER" [not null, note: 'Applicant.']
+  application_mode "VARCHAR2(8)" [not null, default: `'DEMO'`, note: 'DEMO only; not a BNI or broker approval. CHECK (application_mode IN (\'DEMO\'))']
+  application_number "VARCHAR2(30)" [not null, unique, note: 'Customer-visible application number.']
+  status "VARCHAR2(16)" [not null, note: 'Projection of application_event. CHECK (status IN (\'DRAFT\', \'SUBMITTED\', \'UNDER_REVIEW\', \'ACTION_REQUIRED\', \'APPROVED\', \'REJECTED\', \'WITHDRAWN\'))']
+  submitted_at "TIMESTAMP" [note: 'Submission time.']
+  decision_at "TIMESTAMP" [note: 'Decision time.']
+  decision_reason "VARCHAR2(4000)" [note: 'Decision explanation.']
+  account_id "NUMBER" [note: 'Paper account created on approval.']
+  created_at "TIMESTAMP" [not null, default: `SYS_EXTRACT_UTC(SYSTIMESTAMP)`, note: 'UTC creation timestamp.']
+  Note: 'Consent & onboarding | MVP | v1.1 (new) | Simulated account-opening application; approval means simulation eligibility only.'
+}
+Table bns_application_event [headercolor: #0B6E79] {
+  application_event_id "NUMBER" [pk, increment, not null, note: 'Primary key (identity, starts at 1001; seed rows use explicit ids below 1000).']
+  application_id "NUMBER" [not null, note: 'Application.']
+  sequence_no "NUMBER(10)" [not null, note: 'Order within the application.']
+  event_type "VARCHAR2(20)" [not null, note: 'Event. CHECK (event_type IN (\'CREATED\', \'SUBMITTED\', \'REVIEW_STARTED\', \'ACTION_REQUESTED\', \'INFO_PROVIDED\', \'APPROVED\', \'REJECTED\', \'WITHDRAWN\'))']
+  actor_user_id "NUMBER" [note: 'Acting user, if any.']
+  actor_type "VARCHAR2(8)" [not null, note: 'Actor kind. CHECK (actor_type IN (\'CUSTOMER\', \'STAFF\', \'SYSTEM\'))']
+  occurred_at "TIMESTAMP" [not null, note: 'Event time.']
+  reason "VARCHAR2(400)" [note: 'Reason or note.']
+  created_at "TIMESTAMP" [not null, default: `SYS_EXTRACT_UTC(SYSTIMESTAMP)`, note: 'UTC creation timestamp.']
+  indexes {
+    (application_id, sequence_no) [unique, name: 'uq_bns_application_event_application_id_sequence_no']
+  }
+  Note: 'Consent & onboarding | MVP | v1.1 (new) | Append-only history of an account application.'
+}
+Table bns_risk_assessment [headercolor: #0B6E79] {
+  assessment_id "NUMBER" [pk, increment, not null, note: 'Primary key (identity, starts at 1001; seed rows use explicit ids below 1000).']
+  user_id "NUMBER" [not null, note: 'Assessed user.']
+  application_id "NUMBER" [note: 'Application context.']
+  questionnaire_version "VARCHAR2(30)" [not null, note: 'Questionnaire version.']
+  scoring_version "VARCHAR2(30)" [not null, note: 'Scoring rule version.']
+  answers_protected "VARCHAR2(4000)" [not null, note: 'Protected answers (validated JSON).']
+  score "NUMBER(5,2)" [note: 'Score under scoring_version.']
+  risk_band "VARCHAR2(12)" [not null, note: 'Resulting band. CHECK (risk_band IN (\'CONSERVATIVE\', \'MODERATE\', \'AGGRESSIVE\'))']
+  completed_at "TIMESTAMP" [not null, note: 'Completion time.']
+  valid_until "TIMESTAMP" [note: 'Validity end.']
+  supersedes_assessment_id "NUMBER" [note: 'Earlier assessment replaced.']
+  created_at "TIMESTAMP" [not null, default: `SYS_EXTRACT_UTC(SYSTIMESTAMP)`, note: 'UTC creation timestamp.']
+  Note: 'Consent & onboarding | MVP | v1.1 (new) | Versioned risk-profile questionnaire result.'
+}
+Table bns_venue [headercolor: #0B6E79] {
+  venue_id "NUMBER" [pk, increment, not null, note: 'Primary key (identity, starts at 1001; seed rows use explicit ids below 1000).']
+  code "VARCHAR2(16)" [not null, unique, note: 'Venue code.']
+  name "VARCHAR2(200)" [not null, note: 'Display name.']
+  time_zone "VARCHAR2(60)" [not null, note: 'IANA time zone.']
+  calendar_version "VARCHAR2(60)" [not null, note: 'Calendar source/version.']
+  created_at "TIMESTAMP" [not null, default: `SYS_EXTRACT_UTC(SYSTIMESTAMP)`, note: 'UTC creation timestamp.']
+  Note: 'Market reference | MVP | v1.0 (changed) | Market and time-zone reference; simulation uses a versioned calendar.'
+}
+Table bns_trading_session [headercolor: #0B6E79] {
+  session_id "NUMBER" [pk, increment, not null, note: 'Primary key (identity, starts at 1001; seed rows use explicit ids below 1000).']
+  venue_id "NUMBER" [not null, note: 'Venue.']
+  session_date "DATE" [not null, note: 'Local business date.']
+  is_settlement_day "NUMBER(1)" [not null, note: 'Whether settlement can occur. CHECK (is_settlement_day IN (0, 1))']
+  opens_at "TIMESTAMP" [note: 'Session opening; null when closed.']
+  closes_at "TIMESTAMP" [note: 'Session close; null when closed.']
+  created_at "TIMESTAMP" [not null, default: `SYS_EXTRACT_UTC(SYSTIMESTAMP)`, note: 'UTC creation timestamp.']
+  indexes {
+    (venue_id, session_date) [unique, name: 'uq_bns_trading_session_venue_id_session_date']
+  }
+  Note: 'Market reference | MVP | v1.0 | Explicit trading and settlement calendar dates.'
+}
+Table bns_session_phase [headercolor: #0B6E79] {
+  session_phase_id "NUMBER" [pk, increment, not null, note: 'Primary key (identity, starts at 1001; seed rows use explicit ids below 1000).']
+  session_id "NUMBER" [not null, note: 'Session.']
+  phase_code "VARCHAR2(16)" [not null, note: 'Phase. CHECK (phase_code IN (\'PRE_OPENING\', \'SESSION_1\', \'BREAK\', \'SESSION_2\', \'PRE_CLOSING\', \'POST_TRADING\'))']
+  sequence_no "NUMBER(10)" [not null, note: 'Phase order.']
+  starts_at "TIMESTAMP" [not null, note: 'Phase start.']
+  ends_at "TIMESTAMP" [not null, note: 'Phase end.']
+  accepts_orders "NUMBER(1)" [not null, note: '1 when orders are accepted. CHECK (accepts_orders IN (0, 1))']
+  allows_matching "NUMBER(1)" [not null, note: '1 when matching runs. CHECK (allows_matching IN (0, 1))']
+  created_at "TIMESTAMP" [not null, default: `SYS_EXTRACT_UTC(SYSTIMESTAMP)`, note: 'UTC creation timestamp.']
+  indexes {
+    (session_id, sequence_no) [unique, name: 'uq_bns_session_phase_session_id_sequence_no']
+    (session_id, phase_code) [unique, name: 'uq_bns_session_phase_session_id_phase_code']
+  }
+  Note: 'Market reference | MVP | v1.1 (new) | Ordered intraday phase of a trading session.'
+}
+Table bns_instrument [headercolor: #0B6E79] {
+  instrument_id "NUMBER" [pk, increment, not null, note: 'Primary key (identity, starts at 1001; seed rows use explicit ids below 1000).']
+  venue_id "NUMBER" [not null, note: 'Listing venue.']
+  symbol "VARCHAR2(32)" [not null, note: 'Current ticker.']
+  name "VARCHAR2(200)" [not null, note: 'Issuer/instrument display name.']
+  asset_type "VARCHAR2(24)" [not null, note: 'Initial scope EQUITY. CHECK (asset_type IN (\'EQUITY\'))']
+  currency "VARCHAR2(3)" [not null, note: 'Quotation currency. CHECK (currency IN (\'IDR\'))']
+  status "VARCHAR2(24)" [not null, note: 'ACTIVE / SUSPENDED / DELISTED. CHECK (status IN (\'ACTIVE\', \'SUSPENDED\', \'DELISTED\'))']
+  created_at "TIMESTAMP" [not null, default: `SYS_EXTRACT_UTC(SYSTIMESTAMP)`, note: 'UTC creation timestamp.']
+  indexes {
+    (venue_id, symbol) [unique, name: 'uq_bns_instrument_venue_id_symbol']
+  }
+  Note: 'Market reference | MVP | v1.0 | Security master; symbols may change while the identifier remains stable.'
+}
+Table bns_instrument_rule [headercolor: #0B6E79] {
+  instrument_rule_id "NUMBER" [pk, increment, not null, note: 'Primary key (identity, starts at 1001; seed rows use explicit ids below 1000).']
+  instrument_id "NUMBER" [not null, note: 'Instrument.']
+  effective_from "TIMESTAMP" [not null, note: 'Rule start.']
+  effective_to "TIMESTAMP" [note: 'Exclusive end.']
+  lot_size "NUMBER(10)" [not null, note: 'Positive shares per lot.']
+  price_step_rules "VARCHAR2(4000)" [not null, note: 'Validated price-band schema.']
+  settlement_days "NUMBER(10)" [not null, note: 'Nonnegative settlement business-day count.']
+  price_limit_method "VARCHAR2(30)" [not null, note: 'How daily price limits are derived from the reference price. CHECK (price_limit_method IN (\'PERCENT_OF_REFERENCE\', \'TABLE_BY_PRICE_BAND\'))']
+  price_limit_parameters "VARCHAR2(4000)" [not null, note: 'Versioned limit parameters (validated JSON).']
+  rule_source_reference "VARCHAR2(500)" [not null, note: 'Source of the rule set (simulated rule book for the paper MVP).']
+  created_at "TIMESTAMP" [not null, default: `SYS_EXTRACT_UTC(SYSTIMESTAMP)`, note: 'UTC creation timestamp.']
+  Note: 'Market reference | MVP | v1.0 (changed) | Versioned lot, price-step and settlement configuration for the simulator.'
+}
+Table bns_instrument_suspension [headercolor: #0B6E79] {
+  instrument_suspension_id "NUMBER" [pk, increment, not null, note: 'Primary key (identity, starts at 1001; seed rows use explicit ids below 1000).']
+  instrument_id "NUMBER" [not null, note: 'Suspended instrument.']
+  starts_at "TIMESTAMP" [not null, note: 'Start.']
+  ends_at "TIMESTAMP" [note: 'End; null while in force.']
+  scope "VARCHAR2(16)" [not null, note: 'Suspension scope. CHECK (scope IN (\'FULL\', \'REGULAR_MARKET\'))']
+  reason_code "VARCHAR2(24)" [not null, note: 'Reason. CHECK (reason_code IN (\'ANNOUNCEMENT\', \'UNUSUAL_ACTIVITY\', \'LISTING_OBLIGATION\', \'OTHER\'))']
+  source_reference "VARCHAR2(500)" [not null, note: 'Exchange announcement reference (simulated).']
+  recorded_at "TIMESTAMP" [not null, note: 'Ingestion time.']
+  created_at "TIMESTAMP" [not null, default: `SYS_EXTRACT_UTC(SYSTIMESTAMP)`, note: 'UTC creation timestamp.']
+  Note: 'Market reference | MVP | v1.1 (new) | Trading suspension history with effective times.'
+}
+Table bns_sector [headercolor: #0B6E79] {
+  sector_id "NUMBER" [pk, increment, not null, note: 'Primary key (identity, starts at 1001; seed rows use explicit ids below 1000).']
+  code "VARCHAR2(20)" [not null, unique, note: 'Sector code.']
+  name "VARCHAR2(200)" [not null, note: 'Sector name.']
+  classification_scheme "VARCHAR2(60)" [not null, note: 'Classification system.']
+  scheme_version "VARCHAR2(30)" [not null, note: 'Scheme version.']
+  created_at "TIMESTAMP" [not null, default: `SYS_EXTRACT_UTC(SYSTIMESTAMP)`, note: 'UTC creation timestamp.']
+  Note: 'Market reference | MVP | v1.1 (new) | Sector in an identified classification scheme.'
+}
+Table bns_instrument_sector_assignment [headercolor: #0B6E79] {
+  instrument_sector_assignment_id "NUMBER" [pk, increment, not null, note: 'Primary key (identity, starts at 1001; seed rows use explicit ids below 1000).']
+  instrument_id "NUMBER" [not null, note: 'Instrument.']
+  sector_id "NUMBER" [not null, note: 'Sector.']
+  valid_from "DATE" [not null, note: 'Start date.']
+  valid_to "DATE" [note: 'End date (exclusive).']
+  source_reference "VARCHAR2(500)" [not null, note: 'Classification source.']
+  created_at "TIMESTAMP" [not null, default: `SYS_EXTRACT_UTC(SYSTIMESTAMP)`, note: 'UTC creation timestamp.']
+  indexes {
+    (instrument_id, sector_id, valid_from) [unique, name: 'uq_bns_instrument_sector_assignment_instrument_id_sector_id_valid_from']
+  }
+  Note: 'Market reference | MVP | v1.1 (new) | Dated sector membership of an instrument.'
+}
+Table bns_listing_board [headercolor: #0B6E79] {
+  board_id "NUMBER" [pk, increment, not null, note: 'Primary key (identity, starts at 1001; seed rows use explicit ids below 1000).']
+  code "VARCHAR2(20)" [not null, unique, note: 'Board code.']
+  name "VARCHAR2(200)" [not null, note: 'Board name.']
+  description "VARCHAR2(4000)" [not null, note: 'Meaning.']
+  source_reference "VARCHAR2(500)" [not null, note: 'Source.']
+  created_at "TIMESTAMP" [not null, default: `SYS_EXTRACT_UTC(SYSTIMESTAMP)`, note: 'UTC creation timestamp.']
+  Note: 'Market reference | MVP | v1.1 (new) | Exchange listing board.'
+}
+Table bns_instrument_board_assignment [headercolor: #0B6E79] {
+  instrument_board_assignment_id "NUMBER" [pk, increment, not null, note: 'Primary key (identity, starts at 1001; seed rows use explicit ids below 1000).']
+  instrument_id "NUMBER" [not null, note: 'Instrument.']
+  board_id "NUMBER" [not null, note: 'Board.']
+  valid_from "DATE" [not null, note: 'Start date.']
+  valid_to "DATE" [note: 'End date.']
+  source_reference "VARCHAR2(500)" [not null, note: 'Source.']
+  created_at "TIMESTAMP" [not null, default: `SYS_EXTRACT_UTC(SYSTIMESTAMP)`, note: 'UTC creation timestamp.']
+  indexes {
+    (instrument_id, board_id, valid_from) [unique, name: 'uq_bns_instrument_board_assignment_instrument_id_board_id_valid_from']
+  }
+  Note: 'Market reference | MVP | v1.1 (new) | Dated listing-board membership.'
+}
+Table bns_special_notation [headercolor: #0B6E79] {
+  notation_id "NUMBER" [pk, increment, not null, note: 'Primary key (identity, starts at 1001; seed rows use explicit ids below 1000).']
+  code "VARCHAR2(4)" [not null, unique, note: 'Notation code.']
+  description "VARCHAR2(4000)" [not null, note: 'Explanation shown beside the code.']
+  definition_version "VARCHAR2(30)" [not null, note: 'Definition version.']
+  source_reference "VARCHAR2(500)" [not null, note: 'Source.']
+  created_at "TIMESTAMP" [not null, default: `SYS_EXTRACT_UTC(SYSTIMESTAMP)`, note: 'UTC creation timestamp.']
+  Note: 'Market reference | MVP | v1.1 (new) | Exchange special-notation code and its meaning.'
+}
+Table bns_instrument_notation_assignment [headercolor: #0B6E79] {
+  instrument_notation_assignment_id "NUMBER" [pk, increment, not null, note: 'Primary key (identity, starts at 1001; seed rows use explicit ids below 1000).']
+  instrument_id "NUMBER" [not null, note: 'Instrument.']
+  notation_id "NUMBER" [not null, note: 'Notation.']
+  valid_from "DATE" [not null, note: 'Start date.']
+  valid_to "DATE" [note: 'End date.']
+  source_reference "VARCHAR2(500)" [not null, note: 'Source.']
+  is_simulated "NUMBER(1)" [not null, default: `1`, note: '1 for demo assignments. CHECK (is_simulated IN (0, 1))']
+  created_at "TIMESTAMP" [not null, default: `SYS_EXTRACT_UTC(SYSTIMESTAMP)`, note: 'UTC creation timestamp.']
+  indexes {
+    (instrument_id, notation_id, valid_from) [unique, name: 'uq_bns_instrument_notation_assignment_instrument_id_notation_id_valid_from']
+  }
+  Note: 'Market reference | MVP | v1.1 (new) | Dated notation on an instrument; several may apply at once.'
+}
+Table bns_market_dataset [headercolor: #0B6E79] {
+  dataset_id "NUMBER" [pk, increment, not null, note: 'Primary key (identity, starts at 1001; seed rows use explicit ids below 1000).']
+  name "VARCHAR2(200)" [not null, note: 'Dataset name.']
+  data_mode "VARCHAR2(24)" [not null, note: 'SYNTHETIC / HISTORICAL / DELAYED / LIVE. CHECK (data_mode IN (\'SYNTHETIC\', \'HISTORICAL\', \'DELAYED\', \'LIVE\'))']
+  provider_name "VARCHAR2(200)" [not null, note: 'Provider or synthetic generator.']
+  license_reference "VARCHAR2(500)" [not null, note: 'Permission/contract or internally generated declaration.']
+  allowed_uses "VARCHAR2(4000)" [not null, note: 'Validated display, research and AI-use entitlements.']
+  valid_until "TIMESTAMP" [note: 'Entitlement expiry.']
+  created_at "TIMESTAMP" [not null, default: `SYS_EXTRACT_UTC(SYSTIMESTAMP)`, note: 'UTC creation timestamp.']
+  Note: 'Market data | MVP | v1.0 | Identifies synthetic, historical, delayed or live data and its permitted uses.'
+}
+Table bns_market_quote [headercolor: #0B6E79] {
+  quote_id "NUMBER" [pk, increment, not null, note: 'Primary key (identity, starts at 1001; seed rows use explicit ids below 1000).']
+  dataset_id "NUMBER" [not null, note: 'Source dataset.']
+  instrument_id "NUMBER" [not null, note: 'Quoted security.']
+  source_event_key "VARCHAR2(120)" [not null, note: 'Provider/generator event key.']
+  observed_at "TIMESTAMP" [not null, note: 'Market observation time.']
+  received_at "TIMESTAMP" [not null, note: 'Ingestion time.']
+  last_price "NUMBER(15,2)" [not null, note: 'Nonnegative price.']
+  bid_price "NUMBER(15,2)" [note: 'Optional best bid.']
+  ask_price "NUMBER(15,2)" [note: 'Optional best ask.']
+  session_phase_id "NUMBER" [note: 'Phase in which the observation was made.']
+  trading_status "VARCHAR2(16)" [not null, note: 'Instrument trading status at observation time. CHECK (trading_status IN (\'TRADING\', \'HALTED\', \'SUSPENDED\', \'CLOSED\'))']
+  source_sequence "NUMBER(19)" [note: 'Provider/generator sequence for ordering.']
+  created_at "TIMESTAMP" [not null, default: `SYS_EXTRACT_UTC(SYSTIMESTAMP)`, note: 'UTC creation timestamp.']
+  indexes {
+    (dataset_id, source_event_key) [unique, name: 'uq_bns_market_quote_dataset_id_source_event_key']
+  }
+  Note: 'Market data | MVP | v1.0 (changed) | Timestamped input for display and reproducible simulation.'
+}
+Table bns_market_daily_bar [headercolor: #0B6E79] {
+  market_daily_bar_id "NUMBER" [pk, increment, not null, note: 'Primary key (identity, starts at 1001; seed rows use explicit ids below 1000).']
+  instrument_id "NUMBER" [not null, note: 'Instrument.']
+  dataset_id "NUMBER" [not null, note: 'Source dataset.']
+  session_id "NUMBER" [not null, note: 'Session.']
+  revision_no "NUMBER(10)" [not null, note: 'Correction revision.']
+  open_price "NUMBER(15,2)" [note: 'Open.']
+  high_price "NUMBER(15,2)" [note: 'High.']
+  low_price "NUMBER(15,2)" [note: 'Low.']
+  close_price "NUMBER(15,2)" [note: 'Close.']
+  previous_close "NUMBER(15,2)" [note: 'Previous close.']
+  volume "NUMBER(19)" [note: 'Volume in shares.']
+  frequency "NUMBER(19)" [note: 'Number of trades.']
+  turnover "NUMBER(15,2)" [note: 'Traded value.']
+  limit_reference_price "NUMBER(15,2)" [note: 'Reference price for limits.']
+  upper_limit "NUMBER(15,2)" [note: 'Auto-reject upper limit.']
+  lower_limit "NUMBER(15,2)" [note: 'Auto-reject lower limit.']
+  instrument_rule_id "NUMBER" [not null, note: 'Rule version used for limits.']
+  is_final "NUMBER(1)" [not null, note: '1 when final for the session. CHECK (is_final IN (0, 1))']
+  available_at "TIMESTAMP" [not null, note: 'When the bar became available.']
+  created_at "TIMESTAMP" [not null, default: `SYS_EXTRACT_UTC(SYSTIMESTAMP)`, note: 'UTC creation timestamp.']
+  indexes {
+    (instrument_id, dataset_id, session_id, revision_no) [unique, name: 'uq_bns_market_daily_bar_instrument_id_dataset_id_session_id_revision_no']
+  }
+  Note: 'Market data | MVP | v1.1 (new) | Daily OHLCV statistics and price limits per instrument and session.'
+}
+Table bns_market_index [headercolor: #0B6E79] {
+  index_id "NUMBER" [pk, increment, not null, note: 'Primary key (identity, starts at 1001; seed rows use explicit ids below 1000).']
+  code "VARCHAR2(20)" [not null, unique, note: 'Index code.']
+  name "VARCHAR2(200)" [not null, note: 'Index name.']
+  venue_id "NUMBER" [not null, note: 'Venue.']
+  methodology_reference "VARCHAR2(500)" [not null, note: 'Methodology source.']
+  created_at "TIMESTAMP" [not null, default: `SYS_EXTRACT_UTC(SYSTIMESTAMP)`, note: 'UTC creation timestamp.']
+  Note: 'Market data | MVP | v1.1 (new) | Market index (e.g. the simulated composite); not a tradable equity.'
+}
+Table bns_index_daily_bar [headercolor: #0B6E79] {
+  index_daily_bar_id "NUMBER" [pk, increment, not null, note: 'Primary key (identity, starts at 1001; seed rows use explicit ids below 1000).']
+  index_id "NUMBER" [not null, note: 'Index.']
+  dataset_id "NUMBER" [not null, note: 'Source dataset.']
+  session_id "NUMBER" [not null, note: 'Session.']
+  revision_no "NUMBER(10)" [not null, note: 'Correction revision.']
+  open_level "NUMBER(12,4)" [note: 'Open.']
+  high_level "NUMBER(12,4)" [note: 'High.']
+  low_level "NUMBER(12,4)" [note: 'Low.']
+  close_level "NUMBER(12,4)" [note: 'Close.']
+  previous_close "NUMBER(12,4)" [note: 'Previous close.']
+  available_at "TIMESTAMP" [not null, note: 'Availability time.']
+  created_at "TIMESTAMP" [not null, default: `SYS_EXTRACT_UTC(SYSTIMESTAMP)`, note: 'UTC creation timestamp.']
+  indexes {
+    (index_id, dataset_id, session_id, revision_no) [unique, name: 'uq_bns_index_daily_bar_index_id_dataset_id_session_id_revision_no']
+  }
+  Note: 'Market data | MVP | v1.1 (new) | Daily index levels per session.'
+}
+Table bns_order_book_snapshot [headercolor: #0B6E79] {
+  book_snapshot_id "NUMBER" [pk, increment, not null, note: 'Primary key (identity, starts at 1001; seed rows use explicit ids below 1000).']
+  instrument_id "NUMBER" [not null, note: 'Instrument.']
+  dataset_id "NUMBER" [not null, note: 'Source dataset.']
+  observed_at "TIMESTAMP" [not null, note: 'Observation time.']
+  received_at "TIMESTAMP" [not null, note: 'Ingestion time.']
+  source_sequence "NUMBER(19)" [not null, note: 'Source sequence.']
+  depth_count "NUMBER(10)" [not null, note: 'Levels per side. CHECK (depth_count > 0)']
+  is_complete "NUMBER(1)" [not null, note: '1 when every level was received. CHECK (is_complete IN (0, 1))']
+  created_at "TIMESTAMP" [not null, default: `SYS_EXTRACT_UTC(SYSTIMESTAMP)`, note: 'UTC creation timestamp.']
+  indexes {
+    (dataset_id, instrument_id, source_sequence) [unique, name: 'uq_bns_order_book_snapshot_dataset_id_instrument_id_source_sequence']
+  }
+  Note: 'Market data | MVP | v1.1 (new) | Order-book depth snapshot (simulated in the paper MVP).'
+}
+Table bns_order_book_level [headercolor: #0B6E79] {
+  order_book_level_id "NUMBER" [pk, increment, not null, note: 'Primary key (identity, starts at 1001; seed rows use explicit ids below 1000).']
+  book_snapshot_id "NUMBER" [not null, note: 'Snapshot.']
+  side "VARCHAR2(4)" [not null, note: 'Side. CHECK (side IN (\'BID\', \'ASK\'))']
+  level_no "NUMBER(10)" [not null, note: '1 = best price. CHECK (level_no >= 1)']
+  price "NUMBER(15,2)" [not null, note: 'Price. CHECK (price > 0)']
+  quantity "NUMBER(19)" [not null, note: 'Quantity in shares. CHECK (quantity > 0)']
+  order_count "NUMBER(19)" [note: 'Orders at the level.']
+  created_at "TIMESTAMP" [not null, default: `SYS_EXTRACT_UTC(SYSTIMESTAMP)`, note: 'UTC creation timestamp.']
+  indexes {
+    (book_snapshot_id, side, level_no) [unique, name: 'uq_bns_order_book_level_book_snapshot_id_side_level_no']
+  }
+  Note: 'Market data | MVP | v1.1 (new) | One price level of an order-book snapshot.'
+}
+Table bns_watchlist [headercolor: #0B6E79] {
+  watchlist_id "NUMBER" [pk, increment, not null, note: 'Primary key (identity, starts at 1001; seed rows use explicit ids below 1000).']
+  user_id "NUMBER" [not null, note: 'Owner.']
+  name "VARCHAR2(80)" [not null, note: 'User label.']
+  created_at "TIMESTAMP" [not null, default: `SYS_EXTRACT_UTC(SYSTIMESTAMP)`, note: 'UTC creation timestamp.']
+  indexes {
+    (user_id, name) [unique, name: 'uq_bns_watchlist_user_id_name']
+  }
+  Note: 'Market data | MVP | v1.0 | Customer-owned collection of instruments.'
+}
+Table bns_watchlist_item [headercolor: #0B6E79] {
+  watchlist_item_id "NUMBER" [pk, increment, not null, note: 'Primary key (identity, starts at 1001; seed rows use explicit ids below 1000).']
+  watchlist_id "NUMBER" [not null, note: 'Parent list.']
+  instrument_id "NUMBER" [not null, note: 'Tracked instrument.']
+  sort_order "NUMBER(10)" [not null, note: 'Display ordering.']
+  created_at "TIMESTAMP" [not null, default: `SYS_EXTRACT_UTC(SYSTIMESTAMP)`, note: 'UTC creation timestamp.']
+  indexes {
+    (watchlist_id, instrument_id) [unique, name: 'uq_bns_watchlist_item_watchlist_id_instrument_id']
+  }
+  Note: 'Market data | MVP | v1.0 | Join table between watchlists and securities.'
+}
+Table bns_company_financial_snapshot [headercolor: #0B6E79] {
+  financial_snapshot_id "NUMBER" [pk, increment, not null, note: 'Primary key (identity, starts at 1001; seed rows use explicit ids below 1000).']
+  instrument_id "NUMBER" [not null, note: 'Issuer instrument.']
+  document_version_id "NUMBER" [note: 'Source report version.']
+  dataset_id "NUMBER" [note: 'Source dataset.']
+  period_end "DATE" [not null, note: 'Period end.']
+  period_basis "VARCHAR2(4)" [not null, note: 'Period basis. CHECK (period_basis IN (\'Q1\', \'H1\', \'9M\', \'FY\', \'TTM\'))']
+  reporting_scope "VARCHAR2(12)" [not null, note: 'Reporting scope. CHECK (reporting_scope IN (\'CONSOLIDATED\', \'STANDALONE\'))']
+  currency "VARCHAR2(3)" [not null, note: 'Reporting currency. CHECK (currency IN (\'IDR\'))']
+  revision_no "NUMBER(10)" [not null, note: 'Revision.']
+  available_at "TIMESTAMP" [not null, note: 'Publication availability.']
+  calculation_version "VARCHAR2(30)" [not null, note: 'Derivation version.']
+  created_at "TIMESTAMP" [not null, default: `SYS_EXTRACT_UTC(SYSTIMESTAMP)`, note: 'UTC creation timestamp.']
+  indexes {
+    (instrument_id, period_end, period_basis, reporting_scope, revision_no) [unique, name: 'uq_bns_company_financial_snapshot_instrument_id_period_end_period_basis_reporting_scope_revision_no']
+  }
+  Note: 'Fundamentals & corporate events | MVP | v1.1 (new) | Versioned reporting context for a set of company financial metrics.'
+}
+Table bns_financial_metric_definition [headercolor: #0B6E79] {
+  metric_definition_id "NUMBER" [pk, increment, not null, note: 'Primary key (identity, starts at 1001; seed rows use explicit ids below 1000).']
+  code "VARCHAR2(40)" [not null, unique, note: 'Metric code.']
+  name "VARCHAR2(200)" [not null, note: 'Metric name.']
+  unit_type "VARCHAR2(12)" [not null, note: 'Unit type. CHECK (unit_type IN (\'CURRENCY\', \'PER_SHARE\', \'PERCENT\', \'RATIO\', \'SHARES\'))']
+  description "VARCHAR2(4000)" [not null, note: 'Definition, including numerator and denominator.']
+  applicability "VARCHAR2(10)" [not null, note: 'Which issuers it applies to. CHECK (applicability IN (\'ALL\', \'BANK\', \'NON_BANK\'))']
+  definition_version "VARCHAR2(30)" [not null, note: 'Definition version.']
+  created_at "TIMESTAMP" [not null, default: `SYS_EXTRACT_UTC(SYSTIMESTAMP)`, note: 'UTC creation timestamp.']
+  Note: 'Fundamentals & corporate events | MVP | v1.1 (new) | Definition of one financial metric.'
+}
+Table bns_financial_metric_value [headercolor: #0B6E79] {
+  financial_metric_value_id "NUMBER" [pk, increment, not null, note: 'Primary key (identity, starts at 1001; seed rows use explicit ids below 1000).']
+  financial_snapshot_id "NUMBER" [not null, note: 'Snapshot.']
+  metric_definition_id "NUMBER" [not null, note: 'Metric.']
+  metric_value "NUMBER(24,6)" [note: 'Value; null when unavailable or not applicable.']
+  currency "VARCHAR2(3)" [note: 'Currency for CURRENCY / PER_SHARE metrics. CHECK (currency IN (\'IDR\'))']
+  scale "VARCHAR2(8)" [not null, note: 'Scale of metric_value. CHECK (scale IN (\'UNIT\', \'THOUSAND\', \'MILLION\', \'BILLION\'))']
+  value_status "VARCHAR2(16)" [not null, note: 'Provenance status. CHECK (value_status IN (\'REPORTED\', \'DERIVED\', \'UNAVAILABLE\', \'NOT_APPLICABLE\'))']
+  source_locator "VARCHAR2(500)" [note: 'Page/section in the source.']
+  calculation_version "VARCHAR2(30)" [note: 'Required for DERIVED values.']
+  created_at "TIMESTAMP" [not null, default: `SYS_EXTRACT_UTC(SYSTIMESTAMP)`, note: 'UTC creation timestamp.']
+  indexes {
+    (financial_snapshot_id, metric_definition_id) [unique, name: 'uq_bns_financial_metric_value_financial_snapshot_id_metric_definition_id']
+  }
+  Note: 'Fundamentals & corporate events | MVP | v1.1 (new) | One metric value within a financial snapshot.'
+}
+Table bns_dividend_event [headercolor: #0B6E79] {
+  dividend_event_id "NUMBER" [pk, increment, not null, note: 'Primary key (identity, starts at 1001; seed rows use explicit ids below 1000).']
+  instrument_id "NUMBER" [not null, note: 'Instrument.']
+  dataset_id "NUMBER" [not null, note: 'Source dataset.']
+  source_event_key "VARCHAR2(120)" [not null, note: 'Source event key.']
+  revision_no "NUMBER(10)" [not null, note: 'Revision.']
+  announcement_date "DATE" [not null, note: 'Announcement.']
+  cum_date "DATE" [note: 'Cum date.']
+  ex_date "DATE" [note: 'Ex date.']
+  record_date "DATE" [note: 'Record date.']
+  payment_date "DATE" [note: 'Payment date.']
+  amount_per_share "NUMBER(15,2)" [note: 'Amount per share.']
+  currency "VARCHAR2(3)" [not null, note: 'Currency. CHECK (currency IN (\'IDR\'))']
+  status "VARCHAR2(12)" [not null, note: 'Event status. CHECK (status IN (\'ANNOUNCED\', \'REVISED\', \'CANCELED\', \'PAID\'))']
+  created_at "TIMESTAMP" [not null, default: `SYS_EXTRACT_UTC(SYSTIMESTAMP)`, note: 'UTC creation timestamp.']
+  indexes {
+    (dataset_id, source_event_key, revision_no) [unique, name: 'uq_bns_dividend_event_dataset_id_source_event_key_revision_no']
+  }
+  Note: 'Fundamentals & corporate events | MVP | v1.1 (new) | Informational dividend calendar entry.'
+}
+Table bns_investment_account [headercolor: #0B6E79] {
+  account_id "NUMBER" [pk, increment, not null, note: 'Primary key (identity, starts at 1001; seed rows use explicit ids below 1000).']
+  user_id "NUMBER" [not null, note: 'Sole owner in initial scope.']
+  account_mode "VARCHAR2(16)" [not null, note: 'PAPER only in this deployment; SANDBOX / LIVE belong to a separately authorized deployment. CHECK (account_mode IN (\'PAPER\'))']
+  base_currency "VARCHAR2(3)" [not null, note: 'Initial scope IDR. CHECK (base_currency IN (\'IDR\'))']
+  status "VARCHAR2(24)" [not null, note: 'ACTIVE / RESTRICTED / CLOSED. CHECK (status IN (\'ACTIVE\', \'RESTRICTED\', \'CLOSED\'))']
+  label "VARCHAR2(80)" [not null, note: 'Customer-visible account label.']
+  created_at "TIMESTAMP" [not null, default: `SYS_EXTRACT_UTC(SYSTIMESTAMP)`, note: 'UTC creation timestamp.']
+  Note: 'Accounts & ledger | MVP | v1.0 (changed) | Account boundary for trading records. Paper and live deployments remain isolated.'
+}
+Table bns_paper_run [headercolor: #0B6E79] {
+  paper_run_id "NUMBER" [pk, increment, not null, note: 'Primary key (identity, starts at 1001; seed rows use explicit ids below 1000).']
+  account_id "NUMBER" [not null, note: 'PAPER account.']
+  dataset_id "NUMBER" [not null, note: 'Approved simulation input.']
+  engine_version "VARCHAR2(60)" [not null, note: 'Execution simulator version.']
+  rules_version "VARCHAR2(60)" [not null, note: 'Accounting and fill-policy version.']
+  seed "NUMBER(19)" [not null, note: 'Deterministic seed where relevant.']
+  status "VARCHAR2(24)" [not null, note: 'ACTIVE / ARCHIVED. CHECK (status IN (\'ACTIVE\', \'ARCHIVED\'))']
+  started_at "TIMESTAMP" [not null, note: 'Simulation clock start.']
+  ended_at "TIMESTAMP" [note: 'Archived time.']
+  cash_availability_policy "VARCHAR2(20)" [not null, default: `'SETTLED_ONLY'`, note: 'Cash policy of this simulation. SETTLED_ONLY: unsettled sale proceeds never fund buys or withdrawals. CHECK (cash_availability_policy IN (\'SETTLED_ONLY\'))']
+  created_at "TIMESTAMP" [not null, default: `SYS_EXTRACT_UTC(SYSTIMESTAMP)`, note: 'UTC creation timestamp.']
+  indexes {
+    (account_id) [unique, name: 'ux_bns_paper_run_active', note: 'WHERE status = 'ACTIVE'']
+  }
+  Note: 'Accounts & ledger | MVP | v1.0 (changed) | Reproducible paper-trading simulation; reset creates a new run.'
+}
+Table bns_paper_cash_account [headercolor: #0B6E79] {
+  cash_account_id "NUMBER" [pk, increment, not null, note: 'Primary key (identity, starts at 1001; seed rows use explicit ids below 1000).']
+  paper_run_id "NUMBER" [not null, note: 'Simulation owner.']
+  currency "VARCHAR2(3)" [not null, note: 'Cash currency. CHECK (currency IN (\'IDR\'))']
+  created_at "TIMESTAMP" [not null, default: `SYS_EXTRACT_UTC(SYSTIMESTAMP)`, note: 'UTC creation timestamp.']
+  indexes {
+    (paper_run_id, currency) [unique, name: 'uq_bns_paper_cash_account_paper_run_id_currency']
+  }
+  Note: 'Accounts & ledger | MVP | v1.0 (changed) | Cash denomination within a paper run; actual money is never held here.'
+}
+Table bns_ledger_account [headercolor: #0B6E79] {
+  ledger_account_id "NUMBER" [pk, increment, not null, note: 'Primary key (identity, starts at 1001; seed rows use explicit ids below 1000).']
+  paper_run_id "NUMBER" [not null, note: 'Owning simulation.']
+  paper_cash_account_id "NUMBER" [note: 'Customer-cash account where applicable.']
+  code "VARCHAR2(48)" [not null, note: 'SETTLED_CASH / RECEIVABLE / PAYABLE / INVESTMENT_COST / REALIZED_PNL / SEED_OFFSET. CHECK (code IN (\'SETTLED_CASH\', \'RECEIVABLE\', \'PAYABLE\', \'INVESTMENT_COST\', \'REALIZED_PNL\', \'SEED_OFFSET\'))']
+  currency "VARCHAR2(3)" [not null, note: 'Ledger currency. CHECK (currency IN (\'IDR\'))']
+  normal_side "VARCHAR2(8)" [not null, note: 'DEBIT / CREDIT. CHECK (normal_side IN (\'DEBIT\', \'CREDIT\'))']
+  created_at "TIMESTAMP" [not null, default: `SYS_EXTRACT_UTC(SYSTIMESTAMP)`, note: 'UTC creation timestamp.']
+  indexes {
+    (paper_run_id, code, currency) [unique, name: 'uq_bns_ledger_account_paper_run_id_code_currency']
+  }
+  Note: 'Accounts & ledger | MVP | v1.0 (changed) | Chart of accounts for a single paper run, including customer and balancing accounts.'
+}
+Table bns_ledger_journal [headercolor: #0B6E79] {
+  journal_id "NUMBER" [pk, increment, not null, note: 'Primary key (identity, starts at 1001; seed rows use explicit ids below 1000).']
+  paper_run_id "NUMBER" [not null, note: 'Owning simulation.']
+  event_key "VARCHAR2(120)" [not null, note: 'Unique business event key.']
+  event_type "VARCHAR2(32)" [not null, note: 'SEED / TRANSFER / TRADE / SETTLEMENT / REVERSAL. CHECK (event_type IN (\'SEED\', \'TRANSFER\', \'TRADE\', \'SETTLEMENT\', \'REVERSAL\'))']
+  status "VARCHAR2(16)" [not null, note: 'DRAFT / POSTED. CHECK (status IN (\'DRAFT\', \'POSTED\'))']
+  effective_at "TIMESTAMP" [not null, note: 'Accounting event time.']
+  reversal_of_id "NUMBER" [note: 'Original journal, when reversed.']
+  posted_at "TIMESTAMP" [note: 'Commit time.']
+  created_at "TIMESTAMP" [not null, default: `SYS_EXTRACT_UTC(SYSTIMESTAMP)`, note: 'UTC creation timestamp.']
+  indexes {
+    (paper_run_id, event_key) [unique, name: 'uq_bns_ledger_journal_paper_run_id_event_key']
+  }
+  Note: 'Accounts & ledger | MVP | v1.0 (changed) | Immutable balanced accounting event after posting.'
+}
+Table bns_ledger_entry [headercolor: #0B6E79] {
+  ledger_entry_id "NUMBER" [pk, increment, not null, note: 'Primary key (identity, starts at 1001; seed rows use explicit ids below 1000).']
+  journal_id "NUMBER" [not null, note: 'Header.']
+  ledger_account_id "NUMBER" [not null, note: 'Account affected.']
+  line_no "NUMBER(10)" [not null, note: 'Line ordering within journal.']
+  side "VARCHAR2(8)" [not null, note: 'DEBIT / CREDIT. CHECK (side IN (\'DEBIT\', \'CREDIT\'))']
+  amount "NUMBER(15,2)" [not null, note: 'Strictly positive exact amount.']
+  created_at "TIMESTAMP" [not null, default: `SYS_EXTRACT_UTC(SYSTIMESTAMP)`, note: 'UTC creation timestamp.']
+  indexes {
+    (journal_id, line_no) [unique, name: 'uq_bns_ledger_entry_journal_id_line_no']
+  }
+  Note: 'Accounts & ledger | MVP | v1.0 (changed) | Debit or credit line within a journal.'
+}
+Table bns_paper_transfer [headercolor: #0B6E79] {
+  paper_transfer_id "NUMBER" [pk, increment, not null, note: 'Primary key (identity, starts at 1001; seed rows use explicit ids below 1000).']
+  cash_account_id "NUMBER" [not null, note: 'Affected paper cash.']
+  idempotency_key "VARCHAR2(120)" [not null, note: 'Stable request identifier.']
+  direction "VARCHAR2(12)" [not null, note: 'TOP_UP / WITHDRAW. CHECK (direction IN (\'TOP_UP\', \'WITHDRAW\'))']
+  amount "NUMBER(15,2)" [not null, note: 'Strictly positive.']
+  status "VARCHAR2(24)" [not null, note: 'REQUESTED / COMPLETED / FAILED. CHECK (status IN (\'REQUESTED\', \'COMPLETED\', \'FAILED\'))']
+  journal_id "NUMBER" [unique, note: 'Posted accounting result.']
+  simulated_bank_label "VARCHAR2(200)" [not null, note: 'For example wondr demo wallet; never a real account credential.']
+  failure_code "VARCHAR2(40)" [note: 'Structured failure reason.']
+  failure_message "VARCHAR2(400)" [note: 'Customer-safe failure explanation.']
+  failed_at "TIMESTAMP" [note: 'Failure time.']
+  completed_at "TIMESTAMP" [note: 'Completion time.']
+  created_at "TIMESTAMP" [not null, default: `SYS_EXTRACT_UTC(SYSTIMESTAMP)`, note: 'UTC creation timestamp.']
+  indexes {
+    (cash_account_id, idempotency_key) [unique, name: 'uq_bns_paper_transfer_cash_account_id_idempotency_key']
+  }
+  Note: 'Accounts & ledger | MVP | v1.0 (changed) | Simulated top-up or withdrawal with an explicit fictional source/destination.'
+}
+Table bns_position [headercolor: #0B6E79] {
+  position_id "NUMBER" [pk, increment, not null, note: 'Primary key (identity, starts at 1001; seed rows use explicit ids below 1000).']
+  paper_run_id "NUMBER" [not null, note: 'Simulation.']
+  instrument_id "NUMBER" [not null, note: 'Security.']
+  total_quantity "NUMBER(19)" [not null, note: 'Executed holding quantity.']
+  settled_quantity "NUMBER(19)" [not null, note: 'Settled holding quantity.']
+  cost_basis "NUMBER(15,2)" [not null, note: 'Remaining acquisition cost under documented average-cost policy.']
+  realized_pnl "NUMBER(15,2)" [not null, note: 'Cumulative realized profit/loss.']
+  version "NUMBER(19)" [not null, default: `0`, note: 'Concurrency version.']
+  as_of "TIMESTAMP" [not null, note: 'Projection time.']
+  created_at "TIMESTAMP" [not null, default: `SYS_EXTRACT_UTC(SYSTIMESTAMP)`, note: 'UTC creation timestamp.']
+  indexes {
+    (paper_run_id, instrument_id) [unique, name: 'uq_bns_position_paper_run_id_instrument_id']
+  }
+  Note: 'Portfolio | MVP | v1.0 (changed) | Rebuildable holding projection for a paper run and security.'
+}
+Table bns_portfolio_snapshot [headercolor: #B3661B] {
+  snapshot_id "NUMBER" [pk, increment, not null, note: 'Primary key (identity, starts at 1001; seed rows use explicit ids below 1000).']
+  paper_run_id "NUMBER" [not null, note: 'Simulation.']
+  as_of "TIMESTAMP" [not null, note: 'Valuation time.']
+  valuation_currency "VARCHAR2(3)" [not null, note: 'Initial scope account base currency. CHECK (valuation_currency IN (\'IDR\'))']
+  cash_value "NUMBER(15,2)" [not null, note: 'Cash component under declared method.']
+  securities_value "NUMBER(15,2)" [not null, note: 'Sum of snapshot holding values.']
+  method_version "VARCHAR2(60)" [not null, note: 'Calculation policy and rounding.']
+  created_at "TIMESTAMP" [not null, default: `SYS_EXTRACT_UTC(SYSTIMESTAMP)`, note: 'UTC creation timestamp.']
+  indexes {
+    (paper_run_id, as_of) [unique, name: 'uq_bns_portfolio_snapshot_paper_run_id_as_of']
+  }
+  Note: 'Portfolio | PILOT | v1.0 | Historical valuation summary with source timing.'
+}
+Table bns_snapshot_holding [headercolor: #B3661B] {
+  snapshot_holding_id "NUMBER" [pk, increment, not null, note: 'Primary key (identity, starts at 1001; seed rows use explicit ids below 1000).']
+  snapshot_id "NUMBER" [not null, note: 'Parent valuation.']
+  instrument_id "NUMBER" [not null, note: 'Security.']
+  quote_id "NUMBER" [note: 'Valuation source; null only for explicitly unavailable valuation.']
+  quantity "NUMBER(19)" [not null, note: 'Position at valuation time.']
+  market_value "NUMBER(15,2)" [note: 'Null when missing; never silently zero.']
+  cost_basis "NUMBER(15,2)" [not null, note: 'Cost at snapshot time.']
+  created_at "TIMESTAMP" [not null, default: `SYS_EXTRACT_UTC(SYSTIMESTAMP)`, note: 'UTC creation timestamp.']
+  indexes {
+    (snapshot_id, instrument_id) [unique, name: 'uq_bns_snapshot_holding_snapshot_id_instrument_id']
+  }
+  Note: 'Portfolio | PILOT | v1.0 | Security-level detail behind a historical valuation.'
+}
+Table bns_fee_schedule [headercolor: #0B6E79] {
+  fee_schedule_id "NUMBER" [pk, increment, not null, note: 'Primary key (identity, starts at 1001; seed rows use explicit ids below 1000).']
+  name "VARCHAR2(200)" [not null, note: 'Policy name.']
+  version "NUMBER(10)" [not null, note: 'Policy version.']
+  currency "VARCHAR2(3)" [not null, note: 'Fee currency. CHECK (currency IN (\'IDR\'))']
+  rules "VARCHAR2(4000)" [not null, note: 'Validated fee components, rate bases and rounding.']
+  effective_from "TIMESTAMP" [not null, note: 'Start of validity.']
+  created_at "TIMESTAMP" [not null, default: `SYS_EXTRACT_UTC(SYSTIMESTAMP)`, note: 'UTC creation timestamp.']
+  indexes {
+    (name, version) [unique, name: 'uq_bns_fee_schedule_name_version']
+  }
+  Note: 'Orders & execution | MVP | v1.0 (changed) | Versioned simulation fee policy; not a claim about current broker charges.'
+}
+Table bns_trade_order [headercolor: #0B6E79] {
+  order_id "NUMBER" [pk, increment, not null, note: 'Primary key (identity, starts at 1001; seed rows use explicit ids below 1000).']
+  account_id "NUMBER" [not null, note: 'Owner account.']
+  paper_run_id "NUMBER" [note: 'Required for PAPER; forbidden for LIVE.']
+  instrument_id "NUMBER" [not null, note: 'Security.']
+  instrument_rule_id "NUMBER" [not null, note: 'Rule version at submission.']
+  fee_schedule_id "NUMBER" [not null, note: 'Fee version.']
+  client_order_key "VARCHAR2(120)" [not null, note: 'Idempotent order request key.']
+  side "VARCHAR2(4)" [not null, note: 'BUY / SELL. CHECK (side IN (\'BUY\', \'SELL\'))']
+  order_type "VARCHAR2(16)" [not null, note: 'LIMIT in v1. CHECK (order_type IN (\'LIMIT\'))']
+  quantity "NUMBER(19)" [not null, note: 'Shares; positive and multiple of lot size.']
+  limit_price "NUMBER(15,2)" [not null, note: 'Positive limit price.']
+  status "VARCHAR2(32)" [not null, note: 'QUEUED / PENDING_ACK / WORKING / PARTIALLY_FILLED / FILLED / CANCELED / REJECTED / EXPIRED / UNKNOWN (projection of order_event). CHECK (status IN (\'QUEUED\', \'PENDING_ACK\', \'WORKING\', \'PARTIALLY_FILLED\', \'FILLED\', \'CANCELED\', \'REJECTED\', \'EXPIRED\', \'UNKNOWN\'))']
+  submitted_at "TIMESTAMP" [note: 'Submission time.']
+  version "NUMBER(19)" [not null, default: `0`, note: 'Optimistic concurrency version.']
+  time_in_force "VARCHAR2(8)" [not null, default: `'DAY'`, note: 'DAY only in v1.1. CHECK (time_in_force IN (\'DAY\'))']
+  session_id "NUMBER" [not null, note: 'Intended execution session. An after-close order belongs to the next eligible session.']
+  expires_at "TIMESTAMP" [not null, note: 'Expiry derived from that session\'s order-validity policy.']
+  queued_at "TIMESTAMP" [note: 'When the order was queued outside an eligible phase.']
+  cancel_requested_at "TIMESTAMP" [note: 'Cancellation request time, tracked separately from status.']
+  terminal_reason_code "VARCHAR2(40)" [note: 'Reason for rejection, cancellation or expiry.']
+  uncertain_since "TIMESTAMP" [note: 'Start of an unresolved (UNKNOWN) outcome.']
+  last_confirmed_status "VARCHAR2(32)" [note: 'Last confirmed state while UNKNOWN.']
+  uncertainty_reason_code "VARCHAR2(40)" [note: 'Why the outcome is uncertain.']
+  created_at "TIMESTAMP" [not null, default: `SYS_EXTRACT_UTC(SYSTIMESTAMP)`, note: 'UTC creation timestamp.']
+  indexes {
+    (client_order_key, account_id) [unique, name: 'uq_bns_trade_order_client_order_key_account_id']
+  }
+  Note: 'Orders & execution | MVP | v1.0 (changed) | Customer order intent plus current workflow projection.'
+}
+Table bns_order_event [headercolor: #0B6E79] {
+  order_event_id "NUMBER" [pk, increment, not null, note: 'Primary key (identity, starts at 1001; seed rows use explicit ids below 1000).']
+  order_id "NUMBER" [not null, note: 'Order.']
+  event_key "VARCHAR2(120)" [not null, note: 'Unique local or upstream event identifier.']
+  sequence_no "NUMBER(19)" [not null, note: 'Order-local sequence.']
+  event_type "VARCHAR2(32)" [not null, note: 'SUBMITTED / ACK / QUEUED / DISPATCHED / PARTIAL_FILL / FILL / CANCEL_REQUESTED / CANCEL_CONFIRMED / CANCEL_REJECTED / REJECTED / EXPIRED / STATUS_UNCERTAIN / STATUS_RECONCILED. CHECK (event_type IN (\'SUBMITTED\', \'ACK\', \'QUEUED\', \'DISPATCHED\', \'PARTIAL_FILL\', \'FILL\', \'CANCEL_REQUESTED\', \'CANCEL_CONFIRMED\', \'CANCEL_REJECTED\', \'REJECTED\', \'EXPIRED\', \'STATUS_UNCERTAIN\', \'STATUS_RECONCILED\'))']
+  occurred_at "TIMESTAMP" [not null, note: 'Event time.']
+  reason_code "VARCHAR2(120)" [note: 'Structured reason.']
+  payload "VARCHAR2(4000)" [not null, note: 'Redacted event detail and request hash when relevant.']
+  created_at "TIMESTAMP" [not null, default: `SYS_EXTRACT_UTC(SYSTIMESTAMP)`, note: 'UTC creation timestamp.']
+  indexes {
+    (order_id, event_key) [unique, name: 'uq_bns_order_event_order_id_event_key']
+    (order_id, sequence_no) [unique, name: 'uq_bns_order_event_order_id_sequence_no']
+  }
+  Note: 'Orders & execution | MVP | v1.0 (changed) | Append-only order-state history, including rejection and uncertainty.'
+}
+Table bns_execution_fill [headercolor: #0B6E79] {
+  fill_id "NUMBER" [pk, increment, not null, note: 'Primary key (identity, starts at 1001; seed rows use explicit ids below 1000).']
+  order_id "NUMBER" [not null, note: 'Executed order.']
+  execution_key "VARCHAR2(120)" [not null, note: 'Stable execution identifier.']
+  quantity "NUMBER(19)" [not null, note: 'Strictly positive filled shares.']
+  price "NUMBER(15,2)" [not null, note: 'Strictly positive execution price.']
+  executed_at "TIMESTAMP" [not null, note: 'Execution time.']
+  quote_id "NUMBER" [note: 'Required source in simulator; external evidence for LIVE.']
+  trade_journal_id "NUMBER" [unique, note: 'Paper execution journal; null for imported LIVE records.']
+  created_at "TIMESTAMP" [not null, default: `SYS_EXTRACT_UTC(SYSTIMESTAMP)`, note: 'UTC creation timestamp.']
+  indexes {
+    (order_id, execution_key) [unique, name: 'uq_bns_execution_fill_order_id_execution_key']
+  }
+  Note: 'Orders & execution | MVP | v1.0 (changed) | One actual simulated execution, or a future imported broker execution.'
+}
+Table bns_fill_charge [headercolor: #0B6E79] {
+  fill_charge_id "NUMBER" [pk, increment, not null, note: 'Primary key (identity, starts at 1001; seed rows use explicit ids below 1000).']
+  fill_id "NUMBER" [not null, note: 'Parent fill.']
+  charge_code "VARCHAR2(32)" [not null, note: 'BROKER / EXCHANGE / TAX / OTHER simulated component. CHECK (charge_code IN (\'BROKER\', \'EXCHANGE\', \'TAX\', \'OTHER\'))']
+  currency "VARCHAR2(3)" [not null, note: 'Charge currency. CHECK (currency IN (\'IDR\'))']
+  amount "NUMBER(15,2)" [not null, note: 'Nonnegative charge.']
+  calculation_detail "VARCHAR2(4000)" [not null, note: 'Rate, base, rounding and rule reference.']
+  created_at "TIMESTAMP" [not null, default: `SYS_EXTRACT_UTC(SYSTIMESTAMP)`, note: 'UTC creation timestamp.']
+  indexes {
+    (fill_id, charge_code) [unique, name: 'uq_bns_fill_charge_fill_id_charge_code']
+  }
+  Note: 'Orders & execution | MVP | v1.0 (changed) | Breakdown of simulated fees for a fill.'
+}
+Table bns_order_reservation [headercolor: #0B6E79] {
+  order_reservation_id "NUMBER" [pk, increment, not null, note: 'Primary key (identity, starts at 1001; seed rows use explicit ids below 1000).']
+  order_id "NUMBER" [not null, unique, note: 'One reservation record per initial-scope order.']
+  cash_account_id "NUMBER" [note: 'Present for BUY.']
+  position_id "NUMBER" [note: 'Present for SELL.']
+  reserved_cash "NUMBER(15,2)" [not null, note: 'Nonnegative remaining cash hold.']
+  reserved_quantity "NUMBER(19)" [not null, note: 'Nonnegative remaining share hold.']
+  status "VARCHAR2(16)" [not null, note: 'ACTIVE / RELEASED. CHECK (status IN (\'ACTIVE\', \'RELEASED\'))']
+  version "NUMBER(19)" [not null, default: `0`, note: 'Concurrency version.']
+  created_at "TIMESTAMP" [not null, default: `SYS_EXTRACT_UTC(SYSTIMESTAMP)`, note: 'UTC creation timestamp.']
+  Note: 'Orders & execution | MVP | v1.0 (changed) | Cash or shares held against an open paper order.'
+}
+Table bns_trade_settlement [headercolor: #0B6E79] {
+  trade_settlement_id "NUMBER" [pk, increment, not null, note: 'Primary key (identity, starts at 1001; seed rows use explicit ids below 1000).']
+  fill_id "NUMBER" [not null, unique, note: 'Execution being settled.']
+  due_session_id "NUMBER" [not null, note: 'Expected settlement business date.']
+  status "VARCHAR2(24)" [not null, note: 'PENDING / SETTLED / FAILED. CHECK (status IN (\'PENDING\', \'SETTLED\', \'FAILED\'))']
+  settled_at "TIMESTAMP" [note: 'Actual settlement time.']
+  settlement_journal_id "NUMBER" [unique, note: 'Paper settlement journal.']
+  created_at "TIMESTAMP" [not null, default: `SYS_EXTRACT_UTC(SYSTIMESTAMP)`, note: 'UTC creation timestamp.']
+  Note: 'Orders & execution | MVP | v1.0 (changed) | Settlement obligation per fill in the initial simulation.'
+}
+Table bns_generated_document [headercolor: #0B6E79] {
+  generated_document_id "NUMBER" [pk, increment, not null, note: 'Primary key (identity, starts at 1001; seed rows use explicit ids below 1000).']
+  account_id "NUMBER" [not null, note: 'Account.']
+  paper_run_id "NUMBER" [note: 'Simulation run.']
+  document_type "VARCHAR2(20)" [not null, note: 'Type. CHECK (document_type IN (\'TRADE_CONFIRMATION\', \'MONTHLY_STATEMENT\'))']
+  order_id "NUMBER" [note: 'Order for confirmations.']
+  period_start "DATE" [note: 'Statement period start.']
+  period_end "DATE" [note: 'Statement period end.']
+  version_no "NUMBER(10)" [not null, note: 'Version.']
+  template_version "VARCHAR2(30)" [not null, note: 'Template.']
+  data_cutoff_at "TIMESTAMP" [not null, note: 'Data cutoff.']
+  status "VARCHAR2(12)" [not null, note: 'Status. CHECK (status IN (\'PENDING\', \'GENERATED\', \'FAILED\', \'SUPERSEDED\'))']
+  storage_key "VARCHAR2(500)" [note: 'Protected object key.']
+  sha256 "VARCHAR2(64)" [note: 'Content digest.']
+  supersedes_document_id "NUMBER" [note: 'Earlier version replaced.']
+  is_simulated "NUMBER(1)" [not null, default: `1`, note: '1 = visibly labelled simulated. CHECK (is_simulated IN (0, 1))']
+  created_at "TIMESTAMP" [not null, default: `SYS_EXTRACT_UTC(SYSTIMESTAMP)`, note: 'UTC creation timestamp.']
+  Note: 'Generated documents | MVP | v1.1 (new) | Generated trade confirmation or monthly statement (labelled simulated for paper).'
+}
+Table bns_document_generation_event [headercolor: #0B6E79] {
+  document_generation_event_id "NUMBER" [pk, increment, not null, note: 'Primary key (identity, starts at 1001; seed rows use explicit ids below 1000).']
+  generated_document_id "NUMBER" [not null, note: 'Document.']
+  attempt_no "NUMBER(10)" [not null, note: 'Attempt.']
+  event_type "VARCHAR2(10)" [not null, note: 'Event. CHECK (event_type IN (\'REQUESTED\', \'STARTED\', \'SUCCEEDED\', \'FAILED\'))']
+  occurred_at "TIMESTAMP" [not null, note: 'Time.']
+  error_code "VARCHAR2(40)" [note: 'Error code.']
+  error_detail_redacted "VARCHAR2(1000)" [note: 'Redacted error.']
+  created_at "TIMESTAMP" [not null, default: `SYS_EXTRACT_UTC(SYSTIMESTAMP)`, note: 'UTC creation timestamp.']
+  indexes {
+    (generated_document_id, attempt_no, event_type) [unique, name: 'uq_bns_document_generation_event_generated_document_id_attempt_no_event_type']
+  }
+  Note: 'Generated documents | MVP | v1.1 (new) | Append-only generation and retry history of a generated document.'
+}
+Table bns_public_profile [headercolor: #0B6E79] {
+  profile_id "NUMBER" [pk, increment, not null, note: 'Primary key (identity, starts at 1001; seed rows use explicit ids below 1000).']
+  user_id "NUMBER" [not null, unique, note: 'Private owner mapping.']
+  handle "VARCHAR2(40)" [not null, unique, note: 'Case-normalized public handle.']
+  display_name "VARCHAR2(80)" [not null, note: 'Public name.']
+  bio "VARCHAR2(4000)" [note: 'Public biography.']
+  badge_type "VARCHAR2(24)" [not null, note: 'NONE / OFFICIAL / APPROVED_ANALYST. CHECK (badge_type IN (\'NONE\', \'OFFICIAL\', \'APPROVED_ANALYST\'))']
+  badge_verified_by_user_id "NUMBER" [note: 'Internal approver.']
+  created_at "TIMESTAMP" [not null, default: `SYS_EXTRACT_UTC(SYSTIMESTAMP)`, note: 'UTC creation timestamp.']
+  Note: 'Community | MVP | v1.0 | Public-facing identity separated from financial details.'
+}
+Table bns_community_post [headercolor: #0B6E79] {
+  post_id "NUMBER" [pk, increment, not null, note: 'Primary key (identity, starts at 1001; seed rows use explicit ids below 1000).']
+  author_profile_id "NUMBER" [not null, note: 'Author.']
+  parent_post_id "NUMBER" [note: 'Null for root; otherwise a reply.']
+  status "VARCHAR2(24)" [not null, note: 'DRAFT / HELD_FOR_REVIEW / PUBLISHED / HIDDEN / REMOVED. CHECK (status IN (\'DRAFT\', \'HELD_FOR_REVIEW\', \'PUBLISHED\', \'HIDDEN\', \'REMOVED\'))']
+  published_at "TIMESTAMP" [note: 'First publication.']
+  current_revision_no "NUMBER(10)" [note: 'Latest approved/displayed revision; null only while creating a draft.']
+  created_at "TIMESTAMP" [not null, default: `SYS_EXTRACT_UTC(SYSTIMESTAMP)`, note: 'UTC creation timestamp.']
+  Note: 'Community | MVP | v1.0 (changed) | Common content record for posts and replies; one table enforces moderation targets.'
+}
+Table bns_post_revision [headercolor: #0B6E79] {
+  post_revision_id "NUMBER" [pk, increment, not null, note: 'Primary key (identity, starts at 1001; seed rows use explicit ids below 1000).']
+  post_id "NUMBER" [not null, note: 'Parent content.']
+  revision_no "NUMBER(10)" [not null, note: 'Monotonic version.']
+  body "VARCHAR2(4000)" [not null, note: 'User content, treated as untrusted input.']
+  thesis "VARCHAR2(4000)" [note: 'Optional structured thesis.']
+  risk_statement "VARCHAR2(4000)" [note: 'Declared risks.']
+  conflict_disclosure "VARCHAR2(4000)" [not null, note: 'Declared sponsorship/holding conflict or none declared.']
+  edited_by_user_id "NUMBER" [not null, note: 'Editor.']
+  title "VARCHAR2(200)" [note: 'Optional post title.']
+  evidence_text "VARCHAR2(4000)" [note: 'Evidence offered for the thesis.']
+  investment_horizon "VARCHAR2(200)" [note: 'Stated time horizon.']
+  is_sponsored "NUMBER(1)" [not null, default: `0`, note: '1 when the post is sponsored. CHECK (is_sponsored IN (0, 1))']
+  sponsor_name "VARCHAR2(200)" [note: 'Sponsor identity; required when sponsored.']
+  created_at "TIMESTAMP" [not null, default: `SYS_EXTRACT_UTC(SYSTIMESTAMP)`, note: 'UTC creation timestamp.']
+  indexes {
+    (post_id, revision_no) [unique, name: 'uq_bns_post_revision_post_id_revision_no']
+  }
+  Note: 'Community | MVP | v1.0 (changed) | Versioned content, evidence and conflict disclosure.'
+}
+Table bns_post_instrument [headercolor: #0B6E79] {
+  post_instrument_id "NUMBER" [pk, increment, not null, note: 'Primary key (identity, starts at 1001; seed rows use explicit ids below 1000).']
+  post_id "NUMBER" [not null, note: 'Post.']
+  instrument_id "NUMBER" [not null, note: 'Tagged instrument.']
+  created_at "TIMESTAMP" [not null, default: `SYS_EXTRACT_UTC(SYSTIMESTAMP)`, note: 'UTC creation timestamp.']
+  indexes {
+    (post_id, instrument_id) [unique, name: 'uq_bns_post_instrument_post_id_instrument_id']
+  }
+  Note: 'Community | MVP | v1.0 | Many-to-many ticker tagging.'
+}
+Table bns_post_attachment [headercolor: #B3661B] {
+  post_attachment_id "NUMBER" [pk, increment, not null, note: 'Primary key (identity, starts at 1001; seed rows use explicit ids below 1000).']
+  post_revision_id "NUMBER" [not null, note: 'Version containing attachment.']
+  storage_key "VARCHAR2(500)" [not null, note: 'Private object-store key.']
+  mime_type "VARCHAR2(120)" [not null, note: 'Validated content type.']
+  sha256 "VARCHAR2(64)" [not null, note: 'Content digest.']
+  scan_status "VARCHAR2(16)" [not null, note: 'PENDING / CLEAN / BLOCKED. CHECK (scan_status IN (\'PENDING\', \'CLEAN\', \'BLOCKED\'))']
+  created_at "TIMESTAMP" [not null, default: `SYS_EXTRACT_UTC(SYSTIMESTAMP)`, note: 'UTC creation timestamp.']
+  Note: 'Community | PILOT | v1.0 | Controlled uploaded media; no public raw storage credentials.'
+}
+Table bns_post_reaction [headercolor: #0B6E79] {
+  post_reaction_id "NUMBER" [pk, increment, not null, note: 'Primary key (identity, starts at 1001; seed rows use explicit ids below 1000).']
+  profile_id "NUMBER" [not null, note: 'Reacting profile.']
+  post_id "NUMBER" [not null, note: 'Target.']
+  reaction_type "VARCHAR2(16)" [not null, note: 'LIKE / USEFUL. CHECK (reaction_type IN (\'LIKE\', \'USEFUL\'))']
+  created_at "TIMESTAMP" [not null, default: `SYS_EXTRACT_UTC(SYSTIMESTAMP)`, note: 'UTC creation timestamp.']
+  indexes {
+    (profile_id, post_id) [unique, name: 'uq_bns_post_reaction_profile_id_post_id']
+  }
+  Note: 'Community | MVP | v1.0 | One reaction per profile and post in v1.'
+}
+Table bns_post_bookmark [headercolor: #0B6E79] {
+  post_bookmark_id "NUMBER" [pk, increment, not null, note: 'Primary key (identity, starts at 1001; seed rows use explicit ids below 1000).']
+  user_id "NUMBER" [not null, note: 'Owner.']
+  post_id "NUMBER" [not null, note: 'Saved post.']
+  created_at "TIMESTAMP" [not null, default: `SYS_EXTRACT_UTC(SYSTIMESTAMP)`, note: 'UTC creation timestamp.']
+  indexes {
+    (user_id, post_id) [unique, name: 'uq_bns_post_bookmark_user_id_post_id']
+  }
+  Note: 'Community | MVP | v1.0 | Private saved content.'
+}
+Table bns_profile_relation [headercolor: #0B6E79] {
+  profile_relation_id "NUMBER" [pk, increment, not null, note: 'Primary key (identity, starts at 1001; seed rows use explicit ids below 1000).']
+  actor_profile_id "NUMBER" [not null, note: 'Initiator.']
+  target_profile_id "NUMBER" [not null, note: 'Target.']
+  relation_type "VARCHAR2(8)" [not null, note: 'FOLLOW / BLOCK. CHECK (relation_type IN (\'FOLLOW\', \'BLOCK\'))']
+  created_at "TIMESTAMP" [not null, default: `SYS_EXTRACT_UTC(SYSTIMESTAMP)`, note: 'UTC creation timestamp.']
+  indexes {
+    (actor_profile_id, target_profile_id, relation_type) [unique, name: 'uq_bns_profile_relation_actor_profile_id_target_profile_id_relation_type']
+  }
+  Note: 'Community | MVP | v1.0 (changed) | Follow/block relationship with explicit actor and target.'
+}
+Table bns_community_topic [headercolor: #0B6E79] {
+  topic_id "NUMBER" [pk, increment, not null, note: 'Primary key (identity, starts at 1001; seed rows use explicit ids below 1000).']
+  slug "VARCHAR2(60)" [not null, unique, note: 'URL-safe key.']
+  name "VARCHAR2(200)" [not null, note: 'Topic name.']
+  description "VARCHAR2(4000)" [note: 'Topic description.']
+  status "VARCHAR2(8)" [not null, note: 'Status. CHECK (status IN (\'ACTIVE\', \'RETIRED\'))']
+  created_at "TIMESTAMP" [not null, default: `SYS_EXTRACT_UTC(SYSTIMESTAMP)`, note: 'UTC creation timestamp.']
+  Note: 'Community | MVP | v1.1 (new) | Governed discussion topic.'
+}
+Table bns_topic_follow [headercolor: #0B6E79] {
+  topic_follow_id "NUMBER" [pk, increment, not null, note: 'Primary key (identity, starts at 1001; seed rows use explicit ids below 1000).']
+  user_id "NUMBER" [not null, note: 'Follower.']
+  topic_id "NUMBER" [not null, note: 'Topic.']
+  created_at "TIMESTAMP" [not null, default: `SYS_EXTRACT_UTC(SYSTIMESTAMP)`, note: 'UTC creation timestamp.']
+  indexes {
+    (user_id, topic_id) [unique, name: 'uq_bns_topic_follow_user_id_topic_id']
+  }
+  Note: 'Community | MVP | v1.1 (new) | User follows a topic.'
+}
+Table bns_post_topic [headercolor: #0B6E79] {
+  post_topic_id "NUMBER" [pk, increment, not null, note: 'Primary key (identity, starts at 1001; seed rows use explicit ids below 1000).']
+  post_id "NUMBER" [not null, note: 'Post.']
+  topic_id "NUMBER" [not null, note: 'Topic.']
+  created_at "TIMESTAMP" [not null, default: `SYS_EXTRACT_UTC(SYSTIMESTAMP)`, note: 'UTC creation timestamp.']
+  indexes {
+    (post_id, topic_id) [unique, name: 'uq_bns_post_topic_post_id_topic_id']
+  }
+  Note: 'Community | MVP | v1.1 (new) | Topic tag on a post.'
+}
+Table bns_post_research_link [headercolor: #0B6E79] {
+  post_research_link_id "NUMBER" [pk, increment, not null, note: 'Primary key (identity, starts at 1001; seed rows use explicit ids below 1000).']
+  post_revision_id "NUMBER" [not null, note: 'Post revision.']
+  document_version_id "NUMBER" [not null, note: 'Research version.']
+  relationship_type "VARCHAR2(10)" [not null, note: 'Relationship. CHECK (relationship_type IN (\'SUPPORTS\', \'DISCUSSES\', \'DISPUTES\'))']
+  created_at "TIMESTAMP" [not null, default: `SYS_EXTRACT_UTC(SYSTIMESTAMP)`, note: 'UTC creation timestamp.']
+  indexes {
+    (post_revision_id, document_version_id) [unique, name: 'uq_bns_post_research_link_post_revision_id_document_version_id']
+  }
+  Note: 'Community | MVP | v1.1 (new) | Link from a post revision to the exact research version discussed.'
+}
+Table bns_content_report [headercolor: #0B6E79] {
+  report_id "NUMBER" [pk, increment, not null, note: 'Primary key (identity, starts at 1001; seed rows use explicit ids below 1000).']
+  reporter_user_id "NUMBER" [not null, note: 'Reporter.']
+  post_revision_id "NUMBER" [not null, note: 'Exact reported content version.']
+  reason_code "VARCHAR2(32)" [not null, note: 'MISLEADING / SPAM / GUARANTEED_PROFIT / MANIPULATION / SUSPECTED_INSIDER_INFORMATION / ABUSE / IMPERSONATION / OTHER. CHECK (reason_code IN (\'MISLEADING\', \'SPAM\', \'GUARANTEED_PROFIT\', \'MANIPULATION\', \'SUSPECTED_INSIDER_INFORMATION\', \'ABUSE\', \'IMPERSONATION\', \'OTHER\'))']
+  detail "VARCHAR2(4000)" [note: 'Private report evidence.']
+  status "VARCHAR2(24)" [not null, note: 'OPEN / REVIEWING / RESOLVED / DISMISSED. CHECK (status IN (\'OPEN\', \'REVIEWING\', \'RESOLVED\', \'DISMISSED\'))']
+  created_at "TIMESTAMP" [not null, default: `SYS_EXTRACT_UTC(SYSTIMESTAMP)`, note: 'UTC creation timestamp.']
+  Note: 'Moderation | MVP | v1.0 (changed) | Customer report on a post or reply.'
+}
+Table bns_automated_content_flag [headercolor: #0B6E79] {
+  automated_flag_id "NUMBER" [pk, increment, not null, note: 'Primary key (identity, starts at 1001; seed rows use explicit ids below 1000).']
+  post_revision_id "NUMBER" [not null, note: 'Screened revision.']
+  detector_code "VARCHAR2(60)" [not null, note: 'Detector.']
+  detector_version "VARCHAR2(30)" [not null, note: 'Detector version.']
+  reason_code "VARCHAR2(32)" [not null, note: 'Reason. CHECK (reason_code IN (\'MISLEADING\', \'SPAM\', \'GUARANTEED_PROFIT\', \'MANIPULATION\', \'SUSPECTED_INSIDER_INFORMATION\', \'ABUSE\', \'IMPERSONATION\', \'OTHER\'))']
+  score "NUMBER(5,4)" [note: 'Detector score 0–1. CHECK (score IS NULL OR score BETWEEN 0 AND 1)']
+  evidence_redacted "VARCHAR2(4000)" [not null, note: 'Redacted evidence (validated JSON).']
+  detected_at "TIMESTAMP" [not null, note: 'Detection time.']
+  created_at "TIMESTAMP" [not null, default: `SYS_EXTRACT_UTC(SYSTIMESTAMP)`, note: 'UTC creation timestamp.']
+  Note: 'Moderation | MVP | v1.1 (new) | Append-only automated screening evidence for a post revision.'
+}
+Table bns_moderation_action [headercolor: #0B6E79] {
+  moderation_action_id "NUMBER" [pk, increment, not null, note: 'Primary key (identity, starts at 1001; seed rows use explicit ids below 1000).']
+  post_revision_id "NUMBER" [not null, note: 'Reviewed content.']
+  report_id "NUMBER" [note: 'Optional originating report.']
+  moderator_user_id "NUMBER" [note: 'Authorized human decision maker; required when actor_type = HUMAN.']
+  action "VARCHAR2(24)" [not null, note: 'KEEP / HIDE / REMOVE / WARN / RESTRICT. CHECK (action IN (\'KEEP\', \'HIDE\', \'REMOVE\', \'WARN\', \'RESTRICT\'))']
+  reason "VARCHAR2(4000)" [not null, note: 'Decision rationale.']
+  actor_type "VARCHAR2(8)" [not null, note: 'Who decided. CHECK (actor_type IN (\'HUMAN\', \'SYSTEM\'))']
+  policy_version "VARCHAR2(30)" [note: 'Approved policy version for automated enforcement.']
+  automated_flag_id "NUMBER" [note: 'Screening evidence behind a SYSTEM action.']
+  appeal_case_id "NUMBER" [note: 'Appeal proceeding that produced this outcome.']
+  supersedes_action_id "NUMBER" [note: 'Earlier decision reviewed or replaced.']
+  created_at "TIMESTAMP" [not null, default: `SYS_EXTRACT_UTC(SYSTIMESTAMP)`, note: 'UTC creation timestamp.']
+  Note: 'Moderation | MVP | v1.0 (changed) | Recorded decision and enforcement on reported or proactively found content.'
+}
+Table bns_user_restriction_event [headercolor: #0B6E79] {
+  restriction_event_id "NUMBER" [pk, increment, not null, note: 'Primary key (identity, starts at 1001; seed rows use explicit ids below 1000).']
+  subject_user_id "NUMBER" [not null, note: 'Restricted user.']
+  actor_user_id "NUMBER" [note: 'Human actor.']
+  actor_type "VARCHAR2(8)" [not null, note: 'Actor kind. CHECK (actor_type IN (\'HUMAN\', \'SYSTEM\'))']
+  action "VARCHAR2(8)" [not null, note: 'GRANT starts a restriction; REVOKE ends one. CHECK (action IN (\'GRANT\', \'REVOKE\'))']
+  restriction_scope "VARCHAR2(16)" [not null, note: 'Scope. CHECK (restriction_scope IN (\'POSTING\', \'COMMENTING\', \'ACCOUNT_ACCESS\'))']
+  starts_at "TIMESTAMP" [not null, note: 'Start.']
+  ends_at "TIMESTAMP" [note: 'End; null = until revoked.']
+  reason "VARCHAR2(400)" [not null, note: 'Reason.']
+  source_action_id "NUMBER" [note: 'Moderation decision behind it.']
+  revokes_event_id "NUMBER" [note: 'GRANT being revoked.']
+  policy_version "VARCHAR2(30)" [note: 'Policy for SYSTEM actions.']
+  created_at "TIMESTAMP" [not null, default: `SYS_EXTRACT_UTC(SYSTIMESTAMP)`, note: 'UTC creation timestamp.']
+  Note: 'Moderation | MVP | v1.1 (new) | Append-only grant or revoke of a time-bound user restriction.'
+}
+Table bns_research_document [headercolor: #0B6E79] {
+  document_id "NUMBER" [pk, increment, not null, note: 'Primary key (identity, starts at 1001; seed rows use explicit ids below 1000).']
+  title "VARCHAR2(200)" [not null, note: 'Document title.']
+  publisher "VARCHAR2(200)" [not null, note: 'Publisher name.']
+  canonical_url "VARCHAR2(500)" [note: 'Source URL.']
+  access_class "VARCHAR2(24)" [not null, note: 'PUBLIC / ENTITLED / INTERNAL. CHECK (access_class IN (\'PUBLIC\', \'ENTITLED\', \'INTERNAL\'))']
+  license_reference "VARCHAR2(500)" [not null, note: 'Approved usage basis.']
+  status "VARCHAR2(24)" [not null, note: 'DRAFT / APPROVED / WITHDRAWN. CHECK (status IN (\'DRAFT\', \'APPROVED\', \'WITHDRAWN\'))']
+  document_type "VARCHAR2(16)" [not null, note: 'Research document type. CHECK (document_type IN (\'TRADING_IDEA\', \'MARKET_BRIEF\', \'COMPANY\', \'SECTOR\', \'DISCLOSURE\', \'EDUCATION\'))']
+  created_at "TIMESTAMP" [not null, default: `SYS_EXTRACT_UTC(SYSTIMESTAMP)`, note: 'UTC creation timestamp.']
+  Note: 'Research | MVP | v1.0 (changed) | Research/disclosure identity and access policy.'
+}
+Table bns_document_version [headercolor: #0B6E79] {
+  document_version_id "NUMBER" [pk, increment, not null, note: 'Primary key (identity, starts at 1001; seed rows use explicit ids below 1000).']
+  document_id "NUMBER" [not null, note: 'Parent.']
+  version_no "NUMBER(10)" [not null, note: 'Version number.']
+  published_at "TIMESTAMP" [note: 'Publication time; null until published.']
+  reporting_period "VARCHAR2(48)" [note: 'Financial period, if relevant.']
+  storage_key "VARCHAR2(500)" [not null, note: 'Protected source object.']
+  sha256 "VARCHAR2(64)" [not null, note: 'Source hash.']
+  approved_by_user_id "NUMBER" [note: 'Internal reviewer.']
+  workflow_status "VARCHAR2(20)" [not null, note: 'Projection of research_workflow_event. CHECK (workflow_status IN (\'DRAFT\', \'IN_REVIEW\', \'CHANGES_REQUESTED\', \'APPROVED\', \'PUBLISHED\', \'WITHDRAWN\', \'ARCHIVED\', \'SUPERSEDED\'))']
+  scheduled_publish_at "TIMESTAMP" [note: 'Planned publication time.']
+  archived_at "TIMESTAMP" [note: 'Archive time.']
+  created_at "TIMESTAMP" [not null, default: `SYS_EXTRACT_UTC(SYSTIMESTAMP)`, note: 'UTC creation timestamp.']
+  indexes {
+    (document_id, version_no) [unique, name: 'uq_bns_document_version_document_id_version_no']
+  }
+  Note: 'Research | MVP | v1.0 (changed) | Immutable version of source material.'
+}
+Table bns_document_chunk [headercolor: #0B6E79] {
+  chunk_id "NUMBER" [pk, increment, not null, note: 'Primary key (identity, starts at 1001; seed rows use explicit ids below 1000).']
+  document_version_id "NUMBER" [not null, note: 'Source version.']
+  chunk_no "NUMBER(10)" [not null, note: 'Stable passage number.']
+  page_or_section "VARCHAR2(500)" [not null, note: 'Human-readable source locator.']
+  text_content "VARCHAR2(4000)" [not null, note: 'Extracted passage.']
+  embedding_model "VARCHAR2(60)" [note: 'Model/version used.']
+  embedding_ref "VARCHAR2(500)" [note: 'Vector-store identifier or later pgvector column.']
+  created_at "TIMESTAMP" [not null, default: `SYS_EXTRACT_UTC(SYSTIMESTAMP)`, note: 'UTC creation timestamp.']
+  indexes {
+    (document_version_id, chunk_no) [unique, name: 'uq_bns_document_chunk_document_version_id_chunk_no']
+  }
+  Note: 'Research | MVP | v1.0 | Retrievable passage with exact location and embedding metadata.'
+}
+Table bns_document_instrument [headercolor: #0B6E79] {
+  document_instrument_id "NUMBER" [pk, increment, not null, note: 'Primary key (identity, starts at 1001; seed rows use explicit ids below 1000).']
+  document_id "NUMBER" [not null, note: 'Research.']
+  instrument_id "NUMBER" [not null, note: 'Security.']
+  created_at "TIMESTAMP" [not null, default: `SYS_EXTRACT_UTC(SYSTIMESTAMP)`, note: 'UTC creation timestamp.']
+  indexes {
+    (document_id, instrument_id) [unique, name: 'uq_bns_document_instrument_document_id_instrument_id']
+  }
+  Note: 'Research | MVP | v1.0 | Securities covered by research.'
+}
+Table bns_research_access_grant [headercolor: #B3661B] {
+  research_access_grant_id "NUMBER" [pk, increment, not null, note: 'Primary key (identity, starts at 1001; seed rows use explicit ids below 1000).']
+  user_id "NUMBER" [not null, note: 'Recipient.']
+  document_id "NUMBER" [not null, note: 'Authorized document.']
+  valid_from "TIMESTAMP" [not null, note: 'Access start.']
+  valid_until "TIMESTAMP" [note: 'Access end.']
+  revoked_at "TIMESTAMP" [note: 'Revocation.']
+  created_at "TIMESTAMP" [not null, default: `SYS_EXTRACT_UTC(SYSTIMESTAMP)`, note: 'UTC creation timestamp.']
+  Note: 'Research | PILOT | v1.0 | Explicit entitlement for restricted customer research.'
+}
+Table bns_research_author [headercolor: #0B6E79] {
+  author_id "NUMBER" [pk, increment, not null, note: 'Primary key (identity, starts at 1001; seed rows use explicit ids below 1000).']
+  user_id "NUMBER" [note: 'Internal user, if any.']
+  display_name "VARCHAR2(200)" [not null, note: 'Displayed name.']
+  organization "VARCHAR2(200)" [note: 'Organization.']
+  author_type "VARCHAR2(20)" [not null, note: 'Author type. CHECK (author_type IN (\'INTERNAL_ANALYST\', \'EXTERNAL_ANALYST\', \'EDITORIAL\'))']
+  credential_reference "VARCHAR2(200)" [note: 'Credential (e.g. licence) reference.']
+  credential_verified_at "TIMESTAMP" [note: 'Verification time; a displayed credential requires it.']
+  status "VARCHAR2(8)" [not null, note: 'Status. CHECK (status IN (\'ACTIVE\', \'INACTIVE\'))']
+  created_at "TIMESTAMP" [not null, default: `SYS_EXTRACT_UTC(SYSTIMESTAMP)`, note: 'UTC creation timestamp.']
+  Note: 'Research | MVP | v1.1 (new) | Internal or external research author.'
+}
+Table bns_document_author [headercolor: #0B6E79] {
+  document_author_id "NUMBER" [pk, increment, not null, note: 'Primary key (identity, starts at 1001; seed rows use explicit ids below 1000).']
+  document_version_id "NUMBER" [not null, note: 'Version.']
+  author_id "NUMBER" [not null, note: 'Author.']
+  author_order "NUMBER(10)" [not null, note: 'Credit order.']
+  contribution_role "VARCHAR2(10)" [not null, note: 'Role. CHECK (contribution_role IN (\'LEAD\', \'CO_AUTHOR\', \'REVIEWER\'))']
+  conflict_disclosure "VARCHAR2(4000)" [not null, note: 'Disclosure applicable to this version.']
+  created_at "TIMESTAMP" [not null, default: `SYS_EXTRACT_UTC(SYSTIMESTAMP)`, note: 'UTC creation timestamp.']
+  indexes {
+    (document_version_id, author_id) [unique, name: 'uq_bns_document_author_document_version_id_author_id']
+    (document_version_id, author_order) [unique, name: 'uq_bns_document_author_document_version_id_author_order']
+  }
+  Note: 'Research | MVP | v1.1 (new) | Author credit and conflict disclosure for one document version.'
+}
+Table bns_research_workflow_event [headercolor: #0B6E79] {
+  research_workflow_event_id "NUMBER" [pk, increment, not null, note: 'Primary key (identity, starts at 1001; seed rows use explicit ids below 1000).']
+  document_version_id "NUMBER" [not null, note: 'Version.']
+  actor_user_id "NUMBER" [not null, note: 'Actor.']
+  event_type "VARCHAR2(20)" [not null, note: 'Event. CHECK (event_type IN (\'DRAFT_CREATED\', \'SUBMITTED\', \'CHANGES_REQUESTED\', \'APPROVED\', \'PUBLISHED\', \'WITHDRAWN\', \'ARCHIVED\', \'SUPERSEDED\'))']
+  occurred_at "TIMESTAMP" [not null, note: 'Event time.']
+  reason "VARCHAR2(400)" [note: 'Reason or correction note.']
+  supersedes_version_id "NUMBER" [note: 'Version this correction replaces.']
+  created_at "TIMESTAMP" [not null, default: `SYS_EXTRACT_UTC(SYSTIMESTAMP)`, note: 'UTC creation timestamp.']
+  Note: 'Research | MVP | v1.1 (new) | Append-only research review and publication event.'
+}
+Table bns_trading_idea [headercolor: #0B6E79] {
+  trading_idea_id "NUMBER" [pk, increment, not null, note: 'Primary key (identity, starts at 1001; seed rows use explicit ids below 1000).']
+  document_version_id "NUMBER" [not null, note: 'Research version.']
+  instrument_id "NUMBER" [not null, note: 'Instrument.']
+  direction "VARCHAR2(4)" [not null, note: 'Direction. CHECK (direction IN (\'BUY\', \'SELL\'))']
+  currency "VARCHAR2(3)" [not null, note: 'Currency. CHECK (currency IN (\'IDR\'))']
+  entry_low "NUMBER(15,2)" [note: 'Entry range low.']
+  entry_high "NUMBER(15,2)" [note: 'Entry range high.']
+  target_price "NUMBER(15,2)" [note: 'Target.']
+  stop_price "NUMBER(15,2)" [note: 'Stop.']
+  valid_from "TIMESTAMP" [not null, note: 'Validity start.']
+  valid_until "TIMESTAMP" [not null, note: 'Validity end.']
+  investment_horizon "VARCHAR2(200)" [not null, note: 'Horizon.']
+  risk_statement "VARCHAR2(4000)" [not null, note: 'Risks.']
+  created_at "TIMESTAMP" [not null, default: `SYS_EXTRACT_UTC(SYSTIMESTAMP)`, note: 'UTC creation timestamp.']
+  indexes {
+    (document_version_id, instrument_id) [unique, name: 'uq_bns_trading_idea_document_version_id_instrument_id']
+  }
+  Note: 'Research | MVP | v1.1 (new) | Structured trading idea inside a research version.'
+}
+Table bns_ai_conversation [headercolor: #0B6E79] {
+  conversation_id "NUMBER" [pk, increment, not null, note: 'Primary key (identity, starts at 1001; seed rows use explicit ids below 1000).']
+  user_id "NUMBER" [not null, note: 'Owner.']
+  account_id "NUMBER" [note: 'Optional portfolio context.']
+  title "VARCHAR2(200)" [not null, note: 'Conversation label.']
+  status "VARCHAR2(16)" [not null, note: 'ACTIVE / ARCHIVED. CHECK (status IN (\'ACTIVE\', \'ARCHIVED\'))']
+  instrument_id "NUMBER" [note: 'Contextual default: stock being discussed. Not an authorization.']
+  post_revision_id "NUMBER" [note: 'Contextual default: post being explained.']
+  created_at "TIMESTAMP" [not null, default: `SYS_EXTRACT_UTC(SYSTIMESTAMP)`, note: 'UTC creation timestamp.']
+  Note: 'AI conversation & provenance | MVP | v1.0 (changed) | Private user-owned discussion.'
+}
+Table bns_ai_message [headercolor: #0B6E79] {
+  message_id "NUMBER" [pk, increment, not null, note: 'Primary key (identity, starts at 1001; seed rows use explicit ids below 1000).']
+  conversation_id "NUMBER" [not null, note: 'Thread.']
+  sequence_no "NUMBER(10)" [not null, note: 'Conversation order.']
+  role "VARCHAR2(16)" [not null, note: 'USER / ASSISTANT. CHECK (role IN (\'USER\', \'ASSISTANT\'))']
+  body "VARCHAR2(4000)" [not null, note: 'Redacted customer-visible text.']
+  status "VARCHAR2(16)" [not null, note: 'PENDING / COMPLETE / FAILED. CHECK (status IN (\'PENDING\', \'COMPLETE\', \'FAILED\'))']
+  created_at "TIMESTAMP" [not null, default: `SYS_EXTRACT_UTC(SYSTIMESTAMP)`, note: 'UTC creation timestamp.']
+  indexes {
+    (conversation_id, sequence_no) [unique, name: 'uq_bns_ai_message_conversation_id_sequence_no']
+  }
+  Note: 'AI conversation & provenance | MVP | v1.0 | User or assistant message, including pending and failed responses.'
+}
+Table bns_ai_model_release [headercolor: #0B6E79] {
+  model_release_id "NUMBER" [pk, increment, not null, note: 'Primary key (identity, starts at 1001; seed rows use explicit ids below 1000).']
+  provider "VARCHAR2(200)" [not null, note: 'Approved provider or local runtime.']
+  model_identifier "VARCHAR2(200)" [not null, note: 'Exact deployed model/version.']
+  prompt_policy_version "VARCHAR2(60)" [not null, note: 'System policy/template version.']
+  evaluation_reference "VARCHAR2(60)" [not null, note: 'Evaluation evidence.']
+  status "VARCHAR2(16)" [not null, note: 'APPROVED / DISABLED. CHECK (status IN (\'APPROVED\', \'DISABLED\'))']
+  created_at "TIMESTAMP" [not null, default: `SYS_EXTRACT_UTC(SYSTIMESTAMP)`, note: 'UTC creation timestamp.']
+  indexes {
+    (provider, model_identifier, prompt_policy_version) [unique, name: 'uq_bns_ai_model_release_provider_model_identifier_prompt_policy_version']
+  }
+  Note: 'AI conversation & provenance | MVP | v1.0 | Approved model and policy configuration.'
+}
+Table bns_ai_run [headercolor: #0B6E79] {
+  run_id "NUMBER" [pk, increment, not null, note: 'Primary key (identity, starts at 1001; seed rows use explicit ids below 1000).']
+  request_message_id "NUMBER" [not null, note: 'User request.']
+  response_message_id "NUMBER" [note: 'Assistant result; assigned on success.']
+  model_release_id "NUMBER" [not null, note: 'Model/policy configuration.']
+  consent_event_id "NUMBER" [note: 'Evidence of portfolio-context grant used.']
+  attempt_no "NUMBER(10)" [not null, note: 'Retry sequence.']
+  status "VARCHAR2(16)" [not null, note: 'RUNNING / COMPLETE / FAILED / BLOCKED. CHECK (status IN (\'RUNNING\', \'COMPLETE\', \'FAILED\', \'BLOCKED\'))']
+  started_at "TIMESTAMP" [not null, note: 'Processing start.']
+  completed_at "TIMESTAMP" [note: 'Completion time.']
+  input_tokens "NUMBER(10)" [note: 'Measured usage.']
+  output_tokens "NUMBER(10)" [note: 'Measured usage.']
+  capability_id "NUMBER" [not null, note: 'Capability used; must be enabled before the run starts.']
+  context_instrument_id "NUMBER" [note: 'Instrument context actually used.']
+  context_post_revision_id "NUMBER" [note: 'Post revision context actually used.']
+  created_at "TIMESTAMP" [not null, default: `SYS_EXTRACT_UTC(SYSTIMESTAMP)`, note: 'UTC creation timestamp.']
+  indexes {
+    (request_message_id, attempt_no) [unique, name: 'uq_bns_ai_run_request_message_id_attempt_no']
+  }
+  Note: 'AI conversation & provenance | MVP | v1.0 (changed) | One generation attempt; supports retries and provenance.'
+}
+Table bns_ai_tool_call [headercolor: #0B6E79] {
+  tool_call_id "NUMBER" [pk, increment, not null, note: 'Primary key (identity, starts at 1001; seed rows use explicit ids below 1000).']
+  run_id "NUMBER" [not null, note: 'Generation attempt.']
+  sequence_no "NUMBER(10)" [not null, note: 'Invocation order.']
+  tool_name "VARCHAR2(64)" [not null, note: 'Approved tool identifier.']
+  tool_version "VARCHAR2(60)" [not null, note: 'Calculation code version.']
+  input_redacted "VARCHAR2(4000)" [not null, note: 'Minimal redacted inputs.']
+  output_redacted "VARCHAR2(4000)" [not null, note: 'Verified result with timestamps/units.']
+  status "VARCHAR2(16)" [not null, note: 'SUCCESS / FAILED / BLOCKED. CHECK (status IN (\'SUCCESS\', \'FAILED\', \'BLOCKED\'))']
+  created_at "TIMESTAMP" [not null, default: `SYS_EXTRACT_UTC(SYSTIMESTAMP)`, note: 'UTC creation timestamp.']
+  indexes {
+    (run_id, sequence_no) [unique, name: 'uq_bns_ai_tool_call_run_id_sequence_no']
+  }
+  Note: 'AI conversation & provenance | MVP | v1.0 | Allowlisted read-only data/calculation tool invocation.'
+}
+Table bns_ai_answer_part [headercolor: #0B6E79] {
+  answer_part_id "NUMBER" [pk, increment, not null, note: 'Primary key (identity, starts at 1001; seed rows use explicit ids below 1000).']
+  run_id "NUMBER" [not null, note: 'Run.']
+  sequence_no "NUMBER(10)" [not null, note: 'Order in the answer.']
+  part_type "VARCHAR2(16)" [not null, note: 'Part type. CHECK (part_type IN (\'FACT\', \'CALCULATION\', \'INTERPRETATION\', \'LIMITATION\'))']
+  content "VARCHAR2(4000)" [not null, note: 'Customer-visible text.']
+  calculation_tool_call_id "NUMBER" [note: 'Verified tool result for CALCULATION parts (same run).']
+  created_at "TIMESTAMP" [not null, default: `SYS_EXTRACT_UTC(SYSTIMESTAMP)`, note: 'UTC creation timestamp.']
+  indexes {
+    (run_id, sequence_no) [unique, name: 'uq_bns_ai_answer_part_run_id_sequence_no']
+  }
+  Note: 'AI conversation & provenance | MVP | v1.1 (new) | Structured part of an AI answer.'
+}
+Table bns_ai_citation [headercolor: #0B6E79] {
+  ai_citation_id "NUMBER" [pk, increment, not null, note: 'Primary key (identity, starts at 1001; seed rows use explicit ids below 1000).']
+  run_id "NUMBER" [not null, note: 'Answer attempt.']
+  chunk_id "NUMBER" [note: 'Document evidence.']
+  quote_id "NUMBER" [note: 'Market observation evidence.']
+  tool_call_id "NUMBER" [note: 'Verified calculation evidence.']
+  citation_no "NUMBER(10)" [not null, note: 'Answer-local reference number.']
+  claim_excerpt "VARCHAR2(4000)" [not null, note: 'Claim supported by this evidence.']
+  post_revision_id "NUMBER" [note: 'Community evidence, labelled as community content.']
+  answer_part_id "NUMBER" [note: 'Answer part the citation supports (same run).']
+  created_at "TIMESTAMP" [not null, default: `SYS_EXTRACT_UTC(SYSTIMESTAMP)`, note: 'UTC creation timestamp.']
+  indexes {
+    (run_id, citation_no) [unique, name: 'uq_bns_ai_citation_run_id_citation_no']
+  }
+  Note: 'AI conversation & provenance | MVP | v1.0 (changed) | Evidence attached to an answer, with explicit source type.'
+}
+Table bns_ai_feedback [headercolor: #0B6E79] {
+  feedback_id "NUMBER" [pk, increment, not null, note: 'Primary key (identity, starts at 1001; seed rows use explicit ids below 1000).']
+  run_id "NUMBER" [not null, note: 'Reviewed answer.']
+  user_id "NUMBER" [not null, note: 'Conversation owner.']
+  rating "VARCHAR2(16)" [not null, note: 'HELPFUL / INCORRECT / UNSAFE. CHECK (rating IN (\'HELPFUL\', \'INCORRECT\', \'UNSAFE\'))']
+  comment_text "VARCHAR2(4000)" [note: 'Feedback detail.']
+  review_status "VARCHAR2(16)" [not null, note: 'OPEN / REVIEWED (projection of ai_feedback_review). CHECK (review_status IN (\'OPEN\', \'REVIEWED\'))']
+  created_at "TIMESTAMP" [not null, default: `SYS_EXTRACT_UTC(SYSTIMESTAMP)`, note: 'UTC creation timestamp.']
+  indexes {
+    (run_id, user_id) [unique, name: 'uq_bns_ai_feedback_run_id_user_id']
+  }
+  Note: 'AI conversation & provenance | MVP | v1.0 (changed) | Customer feedback on a particular model output.'
+}
+Table bns_ai_feedback_review [headercolor: #0B6E79] {
+  ai_feedback_review_id "NUMBER" [pk, increment, not null, note: 'Primary key (identity, starts at 1001; seed rows use explicit ids below 1000).']
+  feedback_id "NUMBER" [not null, note: 'Feedback reviewed.']
+  reviewer_user_id "NUMBER" [not null, note: 'Reviewer.']
+  decision "VARCHAR2(16)" [not null, note: 'Decision. CHECK (decision IN (\'CONFIRMED_ERROR\', \'NO_ERROR_FOUND\', \'INCONCLUSIVE\', \'ESCALATED\'))']
+  rationale "VARCHAR2(4000)" [not null, note: 'Explanation.']
+  action_taken "VARCHAR2(24)" [not null, note: 'Action. CHECK (action_taken IN (\'CORRECTION\', \'SOURCE_WITHDRAWAL\', \'CAPABILITY_RESTRICTION\', \'NO_ACTION\'))']
+  replacement_run_id "NUMBER" [note: 'Corrected answer, if any.']
+  reviewed_at "TIMESTAMP" [not null, note: 'Review time.']
+  created_at "TIMESTAMP" [not null, default: `SYS_EXTRACT_UTC(SYSTIMESTAMP)`, note: 'UTC creation timestamp.']
+  Note: 'AI conversation & provenance | MVP | v1.1 (new) | Append-only staff review of reported AI feedback.'
+}
+Table bns_ai_capability [headercolor: #0B6E79] {
+  capability_id "NUMBER" [pk, increment, not null, note: 'Primary key (identity, starts at 1001; seed rows use explicit ids below 1000).']
+  code "VARCHAR2(40)" [not null, unique, note: 'Capability code. CHECK (code IN (\'EDUCATION\', \'DOCUMENT_SUMMARY\', \'COMPANY_COMPARISON\', \'PORTFOLIO_EXPLANATION\', \'COMMUNITY_POST_EXPLANATION\'))']
+  description "VARCHAR2(400)" [not null, note: 'What it does.']
+  risk_tier "VARCHAR2(8)" [not null, note: 'Risk tier. CHECK (risk_tier IN (\'LOW\', \'MEDIUM\', \'HIGH\'))']
+  default_enabled "NUMBER(1)" [not null, note: 'Default state. CHECK (default_enabled IN (0, 1))']
+  created_at "TIMESTAMP" [not null, default: `SYS_EXTRACT_UTC(SYSTIMESTAMP)`, note: 'UTC creation timestamp.']
+  Note: 'AI governance | MVP | v1.1 (new) | AI capability that can be enabled or disabled.'
+}
+Table bns_ai_capability_event [headercolor: #0B6E79] {
+  ai_capability_event_id "NUMBER" [pk, increment, not null, note: 'Primary key (identity, starts at 1001; seed rows use explicit ids below 1000).']
+  capability_id "NUMBER" [not null, note: 'Capability.']
+  environment "VARCHAR2(12)" [not null, note: 'Environment. CHECK (environment IN (\'DEV\', \'TEST\', \'PAPER_PROD\'))']
+  action "VARCHAR2(8)" [not null, note: 'Action. CHECK (action IN (\'ENABLE\', \'DISABLE\'))']
+  effective_at "TIMESTAMP" [not null, note: 'Effective time.']
+  expires_at "TIMESTAMP" [note: 'Optional expiry.']
+  actor_user_id "NUMBER" [not null, note: 'Operator.']
+  reason "VARCHAR2(400)" [not null, note: 'Reason.']
+  created_at "TIMESTAMP" [not null, default: `SYS_EXTRACT_UTC(SYSTIMESTAMP)`, note: 'UTC creation timestamp.']
+  Note: 'AI governance | MVP | v1.1 (new) | Append-only enable/disable history of an AI capability.'
+}
+Table bns_ai_evaluation_run [headercolor: #0B6E79] {
+  evaluation_run_id "NUMBER" [pk, increment, not null, note: 'Primary key (identity, starts at 1001; seed rows use explicit ids below 1000).']
+  model_release_id "NUMBER" [not null, note: 'Release evaluated.']
+  capability_id "NUMBER" [not null, note: 'Capability.']
+  dataset_uri "VARCHAR2(500)" [not null, note: 'Frozen evaluation dataset.']
+  dataset_sha256 "VARCHAR2(64)" [not null, note: 'Dataset digest.']
+  evaluator_version "VARCHAR2(30)" [not null, note: 'Evaluator version.']
+  thresholds "VARCHAR2(4000)" [not null, note: 'Pass criteria (validated JSON).']
+  started_at "TIMESTAMP" [not null, note: 'Start.']
+  completed_at "TIMESTAMP" [note: 'Completion.']
+  status "VARCHAR2(8)" [not null, note: 'Result. CHECK (status IN (\'RUNNING\', \'PASSED\', \'FAILED\', \'ABORTED\'))']
+  summary_metrics "VARCHAR2(4000)" [note: 'Summary metrics (validated JSON).']
+  created_at "TIMESTAMP" [not null, default: `SYS_EXTRACT_UTC(SYSTIMESTAMP)`, note: 'UTC creation timestamp.']
+  Note: 'AI governance | MVP | v1.1 (new) | Frozen evaluation of a model release for one capability.'
+}
+Table bns_ai_evaluation_result [headercolor: #0B6E79] {
+  ai_evaluation_result_id "NUMBER" [pk, increment, not null, note: 'Primary key (identity, starts at 1001; seed rows use explicit ids below 1000).']
+  evaluation_run_id "NUMBER" [not null, note: 'Run.']
+  test_case_key "VARCHAR2(120)" [not null, note: 'Test case.']
+  metric_code "VARCHAR2(40)" [not null, note: 'Metric.']
+  score "NUMBER(7,4)" [note: 'Score.']
+  passed "NUMBER(1)" [not null, note: '1 when passed. CHECK (passed IN (0, 1))']
+  failure_reason "VARCHAR2(400)" [note: 'Failure reason.']
+  evidence_reference "VARCHAR2(500)" [note: 'Protected evidence.']
+  created_at "TIMESTAMP" [not null, default: `SYS_EXTRACT_UTC(SYSTIMESTAMP)`, note: 'UTC creation timestamp.']
+  indexes {
+    (evaluation_run_id, test_case_key, metric_code) [unique, name: 'uq_bns_ai_evaluation_result_evaluation_run_id_test_case_key_metric_code']
+  }
+  Note: 'AI governance | MVP | v1.1 (new) | One metric result for one evaluation test case.'
+}
+Table bns_notification_type [headercolor: #0B6E79] {
+  notification_type_id "NUMBER" [pk, increment, not null, note: 'Primary key (identity, starts at 1001; seed rows use explicit ids below 1000).']
+  code "VARCHAR2(40)" [not null, unique, note: 'Stable event type, e.g. ORDER_FILLED.']
+  category "VARCHAR2(12)" [not null, note: 'Category. CHECK (category IN (\'ACCOUNT\', \'ORDER\', \'CASH\', \'COMMUNITY\', \'RESEARCH\', \'SECURITY\', \'SUPPORT\', \'MARKETING\'))']
+  delivery_requirement "VARCHAR2(16)" [not null, note: 'Delivery requirement. CHECK (delivery_requirement IN (\'REQUIRED_SERVICE\', \'OPTIONAL\'))']
+  required_consent_purpose "VARCHAR2(48)" [note: 'Permission needed for optional delivery. CHECK (required_consent_purpose IN (\'PORTFOLIO_AI\', \'ACCOUNT_LINK\', \'OPTIONAL_ANALYTICS\', \'WONDR_IDENTITY_SHARE\', \'WONDR_PORTFOLIO_DISPLAY\', \'TERMS_ACCEPTANCE\', \'MARKETING_COMMUNICATIONS\'))']
+  allowed_channels "VARCHAR2(4000)" [not null, note: 'Approved channels (validated JSON).']
+  policy_version "VARCHAR2(30)" [not null, note: 'Delivery rule version.']
+  created_at "TIMESTAMP" [not null, default: `SYS_EXTRACT_UTC(SYSTIMESTAMP)`, note: 'UTC creation timestamp.']
+  Note: 'Notifications & support | MVP | v1.1 (new) | Notification event type with category and delivery rules.'
+}
+Table bns_notification_preference [headercolor: #0B6E79] {
+  notification_preference_id "NUMBER" [pk, increment, not null, note: 'Primary key (identity, starts at 1001; seed rows use explicit ids below 1000).']
+  user_id "NUMBER" [not null, note: 'Recipient.']
+  category "VARCHAR2(32)" [not null, note: 'ACCOUNT / ORDER / CASH / COMMUNITY / RESEARCH / SECURITY / SUPPORT / MARKETING. CHECK (category IN (\'ACCOUNT\', \'ORDER\', \'CASH\', \'COMMUNITY\', \'RESEARCH\', \'SECURITY\', \'SUPPORT\', \'MARKETING\'))']
+  channel "VARCHAR2(16)" [not null, note: 'IN_APP / PUSH / EMAIL. CHECK (channel IN (\'IN_APP\', \'PUSH\', \'EMAIL\'))']
+  enabled "NUMBER(1)" [not null, note: 'Preference value. CHECK (enabled IN (0, 1))']
+  created_at "TIMESTAMP" [not null, default: `SYS_EXTRACT_UTC(SYSTIMESTAMP)`, note: 'UTC creation timestamp.']
+  indexes {
+    (user_id, category, channel) [unique, name: 'uq_bns_notification_preference_user_id_category_channel']
+  }
+  Note: 'Notifications & support | MVP | v1.0 (changed) | Customer preferences by category and channel.'
+}
+Table bns_notification [headercolor: #0B6E79] {
+  notification_id "NUMBER" [pk, increment, not null, note: 'Primary key (identity, starts at 1001; seed rows use explicit ids below 1000).']
+  user_id "NUMBER" [not null, note: 'Recipient.']
+  dedupe_key "VARCHAR2(120)" [not null, note: 'Business event recipient key.']
+  title "VARCHAR2(200)" [not null, note: 'Safe message title.']
+  body "VARCHAR2(4000)" [not null, note: 'Minimal message content.']
+  deep_link "VARCHAR2(500)" [note: 'Allowlisted internal route.']
+  read_at "TIMESTAMP" [note: 'Customer read time.']
+  notification_type_id "NUMBER" [not null, note: 'Event type; carries category and delivery rules.']
+  created_at "TIMESTAMP" [not null, default: `SYS_EXTRACT_UTC(SYSTIMESTAMP)`, note: 'UTC creation timestamp.']
+  indexes {
+    (user_id, dedupe_key) [unique, name: 'uq_bns_notification_user_id_dedupe_key']
+  }
+  Note: 'Notifications & support | MVP | v1.0 (changed) | Recipient-scoped message and read state.'
+}
+Table bns_notification_delivery [headercolor: #B3661B] {
+  notification_delivery_id "NUMBER" [pk, increment, not null, note: 'Primary key (identity, starts at 1001; seed rows use explicit ids below 1000).']
+  notification_id "NUMBER" [not null, note: 'Message.']
+  channel "VARCHAR2(16)" [not null, note: 'PUSH / EMAIL. CHECK (channel IN (\'PUSH\', \'EMAIL\'))']
+  attempt_no "NUMBER(10)" [not null, note: 'Retry number.']
+  provider_message_id "VARCHAR2(120)" [note: 'External delivery ID.']
+  status "VARCHAR2(16)" [not null, note: 'QUEUED / SENT / FAILED. CHECK (status IN (\'QUEUED\', \'SENT\', \'FAILED\'))']
+  sent_at "TIMESTAMP" [note: 'Send time.']
+  created_at "TIMESTAMP" [not null, default: `SYS_EXTRACT_UTC(SYSTIMESTAMP)`, note: 'UTC creation timestamp.']
+  indexes {
+    (notification_id, channel, attempt_no) [unique, name: 'uq_bns_notification_delivery_notification_id_channel_attempt_no']
+  }
+  Note: 'Notifications & support | PILOT | v1.0 | Channel-specific send attempt history.'
+}
+Table bns_support_case [headercolor: #0B6E79] {
+  case_id "NUMBER" [pk, increment, not null, note: 'Primary key (identity, starts at 1001; seed rows use explicit ids below 1000).']
+  user_id "NUMBER" [not null, note: 'Customer.']
+  order_id "NUMBER" [note: 'Optional order context.']
+  paper_transfer_id "NUMBER" [note: 'Optional simulated cash context.']
+  ai_run_id "NUMBER" [note: 'Optional AI context.']
+  moderation_action_id "NUMBER" [note: 'Optional appeal context.']
+  assigned_user_id "NUMBER" [note: 'Authorized staff.']
+  subject "VARCHAR2(400)" [not null, note: 'Case summary.']
+  status "VARCHAR2(24)" [not null, note: 'OPEN / ASSIGNED / RESOLVED / CLOSED. CHECK (status IN (\'OPEN\', \'ASSIGNED\', \'RESOLVED\', \'CLOSED\'))']
+  case_number "VARCHAR2(30)" [not null, unique, note: 'Customer-visible case reference.']
+  category "VARCHAR2(16)" [not null, note: 'Case category. CHECK (category IN (\'ACCOUNT\', \'TRADING\', \'FUNDING\', \'TECHNICAL\', \'AI\', \'COMMUNITY\', \'APPEAL\', \'OTHER\'))']
+  priority "VARCHAR2(8)" [not null, default: `'NORMAL'`, note: 'Handling priority. CHECK (priority IN (\'LOW\', \'NORMAL\', \'HIGH\', \'URGENT\'))']
+  opened_at "TIMESTAMP" [not null, note: 'Case opening time.']
+  first_response_due_at "TIMESTAMP" [note: 'SLA target for first response.']
+  resolution_due_at "TIMESTAMP" [note: 'SLA target for resolution.']
+  first_responded_at "TIMESTAMP" [note: 'Actual first response.']
+  resolved_at "TIMESTAMP" [note: 'Actual resolution.']
+  sla_policy_version "VARCHAR2(30)" [note: 'SLA policy applied.']
+  appeal_resolution "VARCHAR2(12)" [note: 'Outcome of an APPEAL case. CHECK (appeal_resolution IN (\'UPHELD\', \'OVERTURNED\'))']
+  appeal_resolution_note "VARCHAR2(4000)" [note: 'Explanation of the appeal outcome.']
+  created_at "TIMESTAMP" [not null, default: `SYS_EXTRACT_UTC(SYSTIMESTAMP)`, note: 'UTC creation timestamp.']
+  Note: 'Notifications & support | MVP | v1.0 (changed) | Customer complaint/support record with typed optional context.'
+}
+Table bns_support_message [headercolor: #0B6E79] {
+  support_message_id "NUMBER" [pk, increment, not null, note: 'Primary key (identity, starts at 1001; seed rows use explicit ids below 1000).']
+  case_id "NUMBER" [not null, note: 'Parent case.']
+  author_user_id "NUMBER" [not null, note: 'Customer or authorized staff.']
+  visibility "VARCHAR2(16)" [not null, note: 'CUSTOMER / INTERNAL. CHECK (visibility IN (\'CUSTOMER\', \'INTERNAL\'))']
+  body "VARCHAR2(4000)" [not null, note: 'Message text.']
+  created_at "TIMESTAMP" [not null, default: `SYS_EXTRACT_UTC(SYSTIMESTAMP)`, note: 'UTC creation timestamp.']
+  Note: 'Notifications & support | MVP | v1.0 | Case conversation and internal notes.'
+}
+Table bns_audit_event [headercolor: #0B6E79] {
+  audit_event_id "NUMBER" [pk, increment, not null, note: 'Primary key (identity, starts at 1001; seed rows use explicit ids below 1000).']
+  actor_user_id "NUMBER" [note: 'Null for system actor.']
+  action "VARCHAR2(64)" [not null, note: 'Recorded operation.']
+  resource_type "VARCHAR2(120)" [not null, note: 'Audit descriptor, deliberately not a relational FK.']
+  resource_key "VARCHAR2(120)" [not null, note: 'Stable opaque resource reference.']
+  correlation_id "VARCHAR2(120)" [not null, note: 'Request/event trace identifier.']
+  occurred_at "TIMESTAMP" [not null, note: 'Event time.']
+  metadata_redacted "VARCHAR2(4000)" [not null, note: 'Minimal evidence; exclude secrets.']
+  created_at "TIMESTAMP" [not null, default: `SYS_EXTRACT_UTC(SYSTIMESTAMP)`, note: 'UTC creation timestamp.']
+  Note: 'Operations & audit | MVP | v1.0 | Append-only security/administrative audit facts.'
+}
+Table bns_outbox_event [headercolor: #0B6E79] {
+  outbox_event_id "NUMBER" [pk, increment, not null, note: 'Primary key (identity, starts at 1001; seed rows use explicit ids below 1000).']
+  aggregate_type "VARCHAR2(120)" [not null, note: 'Source entity type descriptor.']
+  aggregate_key "VARCHAR2(120)" [not null, note: 'Source entity key descriptor.']
+  event_type "VARCHAR2(120)" [not null, note: 'Domain event name.']
+  dedupe_key "VARCHAR2(120)" [not null, unique, note: 'Stable published business event key.']
+  payload "VARCHAR2(4000)" [not null, note: 'Minimal event payload.']
+  available_at "TIMESTAMP" [not null, note: 'Earliest processing time.']
+  published_at "TIMESTAMP" [note: 'Successful handoff.']
+  attempt_count "NUMBER(10)" [not null, note: 'Delivery attempts.']
+  created_at "TIMESTAMP" [not null, default: `SYS_EXTRACT_UTC(SYSTIMESTAMP)`, note: 'UTC creation timestamp.']
+  Note: 'Operations & audit | MVP | v1.0 | Transactional event outbox for reliable async processing.'
+}
+Table bns_service_control_event [headercolor: #0B6E79] {
+  service_control_event_id "NUMBER" [pk, increment, not null, note: 'Primary key (identity, starts at 1001; seed rows use explicit ids below 1000).']
+  service_code "VARCHAR2(20)" [not null, note: 'Service. CHECK (service_code IN (\'ORDER_SUBMISSION\', \'SIMULATED_TRANSFERS\', \'AI\', \'COMMUNITY_POSTING\', \'UPLOADS\', \'MARKET_DATA\'))']
+  environment "VARCHAR2(12)" [not null, note: 'Environment. CHECK (environment IN (\'DEV\', \'TEST\', \'PAPER_PROD\'))']
+  action "VARCHAR2(8)" [not null, note: 'Action. CHECK (action IN (\'ENABLE\', \'DISABLE\'))']
+  effective_at "TIMESTAMP" [not null, note: 'Effective time.']
+  expires_at "TIMESTAMP" [note: 'Optional expiry.']
+  actor_user_id "NUMBER" [not null, note: 'Operator.']
+  reason "VARCHAR2(400)" [not null, note: 'Reason.']
+  incident_id "NUMBER" [note: 'Related incident.']
+  created_at "TIMESTAMP" [not null, default: `SYS_EXTRACT_UTC(SYSTIMESTAMP)`, note: 'UTC creation timestamp.']
+  Note: 'Operations & audit | MVP | v1.1 (new) | Append-only enable/disable of a service.'
+}
+Table bns_incident [headercolor: #0B6E79] {
+  incident_id "NUMBER" [pk, increment, not null, note: 'Primary key (identity, starts at 1001; seed rows use explicit ids below 1000).']
+  incident_number "VARCHAR2(30)" [not null, unique, note: 'Reference.']
+  severity "VARCHAR2(4)" [not null, note: 'Severity. CHECK (severity IN (\'SEV1\', \'SEV2\', \'SEV3\', \'SEV4\'))']
+  summary "VARCHAR2(400)" [not null, note: 'Summary.']
+  service_code "VARCHAR2(20)" [not null, note: 'Primary affected service. CHECK (service_code IN (\'ORDER_SUBMISSION\', \'SIMULATED_TRANSFERS\', \'AI\', \'COMMUNITY_POSTING\', \'UPLOADS\', \'MARKET_DATA\'))']
+  environment "VARCHAR2(12)" [not null, note: 'Environment. CHECK (environment IN (\'DEV\', \'TEST\', \'PAPER_PROD\'))']
+  detected_at "TIMESTAMP" [not null, note: 'Detection.']
+  owner_user_id "NUMBER" [note: 'Owner.']
+  status "VARCHAR2(10)" [not null, note: 'Projection of incident_event. CHECK (status IN (\'OPEN\', \'MITIGATED\', \'RESOLVED\', \'CLOSED\'))']
+  created_at "TIMESTAMP" [not null, default: `SYS_EXTRACT_UTC(SYSTIMESTAMP)`, note: 'UTC creation timestamp.']
+  Note: 'Operations & audit | MVP | v1.1 (new) | Operational incident.'
+}
+Table bns_incident_event [headercolor: #0B6E79] {
+  incident_event_id "NUMBER" [pk, increment, not null, note: 'Primary key (identity, starts at 1001; seed rows use explicit ids below 1000).']
+  incident_id "NUMBER" [not null, note: 'Incident.']
+  event_type "VARCHAR2(20)" [not null, note: 'Event. CHECK (event_type IN (\'DETECTED\', \'ACKNOWLEDGED\', \'MITIGATION_STARTED\', \'MITIGATED\', \'RECOVERED\', \'CLOSED\', \'NOTE\'))']
+  actor_user_id "NUMBER" [note: 'Actor.']
+  actor_type "VARCHAR2(8)" [not null, note: 'Actor kind. CHECK (actor_type IN (\'HUMAN\', \'SYSTEM\'))']
+  occurred_at "TIMESTAMP" [not null, note: 'Time.']
+  detail_redacted "VARCHAR2(1000)" [not null, note: 'Redacted detail.']
+  created_at "TIMESTAMP" [not null, default: `SYS_EXTRACT_UTC(SYSTIMESTAMP)`, note: 'UTC creation timestamp.']
+  Note: 'Operations & audit | MVP | v1.1 (new) | Append-only incident timeline entry.'
+}
+Table bns_analytics_bucket [headercolor: #0B6E79] {
+  analytics_bucket_id "NUMBER" [pk, increment, not null, note: 'Primary key (identity, starts at 1001; seed rows use explicit ids below 1000).']
+  event_name "VARCHAR2(60)" [not null, note: 'Allowlisted event.']
+  event_schema_version "NUMBER(10)" [not null, note: 'Event definition version.']
+  bucket_start "TIMESTAMP" [not null, note: 'Interval start.']
+  bucket_end "TIMESTAMP" [not null, note: 'Interval end.']
+  platform_class "VARCHAR2(8)" [not null, note: 'Broad platform group. CHECK (platform_class IN (\'ANDROID\', \'IOS\', \'WEB\', \'ALL\'))']
+  consent_purpose_code "VARCHAR2(48)" [not null, note: 'Permission evaluated. CHECK (consent_purpose_code IN (\'OPTIONAL_ANALYTICS\'))']
+  consent_policy_version "NUMBER(10)" [not null, note: 'Policy version evaluated.']
+  permission_check_result "VARCHAR2(8)" [not null, note: 'Only ALLOWED contributions are counted. CHECK (permission_check_result IN (\'ALLOWED\'))']
+  event_count "NUMBER(19)" [not null, note: 'Aggregated count (minimum-count suppression: buckets under 10 are not stored). CHECK (event_count >= 10)']
+  aggregation_version "VARCHAR2(30)" [not null, note: 'Aggregation and suppression rules.']
+  created_at "TIMESTAMP" [not null, default: `SYS_EXTRACT_UTC(SYSTIMESTAMP)`, note: 'UTC creation timestamp.']
+  indexes {
+    (event_name, event_schema_version, bucket_start, platform_class, consent_policy_version) [unique, name: 'uq_bns_analytics_bucket_event_name_event_schema_version_bucket_start_platform_class_consent_policy_version']
+  }
+  Note: 'Operations & audit | MVP | v1.1 (new) | Aggregate product-analytics count; no user, session or device identifiers.'
+}
+Table bns_integration_provider [headercolor: #6B7280] {
+  provider_id "NUMBER" [pk, increment, not null, note: 'Primary key (identity, starts at 1001; seed rows use explicit ids below 1000).']
+  code "VARCHAR2(48)" [not null, note: 'Provider code.']
+  provider_type "VARCHAR2(16)" [not null, note: 'BROKER / BANK. CHECK (provider_type IN (\'BROKER\', \'BANK\'))']
+  environment "VARCHAR2(16)" [not null, note: 'SANDBOX / LIVE. CHECK (environment IN (\'SANDBOX\', \'LIVE\'))']
+  status "VARCHAR2(16)" [not null, note: 'DISABLED / APPROVED. CHECK (status IN (\'DISABLED\', \'APPROVED\'))']
+  credential_secret_ref "VARCHAR2(500)" [note: 'Secret-manager reference only.']
+  created_at "TIMESTAMP" [not null, default: `SYS_EXTRACT_UTC(SYSTIMESTAMP)`, note: 'UTC creation timestamp.']
+  indexes {
+    (code, environment) [unique, name: 'uq_bns_integration_provider_code_environment']
+  }
+  Note: 'Integration (future) | FUTURE | v1.0 | Approved broker/bank connection metadata; does not itself grant access.'
+}
+Table bns_external_account_link [headercolor: #6B7280] {
+  account_link_id "NUMBER" [pk, increment, not null, note: 'Primary key (identity, starts at 1001; seed rows use explicit ids below 1000).']
+  user_id "NUMBER" [not null, note: 'Customer owner.']
+  investment_account_id "NUMBER" [note: 'Required for brokerage/RDN link.']
+  provider_id "NUMBER" [not null, note: 'Approved provider.']
+  link_type "VARCHAR2(16)" [not null, note: 'BROKERAGE / RDN / BANK. CHECK (link_type IN (\'BROKERAGE\', \'RDN\', \'BANK\'))']
+  external_id_token "VARCHAR2(120)" [not null, note: 'Tokenized external identifier.']
+  masked_label "VARCHAR2(200)" [not null, note: 'Safe display value.']
+  consent_event_id "NUMBER" [not null, note: 'Account-link grant evidence.']
+  status "VARCHAR2(24)" [not null, note: 'PENDING / ACTIVE / REVOKED. CHECK (status IN (\'PENDING\', \'ACTIVE\', \'REVOKED\'))']
+  created_at "TIMESTAMP" [not null, default: `SYS_EXTRACT_UTC(SYSTIMESTAMP)`, note: 'UTC creation timestamp.']
+  indexes {
+    (provider_id, external_id_token) [unique, name: 'uq_bns_external_account_link_provider_id_external_id_token']
+  }
+  Note: 'Integration (future) | FUTURE | v1.0 | Authorized mapping to an external brokerage, RDN or bank account.'
+}
+Table bns_external_order_map [headercolor: #6B7280] {
+  external_order_map_id "NUMBER" [pk, increment, not null, note: 'Primary key (identity, starts at 1001; seed rows use explicit ids below 1000).']
+  order_id "NUMBER" [not null, unique, note: 'Application order.']
+  brokerage_link_id "NUMBER" [not null, note: 'Authorized BROKERAGE link.']
+  external_order_id "VARCHAR2(120)" [not null, note: 'Broker identifier.']
+  created_at "TIMESTAMP" [not null, default: `SYS_EXTRACT_UTC(SYSTIMESTAMP)`, note: 'UTC creation timestamp.']
+  indexes {
+    (brokerage_link_id, external_order_id) [unique, name: 'uq_bns_external_order_map_brokerage_link_id_external_order_id']
+  }
+  Note: 'Integration (future) | FUTURE | v1.0 | Maps locally recorded order intent to broker order identity.'
+}
+Table bns_external_balance_snapshot [headercolor: #6B7280] {
+  external_balance_snapshot_id "NUMBER" [pk, increment, not null, note: 'Primary key (identity, starts at 1001; seed rows use explicit ids below 1000).']
+  account_link_id "NUMBER" [not null, note: 'Linked account.']
+  as_of "TIMESTAMP" [not null, note: 'Provider balance time.']
+  received_at "TIMESTAMP" [not null, note: 'Ingestion time.']
+  currency "VARCHAR2(3)" [not null, note: 'Balance currency. CHECK (currency IN (\'IDR\'))']
+  cash_balance "NUMBER(15,2)" [note: 'Provider-reported cash.']
+  buying_power "NUMBER(15,2)" [note: 'Provider-reported buying power.']
+  withdrawable "NUMBER(15,2)" [note: 'Provider-reported withdrawable amount.']
+  source_event_key "VARCHAR2(120)" [not null, note: 'Provider snapshot identity.']
+  created_at "TIMESTAMP" [not null, default: `SYS_EXTRACT_UTC(SYSTIMESTAMP)`, note: 'UTC creation timestamp.']
+  indexes {
+    (account_link_id, source_event_key) [unique, name: 'uq_bns_external_balance_snapshot_account_link_id_source_event_key']
+  }
+  Note: 'Integration (future) | FUTURE | v1.0 | Provider-reported RDN or brokerage balances; never a local bank ledger.'
+}
+Table bns_integration_inbox [headercolor: #6B7280] {
+  integration_inbox_id "NUMBER" [pk, increment, not null, note: 'Primary key (identity, starts at 1001; seed rows use explicit ids below 1000).']
+  provider_id "NUMBER" [not null, note: 'Source.']
+  external_event_id "VARCHAR2(120)" [not null, note: 'Stable external event identifier.']
+  payload_hash "VARCHAR2(64)" [not null, note: 'Detect inconsistent duplicate payload.']
+  payload_redacted "VARCHAR2(4000)" [not null, note: 'Protected minimal event data.']
+  signature_verified "NUMBER(1)" [not null, note: 'Ingress signature result. CHECK (signature_verified IN (0, 1))']
+  status "VARCHAR2(16)" [not null, note: 'RECEIVED / APPLIED / FAILED. CHECK (status IN (\'RECEIVED\', \'APPLIED\', \'FAILED\'))']
+  processed_at "TIMESTAMP" [note: 'Completion time.']
+  created_at "TIMESTAMP" [not null, default: `SYS_EXTRACT_UTC(SYSTIMESTAMP)`, note: 'UTC creation timestamp.']
+  indexes {
+    (provider_id, external_event_id) [unique, name: 'uq_bns_integration_inbox_provider_id_external_event_id']
+  }
+  Note: 'Integration (future) | FUTURE | v1.0 | Durable, deduplicated external event receipt.'
+}
+Table bns_reconciliation_issue [headercolor: #6B7280] {
+  reconciliation_issue_id "NUMBER" [pk, increment, not null, note: 'Primary key (identity, starts at 1001; seed rows use explicit ids below 1000).']
+  account_link_id "NUMBER" [not null, note: 'Affected link.']
+  order_id "NUMBER" [note: 'Affected order when relevant.']
+  issue_type "VARCHAR2(32)" [not null, note: 'BALANCE / ORDER / HOLDING / EVENT. CHECK (issue_type IN (\'BALANCE\', \'ORDER\', \'HOLDING\', \'EVENT\'))']
+  expected_redacted "VARCHAR2(4000)" [not null, note: 'Provider fact or expected state.']
+  observed_redacted "VARCHAR2(4000)" [not null, note: 'Local observation.']
+  status "VARCHAR2(24)" [not null, note: 'OPEN / INVESTIGATING / RESOLVED. CHECK (status IN (\'OPEN\', \'INVESTIGATING\', \'RESOLVED\'))']
+  resolution_note "VARCHAR2(4000)" [note: 'Auditable resolution.']
+  resolved_by_user_id "NUMBER" [note: 'Authorized operator.']
+  created_at "TIMESTAMP" [not null, default: `SYS_EXTRACT_UTC(SYSTIMESTAMP)`, note: 'UTC creation timestamp.']
+  Note: 'Integration (future) | FUTURE | v1.0 | Tracked mismatch between authoritative provider and local projection.'
+}
+
+Ref fk_bns_auth_identity_user: bns_auth_identity.user_id > bns_app_users.user_id
+Ref fk_bns_user_role_user: bns_user_role.user_id > bns_app_users.user_id
+Ref fk_bns_user_role_role: bns_user_role.role_id > bns_role.role_id
+Ref fk_bns_user_role_granted_by_user: bns_user_role.granted_by_user_id > bns_app_users.user_id
+Ref fk_bns_device_user: bns_device.user_id > bns_app_users.user_id
+Ref fk_bns_device_verification_device: bns_device_verification.device_id > bns_device.device_id
+Ref fk_bns_device_verification_user: bns_device_verification.user_id > bns_app_users.user_id
+Ref fk_bns_user_preference_user: bns_user_preference.user_id > bns_app_users.user_id
+Ref fk_bns_consent_event_user: bns_consent_event.user_id > bns_app_users.user_id
+Ref fk_bns_consent_event_consent_policy: bns_consent_event.consent_policy_id > bns_consent_policy.consent_policy_id
+Ref fk_bns_account_application_user: bns_account_application.user_id > bns_app_users.user_id
+Ref fk_bns_account_application_account: bns_account_application.account_id > bns_investment_account.account_id
+Ref fk_bns_application_event_application: bns_application_event.application_id > bns_account_application.application_id
+Ref fk_bns_application_event_actor_user: bns_application_event.actor_user_id > bns_app_users.user_id
+Ref fk_bns_risk_assessment_user: bns_risk_assessment.user_id > bns_app_users.user_id
+Ref fk_bns_risk_assessment_application: bns_risk_assessment.application_id > bns_account_application.application_id
+Ref fk_bns_risk_assessment_supersedes_assessment: bns_risk_assessment.supersedes_assessment_id > bns_risk_assessment.assessment_id
+Ref fk_bns_trading_session_venue: bns_trading_session.venue_id > bns_venue.venue_id
+Ref fk_bns_session_phase_session: bns_session_phase.session_id > bns_trading_session.session_id
+Ref fk_bns_instrument_venue: bns_instrument.venue_id > bns_venue.venue_id
+Ref fk_bns_instrument_rule_instrument: bns_instrument_rule.instrument_id > bns_instrument.instrument_id
+Ref fk_bns_instrument_suspension_instrument: bns_instrument_suspension.instrument_id > bns_instrument.instrument_id
+Ref fk_bns_instrument_sector_assignment_instrument: bns_instrument_sector_assignment.instrument_id > bns_instrument.instrument_id
+Ref fk_bns_instrument_sector_assignment_sector: bns_instrument_sector_assignment.sector_id > bns_sector.sector_id
+Ref fk_bns_instrument_board_assignment_instrument: bns_instrument_board_assignment.instrument_id > bns_instrument.instrument_id
+Ref fk_bns_instrument_board_assignment_board: bns_instrument_board_assignment.board_id > bns_listing_board.board_id
+Ref fk_bns_instrument_notation_assignment_instrument: bns_instrument_notation_assignment.instrument_id > bns_instrument.instrument_id
+Ref fk_bns_instrument_notation_assignment_notation: bns_instrument_notation_assignment.notation_id > bns_special_notation.notation_id
+Ref fk_bns_market_quote_dataset: bns_market_quote.dataset_id > bns_market_dataset.dataset_id
+Ref fk_bns_market_quote_instrument: bns_market_quote.instrument_id > bns_instrument.instrument_id
+Ref fk_bns_market_quote_session_phase: bns_market_quote.session_phase_id > bns_session_phase.session_phase_id
+Ref fk_bns_market_daily_bar_instrument: bns_market_daily_bar.instrument_id > bns_instrument.instrument_id
+Ref fk_bns_market_daily_bar_dataset: bns_market_daily_bar.dataset_id > bns_market_dataset.dataset_id
+Ref fk_bns_market_daily_bar_session: bns_market_daily_bar.session_id > bns_trading_session.session_id
+Ref fk_bns_market_daily_bar_instrument_rule: bns_market_daily_bar.instrument_rule_id > bns_instrument_rule.instrument_rule_id
+Ref fk_bns_market_index_venue: bns_market_index.venue_id > bns_venue.venue_id
+Ref fk_bns_index_daily_bar_index: bns_index_daily_bar.index_id > bns_market_index.index_id
+Ref fk_bns_index_daily_bar_dataset: bns_index_daily_bar.dataset_id > bns_market_dataset.dataset_id
+Ref fk_bns_index_daily_bar_session: bns_index_daily_bar.session_id > bns_trading_session.session_id
+Ref fk_bns_order_book_snapshot_instrument: bns_order_book_snapshot.instrument_id > bns_instrument.instrument_id
+Ref fk_bns_order_book_snapshot_dataset: bns_order_book_snapshot.dataset_id > bns_market_dataset.dataset_id
+Ref fk_bns_order_book_level_book_snapshot: bns_order_book_level.book_snapshot_id > bns_order_book_snapshot.book_snapshot_id
+Ref fk_bns_watchlist_user: bns_watchlist.user_id > bns_app_users.user_id
+Ref fk_bns_watchlist_item_watchlist: bns_watchlist_item.watchlist_id > bns_watchlist.watchlist_id
+Ref fk_bns_watchlist_item_instrument: bns_watchlist_item.instrument_id > bns_instrument.instrument_id
+Ref fk_bns_company_financial_snapshot_instrument: bns_company_financial_snapshot.instrument_id > bns_instrument.instrument_id
+Ref fk_bns_company_financial_snapshot_document_version: bns_company_financial_snapshot.document_version_id > bns_document_version.document_version_id
+Ref fk_bns_company_financial_snapshot_dataset: bns_company_financial_snapshot.dataset_id > bns_market_dataset.dataset_id
+Ref fk_bns_financial_metric_value_financial_snapshot: bns_financial_metric_value.financial_snapshot_id > bns_company_financial_snapshot.financial_snapshot_id
+Ref fk_bns_financial_metric_value_metric_definition: bns_financial_metric_value.metric_definition_id > bns_financial_metric_definition.metric_definition_id
+Ref fk_bns_dividend_event_instrument: bns_dividend_event.instrument_id > bns_instrument.instrument_id
+Ref fk_bns_dividend_event_dataset: bns_dividend_event.dataset_id > bns_market_dataset.dataset_id
+Ref fk_bns_investment_account_user: bns_investment_account.user_id > bns_app_users.user_id
+Ref fk_bns_paper_run_account: bns_paper_run.account_id > bns_investment_account.account_id
+Ref fk_bns_paper_run_dataset: bns_paper_run.dataset_id > bns_market_dataset.dataset_id
+Ref fk_bns_paper_cash_account_paper_run: bns_paper_cash_account.paper_run_id > bns_paper_run.paper_run_id
+Ref fk_bns_ledger_account_paper_run: bns_ledger_account.paper_run_id > bns_paper_run.paper_run_id
+Ref fk_bns_ledger_account_paper_cash_account: bns_ledger_account.paper_cash_account_id > bns_paper_cash_account.cash_account_id
+Ref fk_bns_ledger_journal_paper_run: bns_ledger_journal.paper_run_id > bns_paper_run.paper_run_id
+Ref fk_bns_ledger_journal_reversal_of: bns_ledger_journal.reversal_of_id > bns_ledger_journal.journal_id
+Ref fk_bns_ledger_entry_journal: bns_ledger_entry.journal_id > bns_ledger_journal.journal_id
+Ref fk_bns_ledger_entry_ledger_account: bns_ledger_entry.ledger_account_id > bns_ledger_account.ledger_account_id
+Ref fk_bns_paper_transfer_cash_account: bns_paper_transfer.cash_account_id > bns_paper_cash_account.cash_account_id
+Ref fk_bns_paper_transfer_journal: bns_paper_transfer.journal_id > bns_ledger_journal.journal_id
+Ref fk_bns_position_paper_run: bns_position.paper_run_id > bns_paper_run.paper_run_id
+Ref fk_bns_position_instrument: bns_position.instrument_id > bns_instrument.instrument_id
+Ref fk_bns_portfolio_snapshot_paper_run: bns_portfolio_snapshot.paper_run_id > bns_paper_run.paper_run_id
+Ref fk_bns_snapshot_holding_snapshot: bns_snapshot_holding.snapshot_id > bns_portfolio_snapshot.snapshot_id
+Ref fk_bns_snapshot_holding_instrument: bns_snapshot_holding.instrument_id > bns_instrument.instrument_id
+Ref fk_bns_snapshot_holding_quote: bns_snapshot_holding.quote_id > bns_market_quote.quote_id
+Ref fk_bns_trade_order_account: bns_trade_order.account_id > bns_investment_account.account_id
+Ref fk_bns_trade_order_paper_run: bns_trade_order.paper_run_id > bns_paper_run.paper_run_id
+Ref fk_bns_trade_order_instrument: bns_trade_order.instrument_id > bns_instrument.instrument_id
+Ref fk_bns_trade_order_instrument_rule: bns_trade_order.instrument_rule_id > bns_instrument_rule.instrument_rule_id
+Ref fk_bns_trade_order_fee_schedule: bns_trade_order.fee_schedule_id > bns_fee_schedule.fee_schedule_id
+Ref fk_bns_trade_order_session: bns_trade_order.session_id > bns_trading_session.session_id
+Ref fk_bns_order_event_order: bns_order_event.order_id > bns_trade_order.order_id
+Ref fk_bns_execution_fill_order: bns_execution_fill.order_id > bns_trade_order.order_id
+Ref fk_bns_execution_fill_quote: bns_execution_fill.quote_id > bns_market_quote.quote_id
+Ref fk_bns_execution_fill_trade_journal: bns_execution_fill.trade_journal_id > bns_ledger_journal.journal_id
+Ref fk_bns_fill_charge_fill: bns_fill_charge.fill_id > bns_execution_fill.fill_id
+Ref fk_bns_order_reservation_order: bns_order_reservation.order_id > bns_trade_order.order_id
+Ref fk_bns_order_reservation_cash_account: bns_order_reservation.cash_account_id > bns_paper_cash_account.cash_account_id
+Ref fk_bns_order_reservation_position: bns_order_reservation.position_id > bns_position.position_id
+Ref fk_bns_trade_settlement_fill: bns_trade_settlement.fill_id > bns_execution_fill.fill_id
+Ref fk_bns_trade_settlement_due_session: bns_trade_settlement.due_session_id > bns_trading_session.session_id
+Ref fk_bns_trade_settlement_settlement_journal: bns_trade_settlement.settlement_journal_id > bns_ledger_journal.journal_id
+Ref fk_bns_generated_document_account: bns_generated_document.account_id > bns_investment_account.account_id
+Ref fk_bns_generated_document_paper_run: bns_generated_document.paper_run_id > bns_paper_run.paper_run_id
+Ref fk_bns_generated_document_order: bns_generated_document.order_id > bns_trade_order.order_id
+Ref fk_bns_generated_document_supersedes_document: bns_generated_document.supersedes_document_id > bns_generated_document.generated_document_id
+Ref fk_bns_document_generation_event_generated_document: bns_document_generation_event.generated_document_id > bns_generated_document.generated_document_id
+Ref fk_bns_public_profile_user: bns_public_profile.user_id > bns_app_users.user_id
+Ref fk_bns_public_profile_badge_verified_by_user: bns_public_profile.badge_verified_by_user_id > bns_app_users.user_id
+Ref fk_bns_community_post_author_profile: bns_community_post.author_profile_id > bns_public_profile.profile_id
+Ref fk_bns_community_post_parent_post: bns_community_post.parent_post_id > bns_community_post.post_id
+Ref fk_bns_community_post_current_rev: bns_community_post.(post_id, current_revision_no) - bns_post_revision.(post_id, revision_no)
+Ref fk_bns_post_revision_post: bns_post_revision.post_id > bns_community_post.post_id
+Ref fk_bns_post_revision_edited_by_user: bns_post_revision.edited_by_user_id > bns_app_users.user_id
+Ref fk_bns_post_instrument_post: bns_post_instrument.post_id > bns_community_post.post_id
+Ref fk_bns_post_instrument_instrument: bns_post_instrument.instrument_id > bns_instrument.instrument_id
+Ref fk_bns_post_attachment_post_revision: bns_post_attachment.post_revision_id > bns_post_revision.post_revision_id
+Ref fk_bns_post_reaction_profile: bns_post_reaction.profile_id > bns_public_profile.profile_id
+Ref fk_bns_post_reaction_post: bns_post_reaction.post_id > bns_community_post.post_id
+Ref fk_bns_post_bookmark_user: bns_post_bookmark.user_id > bns_app_users.user_id
+Ref fk_bns_post_bookmark_post: bns_post_bookmark.post_id > bns_community_post.post_id
+Ref fk_bns_profile_relation_actor_profile: bns_profile_relation.actor_profile_id > bns_public_profile.profile_id
+Ref fk_bns_profile_relation_target_profile: bns_profile_relation.target_profile_id > bns_public_profile.profile_id
+Ref fk_bns_topic_follow_user: bns_topic_follow.user_id > bns_app_users.user_id
+Ref fk_bns_topic_follow_topic: bns_topic_follow.topic_id > bns_community_topic.topic_id
+Ref fk_bns_post_topic_post: bns_post_topic.post_id > bns_community_post.post_id
+Ref fk_bns_post_topic_topic: bns_post_topic.topic_id > bns_community_topic.topic_id
+Ref fk_bns_post_research_link_post_revision: bns_post_research_link.post_revision_id > bns_post_revision.post_revision_id
+Ref fk_bns_post_research_link_document_version: bns_post_research_link.document_version_id > bns_document_version.document_version_id
+Ref fk_bns_content_report_reporter_user: bns_content_report.reporter_user_id > bns_app_users.user_id
+Ref fk_bns_content_report_post_revision: bns_content_report.post_revision_id > bns_post_revision.post_revision_id
+Ref fk_bns_automated_content_flag_post_revision: bns_automated_content_flag.post_revision_id > bns_post_revision.post_revision_id
+Ref fk_bns_moderation_action_post_revision: bns_moderation_action.post_revision_id > bns_post_revision.post_revision_id
+Ref fk_bns_moderation_action_report: bns_moderation_action.report_id > bns_content_report.report_id
+Ref fk_bns_moderation_action_moderator_user: bns_moderation_action.moderator_user_id > bns_app_users.user_id
+Ref fk_bns_moderation_action_automated_flag: bns_moderation_action.automated_flag_id > bns_automated_content_flag.automated_flag_id
+Ref fk_bns_moderation_action_appeal_case: bns_moderation_action.appeal_case_id > bns_support_case.case_id
+Ref fk_bns_moderation_action_supersedes_action: bns_moderation_action.supersedes_action_id > bns_moderation_action.moderation_action_id
+Ref fk_bns_user_restriction_event_subject_user: bns_user_restriction_event.subject_user_id > bns_app_users.user_id
+Ref fk_bns_user_restriction_event_actor_user: bns_user_restriction_event.actor_user_id > bns_app_users.user_id
+Ref fk_bns_user_restriction_event_source_action: bns_user_restriction_event.source_action_id > bns_moderation_action.moderation_action_id
+Ref fk_bns_user_restriction_event_revokes_event: bns_user_restriction_event.revokes_event_id > bns_user_restriction_event.restriction_event_id
+Ref fk_bns_document_version_document: bns_document_version.document_id > bns_research_document.document_id
+Ref fk_bns_document_version_approved_by_user: bns_document_version.approved_by_user_id > bns_app_users.user_id
+Ref fk_bns_document_chunk_document_version: bns_document_chunk.document_version_id > bns_document_version.document_version_id
+Ref fk_bns_document_instrument_document: bns_document_instrument.document_id > bns_research_document.document_id
+Ref fk_bns_document_instrument_instrument: bns_document_instrument.instrument_id > bns_instrument.instrument_id
+Ref fk_bns_research_access_grant_user: bns_research_access_grant.user_id > bns_app_users.user_id
+Ref fk_bns_research_access_grant_document: bns_research_access_grant.document_id > bns_research_document.document_id
+Ref fk_bns_research_author_user: bns_research_author.user_id > bns_app_users.user_id
+Ref fk_bns_document_author_document_version: bns_document_author.document_version_id > bns_document_version.document_version_id
+Ref fk_bns_document_author_author: bns_document_author.author_id > bns_research_author.author_id
+Ref fk_bns_research_workflow_event_document_version: bns_research_workflow_event.document_version_id > bns_document_version.document_version_id
+Ref fk_bns_research_workflow_event_actor_user: bns_research_workflow_event.actor_user_id > bns_app_users.user_id
+Ref fk_bns_research_workflow_event_supersedes_version: bns_research_workflow_event.supersedes_version_id > bns_document_version.document_version_id
+Ref fk_bns_trading_idea_document_version: bns_trading_idea.document_version_id > bns_document_version.document_version_id
+Ref fk_bns_trading_idea_instrument: bns_trading_idea.instrument_id > bns_instrument.instrument_id
+Ref fk_bns_ai_conversation_user: bns_ai_conversation.user_id > bns_app_users.user_id
+Ref fk_bns_ai_conversation_account: bns_ai_conversation.account_id > bns_investment_account.account_id
+Ref fk_bns_ai_conversation_instrument: bns_ai_conversation.instrument_id > bns_instrument.instrument_id
+Ref fk_bns_ai_conversation_post_revision: bns_ai_conversation.post_revision_id > bns_post_revision.post_revision_id
+Ref fk_bns_ai_message_conversation: bns_ai_message.conversation_id > bns_ai_conversation.conversation_id
+Ref fk_bns_ai_run_request_message: bns_ai_run.request_message_id > bns_ai_message.message_id
+Ref fk_bns_ai_run_response_message: bns_ai_run.response_message_id > bns_ai_message.message_id
+Ref fk_bns_ai_run_model_release: bns_ai_run.model_release_id > bns_ai_model_release.model_release_id
+Ref fk_bns_ai_run_consent_event: bns_ai_run.consent_event_id > bns_consent_event.consent_event_id
+Ref fk_bns_ai_run_capability: bns_ai_run.capability_id > bns_ai_capability.capability_id
+Ref fk_bns_ai_run_context_instrument: bns_ai_run.context_instrument_id > bns_instrument.instrument_id
+Ref fk_bns_ai_run_context_post_revision: bns_ai_run.context_post_revision_id > bns_post_revision.post_revision_id
+Ref fk_bns_ai_tool_call_run: bns_ai_tool_call.run_id > bns_ai_run.run_id
+Ref fk_bns_ai_answer_part_run: bns_ai_answer_part.run_id > bns_ai_run.run_id
+Ref fk_bns_ai_answer_part_calculation_tool_call: bns_ai_answer_part.calculation_tool_call_id > bns_ai_tool_call.tool_call_id
+Ref fk_bns_ai_citation_run: bns_ai_citation.run_id > bns_ai_run.run_id
+Ref fk_bns_ai_citation_chunk: bns_ai_citation.chunk_id > bns_document_chunk.chunk_id
+Ref fk_bns_ai_citation_quote: bns_ai_citation.quote_id > bns_market_quote.quote_id
+Ref fk_bns_ai_citation_tool_call: bns_ai_citation.tool_call_id > bns_ai_tool_call.tool_call_id
+Ref fk_bns_ai_citation_post_revision: bns_ai_citation.post_revision_id > bns_post_revision.post_revision_id
+Ref fk_bns_ai_citation_answer_part: bns_ai_citation.answer_part_id > bns_ai_answer_part.answer_part_id
+Ref fk_bns_ai_feedback_run: bns_ai_feedback.run_id > bns_ai_run.run_id
+Ref fk_bns_ai_feedback_user: bns_ai_feedback.user_id > bns_app_users.user_id
+Ref fk_bns_ai_feedback_review_feedback: bns_ai_feedback_review.feedback_id > bns_ai_feedback.feedback_id
+Ref fk_bns_ai_feedback_review_reviewer_user: bns_ai_feedback_review.reviewer_user_id > bns_app_users.user_id
+Ref fk_bns_ai_feedback_review_replacement_run: bns_ai_feedback_review.replacement_run_id > bns_ai_run.run_id
+Ref fk_bns_ai_capability_event_capability: bns_ai_capability_event.capability_id > bns_ai_capability.capability_id
+Ref fk_bns_ai_capability_event_actor_user: bns_ai_capability_event.actor_user_id > bns_app_users.user_id
+Ref fk_bns_ai_evaluation_run_model_release: bns_ai_evaluation_run.model_release_id > bns_ai_model_release.model_release_id
+Ref fk_bns_ai_evaluation_run_capability: bns_ai_evaluation_run.capability_id > bns_ai_capability.capability_id
+Ref fk_bns_ai_evaluation_result_evaluation_run: bns_ai_evaluation_result.evaluation_run_id > bns_ai_evaluation_run.evaluation_run_id
+Ref fk_bns_notification_preference_user: bns_notification_preference.user_id > bns_app_users.user_id
+Ref fk_bns_notification_user: bns_notification.user_id > bns_app_users.user_id
+Ref fk_bns_notification_notification_type: bns_notification.notification_type_id > bns_notification_type.notification_type_id
+Ref fk_bns_notification_delivery_notification: bns_notification_delivery.notification_id > bns_notification.notification_id
+Ref fk_bns_support_case_user: bns_support_case.user_id > bns_app_users.user_id
+Ref fk_bns_support_case_order: bns_support_case.order_id > bns_trade_order.order_id
+Ref fk_bns_support_case_paper_transfer: bns_support_case.paper_transfer_id > bns_paper_transfer.paper_transfer_id
+Ref fk_bns_support_case_ai_run: bns_support_case.ai_run_id > bns_ai_run.run_id
+Ref fk_bns_support_case_moderation_action: bns_support_case.moderation_action_id > bns_moderation_action.moderation_action_id
+Ref fk_bns_support_case_assigned_user: bns_support_case.assigned_user_id > bns_app_users.user_id
+Ref fk_bns_support_message_case: bns_support_message.case_id > bns_support_case.case_id
+Ref fk_bns_support_message_author_user: bns_support_message.author_user_id > bns_app_users.user_id
+Ref fk_bns_audit_event_actor_user: bns_audit_event.actor_user_id > bns_app_users.user_id
+Ref fk_bns_service_control_event_actor_user: bns_service_control_event.actor_user_id > bns_app_users.user_id
+Ref fk_bns_service_control_event_incident: bns_service_control_event.incident_id > bns_incident.incident_id
+Ref fk_bns_incident_owner_user: bns_incident.owner_user_id > bns_app_users.user_id
+Ref fk_bns_incident_event_incident: bns_incident_event.incident_id > bns_incident.incident_id
+Ref fk_bns_incident_event_actor_user: bns_incident_event.actor_user_id > bns_app_users.user_id
+Ref fk_bns_external_account_link_user: bns_external_account_link.user_id > bns_app_users.user_id
+Ref fk_bns_external_account_link_investment_account: bns_external_account_link.investment_account_id > bns_investment_account.account_id
+Ref fk_bns_external_account_link_provider: bns_external_account_link.provider_id > bns_integration_provider.provider_id
+Ref fk_bns_external_account_link_consent_event: bns_external_account_link.consent_event_id > bns_consent_event.consent_event_id
+Ref fk_bns_external_order_map_order: bns_external_order_map.order_id > bns_trade_order.order_id
+Ref fk_bns_external_order_map_brokerage_link: bns_external_order_map.brokerage_link_id > bns_external_account_link.account_link_id
+Ref fk_bns_external_balance_snapshot_account_link: bns_external_balance_snapshot.account_link_id > bns_external_account_link.account_link_id
+Ref fk_bns_integration_inbox_provider: bns_integration_inbox.provider_id > bns_integration_provider.provider_id
+Ref fk_bns_reconciliation_issue_account_link: bns_reconciliation_issue.account_link_id > bns_external_account_link.account_link_id
+Ref fk_bns_reconciliation_issue_order: bns_reconciliation_issue.order_id > bns_trade_order.order_id
+Ref fk_bns_reconciliation_issue_resolved_by_user: bns_reconciliation_issue.resolved_by_user_id > bns_app_users.user_id

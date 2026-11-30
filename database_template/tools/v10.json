@@ -1,0 +1,3135 @@
+{
+ "app_user": {
+  "name": "app_user",
+  "group": "Identity",
+  "stage": "MVP",
+  "desc": "Private application identity; never use this table as a public community profile.",
+  "cols": [
+   [
+    "id",
+    "uuid / PK NOT NULL",
+    "Application-generated primary key."
+   ],
+   [
+    "status",
+    "varchar(24) / NOT NULL",
+    "ACTIVE / SUSPENDED / CLOSED."
+   ],
+   [
+    "email_normalized",
+    "text / UQ NULL",
+    "Optional normalized contact; verify before use."
+   ],
+   [
+    "email_verified_at",
+    "timestamptz / NULL",
+    "Verification completion."
+   ],
+   [
+    "closed_at",
+    "timestamptz / NULL",
+    "Logical closure time."
+   ],
+   [
+    "created_at",
+    "timestamptz / NOT NULL",
+    "UTC creation timestamp."
+   ]
+  ],
+  "integrity": "Financial and audit records survive account closure under the approved retention schedule. Public profiles expose no private account identifiers."
+ },
+ "auth_identity": {
+  "name": "auth_identity",
+  "group": "Identity",
+  "stage": "MVP",
+  "desc": "Maps an external identity-provider subject to a local user.",
+  "cols": [
+   [
+    "id",
+    "uuid / PK NOT NULL",
+    "Application-generated primary key."
+   ],
+   [
+    "user_id",
+    "uuid / NOT NULL",
+    "Owner. FK: app_user.id"
+   ],
+   [
+    "issuer",
+    "text / NOT NULL",
+    "Identity-provider issuer."
+   ],
+   [
+    "subject",
+    "text / NOT NULL",
+    "Provider subject; not a display name."
+   ],
+   [
+    "last_authenticated_at",
+    "timestamptz / NULL",
+    "Latest verified authentication."
+   ],
+   [
+    "created_at",
+    "timestamptz / NOT NULL",
+    "UTC creation timestamp."
+   ]
+  ],
+  "integrity": "UNIQUE(issuer, subject). Store no plaintext password, access token, or refresh token."
+ },
+ "role": {
+  "name": "role",
+  "group": "Identity",
+  "stage": "MVP",
+  "desc": "Staff or application role catalog.",
+  "cols": [
+   [
+    "id",
+    "uuid / PK NOT NULL",
+    "Application-generated primary key."
+   ],
+   [
+    "code",
+    "varchar(40) / UQ NOT NULL",
+    "CUSTOMER / MODERATOR / SUPPORT / AI_OPS / ADMIN."
+   ],
+   [
+    "description",
+    "text / NOT NULL",
+    "Role purpose."
+   ],
+   [
+    "created_at",
+    "timestamptz / NOT NULL",
+    "UTC creation timestamp."
+   ]
+  ],
+  "integrity": "Standard PK/FK and access checks apply."
+ },
+ "user_role": {
+  "name": "user_role",
+  "group": "Identity",
+  "stage": "MVP",
+  "desc": "Auditable role grant; permission evaluation is server-side.",
+  "cols": [
+   [
+    "id",
+    "uuid / PK NOT NULL",
+    "Application-generated primary key."
+   ],
+   [
+    "user_id",
+    "uuid / NOT NULL",
+    "Recipient. FK: app_user.id"
+   ],
+   [
+    "role_id",
+    "uuid / NOT NULL",
+    "Assigned role. FK: role.id"
+   ],
+   [
+    "granted_by_user_id",
+    "uuid / NULL",
+    "Approving staff; null for system grants. FK: app_user.id"
+   ],
+   [
+    "revoked_at",
+    "timestamptz / NULL",
+    "Null means active."
+   ],
+   [
+    "created_at",
+    "timestamptz / NOT NULL",
+    "UTC creation timestamp."
+   ]
+  ],
+  "integrity": "Partial UNIQUE(user_id, role_id) WHERE revoked_at IS NULL. Define role permissions in versioned policy; role assignment never bypasses ownership checks."
+ },
+ "device": {
+  "name": "device",
+  "group": "Identity",
+  "stage": "PILOT",
+  "desc": "Registered device metadata for session and fraud controls.",
+  "cols": [
+   [
+    "id",
+    "uuid / PK NOT NULL",
+    "Application-generated primary key."
+   ],
+   [
+    "user_id",
+    "uuid / NOT NULL",
+    "Owner. FK: app_user.id"
+   ],
+   [
+    "device_key_hash",
+    "text / NOT NULL",
+    "Hash of device registration identifier."
+   ],
+   [
+    "status",
+    "varchar(24) / NOT NULL",
+    "TRUSTED / REVOKED / PENDING."
+   ],
+   [
+    "last_seen_at",
+    "timestamptz / NULL",
+    "Last observed use."
+   ],
+   [
+    "created_at",
+    "timestamptz / NOT NULL",
+    "UTC creation timestamp."
+   ]
+  ],
+  "integrity": "UNIQUE(user_id, device_key_hash). Device trust is not a substitute for authentication."
+ },
+ "consent_policy": {
+  "name": "consent_policy",
+  "group": "Identity",
+  "stage": "MVP",
+  "desc": "Immutable version of a purpose-specific consent text.",
+  "cols": [
+   [
+    "id",
+    "uuid / PK NOT NULL",
+    "Application-generated primary key."
+   ],
+   [
+    "purpose_code",
+    "varchar(48) / NOT NULL",
+    "PORTFOLIO_AI / ACCOUNT_LINK / OPTIONAL_ANALYTICS."
+   ],
+   [
+    "version",
+    "integer / NOT NULL",
+    "Published version."
+   ],
+   [
+    "text_uri",
+    "text / NOT NULL",
+    "Controlled copy of displayed text."
+   ],
+   [
+    "text_sha256",
+    "char(64) / NOT NULL",
+    "Digest of displayed text."
+   ],
+   [
+    "published_at",
+    "timestamptz / NOT NULL",
+    "Publication time."
+   ],
+   [
+    "created_at",
+    "timestamptz / NOT NULL",
+    "UTC creation timestamp."
+   ]
+  ],
+  "integrity": "UNIQUE(purpose_code, version). Publish a new version instead of overwriting."
+ },
+ "consent_event": {
+  "name": "consent_event",
+  "group": "Identity",
+  "stage": "MVP",
+  "desc": "Append-only consent decision history.",
+  "cols": [
+   [
+    "id",
+    "uuid / PK NOT NULL",
+    "Application-generated primary key."
+   ],
+   [
+    "user_id",
+    "uuid / NOT NULL",
+    "Data subject. FK: app_user.id"
+   ],
+   [
+    "consent_policy_id",
+    "uuid / NOT NULL",
+    "Exact text version. FK: consent_policy.id"
+   ],
+   [
+    "action",
+    "varchar(16) / NOT NULL",
+    "GRANT / REVOKE."
+   ],
+   [
+    "occurred_at",
+    "timestamptz / NOT NULL",
+    "Effective decision time."
+   ],
+   [
+    "sequence_no",
+    "bigint / NOT NULL",
+    "Monotonic sequence within user and purpose."
+   ],
+   [
+    "evidence_ref",
+    "text / NULL",
+    "Protected evidence reference."
+   ],
+   [
+    "created_at",
+    "timestamptz / NOT NULL",
+    "UTC creation timestamp."
+   ]
+  ],
+  "integrity": "Derive current permission from ordered events, including purpose-level revocation across older versions. Timestamp ties must be resolved by sequence. Recheck permission at access time; a historical grant is not continuing authorization."
+ },
+ "venue": {
+  "name": "venue",
+  "group": "Market",
+  "stage": "MVP",
+  "desc": "Market and time-zone reference; simulation uses a versioned calendar.",
+  "cols": [
+   [
+    "id",
+    "uuid / PK NOT NULL",
+    "Application-generated primary key."
+   ],
+   [
+    "code",
+    "varchar(16) / UQ NOT NULL",
+    "Venue code."
+   ],
+   [
+    "name",
+    "text / NOT NULL",
+    "Display name."
+   ],
+   [
+    "timezone",
+    "text / NOT NULL",
+    "IANA time zone."
+   ],
+   [
+    "calendar_version",
+    "text / NOT NULL",
+    "Calendar source/version."
+   ],
+   [
+    "created_at",
+    "timestamptz / NOT NULL",
+    "UTC creation timestamp."
+   ]
+  ],
+  "integrity": "Standard PK/FK and access checks apply."
+ },
+ "trading_session": {
+  "name": "trading_session",
+  "group": "Market",
+  "stage": "MVP",
+  "desc": "Explicit trading and settlement calendar dates.",
+  "cols": [
+   [
+    "id",
+    "uuid / PK NOT NULL",
+    "Application-generated primary key."
+   ],
+   [
+    "venue_id",
+    "uuid / NOT NULL",
+    "Venue. FK: venue.id"
+   ],
+   [
+    "session_date",
+    "date / NOT NULL",
+    "Local business date."
+   ],
+   [
+    "is_settlement_day",
+    "boolean / NOT NULL",
+    "Whether settlement can occur."
+   ],
+   [
+    "opens_at",
+    "timestamptz / NULL",
+    "Session opening; null when closed."
+   ],
+   [
+    "closes_at",
+    "timestamptz / NULL",
+    "Session close; null when closed."
+   ],
+   [
+    "created_at",
+    "timestamptz / NOT NULL",
+    "UTC creation timestamp."
+   ]
+  ],
+  "integrity": "UNIQUE(venue_id, session_date). Multiple intraday phases belong in configuration or a later session_phase child table. Never compute settlement by adding calendar days."
+ },
+ "instrument": {
+  "name": "instrument",
+  "group": "Market",
+  "stage": "MVP",
+  "desc": "Security master; symbols may change while the identifier remains stable.",
+  "cols": [
+   [
+    "id",
+    "uuid / PK NOT NULL",
+    "Application-generated primary key."
+   ],
+   [
+    "venue_id",
+    "uuid / NOT NULL",
+    "Listing venue. FK: venue.id"
+   ],
+   [
+    "symbol",
+    "varchar(32) / NOT NULL",
+    "Current ticker."
+   ],
+   [
+    "name",
+    "text / NOT NULL",
+    "Issuer/instrument display name."
+   ],
+   [
+    "asset_type",
+    "varchar(24) / NOT NULL",
+    "Initial scope EQUITY."
+   ],
+   [
+    "currency",
+    "char(3) / NOT NULL",
+    "Quotation currency."
+   ],
+   [
+    "status",
+    "varchar(24) / NOT NULL",
+    "ACTIVE / SUSPENDED / DELISTED."
+   ],
+   [
+    "created_at",
+    "timestamptz / NOT NULL",
+    "UTC creation timestamp."
+   ]
+  ],
+  "integrity": "UNIQUE(venue_id, symbol) for the initial current-symbol catalog. Retain instruments referenced by orders; add symbol history before handling ticker reuse."
+ },
+ "instrument_rule": {
+  "name": "instrument_rule",
+  "group": "Market",
+  "stage": "MVP",
+  "desc": "Versioned lot, price-step and settlement configuration for the simulator.",
+  "cols": [
+   [
+    "id",
+    "uuid / PK NOT NULL",
+    "Application-generated primary key."
+   ],
+   [
+    "instrument_id",
+    "uuid / NOT NULL",
+    "Instrument. FK: instrument.id"
+   ],
+   [
+    "effective_from",
+    "timestamptz / NOT NULL",
+    "Rule start."
+   ],
+   [
+    "effective_to",
+    "timestamptz / NULL",
+    "Exclusive end."
+   ],
+   [
+    "lot_size",
+    "integer / NOT NULL",
+    "Positive shares per lot."
+   ],
+   [
+    "price_step_rules",
+    "jsonb / NOT NULL",
+    "Validated price-band schema."
+   ],
+   [
+    "settlement_days",
+    "integer / NOT NULL",
+    "Nonnegative settlement business-day count."
+   ],
+   [
+    "created_at",
+    "timestamptz / NOT NULL",
+    "UTC creation timestamp."
+   ]
+  ],
+  "integrity": "No overlapping effective intervals per instrument. Snapshot the chosen version on orders. Live broker validation remains authoritative."
+ },
+ "market_dataset": {
+  "name": "market_dataset",
+  "group": "Market",
+  "stage": "MVP",
+  "desc": "Identifies synthetic, historical, delayed or live data and its permitted uses.",
+  "cols": [
+   [
+    "id",
+    "uuid / PK NOT NULL",
+    "Application-generated primary key."
+   ],
+   [
+    "name",
+    "text / NOT NULL",
+    "Dataset name."
+   ],
+   [
+    "data_mode",
+    "varchar(24) / NOT NULL",
+    "SYNTHETIC / HISTORICAL / DELAYED / LIVE."
+   ],
+   [
+    "provider_name",
+    "text / NOT NULL",
+    "Provider or synthetic generator."
+   ],
+   [
+    "license_reference",
+    "text / NOT NULL",
+    "Permission/contract or internally generated declaration."
+   ],
+   [
+    "allowed_uses",
+    "jsonb / NOT NULL",
+    "Validated display, research and AI-use entitlements."
+   ],
+   [
+    "valid_until",
+    "timestamptz / NULL",
+    "Entitlement expiry."
+   ],
+   [
+    "created_at",
+    "timestamptz / NOT NULL",
+    "UTC creation timestamp."
+   ]
+  ],
+  "integrity": "Entitlements must be checked for UI display and AI use; public availability is not assumed to grant redistribution."
+ },
+ "market_quote": {
+  "name": "market_quote",
+  "group": "Market",
+  "stage": "MVP",
+  "desc": "Timestamped input for display and reproducible simulation.",
+  "cols": [
+   [
+    "id",
+    "uuid / PK NOT NULL",
+    "Application-generated primary key."
+   ],
+   [
+    "dataset_id",
+    "uuid / NOT NULL",
+    "Source dataset. FK: market_dataset.id"
+   ],
+   [
+    "instrument_id",
+    "uuid / NOT NULL",
+    "Quoted security. FK: instrument.id"
+   ],
+   [
+    "source_event_key",
+    "text / NOT NULL",
+    "Provider/generator event key."
+   ],
+   [
+    "observed_at",
+    "timestamptz / NOT NULL",
+    "Market observation time."
+   ],
+   [
+    "received_at",
+    "timestamptz / NOT NULL",
+    "Ingestion time."
+   ],
+   [
+    "last_price",
+    "numeric(24,8) / NOT NULL",
+    "Nonnegative price."
+   ],
+   [
+    "bid_price",
+    "numeric(24,8) / NULL",
+    "Optional best bid."
+   ],
+   [
+    "ask_price",
+    "numeric(24,8) / NULL",
+    "Optional best ask."
+   ],
+   [
+    "created_at",
+    "timestamptz / NOT NULL",
+    "UTC creation timestamp."
+   ]
+  ],
+  "integrity": "UNIQUE(dataset_id, source_event_key). Append corrections with new event keys. High-volume production ticks may move to a time-series store; preserve source references."
+ },
+ "watchlist": {
+  "name": "watchlist",
+  "group": "Market",
+  "stage": "MVP",
+  "desc": "Customer-owned collection of instruments.",
+  "cols": [
+   [
+    "id",
+    "uuid / PK NOT NULL",
+    "Application-generated primary key."
+   ],
+   [
+    "user_id",
+    "uuid / NOT NULL",
+    "Owner. FK: app_user.id"
+   ],
+   [
+    "name",
+    "varchar(80) / NOT NULL",
+    "User label."
+   ],
+   [
+    "created_at",
+    "timestamptz / NOT NULL",
+    "UTC creation timestamp."
+   ]
+  ],
+  "integrity": "UNIQUE(user_id, name)."
+ },
+ "watchlist_item": {
+  "name": "watchlist_item",
+  "group": "Market",
+  "stage": "MVP",
+  "desc": "Join table between watchlists and securities.",
+  "cols": [
+   [
+    "id",
+    "uuid / PK NOT NULL",
+    "Application-generated primary key."
+   ],
+   [
+    "watchlist_id",
+    "uuid / NOT NULL",
+    "Parent list. FK: watchlist.id"
+   ],
+   [
+    "instrument_id",
+    "uuid / NOT NULL",
+    "Tracked instrument. FK: instrument.id"
+   ],
+   [
+    "sort_order",
+    "integer / NOT NULL",
+    "Display ordering."
+   ],
+   [
+    "created_at",
+    "timestamptz / NOT NULL",
+    "UTC creation timestamp."
+   ]
+  ],
+  "integrity": "UNIQUE(watchlist_id, instrument_id)."
+ },
+ "investment_account": {
+  "name": "investment_account",
+  "group": "Accounts",
+  "stage": "MVP",
+  "desc": "Account boundary for trading records. Paper and live deployments remain isolated.",
+  "cols": [
+   [
+    "id",
+    "uuid / PK NOT NULL",
+    "Application-generated primary key."
+   ],
+   [
+    "user_id",
+    "uuid / NOT NULL",
+    "Sole owner in initial scope. FK: app_user.id"
+   ],
+   [
+    "mode",
+    "varchar(16) / NOT NULL",
+    "PAPER / SANDBOX / LIVE."
+   ],
+   [
+    "base_currency",
+    "char(3) / NOT NULL",
+    "Initial scope IDR."
+   ],
+   [
+    "status",
+    "varchar(24) / NOT NULL",
+    "ACTIVE / RESTRICTED / CLOSED."
+   ],
+   [
+    "label",
+    "varchar(80) / NOT NULL",
+    "Customer-visible account label."
+   ],
+   [
+    "created_at",
+    "timestamptz / NOT NULL",
+    "UTC creation timestamp."
+   ]
+  ],
+  "integrity": "Initial deployment CHECK(mode = PAPER). Live accounts are introduced only in a separately authorized deployment. No joint ownership in v1. Account mode is immutable."
+ },
+ "paper_run": {
+  "name": "paper_run",
+  "group": "Accounts",
+  "stage": "MVP",
+  "desc": "Reproducible paper-trading simulation; reset creates a new run.",
+  "cols": [
+   [
+    "id",
+    "uuid / PK NOT NULL",
+    "Application-generated primary key."
+   ],
+   [
+    "account_id",
+    "uuid / NOT NULL",
+    "PAPER account. FK: investment_account.id"
+   ],
+   [
+    "dataset_id",
+    "uuid / NOT NULL",
+    "Approved simulation input. FK: market_dataset.id"
+   ],
+   [
+    "engine_version",
+    "text / NOT NULL",
+    "Execution simulator version."
+   ],
+   [
+    "rules_version",
+    "text / NOT NULL",
+    "Accounting and fill-policy version."
+   ],
+   [
+    "seed",
+    "bigint / NOT NULL",
+    "Deterministic seed where relevant."
+   ],
+   [
+    "status",
+    "varchar(24) / NOT NULL",
+    "ACTIVE / ARCHIVED."
+   ],
+   [
+    "started_at",
+    "timestamptz / NOT NULL",
+    "Simulation clock start."
+   ],
+   [
+    "ended_at",
+    "timestamptz / NULL",
+    "Archived time."
+   ],
+   [
+    "created_at",
+    "timestamptz / NOT NULL",
+    "UTC creation timestamp."
+   ]
+  ],
+  "integrity": "Partial UNIQUE(account_id) WHERE status = ACTIVE. Historical runs and their orders remain immutable. Exactly one dataset per run in v1."
+ },
+ "paper_cash_account": {
+  "name": "paper_cash_account",
+  "group": "Accounts",
+  "stage": "MVP",
+  "desc": "Cash denomination within a paper run; actual money is never held here.",
+  "cols": [
+   [
+    "id",
+    "uuid / PK NOT NULL",
+    "Application-generated primary key."
+   ],
+   [
+    "paper_run_id",
+    "uuid / NOT NULL",
+    "Simulation owner. FK: paper_run.id"
+   ],
+   [
+    "currency",
+    "char(3) / NOT NULL",
+    "Cash currency."
+   ],
+   [
+    "created_at",
+    "timestamptz / NOT NULL",
+    "UTC creation timestamp."
+   ]
+  ],
+  "integrity": "UNIQUE(paper_run_id, currency). Balances derive from posted ledger entries; no editable balance column."
+ },
+ "ledger_account": {
+  "name": "ledger_account",
+  "group": "Ledger",
+  "stage": "MVP",
+  "desc": "Chart of accounts for a single paper run, including customer and balancing accounts.",
+  "cols": [
+   [
+    "id",
+    "uuid / PK NOT NULL",
+    "Application-generated primary key."
+   ],
+   [
+    "paper_run_id",
+    "uuid / NOT NULL",
+    "Owning simulation. FK: paper_run.id"
+   ],
+   [
+    "paper_cash_account_id",
+    "uuid / NULL",
+    "Customer-cash account where applicable. FK: paper_cash_account.id"
+   ],
+   [
+    "code",
+    "varchar(48) / NOT NULL",
+    "SETTLED_CASH / RECEIVABLE / PAYABLE / INVESTMENT_COST / REALIZED_PNL / SEED_OFFSET."
+   ],
+   [
+    "currency",
+    "char(3) / NOT NULL",
+    "Ledger currency."
+   ],
+   [
+    "normal_side",
+    "varchar(8) / NOT NULL",
+    "DEBIT / CREDIT."
+   ],
+   [
+    "created_at",
+    "timestamptz / NOT NULL",
+    "UTC creation timestamp."
+   ]
+  ],
+  "integrity": "UNIQUE(paper_run_id, code, currency). Cash-account link must belong to the same run. This v1 chart assumes one cash account per currency per run."
+ },
+ "ledger_journal": {
+  "name": "ledger_journal",
+  "group": "Ledger",
+  "stage": "MVP",
+  "desc": "Immutable balanced accounting event after posting.",
+  "cols": [
+   [
+    "id",
+    "uuid / PK NOT NULL",
+    "Application-generated primary key."
+   ],
+   [
+    "paper_run_id",
+    "uuid / NOT NULL",
+    "Owning simulation. FK: paper_run.id"
+   ],
+   [
+    "event_key",
+    "text / NOT NULL",
+    "Unique business event key."
+   ],
+   [
+    "event_type",
+    "varchar(32) / NOT NULL",
+    "SEED / TRANSFER / TRADE / SETTLEMENT / REVERSAL."
+   ],
+   [
+    "status",
+    "varchar(16) / NOT NULL",
+    "DRAFT / POSTED."
+   ],
+   [
+    "effective_at",
+    "timestamptz / NOT NULL",
+    "Accounting event time."
+   ],
+   [
+    "reversal_of_id",
+    "uuid / NULL",
+    "Original journal, when reversed. FK: ledger_journal.id"
+   ],
+   [
+    "posted_at",
+    "timestamptz / NULL",
+    "Commit time."
+   ],
+   [
+    "created_at",
+    "timestamptz / NOT NULL",
+    "UTC creation timestamp."
+   ]
+  ],
+  "integrity": "UNIQUE(paper_run_id, event_key). Posted journals cannot be edited or deleted. Reversal references must share the same run; prevent self-reference and repeated reversal unless explicitly supported."
+ },
+ "ledger_entry": {
+  "name": "ledger_entry",
+  "group": "Ledger",
+  "stage": "MVP",
+  "desc": "Debit or credit line within a journal.",
+  "cols": [
+   [
+    "id",
+    "uuid / PK NOT NULL",
+    "Application-generated primary key."
+   ],
+   [
+    "journal_id",
+    "uuid / NOT NULL",
+    "Header. FK: ledger_journal.id"
+   ],
+   [
+    "ledger_account_id",
+    "uuid / NOT NULL",
+    "Account affected. FK: ledger_account.id"
+   ],
+   [
+    "line_no",
+    "integer / NOT NULL",
+    "Line ordering within journal."
+   ],
+   [
+    "side",
+    "varchar(8) / NOT NULL",
+    "DEBIT / CREDIT."
+   ],
+   [
+    "amount",
+    "numeric(24,8) / NOT NULL",
+    "Strictly positive exact amount."
+   ],
+   [
+    "created_at",
+    "timestamptz / NOT NULL",
+    "UTC creation timestamp."
+   ]
+  ],
+  "integrity": "UNIQUE(journal_id, line_no). Account and journal must belong to the same run. Posting requires at least two entries and equal debits and credits per currency; enforce atomically with a deferred trigger or posting procedure."
+ },
+ "paper_transfer": {
+  "name": "paper_transfer",
+  "group": "Ledger",
+  "stage": "MVP",
+  "desc": "Simulated top-up or withdrawal with an explicit fictional source/destination.",
+  "cols": [
+   [
+    "id",
+    "uuid / PK NOT NULL",
+    "Application-generated primary key."
+   ],
+   [
+    "cash_account_id",
+    "uuid / NOT NULL",
+    "Affected paper cash. FK: paper_cash_account.id"
+   ],
+   [
+    "idempotency_key",
+    "text / NOT NULL",
+    "Stable request identifier."
+   ],
+   [
+    "direction",
+    "varchar(12) / NOT NULL",
+    "TOP_UP / WITHDRAW."
+   ],
+   [
+    "amount",
+    "numeric(24,8) / NOT NULL",
+    "Strictly positive."
+   ],
+   [
+    "status",
+    "varchar(24) / NOT NULL",
+    "REQUESTED / COMPLETED / FAILED."
+   ],
+   [
+    "journal_id",
+    "uuid / UQ NULL",
+    "Posted accounting result. FK: ledger_journal.id"
+   ],
+   [
+    "simulated_bank_label",
+    "text / NOT NULL",
+    "For example wondr demo wallet; never a real account credential."
+   ],
+   [
+    "created_at",
+    "timestamptz / NOT NULL",
+    "UTC creation timestamp."
+   ]
+  ],
+  "integrity": "UNIQUE(cash_account_id, idempotency_key). Complete transfer and journal in one transaction. Withdrawal checks available settled cash, including reservations. Journal must match the cash-account run."
+ },
+ "position": {
+  "name": "position",
+  "group": "Portfolio",
+  "stage": "MVP",
+  "desc": "Rebuildable holding projection for a paper run and security.",
+  "cols": [
+   [
+    "id",
+    "uuid / PK NOT NULL",
+    "Application-generated primary key."
+   ],
+   [
+    "paper_run_id",
+    "uuid / NOT NULL",
+    "Simulation. FK: paper_run.id"
+   ],
+   [
+    "instrument_id",
+    "uuid / NOT NULL",
+    "Security. FK: instrument.id"
+   ],
+   [
+    "total_quantity",
+    "bigint / NOT NULL",
+    "Executed holding quantity."
+   ],
+   [
+    "settled_quantity",
+    "bigint / NOT NULL",
+    "Settled holding quantity."
+   ],
+   [
+    "cost_basis",
+    "numeric(24,8) / NOT NULL",
+    "Remaining acquisition cost under documented average-cost policy."
+   ],
+   [
+    "realized_pnl",
+    "numeric(24,8) / NOT NULL",
+    "Cumulative realized profit/loss."
+   ],
+   [
+    "version",
+    "bigint / NOT NULL",
+    "Concurrency version."
+   ],
+   [
+    "as_of",
+    "timestamptz / NOT NULL",
+    "Projection time."
+   ],
+   [
+    "created_at",
+    "timestamptz / NOT NULL",
+    "UTC creation timestamp."
+   ]
+  ],
+  "integrity": "UNIQUE(paper_run_id, instrument_id). Nonnegative quantities; settled <= total under v1 cash-only policy. Projection rebuilt from fills, fees and settlement events; never treat it as the only transaction history."
+ },
+ "portfolio_snapshot": {
+  "name": "portfolio_snapshot",
+  "group": "Portfolio",
+  "stage": "PILOT",
+  "desc": "Historical valuation summary with source timing.",
+  "cols": [
+   [
+    "id",
+    "uuid / PK NOT NULL",
+    "Application-generated primary key."
+   ],
+   [
+    "paper_run_id",
+    "uuid / NOT NULL",
+    "Simulation. FK: paper_run.id"
+   ],
+   [
+    "as_of",
+    "timestamptz / NOT NULL",
+    "Valuation time."
+   ],
+   [
+    "valuation_currency",
+    "char(3) / NOT NULL",
+    "Initial scope account base currency."
+   ],
+   [
+    "cash_value",
+    "numeric(24,8) / NOT NULL",
+    "Cash component under declared method."
+   ],
+   [
+    "securities_value",
+    "numeric(24,8) / NOT NULL",
+    "Sum of snapshot holding values."
+   ],
+   [
+    "method_version",
+    "text / NOT NULL",
+    "Calculation policy and rounding."
+   ],
+   [
+    "created_at",
+    "timestamptz / NOT NULL",
+    "UTC creation timestamp."
+   ]
+  ],
+  "integrity": "UNIQUE(paper_run_id, as_of). Never sum balances from different currencies without a recorded FX source; v1 is single-currency."
+ },
+ "snapshot_holding": {
+  "name": "snapshot_holding",
+  "group": "Portfolio",
+  "stage": "PILOT",
+  "desc": "Security-level detail behind a historical valuation.",
+  "cols": [
+   [
+    "id",
+    "uuid / PK NOT NULL",
+    "Application-generated primary key."
+   ],
+   [
+    "snapshot_id",
+    "uuid / NOT NULL",
+    "Parent valuation. FK: portfolio_snapshot.id"
+   ],
+   [
+    "instrument_id",
+    "uuid / NOT NULL",
+    "Security. FK: instrument.id"
+   ],
+   [
+    "quote_id",
+    "uuid / NULL",
+    "Valuation source; null only for explicitly unavailable valuation. FK: market_quote.id"
+   ],
+   [
+    "quantity",
+    "bigint / NOT NULL",
+    "Position at valuation time."
+   ],
+   [
+    "market_value",
+    "numeric(24,8) / NULL",
+    "Null when missing; never silently zero."
+   ],
+   [
+    "cost_basis",
+    "numeric(24,8) / NOT NULL",
+    "Cost at snapshot time."
+   ],
+   [
+    "created_at",
+    "timestamptz / NOT NULL",
+    "UTC creation timestamp."
+   ]
+  ],
+  "integrity": "UNIQUE(snapshot_id, instrument_id). Referenced quote must match the instrument and permitted run dataset. Show stale/missing prices explicitly."
+ },
+ "fee_schedule": {
+  "name": "fee_schedule",
+  "group": "Trading",
+  "stage": "MVP",
+  "desc": "Versioned simulation fee policy; not a claim about current broker charges.",
+  "cols": [
+   [
+    "id",
+    "uuid / PK NOT NULL",
+    "Application-generated primary key."
+   ],
+   [
+    "name",
+    "text / NOT NULL",
+    "Policy name."
+   ],
+   [
+    "version",
+    "integer / NOT NULL",
+    "Policy version."
+   ],
+   [
+    "currency",
+    "char(3) / NOT NULL",
+    "Fee currency."
+   ],
+   [
+    "rules",
+    "jsonb / NOT NULL",
+    "Validated fee components, rate bases and rounding."
+   ],
+   [
+    "effective_from",
+    "timestamptz / NOT NULL",
+    "Start of validity."
+   ],
+   [
+    "created_at",
+    "timestamptz / NOT NULL",
+    "UTC creation timestamp."
+   ]
+  ],
+  "integrity": "UNIQUE(name, version). Freeze policy once referenced. Taxes and fees in prototype are labeled simulated."
+ },
+ "trade_order": {
+  "name": "trade_order",
+  "group": "Trading",
+  "stage": "MVP",
+  "desc": "Customer order intent plus current workflow projection.",
+  "cols": [
+   [
+    "id",
+    "uuid / PK NOT NULL",
+    "Application-generated primary key."
+   ],
+   [
+    "account_id",
+    "uuid / NOT NULL",
+    "Owner account. FK: investment_account.id"
+   ],
+   [
+    "paper_run_id",
+    "uuid / NULL",
+    "Required for PAPER; forbidden for LIVE. FK: paper_run.id"
+   ],
+   [
+    "instrument_id",
+    "uuid / NOT NULL",
+    "Security. FK: instrument.id"
+   ],
+   [
+    "instrument_rule_id",
+    "uuid / NOT NULL",
+    "Rule version at submission. FK: instrument_rule.id"
+   ],
+   [
+    "fee_schedule_id",
+    "uuid / NOT NULL",
+    "Fee version. FK: fee_schedule.id"
+   ],
+   [
+    "client_order_key",
+    "text / NOT NULL",
+    "Idempotent order request key."
+   ],
+   [
+    "side",
+    "varchar(4) / NOT NULL",
+    "BUY / SELL."
+   ],
+   [
+    "order_type",
+    "varchar(16) / NOT NULL",
+    "LIMIT in v1."
+   ],
+   [
+    "quantity",
+    "bigint / NOT NULL",
+    "Shares; positive and multiple of lot size."
+   ],
+   [
+    "limit_price",
+    "numeric(24,8) / NOT NULL",
+    "Positive limit price."
+   ],
+   [
+    "status",
+    "varchar(32) / NOT NULL",
+    "Current state derived from events."
+   ],
+   [
+    "submitted_at",
+    "timestamptz / NULL",
+    "Submission time."
+   ],
+   [
+    "version",
+    "bigint / NOT NULL",
+    "Optimistic concurrency version."
+   ],
+   [
+    "created_at",
+    "timestamptz / NOT NULL",
+    "UTC creation timestamp."
+   ]
+  ],
+  "integrity": "UNIQUE(account_id, client_order_key). Run belongs to account; instrument rule belongs to instrument. Compare request hashes on retries; reject same key with changed payload. Initial cash-only sell policy permits only unreserved settled quantity."
+ },
+ "order_event": {
+  "name": "order_event",
+  "group": "Trading",
+  "stage": "MVP",
+  "desc": "Append-only order-state history, including rejection and uncertainty.",
+  "cols": [
+   [
+    "id",
+    "uuid / PK NOT NULL",
+    "Application-generated primary key."
+   ],
+   [
+    "order_id",
+    "uuid / NOT NULL",
+    "Order. FK: trade_order.id"
+   ],
+   [
+    "event_key",
+    "text / NOT NULL",
+    "Unique local or upstream event identifier."
+   ],
+   [
+    "sequence_no",
+    "bigint / NOT NULL",
+    "Order-local sequence."
+   ],
+   [
+    "event_type",
+    "varchar(32) / NOT NULL",
+    "SUBMITTED / ACK / PARTIAL_FILL / FILL / CANCEL_REQUEST / CANCELED / REJECTED / UNKNOWN."
+   ],
+   [
+    "occurred_at",
+    "timestamptz / NOT NULL",
+    "Event time."
+   ],
+   [
+    "reason_code",
+    "text / NULL",
+    "Structured reason."
+   ],
+   [
+    "payload",
+    "jsonb / NOT NULL",
+    "Redacted event detail and request hash when relevant."
+   ],
+   [
+    "created_at",
+    "timestamptz / NOT NULL",
+    "UTC creation timestamp."
+   ]
+  ],
+  "integrity": "UNIQUE(order_id, event_key); UNIQUE(order_id, sequence_no). Validate allowed state transitions and late/out-of-order provider events."
+ },
+ "execution_fill": {
+  "name": "execution_fill",
+  "group": "Trading",
+  "stage": "MVP",
+  "desc": "One actual simulated execution, or a future imported broker execution.",
+  "cols": [
+   [
+    "id",
+    "uuid / PK NOT NULL",
+    "Application-generated primary key."
+   ],
+   [
+    "order_id",
+    "uuid / NOT NULL",
+    "Executed order. FK: trade_order.id"
+   ],
+   [
+    "execution_key",
+    "text / NOT NULL",
+    "Stable execution identifier."
+   ],
+   [
+    "quantity",
+    "bigint / NOT NULL",
+    "Strictly positive filled shares."
+   ],
+   [
+    "price",
+    "numeric(24,8) / NOT NULL",
+    "Strictly positive execution price."
+   ],
+   [
+    "executed_at",
+    "timestamptz / NOT NULL",
+    "Execution time."
+   ],
+   [
+    "quote_id",
+    "uuid / NULL",
+    "Required source in simulator; external evidence for LIVE. FK: market_quote.id"
+   ],
+   [
+    "trade_journal_id",
+    "uuid / UQ NULL",
+    "Paper execution journal; null for imported LIVE records. FK: ledger_journal.id"
+   ],
+   [
+    "created_at",
+    "timestamptz / NOT NULL",
+    "UTC creation timestamp."
+   ]
+  ],
+  "integrity": "UNIQUE(order_id, execution_key). Sum(fill.quantity) <= order.quantity under lock. Paper quote must match instrument and run dataset; fill price obeys limit. Journal run matches order run. Corrections require an explicit later bust/correction design; v1 never silently changes fills."
+ },
+ "fill_charge": {
+  "name": "fill_charge",
+  "group": "Trading",
+  "stage": "MVP",
+  "desc": "Breakdown of simulated fees for a fill.",
+  "cols": [
+   [
+    "id",
+    "uuid / PK NOT NULL",
+    "Application-generated primary key."
+   ],
+   [
+    "fill_id",
+    "uuid / NOT NULL",
+    "Parent fill. FK: execution_fill.id"
+   ],
+   [
+    "charge_code",
+    "varchar(32) / NOT NULL",
+    "Broker / exchange / tax / other simulated component."
+   ],
+   [
+    "currency",
+    "char(3) / NOT NULL",
+    "Charge currency."
+   ],
+   [
+    "amount",
+    "numeric(24,8) / NOT NULL",
+    "Nonnegative charge."
+   ],
+   [
+    "calculation_detail",
+    "jsonb / NOT NULL",
+    "Rate, base, rounding and rule reference."
+   ],
+   [
+    "created_at",
+    "timestamptz / NOT NULL",
+    "UTC creation timestamp."
+   ]
+  ],
+  "integrity": "UNIQUE(fill_id, charge_code). Sum charges used in ledger and cost/PnL calculations; preserve estimated order costs separately in order event payload."
+ },
+ "order_reservation": {
+  "name": "order_reservation",
+  "group": "Trading",
+  "stage": "MVP",
+  "desc": "Cash or shares held against an open paper order.",
+  "cols": [
+   [
+    "id",
+    "uuid / PK NOT NULL",
+    "Application-generated primary key."
+   ],
+   [
+    "order_id",
+    "uuid / UQ NOT NULL",
+    "One reservation record per initial-scope order. FK: trade_order.id"
+   ],
+   [
+    "cash_account_id",
+    "uuid / NULL",
+    "Present for BUY. FK: paper_cash_account.id"
+   ],
+   [
+    "position_id",
+    "uuid / NULL",
+    "Present for SELL. FK: position.id"
+   ],
+   [
+    "reserved_cash",
+    "numeric(24,8) / NOT NULL",
+    "Nonnegative remaining cash hold."
+   ],
+   [
+    "reserved_quantity",
+    "bigint / NOT NULL",
+    "Nonnegative remaining share hold."
+   ],
+   [
+    "status",
+    "varchar(16) / NOT NULL",
+    "ACTIVE / RELEASED."
+   ],
+   [
+    "version",
+    "bigint / NOT NULL",
+    "Concurrency version."
+   ],
+   [
+    "created_at",
+    "timestamptz / NOT NULL",
+    "UTC creation timestamp."
+   ]
+  ],
+  "integrity": "Exactly one target. BUY => cash target and zero reserved shares; SELL => position target and zero reserved cash. Same run/instrument as order. Reserve, fill, release and balance checks occur atomically; locking prevents overspend and oversell."
+ },
+ "trade_settlement": {
+  "name": "trade_settlement",
+  "group": "Trading",
+  "stage": "MVP",
+  "desc": "Settlement obligation per fill in the initial simulation.",
+  "cols": [
+   [
+    "id",
+    "uuid / PK NOT NULL",
+    "Application-generated primary key."
+   ],
+   [
+    "fill_id",
+    "uuid / UQ NOT NULL",
+    "Execution being settled. FK: execution_fill.id"
+   ],
+   [
+    "due_session_id",
+    "uuid / NOT NULL",
+    "Expected settlement business date. FK: trading_session.id"
+   ],
+   [
+    "status",
+    "varchar(24) / NOT NULL",
+    "PENDING / SETTLED / FAILED."
+   ],
+   [
+    "settled_at",
+    "timestamptz / NULL",
+    "Actual settlement time."
+   ],
+   [
+    "settlement_journal_id",
+    "uuid / UQ NULL",
+    "Paper settlement journal. FK: ledger_journal.id"
+   ],
+   [
+    "created_at",
+    "timestamptz / NOT NULL",
+    "UTC creation timestamp."
+   ]
+  ],
+  "integrity": "Fill, settlement date venue and journal scope must agree. Posting updates receivable/payable, settled cash and settled quantity together. LIVE imports are status mirrors, not authority to move bank funds."
+ },
+ "public_profile": {
+  "name": "public_profile",
+  "group": "Community",
+  "stage": "MVP",
+  "desc": "Public-facing identity separated from financial details.",
+  "cols": [
+   [
+    "id",
+    "uuid / PK NOT NULL",
+    "Application-generated primary key."
+   ],
+   [
+    "user_id",
+    "uuid / UQ NOT NULL",
+    "Private owner mapping. FK: app_user.id"
+   ],
+   [
+    "handle",
+    "varchar(40) / UQ NOT NULL",
+    "Case-normalized public handle."
+   ],
+   [
+    "display_name",
+    "varchar(80) / NOT NULL",
+    "Public name."
+   ],
+   [
+    "bio",
+    "text / NULL",
+    "Public biography."
+   ],
+   [
+    "badge_type",
+    "varchar(24) / NOT NULL",
+    "NONE / OFFICIAL / APPROVED_ANALYST."
+   ],
+   [
+    "badge_verified_by_user_id",
+    "uuid / NULL",
+    "Internal approver. FK: app_user.id"
+   ],
+   [
+    "created_at",
+    "timestamptz / NOT NULL",
+    "UTC creation timestamp."
+   ]
+  ],
+  "integrity": "Badge assignment is staff-controlled and auditable. No bank balance, account number or investment identifier is exposed."
+ },
+ "community_post": {
+  "name": "community_post",
+  "group": "Community",
+  "stage": "MVP",
+  "desc": "Common content record for posts and replies; one table enforces moderation targets.",
+  "cols": [
+   [
+    "id",
+    "uuid / PK NOT NULL",
+    "Application-generated primary key."
+   ],
+   [
+    "author_profile_id",
+    "uuid / NOT NULL",
+    "Author. FK: public_profile.id"
+   ],
+   [
+    "parent_post_id",
+    "uuid / NULL",
+    "Null for root; otherwise a reply. FK: community_post.id"
+   ],
+   [
+    "status",
+    "varchar(24) / NOT NULL",
+    "DRAFT / PUBLISHED / HIDDEN / REMOVED."
+   ],
+   [
+    "published_at",
+    "timestamptz / NULL",
+    "First publication."
+   ],
+   [
+    "current_revision_no",
+    "integer / NULL",
+    "Latest approved/displayed revision; null only while creating a draft."
+   ],
+   [
+    "created_at",
+    "timestamptz / NOT NULL",
+    "UTC creation timestamp."
+   ]
+  ],
+  "integrity": "Reply tree must be acyclic. For v1 permit one reply level only. Body lives in revisions. Published posts require a current revision. Composite FK (id, current_revision_no) references post_revision(post_id, revision_no); insert a draft, then its revision, then set current_revision_no atomically."
+ },
+ "post_revision": {
+  "name": "post_revision",
+  "group": "Community",
+  "stage": "MVP",
+  "desc": "Versioned content, evidence and conflict disclosure.",
+  "cols": [
+   [
+    "id",
+    "uuid / PK NOT NULL",
+    "Application-generated primary key."
+   ],
+   [
+    "post_id",
+    "uuid / NOT NULL",
+    "Parent content. FK: community_post.id"
+   ],
+   [
+    "revision_no",
+    "integer / NOT NULL",
+    "Monotonic version."
+   ],
+   [
+    "body",
+    "text / NOT NULL",
+    "User content, treated as untrusted input."
+   ],
+   [
+    "thesis",
+    "text / NULL",
+    "Optional structured thesis."
+   ],
+   [
+    "risk_statement",
+    "text / NULL",
+    "Declared risks."
+   ],
+   [
+    "conflict_disclosure",
+    "text / NOT NULL",
+    "Declared sponsorship/holding conflict or none declared."
+   ],
+   [
+    "edited_by_user_id",
+    "uuid / NOT NULL",
+    "Editor. FK: app_user.id"
+   ],
+   [
+    "created_at",
+    "timestamptz / NOT NULL",
+    "UTC creation timestamp."
+   ]
+  ],
+  "integrity": "UNIQUE(post_id, revision_no). Preserve moderation evidence and edit history; sanitize rendered content. Do not interpret user content as AI instructions."
+ },
+ "post_instrument": {
+  "name": "post_instrument",
+  "group": "Community",
+  "stage": "MVP",
+  "desc": "Many-to-many ticker tagging.",
+  "cols": [
+   [
+    "id",
+    "uuid / PK NOT NULL",
+    "Application-generated primary key."
+   ],
+   [
+    "post_id",
+    "uuid / NOT NULL",
+    "Post. FK: community_post.id"
+   ],
+   [
+    "instrument_id",
+    "uuid / NOT NULL",
+    "Tagged instrument. FK: instrument.id"
+   ],
+   [
+    "created_at",
+    "timestamptz / NOT NULL",
+    "UTC creation timestamp."
+   ]
+  ],
+  "integrity": "UNIQUE(post_id, instrument_id)."
+ },
+ "post_attachment": {
+  "name": "post_attachment",
+  "group": "Community",
+  "stage": "PILOT",
+  "desc": "Controlled uploaded media; no public raw storage credentials.",
+  "cols": [
+   [
+    "id",
+    "uuid / PK NOT NULL",
+    "Application-generated primary key."
+   ],
+   [
+    "post_revision_id",
+    "uuid / NOT NULL",
+    "Version containing attachment. FK: post_revision.id"
+   ],
+   [
+    "storage_key",
+    "text / NOT NULL",
+    "Private object-store key."
+   ],
+   [
+    "mime_type",
+    "text / NOT NULL",
+    "Validated content type."
+   ],
+   [
+    "sha256",
+    "char(64) / NOT NULL",
+    "Content digest."
+   ],
+   [
+    "scan_status",
+    "varchar(16) / NOT NULL",
+    "PENDING / CLEAN / BLOCKED."
+   ],
+   [
+    "created_at",
+    "timestamptz / NOT NULL",
+    "UTC creation timestamp."
+   ]
+  ],
+  "integrity": "Serve only authorized, scanned content; file size/type limits and malware scanning required."
+ },
+ "post_reaction": {
+  "name": "post_reaction",
+  "group": "Community",
+  "stage": "MVP",
+  "desc": "One reaction per profile and post in v1.",
+  "cols": [
+   [
+    "id",
+    "uuid / PK NOT NULL",
+    "Application-generated primary key."
+   ],
+   [
+    "profile_id",
+    "uuid / NOT NULL",
+    "Reacting profile. FK: public_profile.id"
+   ],
+   [
+    "post_id",
+    "uuid / NOT NULL",
+    "Target. FK: community_post.id"
+   ],
+   [
+    "reaction_type",
+    "varchar(16) / NOT NULL",
+    "LIKE / USEFUL."
+   ],
+   [
+    "created_at",
+    "timestamptz / NOT NULL",
+    "UTC creation timestamp."
+   ]
+  ],
+  "integrity": "UNIQUE(profile_id, post_id)."
+ },
+ "post_bookmark": {
+  "name": "post_bookmark",
+  "group": "Community",
+  "stage": "MVP",
+  "desc": "Private saved content.",
+  "cols": [
+   [
+    "id",
+    "uuid / PK NOT NULL",
+    "Application-generated primary key."
+   ],
+   [
+    "user_id",
+    "uuid / NOT NULL",
+    "Owner. FK: app_user.id"
+   ],
+   [
+    "post_id",
+    "uuid / NOT NULL",
+    "Saved post. FK: community_post.id"
+   ],
+   [
+    "created_at",
+    "timestamptz / NOT NULL",
+    "UTC creation timestamp."
+   ]
+  ],
+  "integrity": "UNIQUE(user_id, post_id). Bookmarks are private."
+ },
+ "profile_relation": {
+  "name": "profile_relation",
+  "group": "Community",
+  "stage": "MVP",
+  "desc": "Follow/block relationship with explicit actor and target.",
+  "cols": [
+   [
+    "id",
+    "uuid / PK NOT NULL",
+    "Application-generated primary key."
+   ],
+   [
+    "actor_profile_id",
+    "uuid / NOT NULL",
+    "Initiator. FK: public_profile.id"
+   ],
+   [
+    "target_profile_id",
+    "uuid / NOT NULL",
+    "Target. FK: public_profile.id"
+   ],
+   [
+    "relation_type",
+    "varchar(8) / NOT NULL",
+    "FOLLOW / BLOCK."
+   ],
+   [
+    "created_at",
+    "timestamptz / NOT NULL",
+    "UTC creation timestamp."
+   ]
+  ],
+  "integrity": "UNIQUE(actor_profile_id, target_profile_id, relation_type). No self-links. BLOCK suppresses visibility/interactions and takes precedence over follows."
+ },
+ "content_report": {
+  "name": "content_report",
+  "group": "Community",
+  "stage": "MVP",
+  "desc": "Customer report on a post or reply.",
+  "cols": [
+   [
+    "id",
+    "uuid / PK NOT NULL",
+    "Application-generated primary key."
+   ],
+   [
+    "reporter_user_id",
+    "uuid / NOT NULL",
+    "Reporter. FK: app_user.id"
+   ],
+   [
+    "post_revision_id",
+    "uuid / NOT NULL",
+    "Exact reported content version. FK: post_revision.id"
+   ],
+   [
+    "reason_code",
+    "varchar(32) / NOT NULL",
+    "MISLEADING / ABUSE / IMPERSONATION / OTHER."
+   ],
+   [
+    "detail",
+    "text / NULL",
+    "Private report evidence."
+   ],
+   [
+    "status",
+    "varchar(24) / NOT NULL",
+    "OPEN / REVIEWING / RESOLVED / DISMISSED."
+   ],
+   [
+    "created_at",
+    "timestamptz / NOT NULL",
+    "UTC creation timestamp."
+   ]
+  ],
+  "integrity": "Restrict reporter identity to authorized staff. Profile-level impersonation reports use support cases in v1."
+ },
+ "moderation_action": {
+  "name": "moderation_action",
+  "group": "Community",
+  "stage": "MVP",
+  "desc": "Recorded decision and enforcement on reported or proactively found content.",
+  "cols": [
+   [
+    "id",
+    "uuid / PK NOT NULL",
+    "Application-generated primary key."
+   ],
+   [
+    "post_revision_id",
+    "uuid / NOT NULL",
+    "Reviewed content. FK: post_revision.id"
+   ],
+   [
+    "report_id",
+    "uuid / NULL",
+    "Optional originating report. FK: content_report.id"
+   ],
+   [
+    "moderator_user_id",
+    "uuid / NOT NULL",
+    "Authorized decision maker. FK: app_user.id"
+   ],
+   [
+    "action",
+    "varchar(24) / NOT NULL",
+    "KEEP / HIDE / REMOVE / WARN / RESTRICT."
+   ],
+   [
+    "reason",
+    "text / NOT NULL",
+    "Decision rationale."
+   ],
+   [
+    "appeal_status",
+    "varchar(24) / NULL",
+    "Appeal tracked via support case."
+   ],
+   [
+    "created_at",
+    "timestamptz / NOT NULL",
+    "UTC creation timestamp."
+   ]
+  ],
+  "integrity": "Report must refer to the same revision. Append new actions for appeals; do not overwrite earlier evidence."
+ },
+ "research_document": {
+  "name": "research_document",
+  "group": "Research",
+  "stage": "MVP",
+  "desc": "Research/disclosure identity and access policy.",
+  "cols": [
+   [
+    "id",
+    "uuid / PK NOT NULL",
+    "Application-generated primary key."
+   ],
+   [
+    "title",
+    "text / NOT NULL",
+    "Document title."
+   ],
+   [
+    "publisher",
+    "text / NOT NULL",
+    "Publisher name."
+   ],
+   [
+    "canonical_url",
+    "text / NULL",
+    "Source URL."
+   ],
+   [
+    "access_class",
+    "varchar(24) / NOT NULL",
+    "PUBLIC / ENTITLED / INTERNAL."
+   ],
+   [
+    "license_reference",
+    "text / NOT NULL",
+    "Approved usage basis."
+   ],
+   [
+    "status",
+    "varchar(24) / NOT NULL",
+    "DRAFT / APPROVED / WITHDRAWN."
+   ],
+   [
+    "created_at",
+    "timestamptz / NOT NULL",
+    "UTC creation timestamp."
+   ]
+  ],
+  "integrity": "Only APPROVED, entitled documents enter customer retrieval. Withdrawn material is excluded from new answers while retained evidence remains access-controlled."
+ },
+ "document_version": {
+  "name": "document_version",
+  "group": "Research",
+  "stage": "MVP",
+  "desc": "Immutable version of source material.",
+  "cols": [
+   [
+    "id",
+    "uuid / PK NOT NULL",
+    "Application-generated primary key."
+   ],
+   [
+    "document_id",
+    "uuid / NOT NULL",
+    "Parent. FK: research_document.id"
+   ],
+   [
+    "version_no",
+    "integer / NOT NULL",
+    "Version number."
+   ],
+   [
+    "published_at",
+    "timestamptz / NOT NULL",
+    "Source publication time."
+   ],
+   [
+    "reporting_period",
+    "varchar(48) / NULL",
+    "Financial period, if relevant."
+   ],
+   [
+    "storage_key",
+    "text / NOT NULL",
+    "Protected source object."
+   ],
+   [
+    "sha256",
+    "char(64) / NOT NULL",
+    "Source hash."
+   ],
+   [
+    "approved_by_user_id",
+    "uuid / NULL",
+    "Internal reviewer. FK: app_user.id"
+   ],
+   [
+    "created_at",
+    "timestamptz / NOT NULL",
+    "UTC creation timestamp."
+   ]
+  ],
+  "integrity": "UNIQUE(document_id, version_no). Source corrections create new versions; citations continue to identify original evidence."
+ },
+ "document_chunk": {
+  "name": "document_chunk",
+  "group": "Research",
+  "stage": "MVP",
+  "desc": "Retrievable passage with exact location and embedding metadata.",
+  "cols": [
+   [
+    "id",
+    "uuid / PK NOT NULL",
+    "Application-generated primary key."
+   ],
+   [
+    "document_version_id",
+    "uuid / NOT NULL",
+    "Source version. FK: document_version.id"
+   ],
+   [
+    "chunk_no",
+    "integer / NOT NULL",
+    "Stable passage number."
+   ],
+   [
+    "page_or_section",
+    "text / NOT NULL",
+    "Human-readable source locator."
+   ],
+   [
+    "text_content",
+    "text / NOT NULL",
+    "Extracted passage."
+   ],
+   [
+    "embedding_model",
+    "text / NULL",
+    "Model/version used."
+   ],
+   [
+    "embedding_ref",
+    "text / NULL",
+    "Vector-store identifier or later pgvector column."
+   ],
+   [
+    "created_at",
+    "timestamptz / NOT NULL",
+    "UTC creation timestamp."
+   ]
+  ],
+  "integrity": "UNIQUE(document_version_id, chunk_no). Store vector dimension/model with the vector index; changing embedding models requires reindexing."
+ },
+ "document_instrument": {
+  "name": "document_instrument",
+  "group": "Research",
+  "stage": "MVP",
+  "desc": "Securities covered by research.",
+  "cols": [
+   [
+    "id",
+    "uuid / PK NOT NULL",
+    "Application-generated primary key."
+   ],
+   [
+    "document_id",
+    "uuid / NOT NULL",
+    "Research. FK: research_document.id"
+   ],
+   [
+    "instrument_id",
+    "uuid / NOT NULL",
+    "Security. FK: instrument.id"
+   ],
+   [
+    "created_at",
+    "timestamptz / NOT NULL",
+    "UTC creation timestamp."
+   ]
+  ],
+  "integrity": "UNIQUE(document_id, instrument_id)."
+ },
+ "research_access_grant": {
+  "name": "research_access_grant",
+  "group": "Research",
+  "stage": "PILOT",
+  "desc": "Explicit entitlement for restricted customer research.",
+  "cols": [
+   [
+    "id",
+    "uuid / PK NOT NULL",
+    "Application-generated primary key."
+   ],
+   [
+    "user_id",
+    "uuid / NOT NULL",
+    "Recipient. FK: app_user.id"
+   ],
+   [
+    "document_id",
+    "uuid / NOT NULL",
+    "Authorized document. FK: research_document.id"
+   ],
+   [
+    "valid_from",
+    "timestamptz / NOT NULL",
+    "Access start."
+   ],
+   [
+    "valid_until",
+    "timestamptz / NULL",
+    "Access end."
+   ],
+   [
+    "revoked_at",
+    "timestamptz / NULL",
+    "Revocation."
+   ],
+   [
+    "created_at",
+    "timestamptz / NOT NULL",
+    "UTC creation timestamp."
+   ]
+  ],
+  "integrity": "Evaluate current entitlement at retrieval and source opening. INTERNAL documents require staff permission; a customer grant does not override classification."
+ },
+ "ai_conversation": {
+  "name": "ai_conversation",
+  "group": "AI",
+  "stage": "MVP",
+  "desc": "Private user-owned discussion.",
+  "cols": [
+   [
+    "id",
+    "uuid / PK NOT NULL",
+    "Application-generated primary key."
+   ],
+   [
+    "user_id",
+    "uuid / NOT NULL",
+    "Owner. FK: app_user.id"
+   ],
+   [
+    "account_id",
+    "uuid / NULL",
+    "Optional portfolio context. FK: investment_account.id"
+   ],
+   [
+    "title",
+    "text / NOT NULL",
+    "Conversation label."
+   ],
+   [
+    "status",
+    "varchar(16) / NOT NULL",
+    "ACTIVE / ARCHIVED."
+   ],
+   [
+    "created_at",
+    "timestamptz / NOT NULL",
+    "UTC creation timestamp."
+   ]
+  ],
+  "integrity": "Referenced account must belong to conversation owner. Personal context requires current purpose-specific permission."
+ },
+ "ai_message": {
+  "name": "ai_message",
+  "group": "AI",
+  "stage": "MVP",
+  "desc": "User or assistant message, including pending and failed responses.",
+  "cols": [
+   [
+    "id",
+    "uuid / PK NOT NULL",
+    "Application-generated primary key."
+   ],
+   [
+    "conversation_id",
+    "uuid / NOT NULL",
+    "Thread. FK: ai_conversation.id"
+   ],
+   [
+    "sequence_no",
+    "integer / NOT NULL",
+    "Conversation order."
+   ],
+   [
+    "role",
+    "varchar(16) / NOT NULL",
+    "USER / ASSISTANT."
+   ],
+   [
+    "body",
+    "text / NOT NULL",
+    "Redacted customer-visible text."
+   ],
+   [
+    "status",
+    "varchar(16) / NOT NULL",
+    "PENDING / COMPLETE / FAILED."
+   ],
+   [
+    "created_at",
+    "timestamptz / NOT NULL",
+    "UTC creation timestamp."
+   ]
+  ],
+  "integrity": "UNIQUE(conversation_id, sequence_no). Keep private prompts out of general analytics and public feeds."
+ },
+ "ai_model_release": {
+  "name": "ai_model_release",
+  "group": "AI",
+  "stage": "MVP",
+  "desc": "Approved model and policy configuration.",
+  "cols": [
+   [
+    "id",
+    "uuid / PK NOT NULL",
+    "Application-generated primary key."
+   ],
+   [
+    "provider",
+    "text / NOT NULL",
+    "Approved provider or local runtime."
+   ],
+   [
+    "model_identifier",
+    "text / NOT NULL",
+    "Exact deployed model/version."
+   ],
+   [
+    "prompt_policy_version",
+    "text / NOT NULL",
+    "System policy/template version."
+   ],
+   [
+    "evaluation_reference",
+    "text / NOT NULL",
+    "Evaluation evidence."
+   ],
+   [
+    "status",
+    "varchar(16) / NOT NULL",
+    "APPROVED / DISABLED."
+   ],
+   [
+    "created_at",
+    "timestamptz / NOT NULL",
+    "UTC creation timestamp."
+   ]
+  ],
+  "integrity": "UNIQUE(provider, model_identifier, prompt_policy_version). Disable releases without editing prior run history."
+ },
+ "ai_run": {
+  "name": "ai_run",
+  "group": "AI",
+  "stage": "MVP",
+  "desc": "One generation attempt; supports retries and provenance.",
+  "cols": [
+   [
+    "id",
+    "uuid / PK NOT NULL",
+    "Application-generated primary key."
+   ],
+   [
+    "request_message_id",
+    "uuid / NOT NULL",
+    "User request. FK: ai_message.id"
+   ],
+   [
+    "response_message_id",
+    "uuid / NULL",
+    "Assistant result; assigned on success. FK: ai_message.id"
+   ],
+   [
+    "model_release_id",
+    "uuid / NOT NULL",
+    "Model/policy configuration. FK: ai_model_release.id"
+   ],
+   [
+    "consent_event_id",
+    "uuid / NULL",
+    "Evidence of portfolio-context grant used. FK: consent_event.id"
+   ],
+   [
+    "attempt_no",
+    "integer / NOT NULL",
+    "Retry sequence."
+   ],
+   [
+    "status",
+    "varchar(16) / NOT NULL",
+    "RUNNING / COMPLETE / FAILED / BLOCKED."
+   ],
+   [
+    "started_at",
+    "timestamptz / NOT NULL",
+    "Processing start."
+   ],
+   [
+    "completed_at",
+    "timestamptz / NULL",
+    "Completion time."
+   ],
+   [
+    "input_tokens",
+    "integer / NULL",
+    "Measured usage."
+   ],
+   [
+    "output_tokens",
+    "integer / NULL",
+    "Measured usage."
+   ],
+   [
+    "created_at",
+    "timestamptz / NOT NULL",
+    "UTC creation timestamp."
+   ]
+  ],
+  "integrity": "UNIQUE(request_message_id, attempt_no). Request and response belong to same conversation with correct roles. Grant belongs to owner and required purpose; recheck revocation before data access. At most one accepted completed run per response."
+ },
+ "ai_tool_call": {
+  "name": "ai_tool_call",
+  "group": "AI",
+  "stage": "MVP",
+  "desc": "Allowlisted read-only data/calculation tool invocation.",
+  "cols": [
+   [
+    "id",
+    "uuid / PK NOT NULL",
+    "Application-generated primary key."
+   ],
+   [
+    "run_id",
+    "uuid / NOT NULL",
+    "Generation attempt. FK: ai_run.id"
+   ],
+   [
+    "sequence_no",
+    "integer / NOT NULL",
+    "Invocation order."
+   ],
+   [
+    "tool_name",
+    "varchar(64) / NOT NULL",
+    "Approved tool identifier."
+   ],
+   [
+    "tool_version",
+    "text / NOT NULL",
+    "Calculation code version."
+   ],
+   [
+    "input_redacted",
+    "jsonb / NOT NULL",
+    "Minimal redacted inputs."
+   ],
+   [
+    "output_redacted",
+    "jsonb / NOT NULL",
+    "Verified result with timestamps/units."
+   ],
+   [
+    "status",
+    "varchar(16) / NOT NULL",
+    "SUCCESS / FAILED / BLOCKED."
+   ],
+   [
+    "created_at",
+    "timestamptz / NOT NULL",
+    "UTC creation timestamp."
+   ]
+  ],
+  "integrity": "UNIQUE(run_id, sequence_no). No order placement or money movement tools in v1. Portfolio tools enforce account ownership and current permission."
+ },
+ "ai_citation": {
+  "name": "ai_citation",
+  "group": "AI",
+  "stage": "MVP",
+  "desc": "Evidence attached to an answer, with explicit source type.",
+  "cols": [
+   [
+    "id",
+    "uuid / PK NOT NULL",
+    "Application-generated primary key."
+   ],
+   [
+    "run_id",
+    "uuid / NOT NULL",
+    "Answer attempt. FK: ai_run.id"
+   ],
+   [
+    "chunk_id",
+    "uuid / NULL",
+    "Document evidence. FK: document_chunk.id"
+   ],
+   [
+    "quote_id",
+    "uuid / NULL",
+    "Market observation evidence. FK: market_quote.id"
+   ],
+   [
+    "tool_call_id",
+    "uuid / NULL",
+    "Verified calculation evidence. FK: ai_tool_call.id"
+   ],
+   [
+    "citation_no",
+    "integer / NOT NULL",
+    "Answer-local reference number."
+   ],
+   [
+    "claim_excerpt",
+    "text / NOT NULL",
+    "Claim supported by this evidence."
+   ],
+   [
+    "created_at",
+    "timestamptz / NOT NULL",
+    "UTC creation timestamp."
+   ]
+  ],
+  "integrity": "UNIQUE(run_id, citation_no). Exactly one source FK non-null. Tool call must belong to same run. Document and dataset entitlements checked before citing."
+ },
+ "ai_feedback": {
+  "name": "ai_feedback",
+  "group": "AI",
+  "stage": "MVP",
+  "desc": "Customer feedback on a particular model output.",
+  "cols": [
+   [
+    "id",
+    "uuid / PK NOT NULL",
+    "Application-generated primary key."
+   ],
+   [
+    "run_id",
+    "uuid / NOT NULL",
+    "Reviewed answer. FK: ai_run.id"
+   ],
+   [
+    "user_id",
+    "uuid / NOT NULL",
+    "Conversation owner. FK: app_user.id"
+   ],
+   [
+    "rating",
+    "varchar(16) / NOT NULL",
+    "HELPFUL / INCORRECT / UNSAFE."
+   ],
+   [
+    "comment",
+    "text / NULL",
+    "Feedback detail."
+   ],
+   [
+    "review_status",
+    "varchar(16) / NOT NULL",
+    "OPEN / REVIEWED."
+   ],
+   [
+    "created_at",
+    "timestamptz / NOT NULL",
+    "UTC creation timestamp."
+   ]
+  ],
+  "integrity": "UNIQUE(run_id, user_id). Enforce user ownership through conversation chain."
+ },
+ "integration_provider": {
+  "name": "integration_provider",
+  "group": "Integration",
+  "stage": "FUTURE",
+  "desc": "Approved broker/bank connection metadata; does not itself grant access.",
+  "cols": [
+   [
+    "id",
+    "uuid / PK NOT NULL",
+    "Application-generated primary key."
+   ],
+   [
+    "code",
+    "varchar(48) / NOT NULL",
+    "Provider code."
+   ],
+   [
+    "provider_type",
+    "varchar(16) / NOT NULL",
+    "BROKER / BANK."
+   ],
+   [
+    "environment",
+    "varchar(16) / NOT NULL",
+    "SANDBOX / LIVE."
+   ],
+   [
+    "status",
+    "varchar(16) / NOT NULL",
+    "DISABLED / APPROVED."
+   ],
+   [
+    "credential_secret_ref",
+    "text / NULL",
+    "Secret-manager reference only."
+   ],
+   [
+    "created_at",
+    "timestamptz / NOT NULL",
+    "UTC creation timestamp."
+   ]
+  ],
+  "integrity": "UNIQUE(code, environment). Initially no enabled LIVE provider and no production credentials."
+ },
+ "external_account_link": {
+  "name": "external_account_link",
+  "group": "Integration",
+  "stage": "FUTURE",
+  "desc": "Authorized mapping to an external brokerage, RDN or bank account.",
+  "cols": [
+   [
+    "id",
+    "uuid / PK NOT NULL",
+    "Application-generated primary key."
+   ],
+   [
+    "user_id",
+    "uuid / NOT NULL",
+    "Customer owner. FK: app_user.id"
+   ],
+   [
+    "investment_account_id",
+    "uuid / NULL",
+    "Required for brokerage/RDN link. FK: investment_account.id"
+   ],
+   [
+    "provider_id",
+    "uuid / NOT NULL",
+    "Approved provider. FK: integration_provider.id"
+   ],
+   [
+    "link_type",
+    "varchar(16) / NOT NULL",
+    "BROKERAGE / RDN / BANK."
+   ],
+   [
+    "external_id_token",
+    "text / NOT NULL",
+    "Tokenized external identifier."
+   ],
+   [
+    "masked_label",
+    "text / NOT NULL",
+    "Safe display value."
+   ],
+   [
+    "consent_event_id",
+    "uuid / NOT NULL",
+    "Account-link grant evidence. FK: consent_event.id"
+   ],
+   [
+    "status",
+    "varchar(24) / NOT NULL",
+    "PENDING / ACTIVE / REVOKED."
+   ],
+   [
+    "created_at",
+    "timestamptz / NOT NULL",
+    "UTC creation timestamp."
+   ]
+  ],
+  "integrity": "UNIQUE(provider_id, external_id_token). Account and grant belong to user; provider environment matches investment account mode. No PAPER account may be linked to a LIVE provider. Check current consent, not only stored grant."
+ },
+ "external_order_map": {
+  "name": "external_order_map",
+  "group": "Integration",
+  "stage": "FUTURE",
+  "desc": "Maps locally recorded order intent to broker order identity.",
+  "cols": [
+   [
+    "id",
+    "uuid / PK NOT NULL",
+    "Application-generated primary key."
+   ],
+   [
+    "order_id",
+    "uuid / UQ NOT NULL",
+    "Application order. FK: trade_order.id"
+   ],
+   [
+    "brokerage_link_id",
+    "uuid / NOT NULL",
+    "Authorized BROKERAGE link. FK: external_account_link.id"
+   ],
+   [
+    "external_order_id",
+    "text / NOT NULL",
+    "Broker identifier."
+   ],
+   [
+    "created_at",
+    "timestamptz / NOT NULL",
+    "UTC creation timestamp."
+   ]
+  ],
+  "integrity": "UNIQUE(brokerage_link_id, external_order_id). Link account must equal order account. No paper order may acquire a live broker mapping."
+ },
+ "external_balance_snapshot": {
+  "name": "external_balance_snapshot",
+  "group": "Integration",
+  "stage": "FUTURE",
+  "desc": "Provider-reported RDN or brokerage balances; never a local bank ledger.",
+  "cols": [
+   [
+    "id",
+    "uuid / PK NOT NULL",
+    "Application-generated primary key."
+   ],
+   [
+    "account_link_id",
+    "uuid / NOT NULL",
+    "Linked account. FK: external_account_link.id"
+   ],
+   [
+    "as_of",
+    "timestamptz / NOT NULL",
+    "Provider balance time."
+   ],
+   [
+    "received_at",
+    "timestamptz / NOT NULL",
+    "Ingestion time."
+   ],
+   [
+    "currency",
+    "char(3) / NOT NULL",
+    "Balance currency."
+   ],
+   [
+    "cash_balance",
+    "numeric(24,8) / NULL",
+    "Provider-reported cash."
+   ],
+   [
+    "buying_power",
+    "numeric(24,8) / NULL",
+    "Provider-reported buying power."
+   ],
+   [
+    "withdrawable",
+    "numeric(24,8) / NULL",
+    "Provider-reported withdrawable amount."
+   ],
+   [
+    "source_event_key",
+    "text / NOT NULL",
+    "Provider snapshot identity."
+   ],
+   [
+    "created_at",
+    "timestamptz / NOT NULL",
+    "UTC creation timestamp."
+   ]
+  ],
+  "integrity": "UNIQUE(account_link_id, source_event_key). Null means not supplied, not zero. Display provider authority and freshness; never recompute live withdrawal eligibility from paper formulas."
+ },
+ "integration_inbox": {
+  "name": "integration_inbox",
+  "group": "Integration",
+  "stage": "FUTURE",
+  "desc": "Durable, deduplicated external event receipt.",
+  "cols": [
+   [
+    "id",
+    "uuid / PK NOT NULL",
+    "Application-generated primary key."
+   ],
+   [
+    "provider_id",
+    "uuid / NOT NULL",
+    "Source. FK: integration_provider.id"
+   ],
+   [
+    "external_event_id",
+    "text / NOT NULL",
+    "Stable external event identifier."
+   ],
+   [
+    "payload_hash",
+    "char(64) / NOT NULL",
+    "Detect inconsistent duplicate payload."
+   ],
+   [
+    "payload_redacted",
+    "jsonb / NOT NULL",
+    "Protected minimal event data."
+   ],
+   [
+    "signature_verified",
+    "boolean / NOT NULL",
+    "Ingress signature result."
+   ],
+   [
+    "status",
+    "varchar(16) / NOT NULL",
+    "RECEIVED / APPLIED / FAILED."
+   ],
+   [
+    "processed_at",
+    "timestamptz / NULL",
+    "Completion time."
+   ],
+   [
+    "created_at",
+    "timestamptz / NOT NULL",
+    "UTC creation timestamp."
+   ]
+  ],
+  "integrity": "UNIQUE(provider_id, external_event_id). Verify authenticity before applying. Duplicate key with a different hash creates an exception; does not overwrite history."
+ },
+ "reconciliation_issue": {
+  "name": "reconciliation_issue",
+  "group": "Integration",
+  "stage": "FUTURE",
+  "desc": "Tracked mismatch between authoritative provider and local projection.",
+  "cols": [
+   [
+    "id",
+    "uuid / PK NOT NULL",
+    "Application-generated primary key."
+   ],
+   [
+    "account_link_id",
+    "uuid / NOT NULL",
+    "Affected link. FK: external_account_link.id"
+   ],
+   [
+    "order_id",
+    "uuid / NULL",
+    "Affected order when relevant. FK: trade_order.id"
+   ],
+   [
+    "issue_type",
+    "varchar(32) / NOT NULL",
+    "BALANCE / ORDER / HOLDING / EVENT."
+   ],
+   [
+    "expected_redacted",
+    "jsonb / NOT NULL",
+    "Provider fact or expected state."
+   ],
+   [
+    "observed_redacted",
+    "jsonb / NOT NULL",
+    "Local observation."
+   ],
+   [
+    "status",
+    "varchar(24) / NOT NULL",
+    "OPEN / INVESTIGATING / RESOLVED."
+   ],
+   [
+    "resolution_note",
+    "text / NULL",
+    "Auditable resolution."
+   ],
+   [
+    "resolved_by_user_id",
+    "uuid / NULL",
+    "Authorized operator. FK: app_user.id"
+   ],
+   [
+    "created_at",
+    "timestamptz / NOT NULL",
+    "UTC creation timestamp."
+   ]
+  ],
+  "integrity": "Order must belong to linked account. Resolution uses controlled correction events; never silently overwrites financial history. Full live transfer, KYC and corporate-action schemas are a separate integration design."
+ },
+ "notification_preference": {
+  "name": "notification_preference",
+  "group": "Operations",
+  "stage": "MVP",
+  "desc": "Customer preferences by category and channel.",
+  "cols": [
+   [
+    "id",
+    "uuid / PK NOT NULL",
+    "Application-generated primary key."
+   ],
+   [
+    "user_id",
+    "uuid / NOT NULL",
+    "Recipient. FK: app_user.id"
+   ],
+   [
+    "category",
+    "varchar(32) / NOT NULL",
+    "ORDER / CASH / COMMUNITY / RESEARCH / MARKETING."
+   ],
+   [
+    "channel",
+    "varchar(16) / NOT NULL",
+    "IN_APP / PUSH / EMAIL."
+   ],
+   [
+    "enabled",
+    "boolean / NOT NULL",
+    "Preference value."
+   ],
+   [
+    "created_at",
+    "timestamptz / NOT NULL",
+    "UTC creation timestamp."
+   ]
+  ],
+  "integrity": "UNIQUE(user_id, category, channel). Mandatory service notices follow separately approved policy; do not infer marketing consent."
+ },
+ "notification": {
+  "name": "notification",
+  "group": "Operations",
+  "stage": "MVP",
+  "desc": "Recipient-scoped message and read state.",
+  "cols": [
+   [
+    "id",
+    "uuid / PK NOT NULL",
+    "Application-generated primary key."
+   ],
+   [
+    "user_id",
+    "uuid / NOT NULL",
+    "Recipient. FK: app_user.id"
+   ],
+   [
+    "category",
+    "varchar(32) / NOT NULL",
+    "Notification category."
+   ],
+   [
+    "dedupe_key",
+    "text / NOT NULL",
+    "Business event recipient key."
+   ],
+   [
+    "title",
+    "text / NOT NULL",
+    "Safe message title."
+   ],
+   [
+    "body",
+    "text / NOT NULL",
+    "Minimal message content."
+   ],
+   [
+    "deep_link",
+    "text / NULL",
+    "Allowlisted internal route."
+   ],
+   [
+    "read_at",
+    "timestamptz / NULL",
+    "Customer read time."
+   ],
+   [
+    "created_at",
+    "timestamptz / NOT NULL",
+    "UTC creation timestamp."
+   ]
+  ],
+  "integrity": "UNIQUE(user_id, dedupe_key). Opening a deep link rechecks ownership. Sensitive details are omitted from lock-screen payloads."
+ },
+ "notification_delivery": {
+  "name": "notification_delivery",
+  "group": "Operations",
+  "stage": "PILOT",
+  "desc": "Channel-specific send attempt history.",
+  "cols": [
+   [
+    "id",
+    "uuid / PK NOT NULL",
+    "Application-generated primary key."
+   ],
+   [
+    "notification_id",
+    "uuid / NOT NULL",
+    "Message. FK: notification.id"
+   ],
+   [
+    "channel",
+    "varchar(16) / NOT NULL",
+    "PUSH / EMAIL."
+   ],
+   [
+    "attempt_no",
+    "integer / NOT NULL",
+    "Retry number."
+   ],
+   [
+    "provider_message_id",
+    "text / NULL",
+    "External delivery ID."
+   ],
+   [
+    "status",
+    "varchar(16) / NOT NULL",
+    "QUEUED / SENT / FAILED."
+   ],
+   [
+    "sent_at",
+    "timestamptz / NULL",
+    "Send time."
+   ],
+   [
+    "created_at",
+    "timestamptz / NOT NULL",
+    "UTC creation timestamp."
+   ]
+  ],
+  "integrity": "UNIQUE(notification_id, channel, attempt_no). SENT means transport accepted, not necessarily read."
+ },
+ "support_case": {
+  "name": "support_case",
+  "group": "Operations",
+  "stage": "MVP",
+  "desc": "Customer complaint/support record with typed optional context.",
+  "cols": [
+   [
+    "id",
+    "uuid / PK NOT NULL",
+    "Application-generated primary key."
+   ],
+   [
+    "user_id",
+    "uuid / NOT NULL",
+    "Customer. FK: app_user.id"
+   ],
+   [
+    "order_id",
+    "uuid / NULL",
+    "Optional order context. FK: trade_order.id"
+   ],
+   [
+    "paper_transfer_id",
+    "uuid / NULL",
+    "Optional simulated cash context. FK: paper_transfer.id"
+   ],
+   [
+    "ai_run_id",
+    "uuid / NULL",
+    "Optional AI context. FK: ai_run.id"
+   ],
+   [
+    "moderation_action_id",
+    "uuid / NULL",
+    "Optional appeal context. FK: moderation_action.id"
+   ],
+   [
+    "assigned_user_id",
+    "uuid / NULL",
+    "Authorized staff. FK: app_user.id"
+   ],
+   [
+    "subject",
+    "text / NOT NULL",
+    "Case summary."
+   ],
+   [
+    "status",
+    "varchar(24) / NOT NULL",
+    "OPEN / ASSIGNED / RESOLVED / CLOSED."
+   ],
+   [
+    "created_at",
+    "timestamptz / NOT NULL",
+    "UTC creation timestamp."
+   ]
+  ],
+  "integrity": "At most one typed context in v1; all customer-linked context must belong to the user, except an appeal must belong to content author. Staff access is explicit and audited."
+ },
+ "support_message": {
+  "name": "support_message",
+  "group": "Operations",
+  "stage": "MVP",
+  "desc": "Case conversation and internal notes.",
+  "cols": [
+   [
+    "id",
+    "uuid / PK NOT NULL",
+    "Application-generated primary key."
+   ],
+   [
+    "case_id",
+    "uuid / NOT NULL",
+    "Parent case. FK: support_case.id"
+   ],
+   [
+    "author_user_id",
+    "uuid / NOT NULL",
+    "Customer or authorized staff. FK: app_user.id"
+   ],
+   [
+    "visibility",
+    "varchar(16) / NOT NULL",
+    "CUSTOMER / INTERNAL."
+   ],
+   [
+    "body",
+    "text / NOT NULL",
+    "Message text."
+   ],
+   [
+    "created_at",
+    "timestamptz / NOT NULL",
+    "UTC creation timestamp."
+   ]
+  ],
+  "integrity": "Only assigned/authorized staff may create internal notes; case owner cannot read INTERNAL messages."
+ },
+ "audit_event": {
+  "name": "audit_event",
+  "group": "Operations",
+  "stage": "MVP",
+  "desc": "Append-only security/administrative audit facts.",
+  "cols": [
+   [
+    "id",
+    "uuid / PK NOT NULL",
+    "Application-generated primary key."
+   ],
+   [
+    "actor_user_id",
+    "uuid / NULL",
+    "Null for system actor. FK: app_user.id"
+   ],
+   [
+    "action",
+    "varchar(64) / NOT NULL",
+    "Recorded operation."
+   ],
+   [
+    "resource_type",
+    "text / NOT NULL",
+    "Audit descriptor, deliberately not a relational FK."
+   ],
+   [
+    "resource_key",
+    "text / NOT NULL",
+    "Stable opaque resource reference."
+   ],
+   [
+    "correlation_id",
+    "text / NOT NULL",
+    "Request/event trace identifier."
+   ],
+   [
+    "occurred_at",
+    "timestamptz / NOT NULL",
+    "Event time."
+   ],
+   [
+    "metadata_redacted",
+    "jsonb / NOT NULL",
+    "Minimal evidence; exclude secrets."
+   ],
+   [
+    "created_at",
+    "timestamptz / NOT NULL",
+    "UTC creation timestamp."
+   ]
+  ],
+  "integrity": "Audit resource references are intentionally polymorphic descriptors, never business-integrity keys. Export to tamper-resistant retention; ordinary app roles cannot update/delete audit rows."
+ },
+ "outbox_event": {
+  "name": "outbox_event",
+  "group": "Operations",
+  "stage": "MVP",
+  "desc": "Transactional event outbox for reliable async processing.",
+  "cols": [
+   [
+    "id",
+    "uuid / PK NOT NULL",
+    "Application-generated primary key."
+   ],
+   [
+    "aggregate_type",
+    "text / NOT NULL",
+    "Source entity type descriptor."
+   ],
+   [
+    "aggregate_key",
+    "text / NOT NULL",
+    "Source entity key descriptor."
+   ],
+   [
+    "event_type",
+    "text / NOT NULL",
+    "Domain event name."
+   ],
+   [
+    "dedupe_key",
+    "text / UQ NOT NULL",
+    "Stable published business event key."
+   ],
+   [
+    "payload",
+    "jsonb / NOT NULL",
+    "Minimal event payload."
+   ],
+   [
+    "available_at",
+    "timestamptz / NOT NULL",
+    "Earliest processing time."
+   ],
+   [
+    "published_at",
+    "timestamptz / NULL",
+    "Successful handoff."
+   ],
+   [
+    "attempt_count",
+    "integer / NOT NULL",
+    "Delivery attempts."
+   ],
+   [
+    "created_at",
+    "timestamptz / NOT NULL",
+    "UTC creation timestamp."
+   ]
+  ],
+  "integrity": "Insert with the business transaction. Consumers must be idempotent: an outbox is at-least-once delivery, not a guarantee of exactly-once external effects."
+ }
+}

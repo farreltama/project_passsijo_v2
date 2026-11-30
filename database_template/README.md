@@ -1,10 +1,14 @@
-# <Nama Ide> · ALP Database Group <nama-group>
+# BIONS — Invest, Learn, Connect · ALP Database Group BIONS
 
-Ide: `<nama ide>` · Tema: `Perbankan | E-commerce | Logistik | Others` · Awalan tabel: `<AWALAN>_` · Anggota: `<nama panggilan, peran>`
+Ide: `BIONS — Invest, Learn, Connect` · Tema: `Perbankan` · Awalan tabel: `BNS_` · Anggota: `TODO: isi nama panggilan dan peran setiap anggota`
 
-Repo ini berisi database ALP group dari sesi 21-23, dipresentasikan di akhir sesi 24, lalu diserahkan ke pengajar backend (Node.js/Express). Titik awalnya folder starter ide dari instruktur (`docs/product-brief.md`, `docs/erd.drawio.png`, `docs/data-dictionary.md`). Semua data simulasi: kode bertanda `SIM`, email `example.com`, tanpa data nasabah atau data internal bank.
+Repo ini berisi database ALP group dari sesi 21–23. Database dipresentasikan di akhir sesi 24, lalu diserahkan ke pengajar backend (Node.js/Express).
 
-Isi setiap bagian bertanda `TODO`. Hapus baris petunjuk (`> ...`) setelah bagian terisi.
+Titik awalnya adalah ERD starter lab dan **BIONS ERD v1.0**. Versi di repo ini adalah **ERD v1.1**: 112 tabel dan 202 foreign key.
+
+Semua data simulasi: kode bertanda `SIM` atau `UJI`, email `example.com`, tanpa data nasabah atau data internal bank.
+
+Semua file di `db/` dan `docs/` dibuat dari **satu definisi skema** (`tools/schema_v11.json`). Karena itu ERD, data dictionary, DDL dan PDF selalu sama. Cara membuat ulang dijelaskan di bagian [Membuat ulang dari definisi skema](#membuat-ulang-dari-definisi-skema).
 
 ## Alur project
 
@@ -36,36 +40,175 @@ flowchart LR
 
 ## Masalah dan pengguna
 
-> TODO sesi 21: ringkas dari `docs/product-brief.md` (masalah, pengguna, produk BNI), lalu sesuaikan dengan keputusan group. Instruksi ALP: ide terintegrasi dengan produk BNI yang sudah ada, atau menjadi lini bisnis baru BNI.
+**Ide:** BIONS baru menggabungkan tiga hal dalam satu aplikasi:
 
-**Ide:** TODO
+- **Simulasi trading saham** dengan uang virtual dan aturan bursa yang realistis.
+- **Riset dan edukasi** dengan asisten AI yang selalu menunjukkan sumbernya.
+- **Komunitas investor** yang dimoderasi.
+
+Investor pemula bisa belajar tanpa risiko uang sungguhan, dan nasabah wondr bisa masuk dengan identitas wondr.
 
 | Posisi ide | Isi |
 | --- | --- |
-| Jenis ide | `Integrasi produk BNI yang sudah ada` atau `Lini bisnis baru BNI` |
-| Produk BNI yang dikaitkan | TODO (mis. wondr by BNI, wondr Merchant, BNIdirect bisnis, BNI Virtual Account, BNI Xpora) |
-| Titik integrasi di database | TODO (tabel dan kolom yang mewakili integrasi, mis. `<AWALAN>_PAYMENTS.method`) |
+| Jenis ide | `Integrasi produk BNI yang sudah ada` |
+| Produk BNI yang dikaitkan | BIONS by BNI Sekuritas dan wondr by BNI |
+| Titik integrasi di database | `BNS_CONSENT_POLICY.purpose_code` (`WONDR_IDENTITY_SHARE`, `WONDR_PORTFOLIO_DISPLAY`); `BNS_PAPER_TRANSFER.simulated_bank_label` (dompet demo wondr untuk isi saldo/tarik dana virtual); `BNS_EXTERNAL_ACCOUNT_LINK` dan tabel Integration lain (tahap FUTURE, semua provider `DISABLED`) |
 
 Integrasi disimulasikan di database group dengan data `SIM`, tanpa API atau data nasabah sungguhan.
 
 | Pengguna | Kebutuhan |
 | --- | --- |
-| TODO | TODO |
+| Nasabah BNI pemula (role `CUSTOMER`) | Belajar dan mencoba beli/jual saham tanpa risiko; memahami biaya, T+2 dan kenapa order ditolak |
+| Investor BIONS (role `CUSTOMER`) | Menguji strategi, membaca riset, berdiskusi, dan bertanya ke AI tentang portofolio sendiri |
+| Analis riset (`STAFF` + `RESEARCH_PUBLISHER`) | Menerbitkan, mengoreksi dan mengarsipkan riset dengan pengungkapan konflik |
+| Moderator (`STAFF` + `MODERATOR`) | Meninjau laporan dan flag otomatis, mengambil keputusan, menangani banding |
+| Support (`STAFF` + `SUPPORT`) | Menangani kasus nasabah sesuai SLA |
+| Operasional, AI dan admin (`STAFF` + `TRADING_OPS`, `AI_OPS`, `SECURITY_OPS`, `ADMIN`) | Rekonsiliasi order, mematikan kemampuan AI atau layanan saat insiden, dan memberi akses sementara |
 
 ## Fitur MVP
 
-> TODO sesi 21: salin dari `docs/product-brief.md` bagian Fitur MVP, lalu sesuaikan dengan backlog CP1 group. Setiap tabel di ERD harus dipakai minimal satu fitur.
-
-1. Login dengan role `TODO`, `TODO`, `TODO`.
-2. TODO
+1. Login dengan role `CUSTOMER`, `STAFF`, `SYSTEM`. Tugas staf diberikan lewat `BNS_USER_ROLE` dengan masa berlaku.
+2. Pembukaan akun simulasi: pengajuan, profil risiko, verifikasi perangkat baru.
+3. Persetujuan data (consent) dan syarat layanan.
+4. Data pasar: saham, sektor, papan, notasi khusus, statistik harian, indeks, orderbook, suspensi, watchlist.
+5. Isi saldo dan tarik dana virtual dengan buku besar double-entry. Hasil jual belum bisa dipakai sebelum settlement.
+6. Order LIMIT dengan reservasi dana/saham: antre, eksekusi sebagian, batal, kedaluwarsa, rekonsiliasi status, settlement T+2.
+7. Portofolio, konfirmasi transaksi dan laporan bulanan dengan rincian biaya.
+8. Riset berversi, ide trading dan alur terbit.
+9. Komunitas: topik, postingan, laporan, moderasi, banding, pembatasan.
+10. Asisten AI dengan sitasi, saklar kemampuan dan evaluasi.
+11. Support, notifikasi, insiden, audit dan analitik agregat.
 
 ## Cara menjalankan
 
-1. Pastikan container `oracle-alp` jalan (`docker ps` menunjukkan `(healthy)`).
+1. Pastikan container `oracle-alp` jalan (`docker ps` menunjukkan `(healthy)`). Perlu Oracle Database **23ai**: skrip memakai `DROP ... IF EXISTS` dan nama constraint lebih dari 30 karakter.
 2. Buka `db/00-run-all.sql` di VS Code, pasang koneksi `ALP_DEV @ FREEPDB1`, tekan **F5**.
-3. Hasil akhir: `TODO` (salin tabel jumlah baris dari output 00-run-all.sql).
-4. Test aturan data: `db/03-test-invalid.sql`, **F5**. Semua perintah harus ditolak.
-5. Test transaksi: `db/06-transaksi.sql`, **F5**.
+3. Hasil akhir: 112 tabel BNS_ dengan total **52.815 baris**. Angka ini hasil yang diharapkan, diverifikasi pada salinan PostgreSQL dari skrip yang sama; cocokkan dengan output Oracle. Ringkasan:
+   - `BNS_TRADE_ORDER`: 50.009 baris (9 SIM + 50.000 UJI).
+   - `BNS_APP_USERS`: 509; `BNS_INVESTMENT_ACCOUNT`: 503; `BNS_PAPER_RUN`: 504.
+   - `BNS_TRADING_SESSION`: 730 (kalender 2025–2026).
+   - Setiap tabel lain: 3–28 baris.
+4. Test aturan data: `db/03-test-invalid.sql`, **F5**. Semua 12 perintah harus ditolak.
+5. Test transaksi: `db/06-transaksi.sql`, **F5**. Skenario A di-COMMIT, skenario B ditolak `ORA-02290` lalu di-ROLLBACK.
+
+<details><summary>Jumlah baris per tabel (hasil yang diharapkan)</summary>
+
+| Tabel | Jumlah |
+| --- | --- |
+| `BNS_APP_USERS` | 509 |
+| `BNS_AUTH_IDENTITY` | 3 |
+| `BNS_ROLE` | 9 |
+| `BNS_USER_ROLE` | 6 |
+| `BNS_DEVICE` | 4 |
+| `BNS_DEVICE_VERIFICATION` | 4 |
+| `BNS_USER_PREFERENCE` | 3 |
+| `BNS_CONSENT_POLICY` | 7 |
+| `BNS_CONSENT_EVENT` | 10 |
+| `BNS_ACCOUNT_APPLICATION` | 4 |
+| `BNS_APPLICATION_EVENT` | 10 |
+| `BNS_RISK_ASSESSMENT` | 4 |
+| `BNS_VENUE` | 3 |
+| `BNS_TRADING_SESSION` | 730 |
+| `BNS_SESSION_PHASE` | 6 |
+| `BNS_INSTRUMENT` | 6 |
+| `BNS_INSTRUMENT_RULE` | 6 |
+| `BNS_INSTRUMENT_SUSPENSION` | 3 |
+| `BNS_SECTOR` | 5 |
+| `BNS_INSTRUMENT_SECTOR_ASSIGNMENT` | 6 |
+| `BNS_LISTING_BOARD` | 3 |
+| `BNS_INSTRUMENT_BOARD_ASSIGNMENT` | 7 |
+| `BNS_SPECIAL_NOTATION` | 3 |
+| `BNS_INSTRUMENT_NOTATION_ASSIGNMENT` | 3 |
+| `BNS_MARKET_DATASET` | 3 |
+| `BNS_MARKET_QUOTE` | 8 |
+| `BNS_MARKET_DAILY_BAR` | 4 |
+| `BNS_MARKET_INDEX` | 3 |
+| `BNS_INDEX_DAILY_BAR` | 3 |
+| `BNS_ORDER_BOOK_SNAPSHOT` | 3 |
+| `BNS_ORDER_BOOK_LEVEL` | 12 |
+| `BNS_WATCHLIST` | 3 |
+| `BNS_WATCHLIST_ITEM` | 5 |
+| `BNS_COMPANY_FINANCIAL_SNAPSHOT` | 3 |
+| `BNS_FINANCIAL_METRIC_DEFINITION` | 12 |
+| `BNS_FINANCIAL_METRIC_VALUE` | 15 |
+| `BNS_DIVIDEND_EVENT` | 3 |
+| `BNS_INVESTMENT_ACCOUNT` | 503 |
+| `BNS_PAPER_RUN` | 504 |
+| `BNS_PAPER_CASH_ACCOUNT` | 4 |
+| `BNS_LEDGER_ACCOUNT` | 18 |
+| `BNS_LEDGER_JOURNAL` | 12 |
+| `BNS_LEDGER_ENTRY` | 23 |
+| `BNS_PAPER_TRANSFER` | 6 |
+| `BNS_POSITION` | 3 |
+| `BNS_PORTFOLIO_SNAPSHOT` | 3 |
+| `BNS_SNAPSHOT_HOLDING` | 5 |
+| `BNS_FEE_SCHEDULE` | 3 |
+| `BNS_TRADE_ORDER` | 50.009 |
+| `BNS_ORDER_EVENT` | 28 |
+| `BNS_EXECUTION_FILL` | 4 |
+| `BNS_FILL_CHARGE` | 9 |
+| `BNS_ORDER_RESERVATION` | 8 |
+| `BNS_TRADE_SETTLEMENT` | 4 |
+| `BNS_GENERATED_DOCUMENT` | 4 |
+| `BNS_DOCUMENT_GENERATION_EVENT` | 4 |
+| `BNS_PUBLIC_PROFILE` | 4 |
+| `BNS_COMMUNITY_POST` | 5 |
+| `BNS_POST_REVISION` | 5 |
+| `BNS_POST_INSTRUMENT` | 3 |
+| `BNS_POST_ATTACHMENT` | 3 |
+| `BNS_POST_REACTION` | 3 |
+| `BNS_POST_BOOKMARK` | 3 |
+| `BNS_PROFILE_RELATION` | 4 |
+| `BNS_COMMUNITY_TOPIC` | 4 |
+| `BNS_TOPIC_FOLLOW` | 3 |
+| `BNS_POST_TOPIC` | 4 |
+| `BNS_POST_RESEARCH_LINK` | 3 |
+| `BNS_CONTENT_REPORT` | 3 |
+| `BNS_AUTOMATED_CONTENT_FLAG` | 3 |
+| `BNS_MODERATION_ACTION` | 4 |
+| `BNS_USER_RESTRICTION_EVENT` | 3 |
+| `BNS_RESEARCH_DOCUMENT` | 5 |
+| `BNS_DOCUMENT_VERSION` | 6 |
+| `BNS_DOCUMENT_CHUNK` | 5 |
+| `BNS_DOCUMENT_INSTRUMENT` | 4 |
+| `BNS_RESEARCH_ACCESS_GRANT` | 3 |
+| `BNS_RESEARCH_AUTHOR` | 3 |
+| `BNS_DOCUMENT_AUTHOR` | 5 |
+| `BNS_RESEARCH_WORKFLOW_EVENT` | 9 |
+| `BNS_TRADING_IDEA` | 3 |
+| `BNS_AI_CONVERSATION` | 4 |
+| `BNS_AI_MESSAGE` | 9 |
+| `BNS_AI_MODEL_RELEASE` | 3 |
+| `BNS_AI_RUN` | 5 |
+| `BNS_AI_TOOL_CALL` | 4 |
+| `BNS_AI_ANSWER_PART` | 8 |
+| `BNS_AI_CITATION` | 6 |
+| `BNS_AI_FEEDBACK` | 3 |
+| `BNS_AI_FEEDBACK_REVIEW` | 3 |
+| `BNS_AI_CAPABILITY` | 5 |
+| `BNS_AI_CAPABILITY_EVENT` | 3 |
+| `BNS_AI_EVALUATION_RUN` | 3 |
+| `BNS_AI_EVALUATION_RESULT` | 4 |
+| `BNS_NOTIFICATION_TYPE` | 8 |
+| `BNS_NOTIFICATION_PREFERENCE` | 4 |
+| `BNS_NOTIFICATION` | 5 |
+| `BNS_NOTIFICATION_DELIVERY` | 4 |
+| `BNS_SUPPORT_CASE` | 4 |
+| `BNS_SUPPORT_MESSAGE` | 5 |
+| `BNS_AUDIT_EVENT` | 4 |
+| `BNS_OUTBOX_EVENT` | 3 |
+| `BNS_SERVICE_CONTROL_EVENT` | 3 |
+| `BNS_INCIDENT` | 3 |
+| `BNS_INCIDENT_EVENT` | 6 |
+| `BNS_ANALYTICS_BUCKET` | 3 |
+| `BNS_INTEGRATION_PROVIDER` | 3 |
+| `BNS_EXTERNAL_ACCOUNT_LINK` | 3 |
+| `BNS_EXTERNAL_ORDER_MAP` | 3 |
+| `BNS_EXTERNAL_BALANCE_SNAPSHOT` | 3 |
+| `BNS_INTEGRATION_INBOX` | 3 |
+| `BNS_RECONCILIATION_ISSUE` | 3 |
+
+</details>
 
 Isi folder `db/` dan urutan yang dipanggil `00-run-all.sql`:
 
@@ -78,13 +221,13 @@ config:
 ---
 flowchart TB
   run["00-run-all.sql · F5"]
-  run -->|1| f01["01-ddl.sql<br/>tabel + constraint · sesi 22"]
-  run -->|2| f02["02-seed.sql<br/>data contoh · sesi 22"]
-  run -->|3| f04["04-test-data.sql<br/>test data · sesi 23"]
+  run -->|1| f01["01-ddl.sql<br/>112 tabel + constraint · sesi 22"]
+  run -->|2| f02["02-seed.sql<br/>data contoh SIM · sesi 22"]
+  run -->|3| f04["04-test-data.sql<br/>50.000 order UJI · sesi 23"]
   run -->|4| f05["05-laporan.sql<br/>4 view · sesi 23"]
-  run -->|5| f07["07-index.sql<br/>index · sesi 23"]
+  run -->|5| f07["07-index.sql<br/>index + plan · sesi 23"]
   subgraph sendiri["Dijalankan sendiri, tidak lewat 00-run-all.sql"]
-    f03["03-test-invalid.sql<br/>harus ditolak · sesi 22"]
+    f03["03-test-invalid.sql<br/>12 perintah harus ditolak · sesi 22"]
     f06["06-transaksi.sql<br/>COMMIT dan ROLLBACK · sesi 23"]
   end
   f04 ~~~ sendiri
@@ -101,77 +244,185 @@ flowchart TB
 
 ## ERD
 
-> TODO sesi 21: gambar di bawah adalah `docs/erd.drawio.png`. Timpa dengan ERD starter dari folder ide, buka di VS Code (editor Draw.io), sesuaikan dengan fitur MVP group, simpan. Setiap perubahan dari starter dicatat di `docs/starter-changes.md`.
+Gambar di bawah adalah `docs/erd.drawio.png`: semua 112 tabel dengan semua kolom, dikelompokkan per domain. File PNG ini membawa diagram draw.io di dalamnya, jadi bisa dibuka dan diedit di VS Code (Draw.io Integration). Versi XML-nya ada di `docs/erd.drawio`.
+
+Dokumen lengkap ada di `docs/erd-v1.1/BIONS_ERD_and_Data_Dictionary_v1.1.pdf`: 17 diagram domain, kamus data, registri relasi dan bukti validasi. Daftar perubahan dari starter ada di `docs/starter-changes.md`.
 
 ![ERD](docs/erd.drawio.png)
 
-> TODO sesi 21: satu baris per relasi, dengan arti bisnisnya.
+Relasi utama (seluruh 202 relasi ada di `docs/erd-v1.1/relationships.csv` dan di bagian "Relasi dari tabel ini" pada `docs/data-dictionary.md`):
 
 | Relasi | Arti |
 | --- | --- |
-| `<TABEL_PARENT> 1:N <TABEL_CHILD>` | TODO |
+| `BNS_APP_USERS 1:N BNS_INVESTMENT_ACCOUNT` | Satu pengguna punya akun simulasi |
+| `BNS_APP_USERS 1:N BNS_USER_ROLE`, `BNS_ROLE 1:N BNS_USER_ROLE` | Tugas staf diberikan per role dengan masa berlaku |
+| `BNS_CONSENT_POLICY 1:N BNS_CONSENT_EVENT` | Setiap keputusan persetujuan merujuk teks kebijakan versi tertentu |
+| `BNS_INVESTMENT_ACCOUNT 1:N BNS_PAPER_RUN` | Satu akun bisa punya beberapa simulasi; hanya satu yang ACTIVE |
+| `BNS_PAPER_RUN 1:N BNS_LEDGER_JOURNAL`, `BNS_LEDGER_JOURNAL 1:N BNS_LEDGER_ENTRY` | Buku besar double-entry per simulasi |
+| `BNS_PAPER_CASH_ACCOUNT 1:N BNS_PAPER_TRANSFER` | Isi saldo dan tarik dana virtual |
+| `BNS_INVESTMENT_ACCOUNT 1:N BNS_TRADE_ORDER` | Akun membuat order (tabel transaksi utama) |
+| `BNS_TRADING_SESSION 1:N BNS_TRADE_ORDER` | Order milik satu sesi (penting untuk order antre dan kedaluwarsa) |
+| `BNS_TRADE_ORDER 1:N BNS_ORDER_EVENT` | Riwayat status order append-only |
+| `BNS_TRADE_ORDER 1:N BNS_EXECUTION_FILL`, `BNS_EXECUTION_FILL 1:N BNS_FILL_CHARGE` | Eksekusi dan rincian biayanya |
+| `BNS_TRADE_ORDER 1:0..1 BNS_ORDER_RESERVATION` | Dana atau saham yang dicadangkan untuk order |
+| `BNS_EXECUTION_FILL 1:0..1 BNS_TRADE_SETTLEMENT` | Kewajiban settlement T+2 per eksekusi |
+| `BNS_PAPER_RUN 1:N BNS_POSITION` | Posisi saham per simulasi |
+| `BNS_INSTRUMENT 1:N BNS_INSTRUMENT_SECTOR_ASSIGNMENT` | Sektor saham bertanggal (untuk eksposur sektor) |
+| `BNS_COMPANY_FINANCIAL_SNAPSHOT 1:N BNS_FINANCIAL_METRIC_VALUE` | Angka fundamental per laporan |
+| `BNS_PUBLIC_PROFILE 1:N BNS_COMMUNITY_POST`, `BNS_COMMUNITY_POST 1:N BNS_POST_REVISION` | Postingan dan riwayat suntingannya |
+| `BNS_POST_REVISION 1:N BNS_CONTENT_REPORT`, `BNS_POST_REVISION 1:N BNS_MODERATION_ACTION` | Laporan dan keputusan menunjuk versi konten yang tepat |
+| `BNS_SUPPORT_CASE 1:N BNS_MODERATION_ACTION` (`appeal_case_id`) | Keputusan hasil banding terhubung ke kasus banding |
+| `BNS_RESEARCH_DOCUMENT 1:N BNS_DOCUMENT_VERSION` | Riset berversi; koreksi = versi baru |
+| `BNS_AI_CONVERSATION 1:N BNS_AI_MESSAGE`, `BNS_AI_RUN 1:N BNS_AI_CITATION` | Percakapan AI dan bukti setiap jawaban |
+| `BNS_AI_CAPABILITY 1:N BNS_AI_RUN` | Setiap jawaban AI tercatat memakai kemampuan apa |
+| `BNS_NOTIFICATION_TYPE 1:N BNS_NOTIFICATION` | Kategori dan aturan pengiriman notifikasi |
 
 ## Aturan data penting
 
-> TODO sesi 22: minimal 3 aturan `CHECK`/`UNIQUE` yang bermakna bisnis.
-
 | Aturan | Constraint | Alasan bisnis |
 | --- | --- | --- |
-| TODO | `ck_<awalan>_...` | TODO |
+| Deployment ini hanya untuk akun simulasi | `ck_bns_investment_account_account_mode` (`account_mode IN ('PAPER')`) | Akun simulasi tidak boleh diubah menjadi akun uang sungguhan |
+| Username login unik | `uq_bns_app_users_username` | Satu identitas login per pengguna |
+| Reservasi menunjuk tepat satu sasaran | `ck_bns_order_reservation_target` | Order BELI mencadangkan kas, order JUAL mencadangkan saham; tidak boleh keduanya |
+| Saham settle ≤ total saham | `ck_bns_position_qty` | Saham yang belum settle tidak boleh dihitung bisa dijual |
+| Status order hanya dari daftar resmi | `ck_bns_trade_order_status` | Mencegah status liar seperti `DONE`; mengikuti 9 status v1.1 |
+| Kebijakan kas simulasi | `ck_bns_paper_run_cash_availability_policy` (`SETTLED_ONLY`) | Hasil jual tidak bisa dipakai membeli atau ditarik sebelum settlement |
+| Transfer gagal tidak punya jurnal | `ck_bns_paper_transfer_outcome` | Transfer gagal tidak boleh menggerakkan kas |
+| Postingan bersponsor wajib menyebut sponsor | `ck_bns_post_revision_sponsor` | Transparansi konten bersponsor |
+| Keputusan moderasi otomatis wajib punya kebijakan dan bukti | `ck_bns_moderation_action_actor` | Tidak ada "moderator fiktif" untuk keputusan sistem |
+| Satu bukti per sitasi AI | `ck_bns_ai_citation_one_source` | Setiap klaim AI bisa ditelusuri ke tepat satu sumber |
 
 ## Peta fitur → tabel → query
 
-> TODO sesi 23: satu baris per fitur MVP. Kolom terakhir = endpoint yang nanti dibangun di sesi backend.
-
 | Fitur MVP | Tabel | Query / pola | Endpoint usulan |
 | --- | --- | --- | --- |
-| Login + role | `<AWALAN>_APP_USERS` | `SELECT ... WHERE username = :u` | `POST /auth/login` |
-| TODO | TODO | TODO | TODO |
+| Login + role | `BNS_APP_USERS`, `BNS_USER_ROLE`, `BNS_ROLE` | `SELECT ... WHERE username = :u`; grant aktif: `revoked_at IS NULL AND valid_from <= :now AND (expires_at IS NULL OR expires_at > :now)` | `POST /auth/login` |
+| Pembukaan akun simulasi | `BNS_ACCOUNT_APPLICATION`, `BNS_APPLICATION_EVENT`, `BNS_RISK_ASSESSMENT` | INSERT pengajuan + event dalam satu transaksi | `POST /applications`, `GET /applications/:id` |
+| Persetujuan data | `BNS_CONSENT_POLICY`, `BNS_CONSENT_EVENT` | Event terakhir per pengguna dan tujuan (`ORDER BY sequence_no DESC FETCH FIRST 1 ROW ONLY`) | `GET /consents`, `POST /consents` |
+| Daftar saham dan detail | `BNS_INSTRUMENT`, `BNS_MARKET_QUOTE`, `BNS_MARKET_DAILY_BAR`, `BNS_ORDER_BOOK_LEVEL` | Kuotasi terakhir per saham; orderbook snapshot terbaru | `GET /instruments`, `GET /instruments/:symbol` |
+| Kas dan daya beli | `BNS_LEDGER_ENTRY`, `BNS_LEDGER_ACCOUNT`, `BNS_ORDER_RESERVATION` | Kas settle − reservasi aktif − kewajiban beli (hasil jual tidak dihitung) | `GET /accounts/:id/cash` |
+| Isi saldo / tarik dana | `BNS_PAPER_TRANSFER`, `BNS_LEDGER_JOURNAL`, `BNS_LEDGER_ENTRY` | Cek kelayakan + jurnal dalam satu transaksi | `POST /transfers` |
+| Pasang order | `BNS_TRADE_ORDER`, `BNS_ORDER_RESERVATION`, `BNS_ORDER_EVENT` | Pola `db/06-transaksi.sql` | `POST /orders` |
+| Riwayat order (query utama) | `BNS_TRADE_ORDER`, `BNS_INSTRUMENT` | View `BNS_QUERY_UTAMA` (akun + rentang waktu, index `bns_idx_order_akun_waktu`) | `GET /accounts/:id/orders?from=&to=` |
+| Portofolio | `BNS_POSITION`, `BNS_MARKET_QUOTE`, `BNS_INSTRUMENT_SECTOR_ASSIGNMENT` | Posisi × harga terakhir; porsi per sektor | `GET /accounts/:id/portfolio` |
+| Laporan bulanan | `BNS_GENERATED_DOCUMENT`, `BNS_EXECUTION_FILL`, `BNS_FILL_CHARGE` | Biaya per komponen dari `fill_charge` menurut tanggal eksekusi | `GET /accounts/:id/statements/:period` |
+| Riset | `BNS_RESEARCH_DOCUMENT`, `BNS_DOCUMENT_VERSION`, `BNS_TRADING_IDEA` | Versi `PUBLISHED` terbaru dan hak akses | `GET /research`, `GET /research/:id` |
+| Komunitas | `BNS_COMMUNITY_POST`, `BNS_POST_REVISION`, `BNS_POST_TOPIC` | Feed postingan `PUBLISHED` dengan revisi aktif | `GET /posts`, `POST /posts` |
+| Lapor dan moderasi | `BNS_CONTENT_REPORT`, `BNS_AUTOMATED_CONTENT_FLAG`, `BNS_MODERATION_ACTION` | Antrean laporan `OPEN`; keputusan append-only | `POST /posts/:id/reports`, `POST /moderation/actions` |
+| Asisten AI | `BNS_AI_CONVERSATION`, `BNS_AI_RUN`, `BNS_AI_ANSWER_PART`, `BNS_AI_CITATION` | Cek kemampuan aktif dan consent, lalu simpan jawaban dan sitasinya | `POST /ai/conversations/:id/messages` |
+| Support | `BNS_SUPPORT_CASE`, `BNS_SUPPORT_MESSAGE` | Kasus milik pengguna; pesan `INTERNAL` hanya untuk staf | `POST /cases`, `GET /cases/:id` |
+| Dashboard | View `BNS_LAP_RINGKASAN`, `BNS_CEK_VALIDASI` | `SELECT * FROM bns_lap_ringkasan` | `GET /reports/summary` |
 
 ## Laporan untuk dashboard
 
-> TODO sesi 23: tempel hasil `SELECT * FROM <awalan>_lap_ringkasan` (ringkas), lalu hasil tiga view lain.
+`SELECT * FROM bns_lap_ringkasan ORDER BY saham;` (data SIM saja):
+
+| saham | jumlah_order | order_tereksekusi | lembar_tereksekusi | nilai_transaksi | total_biaya |
+| --- | --- | --- | --- | --- | --- |
+| BMDK | 2 | 1 | 500 | 3075000.00 | 4612.50 |
+| BNSA | 4 | 2 | 1400 | 7460000.00 | 13350.00 |
+| PNGN | 1 | 0 | 0 | 0 | 0 |
+| SURY | 1 | 1 | 400 | 552000.00 | 828.00 |
+| TLNK | 1 | 0 | 0 | 0 | 0 |
 
 | View | Hasil |
 | --- | --- |
-| `<AWALAN>_LAP_TANPA_PASANGAN` | TODO |
-| `<AWALAN>_CEK_VALIDASI` | 0 baris |
-| `<AWALAN>_QUERY_UTAMA` | TODO |
+| `BNS_LAP_TANPA_PASANGAN` | 1 baris: akun 3 `Akun Simulasi Rina` (`sim.rina`), sudah isi saldo tetapi belum pernah order |
+| `BNS_CEK_VALIDASI` | 0 baris (14 aturan lintas tabel; uji negatif membuktikan pelanggaran memang muncul) |
+| `BNS_QUERY_UTAMA` | 7 baris: order akun UJI-0042 (id 100042) pada Maret 2026 |
+
+<details><summary>Isi BNS_QUERY_UTAMA</summary>
+
+| order_id | client_order_key | symbol | side | quantity | limit_price | status | submitted_at |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| 20041 | UJI-019041 | BMDK | SELL | 200 | 6150.00 | EXPIRED | 2026-03-05 03:27:00 |
+| 14541 | UJI-013541 | BMDK | BUY | 200 | 6150.00 | REJECTED | 2026-03-11 08:27:00 |
+| 9041 | UJI-008041 | BMDK | BUY | 200 | 6150.00 | CANCELED | 2026-03-17 06:47:00 |
+| 46541 | UJI-045541 | BMDK | BUY | 200 | 6150.00 | CANCELED | 2026-03-19 08:27:00 |
+| 3541 | UJI-002541 | BMDK | SELL | 200 | 6150.00 | EXPIRED | 2026-03-23 05:07:00 |
+| 41041 | UJI-040041 | BMDK | SELL | 200 | 6150.00 | EXPIRED | 2026-03-25 06:47:00 |
+| 35541 | UJI-034541 | BMDK | BUY | 200 | 6150.00 | REJECTED | 2026-03-31 05:07:00 |
+
+</details>
 
 ## Pertanyaan bisnis
 
-> TODO sesi 23: tiga pertanyaan yang dijawab view atau query group.
-
 | Pertanyaan | Dijawab oleh |
 | --- | --- |
-| TODO | TODO |
+| Saham mana yang paling banyak ditransaksikan dan berapa total biaya yang dibayar nasabah? | `BNS_LAP_RINGKASAN` |
+| Nasabah mana yang sudah punya akun tetapi belum pernah bertransaksi (target edukasi atau onboarding)? | `BNS_LAP_TANPA_PASANGAN` |
+| Apakah ada data yang melanggar aturan bisnis, misalnya jurnal tidak seimbang, eksekusi melebihi order, atau reservasi aktif pada order yang sudah selesai? | `BNS_CEK_VALIDASI` |
+| Berapa kas yang benar-benar bisa dipakai nasabah dibanding hasil jual yang belum settle? | Query kas di `db/06-transaksi.sql` (ledger `SETTLED_CASH` dan `RECEIVABLE` dikurangi reservasi aktif) |
 
 ## Bukti cek
 
-> TODO sebelum presentasi: jalankan ketiga cek, tempel baris "Subtotal otomatis" dan hasil plan.
+Hal yang sudah diverifikasi saat file dibuat:
+
+- **Skema:** semua 202 FK menunjuk tabel dan PK yang ada.
+- **Seed:** tidak ada error.
+- **Sintaks:** 1.956 dari 1.958 perintah lolos parser dialek Oracle.
+- **Eksekusi:** 33 dari 33 cek lolos di salinan PostgreSQL 16 yang dibuat dari definisi yang sama. Cek ini mencakup:
+  - build ulang dua kali tanpa error
+  - semua tabel ≥3 baris
+  - `cek_validasi` = 0
+  - 12 perintah invalid ditolak oleh constraint yang benar
+  - COMMIT/ROLLBACK di 06
+  - index dipakai setelah dibuat
+
+Baris di bawah harus diisi setelah menjalankan cek resmi di Oracle:
 
 | Cek | Skor |
 | --- | --- |
 | `cek-erd.mjs` (sesi 21) | TODO / 80 |
 | `cek-lab.sql` sesi 22 | TODO / 80 |
 | `cek-lab.sql` sesi 23 | TODO / 80 |
-| `00-run-all.sql` dua kali berturut-turut | TODO |
-| Plan query utama | cost TODO → TODO (`INDEX RANGE SCAN` ...) |
+| `00-run-all.sql` dua kali berturut-turut | TODO (di salinan PostgreSQL: berhasil dua kali) |
+| Plan query utama | cost TODO → TODO (`INDEX RANGE SCAN` pada `BNS_IDX_ORDER_AKUN_WAKTU`). Sebelum index, Oracle diperkirakan memakai full scan tabel atau full/skip scan pada unique index order |
 
 ## Alur presentasi (5 menit)
 
-1. Masalah, ide dan produk BNI yang dikaitkan, fitur MVP (30 detik).
-2. ERD: entity pusat, relasi, tabel user + role, perubahan dari starter beserta alasannya, satu aturan data penting.
-3. Demo: `00-run-all.sql`, satu perintah dari `03-test-invalid.sql`, view `<awalan>_lap_ringkasan`.
-4. Peta fitur: 2-3 endpoint pertama.
+1. **Pembuka (30 detik):** investor pemula butuh tempat berlatih yang aman. Idenya mengintegrasikan BIONS dan wondr by BNI, dengan fitur MVP simulasi trading, riset + AI, dan komunitas.
+2. **ERD:**
+   - Entity pusat: `BNS_TRADE_ORDER` dan buku besar `BNS_LEDGER_ENTRY`.
+   - Relasi akun → simulasi → order → eksekusi → settlement.
+   - Tabel user + role (`BNS_APP_USERS`, `BNS_USER_ROLE` berbatas waktu).
+   - Perubahan dari starter: v1.0 → v1.1, 45 tabel baru.
+   - Satu aturan data: `ck_bns_order_reservation_target`.
+3. **Demo:**
+   - Jalankan `00-run-all.sql`.
+   - Satu perintah dari `03-test-invalid.sql` (ubah akun ke `LIVE` → `ORA-02290`).
+   - Tampilkan view `bns_lap_ringkasan`.
+4. **Peta fitur:** `POST /auth/login`, `POST /orders`, `GET /accounts/:id/orders`.
 
 ## Checklist sebelum presentasi
 
 - [ ] `00-run-all.sql` jalan dua kali berturut-turut tanpa error, di laptop yang dipakai presentasi.
-- [ ] ERD punya tabel user + role; ERD dan data dictionary sama dengan tabel di database.
-- [ ] Bagian "Perubahan dari starter" di `docs/starter-changes.md` terisi.
-- [ ] `03-test-invalid.sql` minimal 3 perintah ditolak, kode ORA dicatat di komentar.
-- [ ] Empat view Lab 23 ada; `<awalan>_cek_validasi` 0 baris.
-- [ ] Bagian "Bukti cek" terisi.
-- [ ] Posisi ide terhadap produk BNI terisi dan titik integrasinya ada di ERD.
-- [ ] Semua bagian `TODO` di README terisi.
+- [x] ERD punya tabel user + role; ERD dan data dictionary sama dengan tabel di database (dibuat dari satu definisi).
+- [x] Bagian "Perubahan dari starter" di `docs/starter-changes.md` terisi.
+- [x] `03-test-invalid.sql` minimal 3 perintah ditolak, kode ORA dicatat di komentar (12 perintah).
+- [x] Empat view Lab 23 ada; `bns_cek_validasi` 0 baris.
+- [ ] Bagian "Bukti cek" terisi (skor cek resmi dan cost plan dari Oracle).
+- [x] Posisi ide terhadap produk BNI terisi dan titik integrasinya ada di ERD.
+- [ ] Semua bagian `TODO` di README terisi (nama anggota, skor cek).
+
+## Membuat ulang dari definisi skema
+
+Jangan mengedit `db/*.sql` atau `docs/data-dictionary.md` secara manual. Ubah definisinya, lalu buat ulang semuanya:
+
+| File di `tools/` | Isi |
+| --- | --- |
+| `v10.json` | Kamus data ERD v1.0 (diekstrak dari PDF v1.0) |
+| `changes_v11.py` | Setiap perubahan v1.1 sebagai patch dan tabel baru |
+| `seed_v11.py` | Data contoh SIM |
+| `build_schema.py` | Menggabungkan keduanya menjadi `schema_v11.json` dan memvalidasi FK, PK, nama, kata cadangan |
+| `gen_sql.py` | `db/00`–`07` (Oracle) dan salinan PostgreSQL di `tools/pg` |
+| `gen_diagrams.py` | Diagram SVG per domain dan `docs/erd.drawio.png` (bisa diedit di draw.io) |
+| `gen_docs.py` | `docs/data-dictionary.md`, `schema.dbml`, `relationships.csv` dan PDF ERD v1.1 |
+| `verify_pg.py` | Menjalankan salinan PostgreSQL dan memeriksa ekspektasi lab (butuh PostgreSQL 16 di `/tmp:5433`) |
+
+```bash
+python3 tools/build_schema.py && python3 tools/gen_sql.py && python3 tools/gen_diagrams.py \
+  && python3 tools/verify_pg.py && python3 tools/gen_docs.py
+```
+
+Butuh Python 3, Graphviz (`dot`), Playwright dengan Chrome (untuk PDF), dan PostgreSQL 16 (opsional, untuk verifikasi).

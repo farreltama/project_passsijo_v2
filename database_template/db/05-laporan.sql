@@ -1,25 +1,117 @@
--- 05 View laporan untuk dashboard dan backend (Lab sesi 23)
--- Nama view WAJIB persis: <awalan>_lap_ringkasan, <awalan>_lap_tanpa_pasangan, <awalan>_cek_validasi, <awalan>_query_utama.
+-- 05 View laporan untuk dashboard dan backend (Lab sesi 23) · BIONS ERD v1.1
+-- Nama view: bns_lap_ringkasan, bns_lap_tanpa_pasangan, bns_cek_validasi, bns_query_utama.
 
--- 1. Laporan ringkasan untuk dashboard: JOIN minimal 2 tabel ALP group + GROUP BY (filter data UJI bila perlu)
--- CREATE OR REPLACE VIEW <awalan>_lap_ringkasan AS
--- SELECT ... FROM <awalan>_<tabel_1> a JOIN <awalan>_<tabel_2> b ON b.<fk> = a.<pk> GROUP BY ...;
+-- 1. Ringkasan dashboard: aktivitas order per saham (JOIN instrument, order, eksekusi, biaya; data SIM saja)
+CREATE OR REPLACE VIEW bns_lap_ringkasan AS
+SELECT i.symbol                                   AS saham,
+       i.name                                     AS nama_emiten,
+       COUNT(o.order_id)                          AS jumlah_order,
+       SUM(CASE WHEN f.lembar > 0 THEN 1 ELSE 0 END) AS order_tereksekusi,
+       COALESCE(SUM(f.lembar), 0)                 AS lembar_tereksekusi,
+       COALESCE(SUM(f.nilai), 0)                  AS nilai_transaksi,
+       COALESCE(SUM(f.biaya), 0)                  AS total_biaya
+FROM bns_instrument i
+JOIN bns_trade_order o ON o.instrument_id = i.instrument_id
+LEFT JOIN (SELECT ef.order_id,
+                  SUM(ef.quantity)            AS lembar,
+                  SUM(ef.quantity * ef.price) AS nilai,
+                  SUM(COALESCE(c.biaya, 0))   AS biaya
+           FROM bns_execution_fill ef
+           LEFT JOIN (SELECT fill_id, SUM(amount) AS biaya FROM bns_fill_charge GROUP BY fill_id) c ON c.fill_id = ef.fill_id
+           GROUP BY ef.order_id) f ON f.order_id = o.order_id
+WHERE o.client_order_key LIKE 'SIM-%'
+GROUP BY i.symbol, i.name;
 
--- 2. Data tanpa pasangan: LEFT JOIN ... WHERE <child>.<pk> IS NULL (atau NOT EXISTS), hasil minimal 1 baris
--- CREATE OR REPLACE VIEW <awalan>_lap_tanpa_pasangan AS SELECT ...;
+-- 2. Data tanpa pasangan: akun simulasi yang belum pernah membuat order (LEFT JOIN ... IS NULL). Hasil: akun Rina.
+CREATE OR REPLACE VIEW bns_lap_tanpa_pasangan AS
+SELECT a.account_id, a.label AS akun, u.username, a.status, a.created_at
+FROM bns_investment_account a
+JOIN bns_app_users u ON u.user_id = a.user_id
+LEFT JOIN bns_trade_order o ON o.account_id = a.account_id
+WHERE o.order_id IS NULL;
 
--- 3. Validasi: tampilkan HANYA data yang melanggar aturan bisnis. Data sehat = 0 baris.
--- CREATE OR REPLACE VIEW <awalan>_cek_validasi AS SELECT ...;
+-- 3. Validasi: HANYA data yang melanggar aturan bisnis lintas tabel. Data sehat = 0 baris.
+CREATE OR REPLACE VIEW bns_cek_validasi AS
+-- Setiap blok = satu aturan bisnis lintas tabel/baris yang tidak bisa (atau belum) ditegakkan CHECK. Data sehat = 0 baris.
+SELECT 'EKSEKUSI_MELEBIHI_ORDER' AS aturan, 'BNS_TRADE_ORDER' AS tabel, CAST(o.order_id AS VARCHAR(60)) AS kunci,
+       'Terisi ' || CAST(f.lembar AS VARCHAR(60)) || ' dari ' || CAST(o.quantity AS VARCHAR(60)) AS detail
+FROM bns_trade_order o JOIN (SELECT order_id, SUM(quantity) AS lembar FROM bns_execution_fill GROUP BY order_id) f ON f.order_id = o.order_id
+WHERE f.lembar > o.quantity
+UNION ALL
+SELECT 'STATUS_TIDAK_SESUAI_EKSEKUSI', 'BNS_TRADE_ORDER', CAST(o.order_id AS VARCHAR(60)), o.status || ' dengan ' || CAST(COALESCE(f.lembar, 0) AS VARCHAR(60)) || ' lembar terisi'
+FROM bns_trade_order o LEFT JOIN (SELECT order_id, SUM(quantity) AS lembar FROM bns_execution_fill GROUP BY order_id) f ON f.order_id = o.order_id
+WHERE (o.status = 'FILLED' AND COALESCE(f.lembar, 0) <> o.quantity)
+   OR (o.status = 'PARTIALLY_FILLED' AND (COALESCE(f.lembar, 0) = 0 OR COALESCE(f.lembar, 0) >= o.quantity))
+   OR (o.status IN ('QUEUED', 'PENDING_ACK', 'WORKING', 'REJECTED') AND COALESCE(f.lembar, 0) > 0)
+UNION ALL
+SELECT 'BUKAN_KELIPATAN_LOT', 'BNS_TRADE_ORDER', CAST(o.order_id AS VARCHAR(60)), CAST(o.quantity AS VARCHAR(60)) || ' lembar, lot ' || CAST(r.lot_size AS VARCHAR(60))
+FROM bns_trade_order o JOIN bns_instrument_rule r ON r.instrument_rule_id = o.instrument_rule_id
+WHERE MOD(o.quantity, r.lot_size) <> 0 OR r.instrument_id <> o.instrument_id
+UNION ALL
+SELECT 'HARGA_EKSEKUSI_MELANGGAR_LIMIT', 'BNS_EXECUTION_FILL', CAST(f.fill_id AS VARCHAR(60)), o.side || ' limit ' || CAST(o.limit_price AS VARCHAR(60)) || ', eksekusi ' || CAST(f.price AS VARCHAR(60))
+FROM bns_execution_fill f JOIN bns_trade_order o ON o.order_id = f.order_id
+WHERE (o.side = 'BUY' AND f.price > o.limit_price) OR (o.side = 'SELL' AND f.price < o.limit_price)
+UNION ALL
+SELECT 'JURNAL_TIDAK_SEIMBANG', 'BNS_LEDGER_JOURNAL', CAST(j.journal_id AS VARCHAR(60)), 'Debit ' || CAST(COALESCE(e.debit, 0) AS VARCHAR(60)) || ', kredit ' || CAST(COALESCE(e.kredit, 0) AS VARCHAR(60))
+FROM bns_ledger_journal j
+LEFT JOIN (SELECT journal_id, COUNT(*) AS baris,
+                  SUM(CASE WHEN side = 'DEBIT' THEN amount ELSE 0 END) AS debit,
+                  SUM(CASE WHEN side = 'CREDIT' THEN amount ELSE 0 END) AS kredit
+           FROM bns_ledger_entry GROUP BY journal_id) e ON e.journal_id = j.journal_id
+WHERE j.status = 'POSTED' AND (COALESCE(e.baris, 0) < 2 OR e.debit <> e.kredit)
+UNION ALL
+SELECT 'EKSEKUSI_TANPA_SETTLEMENT', 'BNS_EXECUTION_FILL', CAST(f.fill_id AS VARCHAR(60)), 'Order ' || CAST(f.order_id AS VARCHAR(60))
+FROM bns_execution_fill f JOIN bns_trade_order o ON o.order_id = f.order_id
+WHERE o.paper_run_id IS NOT NULL AND NOT EXISTS (SELECT 1 FROM bns_trade_settlement s WHERE s.fill_id = f.fill_id)
+UNION ALL
+SELECT 'SETTLEMENT_BUKAN_HARI_BURSA', 'BNS_TRADE_SETTLEMENT', CAST(s.trade_settlement_id AS VARCHAR(60)), CAST(ts.session_date AS VARCHAR(60))
+FROM bns_trade_settlement s JOIN bns_trading_session ts ON ts.session_id = s.due_session_id
+WHERE ts.is_settlement_day = 0
+UNION ALL
+SELECT 'RESERVASI_AKTIF_ORDER_SELESAI', 'BNS_ORDER_RESERVATION', CAST(r.order_reservation_id AS VARCHAR(60)), o.status
+FROM bns_order_reservation r JOIN bns_trade_order o ON o.order_id = r.order_id
+WHERE r.status = 'ACTIVE' AND o.status IN ('FILLED', 'CANCELED', 'REJECTED', 'EXPIRED')
+UNION ALL
+SELECT 'ORDER_RUN_BEDA_AKUN', 'BNS_TRADE_ORDER', CAST(o.order_id AS VARCHAR(60)), 'Run ' || CAST(o.paper_run_id AS VARCHAR(60))
+FROM bns_trade_order o JOIN bns_paper_run p ON p.paper_run_id = o.paper_run_id
+WHERE p.account_id <> o.account_id
+UNION ALL
+SELECT 'ORDER_PAPER_TANPA_RUN', 'BNS_TRADE_ORDER', CAST(o.order_id AS VARCHAR(60)), a.account_mode
+FROM bns_trade_order o JOIN bns_investment_account a ON a.account_id = o.account_id
+WHERE a.account_mode = 'PAPER' AND o.paper_run_id IS NULL
+UNION ALL
+SELECT 'PEMILIK_PERANGKAT_BERBEDA', 'BNS_DEVICE_VERIFICATION', CAST(v.device_verification_id AS VARCHAR(60)), 'Device milik user ' || CAST(d.user_id AS VARCHAR(60))
+FROM bns_device_verification v JOIN bns_device d ON d.device_id = v.device_id
+WHERE d.user_id <> v.user_id
+UNION ALL
+SELECT 'SITASI_BEDA_JAWABAN', 'BNS_AI_CITATION', CAST(c.ai_citation_id AS VARCHAR(60)), 'Run ' || CAST(c.run_id AS VARCHAR(60))
+FROM bns_ai_citation c
+LEFT JOIN bns_ai_answer_part p ON p.answer_part_id = c.answer_part_id
+LEFT JOIN bns_ai_tool_call t ON t.tool_call_id = c.tool_call_id
+WHERE (p.answer_part_id IS NOT NULL AND p.run_id <> c.run_id) OR (t.tool_call_id IS NOT NULL AND t.run_id <> c.run_id)
+UNION ALL
+SELECT 'BANDING_TANPA_KEPUTUSAN', 'BNS_SUPPORT_CASE', CAST(sc.case_id AS VARCHAR(60)), sc.appeal_resolution
+FROM bns_support_case sc
+WHERE sc.appeal_resolution IS NOT NULL
+  AND NOT EXISTS (SELECT 1 FROM bns_moderation_action m WHERE m.appeal_case_id = sc.case_id AND m.supersedes_action_id = sc.moderation_action_id)
+UNION ALL
+SELECT 'AKSI_PERSETUJUAN_TIDAK_SESUAI', 'BNS_CONSENT_EVENT', CAST(e.consent_event_id AS VARCHAR(60)), p.policy_kind || ' / ' || e.action
+FROM bns_consent_event e JOIN bns_consent_policy p ON p.consent_policy_id = e.consent_policy_id
+WHERE (p.policy_kind = 'CONSENT' AND e.action NOT IN ('GRANT', 'REVOKE'))
+   OR (p.policy_kind = 'TERMS' AND e.action NOT IN ('ACCEPT', 'DECLINE'));
 
--- 4. Query yang paling sering dipakai aplikasi, apa adanya, WHERE berisi nilai contoh (filter "=" + rentang waktu)
--- CREATE OR REPLACE VIEW <awalan>_query_utama AS
--- SELECT ... FROM <awalan>_<tabel_transaksi> t
--- WHERE t.<kolom_filter> = <nilai contoh>
---   AND t.<kolom_waktu> >= TIMESTAMP '2026-03-01 00:00:00'
---   AND t.<kolom_waktu> <  TIMESTAMP '2026-04-01 00:00:00';
+-- 4. Query utama aplikasi apa adanya: filter "=" pada akun + rentang waktu
+CREATE OR REPLACE VIEW bns_query_utama AS
+-- Riwayat order satu akun dalam satu bulan (layar "Order" di aplikasi). Nilai contoh: akun UJI-0042 (id 100042), Maret 2026.
+SELECT o.order_id, o.client_order_key, i.symbol, o.side, o.quantity, o.limit_price, o.status, o.submitted_at
+FROM bns_trade_order o
+JOIN bns_instrument i ON i.instrument_id = o.instrument_id
+WHERE o.account_id = 100042
+  AND o.submitted_at >= TIMESTAMP '2026-03-01 00:00:00'
+  AND o.submitted_at <  TIMESTAMP '2026-04-01 00:00:00';
 
 -- Tampilkan hasilnya
--- SELECT * FROM <awalan>_lap_ringkasan;
--- SELECT * FROM <awalan>_lap_tanpa_pasangan;
--- SELECT COUNT(*) AS baris_bermasalah FROM <awalan>_cek_validasi;
--- SELECT * FROM <awalan>_query_utama;
+SELECT * FROM bns_lap_ringkasan ORDER BY saham;
+SELECT * FROM bns_lap_tanpa_pasangan;
+SELECT COUNT(*) AS baris_bermasalah FROM bns_cek_validasi;
+SELECT * FROM bns_query_utama ORDER BY submitted_at;

@@ -1,0 +1,203 @@
+constraint,child_table,child_column,parent_table,parent_column,required,cardinality,child_domain,parent_domain,self_reference
+fk_bns_auth_identity_user,BNS_AUTH_IDENTITY,user_id,BNS_APP_USERS,user_id,YES,1 to 0..N,Identity & access,Identity & access,NO
+fk_bns_user_role_user,BNS_USER_ROLE,user_id,BNS_APP_USERS,user_id,YES,1 to 0..N,Identity & access,Identity & access,NO
+fk_bns_user_role_role,BNS_USER_ROLE,role_id,BNS_ROLE,role_id,YES,1 to 0..N,Identity & access,Identity & access,NO
+fk_bns_user_role_granted_by_user,BNS_USER_ROLE,granted_by_user_id,BNS_APP_USERS,user_id,NO,1 to 0..N,Identity & access,Identity & access,NO
+fk_bns_device_user,BNS_DEVICE,user_id,BNS_APP_USERS,user_id,YES,1 to 0..N,Identity & access,Identity & access,NO
+fk_bns_device_verification_device,BNS_DEVICE_VERIFICATION,device_id,BNS_DEVICE,device_id,YES,1 to 0..N,Identity & access,Identity & access,NO
+fk_bns_device_verification_user,BNS_DEVICE_VERIFICATION,user_id,BNS_APP_USERS,user_id,YES,1 to 0..N,Identity & access,Identity & access,NO
+fk_bns_user_preference_user,BNS_USER_PREFERENCE,user_id,BNS_APP_USERS,user_id,YES,1 to 0..1,Identity & access,Identity & access,NO
+fk_bns_consent_event_user,BNS_CONSENT_EVENT,user_id,BNS_APP_USERS,user_id,YES,1 to 0..N,Consent & onboarding,Identity & access,NO
+fk_bns_consent_event_consent_policy,BNS_CONSENT_EVENT,consent_policy_id,BNS_CONSENT_POLICY,consent_policy_id,YES,1 to 0..N,Consent & onboarding,Consent & onboarding,NO
+fk_bns_account_application_user,BNS_ACCOUNT_APPLICATION,user_id,BNS_APP_USERS,user_id,YES,1 to 0..N,Consent & onboarding,Identity & access,NO
+fk_bns_account_application_account,BNS_ACCOUNT_APPLICATION,account_id,BNS_INVESTMENT_ACCOUNT,account_id,NO,1 to 0..N,Consent & onboarding,Accounts & ledger,NO
+fk_bns_application_event_application,BNS_APPLICATION_EVENT,application_id,BNS_ACCOUNT_APPLICATION,application_id,YES,1 to 0..N,Consent & onboarding,Consent & onboarding,NO
+fk_bns_application_event_actor_user,BNS_APPLICATION_EVENT,actor_user_id,BNS_APP_USERS,user_id,NO,1 to 0..N,Consent & onboarding,Identity & access,NO
+fk_bns_risk_assessment_user,BNS_RISK_ASSESSMENT,user_id,BNS_APP_USERS,user_id,YES,1 to 0..N,Consent & onboarding,Identity & access,NO
+fk_bns_risk_assessment_application,BNS_RISK_ASSESSMENT,application_id,BNS_ACCOUNT_APPLICATION,application_id,NO,1 to 0..N,Consent & onboarding,Consent & onboarding,NO
+fk_bns_risk_assessment_supersedes_assessment,BNS_RISK_ASSESSMENT,supersedes_assessment_id,BNS_RISK_ASSESSMENT,assessment_id,NO,1 to 0..N,Consent & onboarding,Consent & onboarding,YES
+fk_bns_trading_session_venue,BNS_TRADING_SESSION,venue_id,BNS_VENUE,venue_id,YES,1 to 0..N,Market reference,Market reference,NO
+fk_bns_session_phase_session,BNS_SESSION_PHASE,session_id,BNS_TRADING_SESSION,session_id,YES,1 to 0..N,Market reference,Market reference,NO
+fk_bns_instrument_venue,BNS_INSTRUMENT,venue_id,BNS_VENUE,venue_id,YES,1 to 0..N,Market reference,Market reference,NO
+fk_bns_instrument_rule_instrument,BNS_INSTRUMENT_RULE,instrument_id,BNS_INSTRUMENT,instrument_id,YES,1 to 0..N,Market reference,Market reference,NO
+fk_bns_instrument_suspension_instrument,BNS_INSTRUMENT_SUSPENSION,instrument_id,BNS_INSTRUMENT,instrument_id,YES,1 to 0..N,Market reference,Market reference,NO
+fk_bns_instrument_sector_assignment_instrument,BNS_INSTRUMENT_SECTOR_ASSIGNMENT,instrument_id,BNS_INSTRUMENT,instrument_id,YES,1 to 0..N,Market reference,Market reference,NO
+fk_bns_instrument_sector_assignment_sector,BNS_INSTRUMENT_SECTOR_ASSIGNMENT,sector_id,BNS_SECTOR,sector_id,YES,1 to 0..N,Market reference,Market reference,NO
+fk_bns_instrument_board_assignment_instrument,BNS_INSTRUMENT_BOARD_ASSIGNMENT,instrument_id,BNS_INSTRUMENT,instrument_id,YES,1 to 0..N,Market reference,Market reference,NO
+fk_bns_instrument_board_assignment_board,BNS_INSTRUMENT_BOARD_ASSIGNMENT,board_id,BNS_LISTING_BOARD,board_id,YES,1 to 0..N,Market reference,Market reference,NO
+fk_bns_instrument_notation_assignment_instrument,BNS_INSTRUMENT_NOTATION_ASSIGNMENT,instrument_id,BNS_INSTRUMENT,instrument_id,YES,1 to 0..N,Market reference,Market reference,NO
+fk_bns_instrument_notation_assignment_notation,BNS_INSTRUMENT_NOTATION_ASSIGNMENT,notation_id,BNS_SPECIAL_NOTATION,notation_id,YES,1 to 0..N,Market reference,Market reference,NO
+fk_bns_market_quote_dataset,BNS_MARKET_QUOTE,dataset_id,BNS_MARKET_DATASET,dataset_id,YES,1 to 0..N,Market data,Market data,NO
+fk_bns_market_quote_instrument,BNS_MARKET_QUOTE,instrument_id,BNS_INSTRUMENT,instrument_id,YES,1 to 0..N,Market data,Market reference,NO
+fk_bns_market_quote_session_phase,BNS_MARKET_QUOTE,session_phase_id,BNS_SESSION_PHASE,session_phase_id,NO,1 to 0..N,Market data,Market reference,NO
+fk_bns_market_daily_bar_instrument,BNS_MARKET_DAILY_BAR,instrument_id,BNS_INSTRUMENT,instrument_id,YES,1 to 0..N,Market data,Market reference,NO
+fk_bns_market_daily_bar_dataset,BNS_MARKET_DAILY_BAR,dataset_id,BNS_MARKET_DATASET,dataset_id,YES,1 to 0..N,Market data,Market data,NO
+fk_bns_market_daily_bar_session,BNS_MARKET_DAILY_BAR,session_id,BNS_TRADING_SESSION,session_id,YES,1 to 0..N,Market data,Market reference,NO
+fk_bns_market_daily_bar_instrument_rule,BNS_MARKET_DAILY_BAR,instrument_rule_id,BNS_INSTRUMENT_RULE,instrument_rule_id,YES,1 to 0..N,Market data,Market reference,NO
+fk_bns_market_index_venue,BNS_MARKET_INDEX,venue_id,BNS_VENUE,venue_id,YES,1 to 0..N,Market data,Market reference,NO
+fk_bns_index_daily_bar_index,BNS_INDEX_DAILY_BAR,index_id,BNS_MARKET_INDEX,index_id,YES,1 to 0..N,Market data,Market data,NO
+fk_bns_index_daily_bar_dataset,BNS_INDEX_DAILY_BAR,dataset_id,BNS_MARKET_DATASET,dataset_id,YES,1 to 0..N,Market data,Market data,NO
+fk_bns_index_daily_bar_session,BNS_INDEX_DAILY_BAR,session_id,BNS_TRADING_SESSION,session_id,YES,1 to 0..N,Market data,Market reference,NO
+fk_bns_order_book_snapshot_instrument,BNS_ORDER_BOOK_SNAPSHOT,instrument_id,BNS_INSTRUMENT,instrument_id,YES,1 to 0..N,Market data,Market reference,NO
+fk_bns_order_book_snapshot_dataset,BNS_ORDER_BOOK_SNAPSHOT,dataset_id,BNS_MARKET_DATASET,dataset_id,YES,1 to 0..N,Market data,Market data,NO
+fk_bns_order_book_level_book_snapshot,BNS_ORDER_BOOK_LEVEL,book_snapshot_id,BNS_ORDER_BOOK_SNAPSHOT,book_snapshot_id,YES,1 to 0..N,Market data,Market data,NO
+fk_bns_watchlist_user,BNS_WATCHLIST,user_id,BNS_APP_USERS,user_id,YES,1 to 0..N,Market data,Identity & access,NO
+fk_bns_watchlist_item_watchlist,BNS_WATCHLIST_ITEM,watchlist_id,BNS_WATCHLIST,watchlist_id,YES,1 to 0..N,Market data,Market data,NO
+fk_bns_watchlist_item_instrument,BNS_WATCHLIST_ITEM,instrument_id,BNS_INSTRUMENT,instrument_id,YES,1 to 0..N,Market data,Market reference,NO
+fk_bns_company_financial_snapshot_instrument,BNS_COMPANY_FINANCIAL_SNAPSHOT,instrument_id,BNS_INSTRUMENT,instrument_id,YES,1 to 0..N,Fundamentals & corporate events,Market reference,NO
+fk_bns_company_financial_snapshot_document_version,BNS_COMPANY_FINANCIAL_SNAPSHOT,document_version_id,BNS_DOCUMENT_VERSION,document_version_id,NO,1 to 0..N,Fundamentals & corporate events,Research,NO
+fk_bns_company_financial_snapshot_dataset,BNS_COMPANY_FINANCIAL_SNAPSHOT,dataset_id,BNS_MARKET_DATASET,dataset_id,NO,1 to 0..N,Fundamentals & corporate events,Market data,NO
+fk_bns_financial_metric_value_financial_snapshot,BNS_FINANCIAL_METRIC_VALUE,financial_snapshot_id,BNS_COMPANY_FINANCIAL_SNAPSHOT,financial_snapshot_id,YES,1 to 0..N,Fundamentals & corporate events,Fundamentals & corporate events,NO
+fk_bns_financial_metric_value_metric_definition,BNS_FINANCIAL_METRIC_VALUE,metric_definition_id,BNS_FINANCIAL_METRIC_DEFINITION,metric_definition_id,YES,1 to 0..N,Fundamentals & corporate events,Fundamentals & corporate events,NO
+fk_bns_dividend_event_instrument,BNS_DIVIDEND_EVENT,instrument_id,BNS_INSTRUMENT,instrument_id,YES,1 to 0..N,Fundamentals & corporate events,Market reference,NO
+fk_bns_dividend_event_dataset,BNS_DIVIDEND_EVENT,dataset_id,BNS_MARKET_DATASET,dataset_id,YES,1 to 0..N,Fundamentals & corporate events,Market data,NO
+fk_bns_investment_account_user,BNS_INVESTMENT_ACCOUNT,user_id,BNS_APP_USERS,user_id,YES,1 to 0..N,Accounts & ledger,Identity & access,NO
+fk_bns_paper_run_account,BNS_PAPER_RUN,account_id,BNS_INVESTMENT_ACCOUNT,account_id,YES,1 to 0..N,Accounts & ledger,Accounts & ledger,NO
+fk_bns_paper_run_dataset,BNS_PAPER_RUN,dataset_id,BNS_MARKET_DATASET,dataset_id,YES,1 to 0..N,Accounts & ledger,Market data,NO
+fk_bns_paper_cash_account_paper_run,BNS_PAPER_CASH_ACCOUNT,paper_run_id,BNS_PAPER_RUN,paper_run_id,YES,1 to 0..N,Accounts & ledger,Accounts & ledger,NO
+fk_bns_ledger_account_paper_run,BNS_LEDGER_ACCOUNT,paper_run_id,BNS_PAPER_RUN,paper_run_id,YES,1 to 0..N,Accounts & ledger,Accounts & ledger,NO
+fk_bns_ledger_account_paper_cash_account,BNS_LEDGER_ACCOUNT,paper_cash_account_id,BNS_PAPER_CASH_ACCOUNT,cash_account_id,NO,1 to 0..N,Accounts & ledger,Accounts & ledger,NO
+fk_bns_ledger_journal_paper_run,BNS_LEDGER_JOURNAL,paper_run_id,BNS_PAPER_RUN,paper_run_id,YES,1 to 0..N,Accounts & ledger,Accounts & ledger,NO
+fk_bns_ledger_journal_reversal_of,BNS_LEDGER_JOURNAL,reversal_of_id,BNS_LEDGER_JOURNAL,journal_id,NO,1 to 0..N,Accounts & ledger,Accounts & ledger,YES
+fk_bns_ledger_entry_journal,BNS_LEDGER_ENTRY,journal_id,BNS_LEDGER_JOURNAL,journal_id,YES,1 to 0..N,Accounts & ledger,Accounts & ledger,NO
+fk_bns_ledger_entry_ledger_account,BNS_LEDGER_ENTRY,ledger_account_id,BNS_LEDGER_ACCOUNT,ledger_account_id,YES,1 to 0..N,Accounts & ledger,Accounts & ledger,NO
+fk_bns_paper_transfer_cash_account,BNS_PAPER_TRANSFER,cash_account_id,BNS_PAPER_CASH_ACCOUNT,cash_account_id,YES,1 to 0..N,Accounts & ledger,Accounts & ledger,NO
+fk_bns_paper_transfer_journal,BNS_PAPER_TRANSFER,journal_id,BNS_LEDGER_JOURNAL,journal_id,NO,1 to 0..1,Accounts & ledger,Accounts & ledger,NO
+fk_bns_position_paper_run,BNS_POSITION,paper_run_id,BNS_PAPER_RUN,paper_run_id,YES,1 to 0..N,Portfolio,Accounts & ledger,NO
+fk_bns_position_instrument,BNS_POSITION,instrument_id,BNS_INSTRUMENT,instrument_id,YES,1 to 0..N,Portfolio,Market reference,NO
+fk_bns_portfolio_snapshot_paper_run,BNS_PORTFOLIO_SNAPSHOT,paper_run_id,BNS_PAPER_RUN,paper_run_id,YES,1 to 0..N,Portfolio,Accounts & ledger,NO
+fk_bns_snapshot_holding_snapshot,BNS_SNAPSHOT_HOLDING,snapshot_id,BNS_PORTFOLIO_SNAPSHOT,snapshot_id,YES,1 to 0..N,Portfolio,Portfolio,NO
+fk_bns_snapshot_holding_instrument,BNS_SNAPSHOT_HOLDING,instrument_id,BNS_INSTRUMENT,instrument_id,YES,1 to 0..N,Portfolio,Market reference,NO
+fk_bns_snapshot_holding_quote,BNS_SNAPSHOT_HOLDING,quote_id,BNS_MARKET_QUOTE,quote_id,NO,1 to 0..N,Portfolio,Market data,NO
+fk_bns_trade_order_account,BNS_TRADE_ORDER,account_id,BNS_INVESTMENT_ACCOUNT,account_id,YES,1 to 0..N,Orders & execution,Accounts & ledger,NO
+fk_bns_trade_order_paper_run,BNS_TRADE_ORDER,paper_run_id,BNS_PAPER_RUN,paper_run_id,NO,1 to 0..N,Orders & execution,Accounts & ledger,NO
+fk_bns_trade_order_instrument,BNS_TRADE_ORDER,instrument_id,BNS_INSTRUMENT,instrument_id,YES,1 to 0..N,Orders & execution,Market reference,NO
+fk_bns_trade_order_instrument_rule,BNS_TRADE_ORDER,instrument_rule_id,BNS_INSTRUMENT_RULE,instrument_rule_id,YES,1 to 0..N,Orders & execution,Market reference,NO
+fk_bns_trade_order_fee_schedule,BNS_TRADE_ORDER,fee_schedule_id,BNS_FEE_SCHEDULE,fee_schedule_id,YES,1 to 0..N,Orders & execution,Orders & execution,NO
+fk_bns_trade_order_session,BNS_TRADE_ORDER,session_id,BNS_TRADING_SESSION,session_id,YES,1 to 0..N,Orders & execution,Market reference,NO
+fk_bns_order_event_order,BNS_ORDER_EVENT,order_id,BNS_TRADE_ORDER,order_id,YES,1 to 0..N,Orders & execution,Orders & execution,NO
+fk_bns_execution_fill_order,BNS_EXECUTION_FILL,order_id,BNS_TRADE_ORDER,order_id,YES,1 to 0..N,Orders & execution,Orders & execution,NO
+fk_bns_execution_fill_quote,BNS_EXECUTION_FILL,quote_id,BNS_MARKET_QUOTE,quote_id,NO,1 to 0..N,Orders & execution,Market data,NO
+fk_bns_execution_fill_trade_journal,BNS_EXECUTION_FILL,trade_journal_id,BNS_LEDGER_JOURNAL,journal_id,NO,1 to 0..1,Orders & execution,Accounts & ledger,NO
+fk_bns_fill_charge_fill,BNS_FILL_CHARGE,fill_id,BNS_EXECUTION_FILL,fill_id,YES,1 to 0..N,Orders & execution,Orders & execution,NO
+fk_bns_order_reservation_order,BNS_ORDER_RESERVATION,order_id,BNS_TRADE_ORDER,order_id,YES,1 to 0..1,Orders & execution,Orders & execution,NO
+fk_bns_order_reservation_cash_account,BNS_ORDER_RESERVATION,cash_account_id,BNS_PAPER_CASH_ACCOUNT,cash_account_id,NO,1 to 0..N,Orders & execution,Accounts & ledger,NO
+fk_bns_order_reservation_position,BNS_ORDER_RESERVATION,position_id,BNS_POSITION,position_id,NO,1 to 0..N,Orders & execution,Portfolio,NO
+fk_bns_trade_settlement_fill,BNS_TRADE_SETTLEMENT,fill_id,BNS_EXECUTION_FILL,fill_id,YES,1 to 0..1,Orders & execution,Orders & execution,NO
+fk_bns_trade_settlement_due_session,BNS_TRADE_SETTLEMENT,due_session_id,BNS_TRADING_SESSION,session_id,YES,1 to 0..N,Orders & execution,Market reference,NO
+fk_bns_trade_settlement_settlement_journal,BNS_TRADE_SETTLEMENT,settlement_journal_id,BNS_LEDGER_JOURNAL,journal_id,NO,1 to 0..1,Orders & execution,Accounts & ledger,NO
+fk_bns_generated_document_account,BNS_GENERATED_DOCUMENT,account_id,BNS_INVESTMENT_ACCOUNT,account_id,YES,1 to 0..N,Generated documents,Accounts & ledger,NO
+fk_bns_generated_document_paper_run,BNS_GENERATED_DOCUMENT,paper_run_id,BNS_PAPER_RUN,paper_run_id,NO,1 to 0..N,Generated documents,Accounts & ledger,NO
+fk_bns_generated_document_order,BNS_GENERATED_DOCUMENT,order_id,BNS_TRADE_ORDER,order_id,NO,1 to 0..N,Generated documents,Orders & execution,NO
+fk_bns_generated_document_supersedes_document,BNS_GENERATED_DOCUMENT,supersedes_document_id,BNS_GENERATED_DOCUMENT,generated_document_id,NO,1 to 0..N,Generated documents,Generated documents,YES
+fk_bns_document_generation_event_generated_document,BNS_DOCUMENT_GENERATION_EVENT,generated_document_id,BNS_GENERATED_DOCUMENT,generated_document_id,YES,1 to 0..N,Generated documents,Generated documents,NO
+fk_bns_public_profile_user,BNS_PUBLIC_PROFILE,user_id,BNS_APP_USERS,user_id,YES,1 to 0..1,Community,Identity & access,NO
+fk_bns_public_profile_badge_verified_by_user,BNS_PUBLIC_PROFILE,badge_verified_by_user_id,BNS_APP_USERS,user_id,NO,1 to 0..N,Community,Identity & access,NO
+fk_bns_community_post_author_profile,BNS_COMMUNITY_POST,author_profile_id,BNS_PUBLIC_PROFILE,profile_id,YES,1 to 0..N,Community,Community,NO
+fk_bns_community_post_parent_post,BNS_COMMUNITY_POST,parent_post_id,BNS_COMMUNITY_POST,post_id,NO,1 to 0..N,Community,Community,YES
+fk_bns_community_post_current_rev,BNS_COMMUNITY_POST,"post_id,current_revision_no",BNS_POST_REVISION,"post_id,revision_no",NO,1 to 0..1,Community,Community,NO
+fk_bns_post_revision_post,BNS_POST_REVISION,post_id,BNS_COMMUNITY_POST,post_id,YES,1 to 0..N,Community,Community,NO
+fk_bns_post_revision_edited_by_user,BNS_POST_REVISION,edited_by_user_id,BNS_APP_USERS,user_id,YES,1 to 0..N,Community,Identity & access,NO
+fk_bns_post_instrument_post,BNS_POST_INSTRUMENT,post_id,BNS_COMMUNITY_POST,post_id,YES,1 to 0..N,Community,Community,NO
+fk_bns_post_instrument_instrument,BNS_POST_INSTRUMENT,instrument_id,BNS_INSTRUMENT,instrument_id,YES,1 to 0..N,Community,Market reference,NO
+fk_bns_post_attachment_post_revision,BNS_POST_ATTACHMENT,post_revision_id,BNS_POST_REVISION,post_revision_id,YES,1 to 0..N,Community,Community,NO
+fk_bns_post_reaction_profile,BNS_POST_REACTION,profile_id,BNS_PUBLIC_PROFILE,profile_id,YES,1 to 0..N,Community,Community,NO
+fk_bns_post_reaction_post,BNS_POST_REACTION,post_id,BNS_COMMUNITY_POST,post_id,YES,1 to 0..N,Community,Community,NO
+fk_bns_post_bookmark_user,BNS_POST_BOOKMARK,user_id,BNS_APP_USERS,user_id,YES,1 to 0..N,Community,Identity & access,NO
+fk_bns_post_bookmark_post,BNS_POST_BOOKMARK,post_id,BNS_COMMUNITY_POST,post_id,YES,1 to 0..N,Community,Community,NO
+fk_bns_profile_relation_actor_profile,BNS_PROFILE_RELATION,actor_profile_id,BNS_PUBLIC_PROFILE,profile_id,YES,1 to 0..N,Community,Community,NO
+fk_bns_profile_relation_target_profile,BNS_PROFILE_RELATION,target_profile_id,BNS_PUBLIC_PROFILE,profile_id,YES,1 to 0..N,Community,Community,NO
+fk_bns_topic_follow_user,BNS_TOPIC_FOLLOW,user_id,BNS_APP_USERS,user_id,YES,1 to 0..N,Community,Identity & access,NO
+fk_bns_topic_follow_topic,BNS_TOPIC_FOLLOW,topic_id,BNS_COMMUNITY_TOPIC,topic_id,YES,1 to 0..N,Community,Community,NO
+fk_bns_post_topic_post,BNS_POST_TOPIC,post_id,BNS_COMMUNITY_POST,post_id,YES,1 to 0..N,Community,Community,NO
+fk_bns_post_topic_topic,BNS_POST_TOPIC,topic_id,BNS_COMMUNITY_TOPIC,topic_id,YES,1 to 0..N,Community,Community,NO
+fk_bns_post_research_link_post_revision,BNS_POST_RESEARCH_LINK,post_revision_id,BNS_POST_REVISION,post_revision_id,YES,1 to 0..N,Community,Community,NO
+fk_bns_post_research_link_document_version,BNS_POST_RESEARCH_LINK,document_version_id,BNS_DOCUMENT_VERSION,document_version_id,YES,1 to 0..N,Community,Research,NO
+fk_bns_content_report_reporter_user,BNS_CONTENT_REPORT,reporter_user_id,BNS_APP_USERS,user_id,YES,1 to 0..N,Moderation,Identity & access,NO
+fk_bns_content_report_post_revision,BNS_CONTENT_REPORT,post_revision_id,BNS_POST_REVISION,post_revision_id,YES,1 to 0..N,Moderation,Community,NO
+fk_bns_automated_content_flag_post_revision,BNS_AUTOMATED_CONTENT_FLAG,post_revision_id,BNS_POST_REVISION,post_revision_id,YES,1 to 0..N,Moderation,Community,NO
+fk_bns_moderation_action_post_revision,BNS_MODERATION_ACTION,post_revision_id,BNS_POST_REVISION,post_revision_id,YES,1 to 0..N,Moderation,Community,NO
+fk_bns_moderation_action_report,BNS_MODERATION_ACTION,report_id,BNS_CONTENT_REPORT,report_id,NO,1 to 0..N,Moderation,Moderation,NO
+fk_bns_moderation_action_moderator_user,BNS_MODERATION_ACTION,moderator_user_id,BNS_APP_USERS,user_id,NO,1 to 0..N,Moderation,Identity & access,NO
+fk_bns_moderation_action_automated_flag,BNS_MODERATION_ACTION,automated_flag_id,BNS_AUTOMATED_CONTENT_FLAG,automated_flag_id,NO,1 to 0..N,Moderation,Moderation,NO
+fk_bns_moderation_action_appeal_case,BNS_MODERATION_ACTION,appeal_case_id,BNS_SUPPORT_CASE,case_id,NO,1 to 0..N,Moderation,Notifications & support,NO
+fk_bns_moderation_action_supersedes_action,BNS_MODERATION_ACTION,supersedes_action_id,BNS_MODERATION_ACTION,moderation_action_id,NO,1 to 0..N,Moderation,Moderation,YES
+fk_bns_user_restriction_event_subject_user,BNS_USER_RESTRICTION_EVENT,subject_user_id,BNS_APP_USERS,user_id,YES,1 to 0..N,Moderation,Identity & access,NO
+fk_bns_user_restriction_event_actor_user,BNS_USER_RESTRICTION_EVENT,actor_user_id,BNS_APP_USERS,user_id,NO,1 to 0..N,Moderation,Identity & access,NO
+fk_bns_user_restriction_event_source_action,BNS_USER_RESTRICTION_EVENT,source_action_id,BNS_MODERATION_ACTION,moderation_action_id,NO,1 to 0..N,Moderation,Moderation,NO
+fk_bns_user_restriction_event_revokes_event,BNS_USER_RESTRICTION_EVENT,revokes_event_id,BNS_USER_RESTRICTION_EVENT,restriction_event_id,NO,1 to 0..N,Moderation,Moderation,YES
+fk_bns_document_version_document,BNS_DOCUMENT_VERSION,document_id,BNS_RESEARCH_DOCUMENT,document_id,YES,1 to 0..N,Research,Research,NO
+fk_bns_document_version_approved_by_user,BNS_DOCUMENT_VERSION,approved_by_user_id,BNS_APP_USERS,user_id,NO,1 to 0..N,Research,Identity & access,NO
+fk_bns_document_chunk_document_version,BNS_DOCUMENT_CHUNK,document_version_id,BNS_DOCUMENT_VERSION,document_version_id,YES,1 to 0..N,Research,Research,NO
+fk_bns_document_instrument_document,BNS_DOCUMENT_INSTRUMENT,document_id,BNS_RESEARCH_DOCUMENT,document_id,YES,1 to 0..N,Research,Research,NO
+fk_bns_document_instrument_instrument,BNS_DOCUMENT_INSTRUMENT,instrument_id,BNS_INSTRUMENT,instrument_id,YES,1 to 0..N,Research,Market reference,NO
+fk_bns_research_access_grant_user,BNS_RESEARCH_ACCESS_GRANT,user_id,BNS_APP_USERS,user_id,YES,1 to 0..N,Research,Identity & access,NO
+fk_bns_research_access_grant_document,BNS_RESEARCH_ACCESS_GRANT,document_id,BNS_RESEARCH_DOCUMENT,document_id,YES,1 to 0..N,Research,Research,NO
+fk_bns_research_author_user,BNS_RESEARCH_AUTHOR,user_id,BNS_APP_USERS,user_id,NO,1 to 0..N,Research,Identity & access,NO
+fk_bns_document_author_document_version,BNS_DOCUMENT_AUTHOR,document_version_id,BNS_DOCUMENT_VERSION,document_version_id,YES,1 to 0..N,Research,Research,NO
+fk_bns_document_author_author,BNS_DOCUMENT_AUTHOR,author_id,BNS_RESEARCH_AUTHOR,author_id,YES,1 to 0..N,Research,Research,NO
+fk_bns_research_workflow_event_document_version,BNS_RESEARCH_WORKFLOW_EVENT,document_version_id,BNS_DOCUMENT_VERSION,document_version_id,YES,1 to 0..N,Research,Research,NO
+fk_bns_research_workflow_event_actor_user,BNS_RESEARCH_WORKFLOW_EVENT,actor_user_id,BNS_APP_USERS,user_id,YES,1 to 0..N,Research,Identity & access,NO
+fk_bns_research_workflow_event_supersedes_version,BNS_RESEARCH_WORKFLOW_EVENT,supersedes_version_id,BNS_DOCUMENT_VERSION,document_version_id,NO,1 to 0..N,Research,Research,NO
+fk_bns_trading_idea_document_version,BNS_TRADING_IDEA,document_version_id,BNS_DOCUMENT_VERSION,document_version_id,YES,1 to 0..N,Research,Research,NO
+fk_bns_trading_idea_instrument,BNS_TRADING_IDEA,instrument_id,BNS_INSTRUMENT,instrument_id,YES,1 to 0..N,Research,Market reference,NO
+fk_bns_ai_conversation_user,BNS_AI_CONVERSATION,user_id,BNS_APP_USERS,user_id,YES,1 to 0..N,AI conversation & provenance,Identity & access,NO
+fk_bns_ai_conversation_account,BNS_AI_CONVERSATION,account_id,BNS_INVESTMENT_ACCOUNT,account_id,NO,1 to 0..N,AI conversation & provenance,Accounts & ledger,NO
+fk_bns_ai_conversation_instrument,BNS_AI_CONVERSATION,instrument_id,BNS_INSTRUMENT,instrument_id,NO,1 to 0..N,AI conversation & provenance,Market reference,NO
+fk_bns_ai_conversation_post_revision,BNS_AI_CONVERSATION,post_revision_id,BNS_POST_REVISION,post_revision_id,NO,1 to 0..N,AI conversation & provenance,Community,NO
+fk_bns_ai_message_conversation,BNS_AI_MESSAGE,conversation_id,BNS_AI_CONVERSATION,conversation_id,YES,1 to 0..N,AI conversation & provenance,AI conversation & provenance,NO
+fk_bns_ai_run_request_message,BNS_AI_RUN,request_message_id,BNS_AI_MESSAGE,message_id,YES,1 to 0..N,AI conversation & provenance,AI conversation & provenance,NO
+fk_bns_ai_run_response_message,BNS_AI_RUN,response_message_id,BNS_AI_MESSAGE,message_id,NO,1 to 0..N,AI conversation & provenance,AI conversation & provenance,NO
+fk_bns_ai_run_model_release,BNS_AI_RUN,model_release_id,BNS_AI_MODEL_RELEASE,model_release_id,YES,1 to 0..N,AI conversation & provenance,AI conversation & provenance,NO
+fk_bns_ai_run_consent_event,BNS_AI_RUN,consent_event_id,BNS_CONSENT_EVENT,consent_event_id,NO,1 to 0..N,AI conversation & provenance,Consent & onboarding,NO
+fk_bns_ai_run_capability,BNS_AI_RUN,capability_id,BNS_AI_CAPABILITY,capability_id,YES,1 to 0..N,AI conversation & provenance,AI governance,NO
+fk_bns_ai_run_context_instrument,BNS_AI_RUN,context_instrument_id,BNS_INSTRUMENT,instrument_id,NO,1 to 0..N,AI conversation & provenance,Market reference,NO
+fk_bns_ai_run_context_post_revision,BNS_AI_RUN,context_post_revision_id,BNS_POST_REVISION,post_revision_id,NO,1 to 0..N,AI conversation & provenance,Community,NO
+fk_bns_ai_tool_call_run,BNS_AI_TOOL_CALL,run_id,BNS_AI_RUN,run_id,YES,1 to 0..N,AI conversation & provenance,AI conversation & provenance,NO
+fk_bns_ai_answer_part_run,BNS_AI_ANSWER_PART,run_id,BNS_AI_RUN,run_id,YES,1 to 0..N,AI conversation & provenance,AI conversation & provenance,NO
+fk_bns_ai_answer_part_calculation_tool_call,BNS_AI_ANSWER_PART,calculation_tool_call_id,BNS_AI_TOOL_CALL,tool_call_id,NO,1 to 0..N,AI conversation & provenance,AI conversation & provenance,NO
+fk_bns_ai_citation_run,BNS_AI_CITATION,run_id,BNS_AI_RUN,run_id,YES,1 to 0..N,AI conversation & provenance,AI conversation & provenance,NO
+fk_bns_ai_citation_chunk,BNS_AI_CITATION,chunk_id,BNS_DOCUMENT_CHUNK,chunk_id,NO,1 to 0..N,AI conversation & provenance,Research,NO
+fk_bns_ai_citation_quote,BNS_AI_CITATION,quote_id,BNS_MARKET_QUOTE,quote_id,NO,1 to 0..N,AI conversation & provenance,Market data,NO
+fk_bns_ai_citation_tool_call,BNS_AI_CITATION,tool_call_id,BNS_AI_TOOL_CALL,tool_call_id,NO,1 to 0..N,AI conversation & provenance,AI conversation & provenance,NO
+fk_bns_ai_citation_post_revision,BNS_AI_CITATION,post_revision_id,BNS_POST_REVISION,post_revision_id,NO,1 to 0..N,AI conversation & provenance,Community,NO
+fk_bns_ai_citation_answer_part,BNS_AI_CITATION,answer_part_id,BNS_AI_ANSWER_PART,answer_part_id,NO,1 to 0..N,AI conversation & provenance,AI conversation & provenance,NO
+fk_bns_ai_feedback_run,BNS_AI_FEEDBACK,run_id,BNS_AI_RUN,run_id,YES,1 to 0..N,AI conversation & provenance,AI conversation & provenance,NO
+fk_bns_ai_feedback_user,BNS_AI_FEEDBACK,user_id,BNS_APP_USERS,user_id,YES,1 to 0..N,AI conversation & provenance,Identity & access,NO
+fk_bns_ai_feedback_review_feedback,BNS_AI_FEEDBACK_REVIEW,feedback_id,BNS_AI_FEEDBACK,feedback_id,YES,1 to 0..N,AI conversation & provenance,AI conversation & provenance,NO
+fk_bns_ai_feedback_review_reviewer_user,BNS_AI_FEEDBACK_REVIEW,reviewer_user_id,BNS_APP_USERS,user_id,YES,1 to 0..N,AI conversation & provenance,Identity & access,NO
+fk_bns_ai_feedback_review_replacement_run,BNS_AI_FEEDBACK_REVIEW,replacement_run_id,BNS_AI_RUN,run_id,NO,1 to 0..N,AI conversation & provenance,AI conversation & provenance,NO
+fk_bns_ai_capability_event_capability,BNS_AI_CAPABILITY_EVENT,capability_id,BNS_AI_CAPABILITY,capability_id,YES,1 to 0..N,AI governance,AI governance,NO
+fk_bns_ai_capability_event_actor_user,BNS_AI_CAPABILITY_EVENT,actor_user_id,BNS_APP_USERS,user_id,YES,1 to 0..N,AI governance,Identity & access,NO
+fk_bns_ai_evaluation_run_model_release,BNS_AI_EVALUATION_RUN,model_release_id,BNS_AI_MODEL_RELEASE,model_release_id,YES,1 to 0..N,AI governance,AI conversation & provenance,NO
+fk_bns_ai_evaluation_run_capability,BNS_AI_EVALUATION_RUN,capability_id,BNS_AI_CAPABILITY,capability_id,YES,1 to 0..N,AI governance,AI governance,NO
+fk_bns_ai_evaluation_result_evaluation_run,BNS_AI_EVALUATION_RESULT,evaluation_run_id,BNS_AI_EVALUATION_RUN,evaluation_run_id,YES,1 to 0..N,AI governance,AI governance,NO
+fk_bns_notification_preference_user,BNS_NOTIFICATION_PREFERENCE,user_id,BNS_APP_USERS,user_id,YES,1 to 0..N,Notifications & support,Identity & access,NO
+fk_bns_notification_user,BNS_NOTIFICATION,user_id,BNS_APP_USERS,user_id,YES,1 to 0..N,Notifications & support,Identity & access,NO
+fk_bns_notification_notification_type,BNS_NOTIFICATION,notification_type_id,BNS_NOTIFICATION_TYPE,notification_type_id,YES,1 to 0..N,Notifications & support,Notifications & support,NO
+fk_bns_notification_delivery_notification,BNS_NOTIFICATION_DELIVERY,notification_id,BNS_NOTIFICATION,notification_id,YES,1 to 0..N,Notifications & support,Notifications & support,NO
+fk_bns_support_case_user,BNS_SUPPORT_CASE,user_id,BNS_APP_USERS,user_id,YES,1 to 0..N,Notifications & support,Identity & access,NO
+fk_bns_support_case_order,BNS_SUPPORT_CASE,order_id,BNS_TRADE_ORDER,order_id,NO,1 to 0..N,Notifications & support,Orders & execution,NO
+fk_bns_support_case_paper_transfer,BNS_SUPPORT_CASE,paper_transfer_id,BNS_PAPER_TRANSFER,paper_transfer_id,NO,1 to 0..N,Notifications & support,Accounts & ledger,NO
+fk_bns_support_case_ai_run,BNS_SUPPORT_CASE,ai_run_id,BNS_AI_RUN,run_id,NO,1 to 0..N,Notifications & support,AI conversation & provenance,NO
+fk_bns_support_case_moderation_action,BNS_SUPPORT_CASE,moderation_action_id,BNS_MODERATION_ACTION,moderation_action_id,NO,1 to 0..N,Notifications & support,Moderation,NO
+fk_bns_support_case_assigned_user,BNS_SUPPORT_CASE,assigned_user_id,BNS_APP_USERS,user_id,NO,1 to 0..N,Notifications & support,Identity & access,NO
+fk_bns_support_message_case,BNS_SUPPORT_MESSAGE,case_id,BNS_SUPPORT_CASE,case_id,YES,1 to 0..N,Notifications & support,Notifications & support,NO
+fk_bns_support_message_author_user,BNS_SUPPORT_MESSAGE,author_user_id,BNS_APP_USERS,user_id,YES,1 to 0..N,Notifications & support,Identity & access,NO
+fk_bns_audit_event_actor_user,BNS_AUDIT_EVENT,actor_user_id,BNS_APP_USERS,user_id,NO,1 to 0..N,Operations & audit,Identity & access,NO
+fk_bns_service_control_event_actor_user,BNS_SERVICE_CONTROL_EVENT,actor_user_id,BNS_APP_USERS,user_id,YES,1 to 0..N,Operations & audit,Identity & access,NO
+fk_bns_service_control_event_incident,BNS_SERVICE_CONTROL_EVENT,incident_id,BNS_INCIDENT,incident_id,NO,1 to 0..N,Operations & audit,Operations & audit,NO
+fk_bns_incident_owner_user,BNS_INCIDENT,owner_user_id,BNS_APP_USERS,user_id,NO,1 to 0..N,Operations & audit,Identity & access,NO
+fk_bns_incident_event_incident,BNS_INCIDENT_EVENT,incident_id,BNS_INCIDENT,incident_id,YES,1 to 0..N,Operations & audit,Operations & audit,NO
+fk_bns_incident_event_actor_user,BNS_INCIDENT_EVENT,actor_user_id,BNS_APP_USERS,user_id,NO,1 to 0..N,Operations & audit,Identity & access,NO
+fk_bns_external_account_link_user,BNS_EXTERNAL_ACCOUNT_LINK,user_id,BNS_APP_USERS,user_id,YES,1 to 0..N,Integration (future),Identity & access,NO
+fk_bns_external_account_link_investment_account,BNS_EXTERNAL_ACCOUNT_LINK,investment_account_id,BNS_INVESTMENT_ACCOUNT,account_id,NO,1 to 0..N,Integration (future),Accounts & ledger,NO
+fk_bns_external_account_link_provider,BNS_EXTERNAL_ACCOUNT_LINK,provider_id,BNS_INTEGRATION_PROVIDER,provider_id,YES,1 to 0..N,Integration (future),Integration (future),NO
+fk_bns_external_account_link_consent_event,BNS_EXTERNAL_ACCOUNT_LINK,consent_event_id,BNS_CONSENT_EVENT,consent_event_id,YES,1 to 0..N,Integration (future),Consent & onboarding,NO
+fk_bns_external_order_map_order,BNS_EXTERNAL_ORDER_MAP,order_id,BNS_TRADE_ORDER,order_id,YES,1 to 0..1,Integration (future),Orders & execution,NO
+fk_bns_external_order_map_brokerage_link,BNS_EXTERNAL_ORDER_MAP,brokerage_link_id,BNS_EXTERNAL_ACCOUNT_LINK,account_link_id,YES,1 to 0..N,Integration (future),Integration (future),NO
+fk_bns_external_balance_snapshot_account_link,BNS_EXTERNAL_BALANCE_SNAPSHOT,account_link_id,BNS_EXTERNAL_ACCOUNT_LINK,account_link_id,YES,1 to 0..N,Integration (future),Integration (future),NO
+fk_bns_integration_inbox_provider,BNS_INTEGRATION_INBOX,provider_id,BNS_INTEGRATION_PROVIDER,provider_id,YES,1 to 0..N,Integration (future),Integration (future),NO
+fk_bns_reconciliation_issue_account_link,BNS_RECONCILIATION_ISSUE,account_link_id,BNS_EXTERNAL_ACCOUNT_LINK,account_link_id,YES,1 to 0..N,Integration (future),Integration (future),NO
+fk_bns_reconciliation_issue_order,BNS_RECONCILIATION_ISSUE,order_id,BNS_TRADE_ORDER,order_id,NO,1 to 0..N,Integration (future),Orders & execution,NO
+fk_bns_reconciliation_issue_resolved_by_user,BNS_RECONCILIATION_ISSUE,resolved_by_user_id,BNS_APP_USERS,user_id,NO,1 to 0..N,Integration (future),Identity & access,NO
