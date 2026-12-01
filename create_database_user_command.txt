@@ -1,0 +1,9 @@
+@'
+CREATE USER passsijo_dev IDENTIFIED BY "PasswordPasssijo123"
+  DEFAULT TABLESPACE users
+  TEMPORARY TABLESPACE temp
+  QUOTA UNLIMITED ON users;
+
+GRANT CONNECT, RESOURCE TO passsijo_dev;
+EXIT;
+'@ | docker exec -i oracle-alp sqlplus -s sys/ISI_PASSWORD_ADMIN@localhost:1521/FREEPDB1 as sysdba
