@@ -11,17 +11,33 @@ import { createPasswordService } from './modules/identity/passwords.js';
 import { createTokenService } from './modules/identity/tokens.js';
 import { accountsRepository } from './modules/accounts/accounts.repository.js';
 import { createAccountsService } from './modules/accounts/accounts.service.js';
+import { ledgerRepository } from './modules/ledger/ledger.repository.js';
 import { marketRepository } from './modules/market/market.repository.js';
 import { createMarketService } from './modules/market/market.service.js';
+import { outboxRepository } from './modules/ops/outbox.repository.js';
 import { serviceControlsRepository } from './modules/ops/serviceControls.repository.js';
 import { createServiceControlsService } from './modules/ops/serviceControls.service.js';
+import { positionsRepository } from './modules/portfolio/positions.repository.js';
+import { createPositionsService } from './modules/portfolio/positions.service.js';
+import { idempotencyRepository } from './modules/requests/idempotency.repository.js';
+import { createIdempotencyService } from './modules/requests/idempotency.service.js';
+import { tradingRepository } from './modules/trading/trading.repository.js';
+import { createTradingService } from './modules/trading/trading.service.js';
+import { transfersRepository } from './modules/transfers/transfers.repository.js';
+import { createTransfersService } from './modules/transfers/transfers.service.js';
 
 /** The Oracle repositories used in real runs. */
 export const oracleRepositories = Object.freeze({
   auth: authRepository,
   accounts: accountsRepository,
+  ledger: ledgerRepository,
   market: marketRepository,
+  outbox: outboxRepository,
   serviceControls: serviceControlsRepository,
+  positions: positionsRepository,
+  idempotency: idempotencyRepository,
+  trading: tradingRepository,
+  transfers: transfersRepository,
 });
 
 /**
@@ -33,6 +49,7 @@ export const oracleRepositories = Object.freeze({
  * @param {object} [deps.repositories] defaults to the Oracle repositories
  */
 export function createServices({ config, db, clock, logger, repositories = oracleRepositories }) {
+  const repos = { ...oracleRepositories, ...repositories };
   const passwords = createPasswordService({ cost: config.auth.bcryptCost, minLength: config.auth.passwordMinLength });
   const tokens = createTokenService({
     secret: config.auth.jwtSecret,
@@ -41,18 +58,35 @@ export function createServices({ config, db, clock, logger, repositories = oracl
     accessTtlSeconds: config.auth.accessTokenTtlSeconds,
     clock,
   });
+  const serviceControls = createServiceControlsService({ db, repository: repos.serviceControls, clock, environment: config.bionsEnv });
+  const idempotency = createIdempotencyService({ db, repository: repos.idempotency, clock, logger });
+
+  // Shared by the money services (accounts, transfers, trading).
+  const moneyDeps = {
+    db,
+    accountsRepository: repos.accounts,
+    ledgerRepository: repos.ledger,
+    outboxRepository: repos.outbox,
+    idempotency,
+    clock,
+  };
 
   return {
     passwords,
     tokens,
-    auth: createAuthService({ db, repository: repositories.auth, passwords, tokens, clock, authConfig: config.auth, logger }),
-    accounts: createAccountsService({ db, repository: repositories.accounts }),
-    market: createMarketService({ db, repository: repositories.market, clock, marketConfig: config.market }),
-    serviceControls: createServiceControlsService({
-      db,
-      repository: repositories.serviceControls,
-      clock,
-      environment: config.bionsEnv,
+    serviceControls,
+    idempotency,
+    auth: createAuthService({ db, repository: repos.auth, passwords, tokens, clock, authConfig: config.auth, logger }),
+    accounts: createAccountsService({ ...moneyDeps, repository: repos.accounts, marketConfig: config.market }),
+    market: createMarketService({ db, repository: repos.market, clock, marketConfig: config.market }),
+    transfers: createTransfersService({ ...moneyDeps, repository: repos.transfers, serviceControls }),
+    trading: createTradingService({
+      ...moneyDeps,
+      repository: repos.trading,
+      marketRepository: repos.market,
+      serviceControls,
+      marketConfig: config.market,
     }),
+    positions: createPositionsService({ db, repository: repos.positions, accountsRepository: repos.accounts }),
   };
 }

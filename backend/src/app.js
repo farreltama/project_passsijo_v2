@@ -33,6 +33,10 @@ import { createAuthRouter } from './modules/identity/auth.routes.js';
 import { createMarketController } from './modules/market/market.controller.js';
 import { createMarketRouter } from './modules/market/market.routes.js';
 import { createServiceControlsRouter } from './modules/ops/serviceControls.routes.js';
+import { createPositionsRouter } from './modules/portfolio/positions.routes.js';
+import { createRequestsRouter } from './modules/requests/requests.routes.js';
+import { createTradingRouter } from './modules/trading/trading.routes.js';
+import { createTransfersRouter } from './modules/transfers/transfers.routes.js';
 
 const OPENAPI_PATH = new URL('../docs/openapi.yaml', import.meta.url);
 
@@ -55,7 +59,7 @@ export function createApp({ config, logger, db, readiness, services }) {
 
   // 3. Security headers and CORS (preflight OPTIONS requests are answered here without a token)
   app.use(helmet());
-  app.use(cors({ origin: config.http.corsOrigins, credentials: true, exposedHeaders: ['X-Request-Id', 'Retry-After'] }));
+  app.use(cors({ origin: config.http.corsOrigins, credentials: true, exposedHeaders: ['X-Request-Id', 'Retry-After', 'Location', 'Idempotency-Replayed'], allowedHeaders: ['Authorization', 'Content-Type', 'Idempotency-Key'] }));
 
   // 4. Body parsing
   app.use(requireJson());
@@ -75,6 +79,10 @@ export function createApp({ config, logger, db, readiness, services }) {
   api.use(createAuthRouter({ controller: createAuthController({ authService: services.auth, config }), authenticate, config }));
   api.use(createAccountsRouter({ controller: createAccountsController({ accountsService: services.accounts }), authenticate }));
   api.use(createMarketRouter({ controller: createMarketController({ marketService: services.market }), authenticate }));
+  api.use(createTransfersRouter({ transfersService: services.transfers, authenticate }));
+  api.use(createPositionsRouter({ positionsService: services.positions, authenticate }));
+  api.use(createTradingRouter({ tradingService: services.trading, authenticate }));
+  api.use(createRequestsRouter({ idempotencyService: services.idempotency, authenticate }));
   api.use(
     createServiceControlsRouter({
       serviceControlsService: services.serviceControls,

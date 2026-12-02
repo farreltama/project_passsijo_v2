@@ -1,0 +1,332 @@
+/**
+ * SQL for orders, order events, reservations and the market facts an order needs.
+ * Repository rules: connection from the service, bind variables only, no commits.
+ */
+import { returningId } from '../../db/oracle.js';
+import { dbToMinor, minorToBind, normalizeDecimal } from '../../shared/money.js';
+import { toCount, toId } from '../../shared/ids.js';
+import { sqlTimestampParam as tsParam, sqlTimestampText as tsText } from '../../shared/time.js';
+
+const parseJson = (text) => (text ? JSON.parse(text) : null);
+
+const ORDER_SELECT = `
+  SELECT o.order_id, o.account_id, o.paper_run_id, o.instrument_id, i.symbol, o.side, o.order_type, o.quantity,
+         o.limit_price, o.time_in_force, o.status, o.version, o.client_order_key,
+         TO_CHAR(s.session_date, 'YYYY-MM-DD') AS session_date,
+         ${tsText('o.expires_at')} AS expires_at, ${tsText('o.submitted_at')} AS submitted_at,
+         ${tsText('o.queued_at')} AS queued_at, ${tsText('o.cancel_requested_at')} AS cancel_requested_at,
+         o.terminal_reason_code,
+         (SELECT NVL(SUM(f.quantity), 0) FROM bns_execution_fill f WHERE f.order_id = o.order_id) AS filled_quantity
+    FROM bns_trade_order o
+    JOIN bns_investment_account a ON a.account_id = o.account_id
+    JOIN bns_instrument i ON i.instrument_id = o.instrument_id
+    JOIN bns_trading_session s ON s.session_id = o.session_id`;
+
+function mapOrder(row) {
+  return {
+    orderId: toId(row.ORDER_ID),
+    accountId: toId(row.ACCOUNT_ID),
+    paperRunId: toId(row.PAPER_RUN_ID),
+    instrumentId: toId(row.INSTRUMENT_ID),
+    symbol: row.SYMBOL,
+    side: row.SIDE,
+    orderType: row.ORDER_TYPE,
+    quantity: toCount(row.QUANTITY),
+    limitPrice: normalizeDecimal(row.LIMIT_PRICE),
+    timeInForce: row.TIME_IN_FORCE,
+    status: row.STATUS,
+    version: toCount(row.VERSION),
+    sessionDate: row.SESSION_DATE,
+    expiresAt: row.EXPIRES_AT,
+    submittedAt: row.SUBMITTED_AT,
+    queuedAt: row.QUEUED_AT,
+    cancelRequestedAt: row.CANCEL_REQUESTED_AT,
+    terminalReasonCode: row.TERMINAL_REASON_CODE,
+    filledQuantity: toCount(row.FILLED_QUANTITY),
+  };
+}
+
+export const tradingRepository = {
+  /**
+   * The instrument, the rule version in force at `now`, and whether a suspension is in force.
+   * Returns null when the instrument does not exist.
+   */
+  async findInstrumentForOrder(connection, { instrumentId, now }) {
+    const result = await connection.execute(
+      `SELECT i.instrument_id, i.symbol, i.status, i.venue_id,
+              r.instrument_rule_id, r.lot_size, r.price_step_rules, r.price_limit_method, r.price_limit_parameters,
+              (SELECT COUNT(*) FROM bns_instrument_suspension su
+                WHERE su.instrument_id = i.instrument_id AND su.starts_at <= ${tsParam('now')}
+                  AND (su.ends_at IS NULL OR su.ends_at > ${tsParam('now')})) AS active_suspensions
+         FROM bns_instrument i
+         LEFT JOIN bns_instrument_rule r
+           ON r.instrument_id = i.instrument_id
+          AND r.effective_from <= ${tsParam('now')}
+          AND (r.effective_to IS NULL OR r.effective_to > ${tsParam('now')})
+        WHERE i.instrument_id = :instrumentId`,
+      { instrumentId, now },
+    );
+    const row = result.rows[0];
+    if (!row) return null;
+    return {
+      instrumentId: toId(row.INSTRUMENT_ID),
+      symbol: row.SYMBOL,
+      status: row.STATUS,
+      venueId: toId(row.VENUE_ID),
+      isSuspended: row.STATUS !== 'ACTIVE' || toCount(row.ACTIVE_SUSPENSIONS) > 0,
+      rule: row.INSTRUMENT_RULE_ID
+        ? {
+            instrumentRuleId: toId(row.INSTRUMENT_RULE_ID),
+            lotSize: toCount(row.LOT_SIZE),
+            stepRules: parseJson(row.PRICE_STEP_RULES),
+            limitMethod: row.PRICE_LIMIT_METHOD,
+            limitParameters: parseJson(row.PRICE_LIMIT_PARAMETERS),
+          }
+        : null,
+    };
+  },
+
+  /** The newest version of the named fee schedule that is already in force. */
+  async findCurrentFeeSchedule(connection, { name, now }) {
+    const result = await connection.execute(
+      `SELECT fee_schedule_id, version, rules
+         FROM bns_fee_schedule
+        WHERE name = :name AND effective_from <= ${tsParam('now')}
+        ORDER BY effective_from DESC, version DESC
+        FETCH FIRST 1 ROWS ONLY`,
+      { name, now },
+    );
+    const row = result.rows[0];
+    return row ? { feeScheduleId: toId(row.FEE_SCHEDULE_ID), version: toCount(row.VERSION), rules: parseJson(row.RULES) } : null;
+  },
+
+  /** The first trading day (market opens) after `afterDate` ("YYYY-MM-DD"), or null. */
+  async findNextTradingSession(connection, { venueId, afterDate }) {
+    const result = await connection.execute(
+      `SELECT session_id, TO_CHAR(session_date, 'YYYY-MM-DD') AS session_date,
+              ${tsText('opens_at')} AS opens_at, ${tsText('closes_at')} AS closes_at
+         FROM bns_trading_session
+        WHERE venue_id = :venueId AND session_date > TO_DATE(:afterDate, 'YYYY-MM-DD') AND opens_at IS NOT NULL
+        ORDER BY session_date
+        FETCH FIRST 1 ROWS ONLY`,
+      { venueId, afterDate },
+    );
+    const row = result.rows[0];
+    return row ? { sessionId: toId(row.SESSION_ID), sessionDate: row.SESSION_DATE, opensAt: row.OPENS_AT, closesAt: row.CLOSES_AT } : null;
+  },
+
+  /**
+   * The price that daily limits are based on, for a session:
+   * 1. the session's daily bar (its limit reference price, or previous close), if one exists;
+   * 2. otherwise the newest synthetic quote's last price.
+   * Returns null when neither exists.
+   */
+  async findReferencePrice(connection, { instrumentId, sessionId, datasetId }) {
+    const bar = await connection.execute(
+      `SELECT NVL(limit_reference_price, previous_close) AS reference_price
+         FROM bns_market_daily_bar
+        WHERE instrument_id = :instrumentId AND dataset_id = :datasetId AND session_id = :sessionId
+          AND NVL(limit_reference_price, previous_close) IS NOT NULL
+        ORDER BY revision_no DESC
+        FETCH FIRST 1 ROWS ONLY`,
+      { instrumentId, datasetId, sessionId },
+    );
+    if (bar.rows[0]) return { priceMinor: dbToMinor(bar.rows[0].REFERENCE_PRICE), source: 'DAILY_BAR' };
+    const quote = await connection.execute(
+      `SELECT last_price FROM bns_market_quote
+        WHERE instrument_id = :instrumentId AND dataset_id = :datasetId
+        ORDER BY observed_at DESC, source_sequence DESC NULLS LAST, quote_id DESC
+        FETCH FIRST 1 ROWS ONLY`,
+      { instrumentId, datasetId },
+    );
+    return quote.rows[0] ? { priceMinor: dbToMinor(quote.rows[0].LAST_PRICE), source: 'LAST_QUOTE' } : null;
+  },
+
+  /** Locks the run's position in one instrument (lock order step 3). Returns null if none. */
+  async lockPosition(connection, { paperRunId, instrumentId }) {
+    const result = await connection.execute(
+      `SELECT position_id, total_quantity, settled_quantity
+         FROM bns_position
+        WHERE paper_run_id = :paperRunId AND instrument_id = :instrumentId
+          FOR UPDATE`,
+      { paperRunId, instrumentId },
+    );
+    const row = result.rows[0];
+    return row
+      ? { positionId: toId(row.POSITION_ID), totalQuantity: toCount(row.TOTAL_QUANTITY), settledQuantity: toCount(row.SETTLED_QUANTITY) }
+      : null;
+  },
+
+  /** Shares already held for open SELL orders on a position. */
+  async sumActiveSellReservations(connection, positionId) {
+    const result = await connection.execute(
+      `SELECT NVL(SUM(reserved_quantity), 0) AS total FROM bns_order_reservation WHERE position_id = :positionId AND status = 'ACTIVE'`,
+      { positionId },
+    );
+    return toCount(result.rows[0].TOTAL);
+  },
+
+  /** Inserts a new LIMIT DAY order (version 1) and returns its id. */
+  async insertOrder(connection, order) {
+    const result = await connection.execute(
+      `INSERT INTO bns_trade_order (account_id, paper_run_id, instrument_id, instrument_rule_id, fee_schedule_id, client_order_key,
+                                    side, order_type, quantity, limit_price, status, submitted_at, version, time_in_force,
+                                    session_id, expires_at, queued_at)
+       VALUES (:accountId, :paperRunId, :instrumentId, :instrumentRuleId, :feeScheduleId, :clientOrderKey,
+               :side, 'LIMIT', :quantity, :limitPriceSen / 100, :status, ${tsParam('submittedAt')}, 1, 'DAY',
+               :sessionId, ${tsParam('expiresAt')}, ${order.status === 'QUEUED' ? tsParam('submittedAt') : 'NULL'})
+       RETURNING order_id INTO :id`,
+      {
+        accountId: order.accountId,
+        paperRunId: order.paperRunId,
+        instrumentId: order.instrumentId,
+        instrumentRuleId: order.instrumentRuleId,
+        feeScheduleId: order.feeScheduleId,
+        clientOrderKey: order.clientOrderKey,
+        side: order.side,
+        quantity: order.quantity,
+        limitPriceSen: minorToBind(order.limitPriceMinor),
+        status: order.status,
+        submittedAt: order.submittedAt,
+        sessionId: order.sessionId,
+        expiresAt: order.expiresAt,
+        id: returningId(),
+      },
+    );
+    return toId(result.outBinds.id[0]);
+  },
+
+  /**
+   * Appends an event to the order's history with the next sequence number.
+   * Call while the order is locked (or just created) so two events never get the same number.
+   */
+  async addOrderEvent(connection, { orderId, eventKey, eventType, occurredAt, reasonCode, payload }) {
+    await connection.execute(
+      `INSERT INTO bns_order_event (order_id, event_key, sequence_no, event_type, occurred_at, reason_code, payload)
+       SELECT :orderId, :eventKey, NVL(MAX(sequence_no), 0) + 1, :eventType, ${tsParam('occurredAt')}, :reasonCode, :payload
+         FROM bns_order_event WHERE order_id = :orderId`,
+      { orderId, eventKey, eventType, occurredAt, reasonCode: reasonCode ?? null, payload: JSON.stringify({ ...payload, sim: true }) },
+    );
+  },
+
+  /** Holds cash (BUY: cashAccountId + reservedMinor) or shares (SELL: positionId + reservedQuantity). */
+  async insertReservation(connection, { orderId, cashAccountId, positionId, reservedMinor, reservedQuantity }) {
+    await connection.execute(
+      `INSERT INTO bns_order_reservation (order_id, cash_account_id, position_id, reserved_cash, reserved_quantity, status)
+       VALUES (:orderId, :cashAccountId, :positionId, :reservedSen / 100, :reservedQuantity, 'ACTIVE')`,
+      {
+        orderId,
+        cashAccountId: cashAccountId ?? null,
+        positionId: positionId ?? null,
+        reservedSen: minorToBind(reservedMinor ?? 0n),
+        reservedQuantity: reservedQuantity ?? 0,
+      },
+    );
+  },
+
+  /** One order of the user, or null (another user's order looks exactly like a missing one). */
+  async findOrderForUser(connection, { orderId, userId }) {
+    const result = await connection.execute(`${ORDER_SELECT} WHERE o.order_id = :orderId AND a.user_id = :userId`, { orderId, userId });
+    return result.rows[0] ? mapOrder(result.rows[0]) : null;
+  },
+
+  /** Locks one order row (lock order step 4) and returns its current state. */
+  async lockOrder(connection, orderId) {
+    const result = await connection.execute(
+      'SELECT order_id, status, version FROM bns_trade_order WHERE order_id = :orderId FOR UPDATE',
+      { orderId },
+    );
+    const row = result.rows[0];
+    return row ? { orderId: toId(row.ORDER_ID), status: row.STATUS, version: toCount(row.VERSION) } : null;
+  },
+
+  async countOrders(connection, { accountId, paperRunId, status }) {
+    const result = await connection.execute(
+      `SELECT COUNT(*) AS n FROM bns_trade_order
+        WHERE account_id = :accountId AND paper_run_id = :paperRunId AND (:status IS NULL OR status = :status)`,
+      { accountId, paperRunId, status: status ?? null },
+    );
+    return toCount(result.rows[0].N);
+  },
+
+  /** Orders of one run, newest first (order id breaks ties so paging is stable). */
+  async listOrders(connection, { accountId, paperRunId, status, offset, limit }) {
+    const result = await connection.execute(
+      `${ORDER_SELECT}
+        WHERE o.account_id = :accountId AND o.paper_run_id = :paperRunId AND (:status IS NULL OR o.status = :status)
+        ORDER BY o.submitted_at DESC NULLS LAST, o.order_id DESC
+       OFFSET :offset ROWS FETCH NEXT :limit ROWS ONLY`,
+      { accountId, paperRunId, status: status ?? null, offset, limit },
+    );
+    return result.rows.map(mapOrder);
+  },
+
+  async listOrderEvents(connection, orderId) {
+    const result = await connection.execute(
+      `SELECT sequence_no, event_type, ${tsText('occurred_at')} AS occurred_at, reason_code
+         FROM bns_order_event WHERE order_id = :orderId ORDER BY sequence_no`,
+      { orderId },
+    );
+    return result.rows.map((row) => ({
+      sequenceNo: toCount(row.SEQUENCE_NO),
+      eventType: row.EVENT_TYPE,
+      occurredAt: row.OCCURRED_AT,
+      reasonCode: row.REASON_CODE,
+    }));
+  },
+
+  async findReservation(connection, orderId) {
+    const result = await connection.execute(
+      `SELECT order_reservation_id, cash_account_id, position_id, reserved_cash, reserved_quantity, status
+         FROM bns_order_reservation WHERE order_id = :orderId`,
+      { orderId },
+    );
+    const row = result.rows[0];
+    if (!row) return null;
+    return {
+      reservationId: toId(row.ORDER_RESERVATION_ID),
+      positionId: toId(row.POSITION_ID),
+      status: row.STATUS,
+      reservedCash: normalizeDecimal(row.RESERVED_CASH),
+      reservedQuantity: toCount(row.RESERVED_QUANTITY),
+    };
+  },
+
+  async listFills(connection, orderId) {
+    const result = await connection.execute(
+      `SELECT fill_id, quantity, price, ${tsText('executed_at')} AS executed_at
+         FROM bns_execution_fill WHERE order_id = :orderId ORDER BY executed_at, fill_id`,
+      { orderId },
+    );
+    return result.rows.map((row) => ({
+      fillId: toId(row.FILL_ID),
+      quantity: toCount(row.QUANTITY),
+      price: normalizeDecimal(row.PRICE),
+      executedAt: row.EXECUTED_AT,
+    }));
+  },
+
+  /**
+   * Cancels the open part of an order. Only succeeds when the version still matches, so a
+   * change made in between (for example a fill) is never overwritten. Returns true on success.
+   */
+  async markOrderCanceled(connection, { orderId, expectedVersion, now }) {
+    const result = await connection.execute(
+      `UPDATE bns_trade_order
+          SET status = 'CANCELED', cancel_requested_at = ${tsParam('now')}, terminal_reason_code = 'CUSTOMER_CANCEL',
+              version = version + 1
+        WHERE order_id = :orderId AND version = :expectedVersion`,
+      { orderId, expectedVersion, now },
+    );
+    return result.rowsAffected === 1;
+  },
+
+  /** Releases an order's reservation: the held cash or shares can be used again. */
+  async releaseReservation(connection, orderId) {
+    await connection.execute(
+      `UPDATE bns_order_reservation SET status = 'RELEASED', version = version + 1
+        WHERE order_id = :orderId AND status = 'ACTIVE'`,
+      { orderId },
+    );
+  },
+};

@@ -49,3 +49,30 @@ export function normalizeDecimal(value, decimals = 2) {
   const isZero = /^0+$/.test(whole + fraction);
   return `${sign && !isZero ? '-' : ''}${whole}${decimals > 0 ? `.${fraction}` : ''}`;
 }
+
+/**
+ * Largest amount a NUMBER(15,2) column can hold, in sen: 9,999,999,999,999.99 rupiah.
+ * Every amount we write is checked against it, so an overflow becomes a clear error, not a rounded value.
+ */
+export const MAX_MONEY_MINOR = 999_999_999_999_999n;
+
+/** Oracle decimal string (or null, meaning zero) -> sen as BigInt. Example: "540810" -> 54081000n. */
+export const dbToMinor = (value) => moneyToMinor(normalizeDecimal(value ?? '0'));
+
+/**
+ * Sen (BigInt) -> a plain Number for a SQL bind such as `:amountSen / 100`.
+ * Writing whole sen and dividing inside Oracle keeps the value exact and avoids any decimal-comma
+ * settings of the database session.
+ */
+export function minorToBind(units) {
+  if (typeof units !== 'bigint') throw new Error('EXPECTED_BIGINT');
+  if (units > MAX_MONEY_MINOR || units < -MAX_MONEY_MINOR) throw new Error('AMOUNT_TOO_LARGE');
+  return Number(units);
+}
+
+/** Positive money from the API ("5000.00") -> sen. Throws INVALID_MONEY_FORMAT for anything else. */
+export function positiveMoneyToMinor(value) {
+  const units = moneyToMinor(value);
+  if (units <= 0n) throw new Error('INVALID_MONEY_FORMAT');
+  return units;
+}
