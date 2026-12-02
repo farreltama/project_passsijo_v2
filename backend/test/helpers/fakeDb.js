@@ -8,6 +8,7 @@ export function createFakeDb(store) {
   let pingFails = false;
   return {
     withConnection: (work) => work({ fake: true }),
+    withReadOnlySnapshot: (work) => work({ fake: true }),
     async withTransaction(work) {
       const snapshot = structuredClone(store.data);
       try {

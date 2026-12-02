@@ -37,3 +37,12 @@ const jakartaDateFormat = new Intl.DateTimeFormat('en-CA', {
  * Example: 2026-12-02T18:30:00Z is already 2026-12-03 in Jakarta (UTC+7).
  */
 export const jakartaDate = (date) => jakartaDateFormat.format(date);
+
+/**
+ * Start and end (UTC instants) of the Jakarta calendar day that contains `date`.
+ * Example: for 2026-12-02 in Jakarta -> 2026-12-01T17:00:00Z until 2026-12-02T17:00:00Z.
+ */
+export function jakartaDayRange(date) {
+  const start = new Date(`${jakartaDate(date)}T00:00:00+07:00`);
+  return { start, end: addSeconds(start, 24 * 60 * 60) };
+}

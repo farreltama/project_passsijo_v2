@@ -104,6 +104,30 @@ export function createDatabaseFromPool(pool, dbConfig, logger) {
       }
     },
 
+    /**
+     * Runs several reads that must all see the database at the same moment (for example the parts
+     * of a cash balance). Oracle's READ ONLY transaction gives one consistent snapshot for every
+     * query inside it. Nothing can be written here.
+     */
+    async withReadOnlySnapshot(work) {
+      const connection = await borrow();
+      try {
+        await connection.execute('SET TRANSACTION READ ONLY');
+        const result = await work(connection);
+        await connection.commit(); // ends the read-only transaction
+        return result;
+      } catch (error) {
+        try {
+          await connection.rollback();
+        } catch (rollbackError) {
+          logger.error({ event: 'db_rollback_failed', code: rollbackError.code });
+        }
+        throw error;
+      } finally {
+        await release(connection);
+      }
+    },
+
     /** Proves the database answers. Used at startup and by /health/ready. */
     async ping() {
       await database.withConnection((connection) => connection.execute('SELECT 1 AS ok FROM dual'));
