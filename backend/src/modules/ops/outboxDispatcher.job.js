@@ -1,0 +1,63 @@
+/**
+ * Job: outbox dispatcher (developer guide 16.2 and 16.3).
+ *
+ * 1. Claim a small batch of due events in a short transaction (lease + claim_version).
+ * 2. Hand each event to its handler OUTSIDE any transaction (handlers may call slow outside
+ *    services such as e-mail later).
+ * 3. Finish with the claim_version we got: PUBLISHED on success; RETRY with a growing wait on
+ *    failure; DEAD after OUTBOX_MAX_ATTEMPTS (an operator must look). If our lease ran out and
+ *    another worker took the event meanwhile, our update matches nothing and is dropped.
+ *
+ * Delivery is "at least once": an event can be handled twice if a worker dies after the handler
+ * but before step 3, so handlers must be safe to repeat.
+ *
+ * Handlers: no outside delivery exists yet (notifications arrive in slice C), so every event type
+ * without a handler is simply marked PUBLISHED. Add handlers to `handlers` as features arrive.
+ */
+import { addSeconds, toDbTimestamp } from '../../shared/time.js';
+import { draw, retryDelaySeconds } from '../simulator/simulator.rules.js';
+
+export function createOutboxDispatcherJob({ db, repository, clock, logger, workerConfig, handlers = {} }) {
+  return {
+    name: 'outbox_dispatcher',
+
+    async run() {
+      const now = clock.now();
+      const claimed = await db.withTransaction((connection) =>
+        repository.claimDue(connection, {
+          workerId: workerConfig.workerId,
+          now: toDbTimestamp(now),
+          leaseUntil: toDbTimestamp(addSeconds(now, workerConfig.outboxLeaseSeconds)),
+          limit: workerConfig.batchSize,
+        }),
+      );
+
+      let published = 0;
+      for (const event of claimed) {
+        try {
+          const handler = handlers[event.eventType];
+          if (handler) await handler(event);
+          const ok = await db.withTransaction((connection) =>
+            repository.markPublished(connection, { outboxEventId: event.outboxEventId, claimVersion: event.claimVersion, now: toDbTimestamp(clock.now()) }),
+          );
+          if (ok) published += 1;
+          else logger.warn({ event: 'outbox_claim_lost', outboxEventId: event.outboxEventId });
+        } catch (error) {
+          const dead = event.attemptCount >= workerConfig.outboxMaxAttempts;
+          const wait = retryDelaySeconds(event.attemptCount, draw('outbox-retry', event.outboxEventId, event.attemptCount));
+          await db.withTransaction((connection) =>
+            repository.markFailed(connection, {
+              outboxEventId: event.outboxEventId,
+              claimVersion: event.claimVersion,
+              dead,
+              retryAt: toDbTimestamp(addSeconds(clock.now(), wait)),
+              errorCode: error.code ?? 'HANDLER_FAILED',
+            }),
+          );
+          logger[dead ? 'error' : 'warn']({ event: dead ? 'outbox_event_dead' : 'outbox_event_retry', outboxEventId: event.outboxEventId, eventType: event.eventType, attempt: event.attemptCount });
+        }
+      }
+      return { claimed: claimed.length, published };
+    },
+  };
+}
