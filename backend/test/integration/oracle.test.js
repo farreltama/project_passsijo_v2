@@ -14,42 +14,22 @@
  * The tests create sign-in sessions and refresh tokens (they end revoked). Use a schema you can
  * rebuild at any time with database_template/db/00-run-all.sql.
  */
-import { existsSync, readFileSync } from 'node:fs';
-import { fileURLToPath } from 'node:url';
-import { parseEnv } from 'node:util';
 import request from 'supertest';
-import { createApp } from '../../src/app.js';
-import { loadConfig } from '../../src/config.js';
-import { createDatabase } from '../../src/db/oracle.js';
 import { checkSchema } from '../../src/db/schemaCheck.js';
-import { createReadiness } from '../../src/modules/health/health.routes.js';
-import { createServices } from '../../src/services.js';
-import { systemClock } from '../../src/shared/clock.js';
-import { createSilentLogger } from '../../src/shared/logger.js';
-
-// Jest gives each test file its own copy of process.env, so we read .env.test ourselves.
-const ENV_FILE = fileURLToPath(new URL('../../.env.test', import.meta.url));
-if (existsSync(ENV_FILE)) Object.assign(process.env, parseEnv(readFileSync(ENV_FILE, 'utf8')));
-const enabled = Boolean(process.env.DB_USER) && process.env.INTEGRATION_DB_CONFIRM === process.env.DB_USER;
-const describeOracle = enabled ? describe : describe.skip;
+import { createOracleTestApp, demoPassword, describeOracle } from '../helpers/oracleTestApp.js';
 
 describeOracle('Oracle integration', () => {
   let db;
   let app;
-  const password = process.env.DEV_DEMO_PASSWORD;
+  let close;
+  const password = demoPassword();
 
   beforeAll(async () => {
-    const config = loadConfig(process.env);
-    const logger = createSilentLogger();
-    db = await createDatabase(config.db, logger);
-    const readiness = createReadiness();
-    readiness.setReady(true);
-    const services = createServices({ config, db, clock: systemClock, logger });
-    app = createApp({ config, logger, db, readiness, services });
+    ({ app, db, close } = await createOracleTestApp());
   });
 
   afterAll(async () => {
-    await db?.close(0);
+    await close?.();
   });
 
   const signIn = async (username) => {
