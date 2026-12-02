@@ -1,0 +1,37 @@
+/**
+ * Builds the real Express app with fake repositories, a fake database and a fixed clock.
+ *
+ * Usage:
+ *   const t = await buildTestApp();
+ *   await request(t.app).get('/health/live');
+ *   t.clock.advance(16 * 60 * 1000);          // move time forward
+ *   t.store.data.users[0].status = 'SUSPENDED'; // change data directly
+ */
+import { createApp } from '../../src/app.js';
+import { createReadiness } from '../../src/modules/health/health.routes.js';
+import { createServices } from '../../src/services.js';
+import { createFixedClock } from '../../src/shared/clock.js';
+import { createSilentLogger } from '../../src/shared/logger.js';
+import { createFakeDb } from './fakeDb.js';
+import { createFakeRepositories, createStore } from './fakeRepositories.js';
+import { testConfig } from './testConfig.js';
+
+export const DEMO_PASSWORD = 'correct-horse-battery-staple';
+
+export async function buildTestApp({ configOverrides = {}, now = '2026-12-02T03:00:10.000Z', ready = true } = {}) {
+  const config = testConfig(configOverrides);
+  const clock = createFixedClock(now);
+  const store = createStore();
+  const db = createFakeDb(store);
+  const logger = createSilentLogger();
+  const services = createServices({ config, db, clock, logger, repositories: createFakeRepositories(store) });
+
+  // Give every demo user the same password (like scripts/seed-dev.js does).
+  const hash = await services.passwords.hash(DEMO_PASSWORD);
+  for (const user of store.data.users) user.passwordHash = hash;
+
+  const readiness = createReadiness();
+  readiness.setReady(ready);
+  const app = createApp({ config, logger, db, readiness, services });
+  return { app, config, clock, store, db, readiness, services };
+}

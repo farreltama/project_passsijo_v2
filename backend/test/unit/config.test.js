@@ -1,0 +1,43 @@
+import { loadConfig } from '../../src/config.js';
+import { TEST_ENV } from '../helpers/testConfig.js';
+
+describe('loadConfig', () => {
+  test('reads a valid environment', () => {
+    const config = loadConfig(TEST_ENV);
+    expect(config.bionsEnv).toBe('TEST');
+    expect(config.http.port).toBe(3000);
+    expect(config.http.corsOrigins).toEqual(['http://localhost:5173']);
+    expect(config.auth.jwtSecret).toHaveLength(32);
+    expect(config.auth.accessTokenTtlSeconds).toBe(900);
+    expect(Object.isFrozen(config)).toBe(true);
+  });
+
+  test('lists every missing required value at once', () => {
+    const { DB_USER: _u, DB_PASSWORD: _p, JWT_SECRET_HEX: _s, ...env } = TEST_ENV;
+    expect(() => loadConfig(env)).toThrow(/DB_USER is required[\s\S]*DB_PASSWORD is required[\s\S]*JWT_SECRET_HEX/);
+  });
+
+  test('rejects a short JWT secret', () => {
+    expect(() => loadConfig({ ...TEST_ENV, JWT_SECRET_HEX: 'abcd' })).toThrow(/at least 32 bytes/);
+  });
+
+  test('rejects a wildcard CORS origin', () => {
+    expect(() => loadConfig({ ...TEST_ENV, CORS_ORIGINS: '*' })).toThrow(/exact origins/);
+  });
+
+  test('PAPER_PROD must use production mode and staff MFA', () => {
+    expect(() => loadConfig({ ...TEST_ENV, BIONS_ENV: 'PAPER_PROD', NODE_ENV: 'production', STAFF_MFA_REQUIRED: 'false' })).toThrow(/STAFF_MFA_REQUIRED/);
+    expect(() => loadConfig({ ...TEST_ENV, BIONS_ENV: 'PAPER_PROD', NODE_ENV: 'development', STAFF_MFA_REQUIRED: 'true' })).toThrow(/NODE_ENV=production/);
+  });
+
+  test('production turns off API docs and turns on secure cookies', () => {
+    const config = loadConfig({ ...TEST_ENV, NODE_ENV: 'production', BIONS_ENV: 'TEST' });
+    expect(config.http.docsEnabled).toBe(false);
+    expect(config.auth.secureCookies).toBe(true);
+  });
+
+  test('TRUST_PROXY accepts false, true or a hop count', () => {
+    expect(loadConfig({ ...TEST_ENV, TRUST_PROXY: '1' }).http.trustProxy).toBe(1);
+    expect(() => loadConfig({ ...TEST_ENV, TRUST_PROXY: 'maybe' })).toThrow(/TRUST_PROXY/);
+  });
+});
