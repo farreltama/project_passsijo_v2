@@ -44,8 +44,10 @@ GROUP BY p.paper_run_id;
 -- Skenario B: perintah kedua ditolak constraint -> ROLLBACK -> data kembali
 INSERT INTO bns_trade_order (account_id, paper_run_id, instrument_id, instrument_rule_id, fee_schedule_id, client_order_key, side, order_type, quantity, limit_price, status, submitted_at, time_in_force, session_id, expires_at)
 VALUES (2, 2, 1, 1, 1, 'SIM-ORD-DEMO-B', 'BUY', 'LIMIT', 100, 5300, 'PENDING_ACK', TIMESTAMP '2026-03-09 02:01:00', 'DAY', (SELECT session_id FROM bns_trading_session WHERE venue_id = 1 AND session_date = DATE '2026-03-09'), (SELECT closes_at FROM bns_trading_session WHERE venue_id = 1 AND session_date = DATE '2026-03-09'));
+-- Expected: ORA-02290 (CK_BNS_ORDER_RESERVATION_AMOUNTS)
 INSERT INTO bns_order_reservation (order_id, cash_account_id, position_id, reserved_cash, reserved_quantity, status)
-VALUES ((SELECT order_id FROM bns_trade_order WHERE client_order_key = 'SIM-ORD-DEMO-B'), 2, NULL, -530795, 0, 'ACTIVE');   -- expected ORA-02290 (CK_BNS_ORDER_RESERVATION_AMOUNTS)
+VALUES ((SELECT order_id FROM bns_trade_order WHERE client_order_key = 'SIM-ORD-DEMO-B'), 2, NULL, -530795, 0, 'ACTIVE');
 ROLLBACK;
-SELECT COUNT(*) AS order_demo_b FROM bns_trade_order WHERE client_order_key = 'SIM-ORD-DEMO-B';   -- 0: order ikut dibatalkan
+-- Hasil 0: order ikut dibatalkan
+SELECT COUNT(*) AS order_demo_b FROM bns_trade_order WHERE client_order_key = 'SIM-ORD-DEMO-B';
 SELECT COUNT(*) AS baris_bermasalah FROM bns_cek_validasi;

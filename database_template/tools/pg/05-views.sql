@@ -92,7 +92,19 @@ UNION ALL
 SELECT 'AKSI_PERSETUJUAN_TIDAK_SESUAI', 'BNS_CONSENT_EVENT', CAST(e.consent_event_id AS VARCHAR(60)), p.policy_kind || ' / ' || e.action
 FROM bns_consent_event e JOIN bns_consent_policy p ON p.consent_policy_id = e.consent_policy_id
 WHERE (p.policy_kind = 'CONSENT' AND e.action NOT IN ('GRANT', 'REVOKE'))
-   OR (p.policy_kind = 'TERMS' AND e.action NOT IN ('ACCEPT', 'DECLINE'));
+   OR (p.policy_kind = 'TERMS' AND e.action NOT IN ('ACCEPT', 'DECLINE'))
+UNION ALL
+SELECT 'TOKEN_AKTIF_SESI_BERAKHIR', 'BNS_REFRESH_TOKEN', CAST(t.refresh_token_id AS VARCHAR(60)), 'Sesi ' || CAST(s.auth_session_id AS VARCHAR(60)) || ' ' || s.status
+FROM bns_refresh_token t JOIN bns_auth_session s ON s.auth_session_id = t.auth_session_id
+WHERE t.status = 'ACTIVE' AND (s.status <> 'ACTIVE' OR t.expires_at > s.expires_at)
+UNION ALL
+SELECT 'RUN_VERSI_ATURAN_BEDA', 'BNS_PAPER_RUN', CAST(p.paper_run_id AS VARCHAR(60)), p.rules_version || ' vs ' || sp.version_code
+FROM bns_paper_run p JOIN bns_simulation_policy sp ON sp.simulation_policy_id = p.simulation_policy_id
+WHERE p.rules_version <> sp.version_code
+UNION ALL
+SELECT 'JATUH_TEMPO_BUKAN_HARI_SETTLEMENT', 'BNS_TRADE_SETTLEMENT', CAST(s.trade_settlement_id AS VARCHAR(60)), CAST(s.due_at AS VARCHAR(60)) || ' vs ' || CAST(ts.session_date AS VARCHAR(60))
+FROM bns_trade_settlement s JOIN bns_trading_session ts ON ts.session_id = s.due_session_id
+WHERE s.due_at < CAST(ts.session_date AS TIMESTAMP) OR s.due_at >= CAST(ts.session_date AS TIMESTAMP) + INTERVAL '1' DAY;
 
 CREATE OR REPLACE VIEW bns_query_utama AS
 -- Riwayat order satu akun dalam satu bulan (layar "Order" di aplikasi). Nilai contoh: akun UJI-0042 (id 100042), Maret 2026.

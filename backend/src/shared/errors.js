@@ -1,0 +1,29 @@
+/**
+ * Errors the application throws on purpose.
+ *
+ * Services throw an `AppError` with a stable machine code (for example `INVALID_CREDENTIALS`).
+ * The central error handler turns it into the standard JSON error response. Codes stay the same
+ * over time so the frontend can translate them; the `message` is only a short English hint.
+ */
+export class AppError extends Error {
+  /**
+   * @param {number} status HTTP status code
+   * @param {string} code stable machine-readable code
+   * @param {string} message short, safe text for the client
+   * @param {object|Array} [details] extra safe information (never secrets or raw database errors)
+   */
+  constructor(status, code, message, details) {
+    super(message);
+    this.name = 'AppError';
+    this.status = status;
+    this.code = code;
+    this.details = details;
+  }
+}
+
+export const badRequest = (code, message, details) => new AppError(400, code, message, details);
+export const unauthorized = (code = 'AUTH_REQUIRED', message = 'Please sign in.') => new AppError(401, code, message);
+export const forbidden = (code = 'FORBIDDEN', message = 'You are not allowed to do this.') => new AppError(403, code, message);
+export const notFound = (code = 'NOT_FOUND', message = 'Not found.') => new AppError(404, code, message);
+export const conflict = (code, message, details) => new AppError(409, code, message, details);
+export const serviceUnavailable = (code, message) => new AppError(503, code, message);

@@ -40,7 +40,7 @@ union = ' UNION ALL '.join(f"SELECT '{n}', COUNT(*) FROM bns_{n}" for n in names
 _, out, _ = sql(union + ';')
 counts = {l.split('|')[0]: int(l.split('|')[1]) for l in out.splitlines()}
 rep['counts'] = counts
-check('112 tables exist', len(counts) == 112, len(counts))
+check(f"{S['stats']['tables']} tables exist", len(counts) == S['stats']['tables'], len(counts))
 few = {k: v for k, v in counts.items() if v < 3}
 check('Every table has at least 3 rows', not few, few)
 check('BNS_TRADE_ORDER = 9 SIM + 50,000 UJI rows', counts['trade_order'] == 50009, counts['trade_order'])

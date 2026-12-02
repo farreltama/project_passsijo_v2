@@ -7,12 +7,15 @@ Project bions_erd_v11 {
 Table bns_app_users [headercolor: #0B6E79] {
   user_id "NUMBER" [pk, increment, not null, note: 'Primary key (identity, starts at 1001; seed rows use explicit ids below 1000).']
   username "VARCHAR2(50)" [not null, unique, note: 'Unique sign-in name for the demo/lab login. Simulated values only.']
-  password_hash "VARCHAR2(200)" [note: 'Lab login placeholder hash, never a real password. Null for users who sign in through the identity provider (auth_identity).']
+  password_hash "VARCHAR2(200)" [note: 'bcrypt hash (cost 12 or higher) of the local sign-in password; never the password itself. NULL when the user has no local password: identity-provider users, SYSTEM actors and demo users before the backend seed sets one. CHECK (password_hash IS NULL OR (LENGTH(password_hash) = 60 AND SUBSTR(password_hash, 1, 4) IN (\'$2a$\', \'$2b$\', \'$2y$\')))']
   role "VARCHAR2(20)" [not null, note: 'Login tier: CUSTOMER app, STAFF console or SYSTEM actor. Staff duties come from time-bound user_role grants. CHECK (role IN (\'CUSTOMER\', \'STAFF\', \'SYSTEM\'))']
   status "VARCHAR2(24)" [not null, default: `'ACTIVE'`, note: 'ACTIVE / SUSPENDED / CLOSED. CHECK (status IN (\'ACTIVE\', \'SUSPENDED\', \'CLOSED\'))']
   email_normalized "VARCHAR2(400)" [unique, note: 'Optional normalized contact; verify before use.']
   email_verified_at "TIMESTAMP" [note: 'Verification completion.']
   closed_at "TIMESTAMP" [note: 'Logical closure time.']
+  failed_login_count "NUMBER(10)" [not null, default: `0`, note: 'Consecutive failed local sign-ins; reset to 0 after a successful sign-in. CHECK (failed_login_count >= 0)']
+  locked_until "TIMESTAMP" [note: 'Local sign-in is refused until this time after too many failed attempts.']
+  password_changed_at "TIMESTAMP" [note: 'Last password change; sessions issued before it are revoked.']
   created_at "TIMESTAMP" [not null, default: `SYS_EXTRACT_UTC(SYSTIMESTAMP)`, note: 'UTC creation timestamp.']
   Note: 'Identity & access | MVP | v1.0 (changed) | Private application identity; never use this table as a public community profile.'
 }
@@ -87,6 +90,39 @@ Table bns_user_preference [headercolor: #0B6E79] {
   updated_at "TIMESTAMP" [not null, note: 'Last change.']
   created_at "TIMESTAMP" [not null, default: `SYS_EXTRACT_UTC(SYSTIMESTAMP)`, note: 'UTC creation timestamp.']
   Note: 'Identity & access | MVP | v1.1 (new) | Display preferences of one user.'
+}
+Table bns_auth_session [headercolor: #0B6E79] {
+  auth_session_id "NUMBER" [pk, increment, not null, note: 'Primary key (identity, starts at 1001; seed rows use explicit ids below 1000).']
+  user_id "NUMBER" [not null, note: 'Signed-in user.']
+  auth_method "VARCHAR2(20)" [not null, note: 'How the user proved identity. PASSWORD = local bcrypt sign-in; IDENTITY_PROVIDER = external sign-in through auth_identity. CHECK (auth_method IN (\'PASSWORD\', \'IDENTITY_PROVIDER\'))']
+  auth_identity_id "NUMBER" [note: 'External identity used; required for IDENTITY_PROVIDER.']
+  device_id "NUMBER" [note: 'Registered device, when known (mobile app).']
+  client_type "VARCHAR2(8)" [not null, note: 'WEB = browser (refresh token in an HttpOnly cookie); MOBILE = app (refresh token in secure storage). CHECK (client_type IN (\'WEB\', \'MOBILE\'))']
+  status "VARCHAR2(12)" [not null, default: `'ACTIVE'`, note: 'ACTIVE = usable; REVOKED = ended by logout or a security action; EXPIRED = lifetime ended. CHECK (status IN (\'ACTIVE\', \'REVOKED\', \'EXPIRED\'))']
+  issued_at "TIMESTAMP" [not null, note: 'Sign-in time.']
+  expires_at "TIMESTAMP" [not null, note: 'Absolute end of the session (proposed 7 days); refreshing never extends it.']
+  last_seen_at "TIMESTAMP" [note: 'Last authenticated request or refresh.']
+  mfa_verified_at "TIMESTAMP" [note: 'When the OTP or new-device step succeeded for this session; staff routes require it.']
+  revoked_at "TIMESTAMP" [note: 'Revocation time.']
+  revoke_reason "VARCHAR2(20)" [note: 'Why the session was revoked. CHECK (revoke_reason IN (\'LOGOUT\', \'LOGOUT_ALL\', \'ADMIN_REVOKED\', \'REFRESH_REUSE\', \'PASSWORD_CHANGED\', \'ACCOUNT_DISABLED\'))']
+  created_at "TIMESTAMP" [not null, default: `SYS_EXTRACT_UTC(SYSTIMESTAMP)`, note: 'UTC creation timestamp.']
+  Note: 'Identity & access | MVP | v1.1 (new) | Server-side sign-in session; the JWT sid claim points here so logout and revocation take effect immediately.'
+}
+Table bns_refresh_token [headercolor: #0B6E79] {
+  refresh_token_id "NUMBER" [pk, increment, not null, note: 'Primary key (identity, starts at 1001; seed rows use explicit ids below 1000).']
+  auth_session_id "NUMBER" [not null, note: 'Session the token belongs to.']
+  token_hash "VARCHAR2(64)" [not null, unique, note: 'SHA-256 (hex) of the random token; the token itself is never stored. CHECK (LENGTH(token_hash) = 64)']
+  parent_token_id "NUMBER" [note: 'Token this one replaced (rotation chain); empty for the first token of a session.']
+  status "VARCHAR2(12)" [not null, default: `'ACTIVE'`, note: 'ACTIVE = can be used once; ROTATED = used and replaced; REVOKED = ended with its session; EXPIRED = lifetime ended. CHECK (status IN (\'ACTIVE\', \'ROTATED\', \'REVOKED\', \'EXPIRED\'))']
+  issued_at "TIMESTAMP" [not null, note: 'Issue time.']
+  expires_at "TIMESTAMP" [not null, note: 'Expiry; never later than the session expires_at.']
+  used_at "TIMESTAMP" [note: 'When it was exchanged for a new token.']
+  revoked_at "TIMESTAMP" [note: 'Revocation time.']
+  created_at "TIMESTAMP" [not null, default: `SYS_EXTRACT_UTC(SYSTIMESTAMP)`, note: 'UTC creation timestamp.']
+  indexes {
+    (auth_session_id) [unique, name: 'ux_bns_refresh_token_active', note: 'WHERE status = 'ACTIVE'']
+  }
+  Note: 'Identity & access | MVP | v1.1 (new) | One opaque refresh token of a session, stored only as a hash and replaced on every use.'
 }
 Table bns_consent_policy [headercolor: #0B6E79] {
   consent_policy_id "NUMBER" [pk, increment, not null, note: 'Primary key (identity, starts at 1001; seed rows use explicit ids below 1000).']
@@ -509,6 +545,27 @@ Table bns_investment_account [headercolor: #0B6E79] {
   created_at "TIMESTAMP" [not null, default: `SYS_EXTRACT_UTC(SYSTIMESTAMP)`, note: 'UTC creation timestamp.']
   Note: 'Accounts & ledger | MVP | v1.0 (changed) | Account boundary for trading records. Paper and live deployments remain isolated.'
 }
+Table bns_simulation_policy [headercolor: #0B6E79] {
+  simulation_policy_id "NUMBER" [pk, increment, not null, note: 'Primary key (identity, starts at 1001; seed rows use explicit ids below 1000).']
+  version_code "VARCHAR2(30)" [not null, unique, note: 'Rules version, for example SIM-RULES-1.2; paper_run.rules_version repeats it.']
+  status "VARCHAR2(12)" [not null, note: 'ACTIVE = used for new runs (only one); RETIRED = kept for older runs; DRAFT = not yet usable. CHECK (status IN (\'DRAFT\', \'ACTIVE\', \'RETIRED\'))']
+  effective_from "TIMESTAMP" [not null, note: 'When the version became usable for new runs.']
+  starting_cash "NUMBER(15,2)" [not null, note: 'Virtual cash posted by the SEED journal when a run starts (Rp). CHECK (starting_cash >= 0)']
+  max_top_up_per_day "NUMBER(15,2)" [not null, note: 'Most virtual cash a run may top up per venue business day (Rp). CHECK (max_top_up_per_day > 0)']
+  max_order_value "NUMBER(15,2)" [not null, note: 'Upper bound of quantity x limit price for one order (Rp); buying power still applies. CHECK (max_order_value > 0)']
+  settlement_local_minute "NUMBER(4)" [not null, note: 'Settlement time on the due trading day, in minutes after local midnight of the venue (480 = 08:00 WIB). CHECK (settlement_local_minute BETWEEN 0 AND 1439)']
+  quote_interval_seconds "NUMBER(10)" [not null, note: 'How often the synthetic feed writes a new quote per instrument during matching phases. CHECK (quote_interval_seconds > 0)']
+  max_quote_age_seconds "NUMBER(10)" [not null, note: 'Older quotes never fill an order. CHECK (max_quote_age_seconds > 0)']
+  min_lots_per_tick "NUMBER(10)" [not null, note: 'Smallest quantity (lots) the simulated market offers per quote. CHECK (min_lots_per_tick > 0)']
+  max_lots_per_tick "NUMBER(10)" [not null, note: 'Largest quantity (lots) offered per quote; larger orders fill in parts.']
+  fill_price_rule "VARCHAR2(24)" [not null, note: 'BUY_AT_ASK_SELL_AT_BID: a buy fills at the ask when ask <= limit; a sell fills at the bid when bid >= limit. CHECK (fill_price_rule IN (\'BUY_AT_ASK_SELL_AT_BID\'))']
+  price_model "VARCHAR2(4000)" [not null, note: 'Synthetic price parameters (validated JSON): random-walk step size and probability, bid offset, phases, price-limit clamp.']
+  created_at "TIMESTAMP" [not null, default: `SYS_EXTRACT_UTC(SYSTIMESTAMP)`, note: 'UTC creation timestamp.']
+  indexes {
+    (status) [unique, name: 'ux_bns_simulation_policy_active', note: 'WHERE status = 'ACTIVE'']
+  }
+  Note: 'Accounts & ledger | MVP | v1.1 (new) | Versioned simulator rules: starting cash, funding limits, synthetic prices, matching and settlement time.'
+}
 Table bns_paper_run [headercolor: #0B6E79] {
   paper_run_id "NUMBER" [pk, increment, not null, note: 'Primary key (identity, starts at 1001; seed rows use explicit ids below 1000).']
   account_id "NUMBER" [not null, note: 'PAPER account.']
@@ -520,6 +577,7 @@ Table bns_paper_run [headercolor: #0B6E79] {
   started_at "TIMESTAMP" [not null, note: 'Simulation clock start.']
   ended_at "TIMESTAMP" [note: 'Archived time.']
   cash_availability_policy "VARCHAR2(20)" [not null, default: `'SETTLED_ONLY'`, note: 'Cash policy of this simulation. SETTLED_ONLY: unsettled sale proceeds never fund buys or withdrawals. CHECK (cash_availability_policy IN (\'SETTLED_ONLY\'))']
+  simulation_policy_id "NUMBER" [not null, note: 'Simulator rules this run follows (starting cash, limits, matching, settlement time); rules_version repeats its version_code.']
   created_at "TIMESTAMP" [not null, default: `SYS_EXTRACT_UTC(SYSTIMESTAMP)`, note: 'UTC creation timestamp.']
   indexes {
     (account_id) [unique, name: 'ux_bns_paper_run_active', note: 'WHERE status = 'ACTIVE'']
@@ -746,6 +804,7 @@ Table bns_trade_settlement [headercolor: #0B6E79] {
   status "VARCHAR2(24)" [not null, note: 'PENDING / SETTLED / FAILED. CHECK (status IN (\'PENDING\', \'SETTLED\', \'FAILED\'))']
   settled_at "TIMESTAMP" [note: 'Actual settlement time.']
   settlement_journal_id "NUMBER" [unique, note: 'Paper settlement journal.']
+  due_at "TIMESTAMP" [not null, note: 'UTC time the settlement worker may post it: the due trading day at the run policy settlement time (08:00 WIB under SIM-RULES-1.2).']
   created_at "TIMESTAMP" [not null, default: `SYS_EXTRACT_UTC(SYSTIMESTAMP)`, note: 'UTC creation timestamp.']
   Note: 'Orders & execution | MVP | v1.0 (changed) | Settlement obligation per fill in the initial simulation.'
 }
@@ -1374,8 +1433,35 @@ Table bns_outbox_event [headercolor: #0B6E79] {
   available_at "TIMESTAMP" [not null, note: 'Earliest processing time.']
   published_at "TIMESTAMP" [note: 'Successful handoff.']
   attempt_count "NUMBER(10)" [not null, note: 'Delivery attempts.']
+  status "VARCHAR2(12)" [not null, default: `'PENDING'`, note: 'PENDING = waiting; PROCESSING = claimed by a worker; RETRY = failed, tried again from available_at; PUBLISHED = handled; DEAD = retries exhausted, needs an operator. CHECK (status IN (\'PENDING\', \'PROCESSING\', \'RETRY\', \'PUBLISHED\', \'DEAD\'))']
+  payload_version "NUMBER(10)" [not null, default: `1`, note: 'Schema version of payload.']
+  claimed_by "VARCHAR2(120)" [note: 'Worker instance that holds the current claim.']
+  claim_version "NUMBER(19)" [not null, default: `0`, note: 'Fencing counter, increased on every claim; completing the event must match it.']
+  lease_expires_at "TIMESTAMP" [note: 'End of the claim; after it another worker may take the event.']
+  last_attempt_at "TIMESTAMP" [note: 'Time of the latest processing attempt.']
+  last_error_code "VARCHAR2(40)" [note: 'Safe error category of the latest failure (never a provider response body).']
   created_at "TIMESTAMP" [not null, default: `SYS_EXTRACT_UTC(SYSTIMESTAMP)`, note: 'UTC creation timestamp.']
-  Note: 'Operations & audit | MVP | v1.0 | Transactional event outbox for reliable async processing.'
+  Note: 'Operations & audit | MVP | v1.0 (changed) | Transactional event outbox for reliable async processing.'
+}
+Table bns_api_idempotency [headercolor: #0B6E79] {
+  api_idempotency_id "NUMBER" [pk, increment, not null, note: 'Primary key (identity, starts at 1001; seed rows use explicit ids below 1000).']
+  user_id "NUMBER" [not null, note: 'Authenticated user who sent the request.']
+  operation_code "VARCHAR2(24)" [not null, note: 'Kind of request. CHECK (operation_code IN (\'PLACE_ORDER\', \'CANCEL_ORDER\', \'TOP_UP\', \'WITHDRAW\', \'RESET_RUN\', \'OPEN_ACCOUNT\'))']
+  idempotency_key "VARCHAR2(120)" [not null, note: 'Client-generated UUID from the Idempotency-Key header; reused only when retrying the same intent.']
+  request_hash "VARCHAR2(64)" [not null, note: 'SHA-256 (hex) of the canonical request: API version, route, account, run and normalised body. CHECK (LENGTH(request_hash) = 64)']
+  account_id "NUMBER" [note: 'Account the request acted on.']
+  paper_run_id "NUMBER" [note: 'Simulation run the request acted on.']
+  outcome "VARCHAR2(12)" [not null, note: 'COMPLETED = the action committed; REJECTED = a known business rejection (for example INSUFFICIENT_BUYING_POWER). CHECK (outcome IN (\'COMPLETED\', \'REJECTED\'))']
+  http_status "NUMBER(3)" [not null, note: 'HTTP status returned the first time. CHECK (http_status BETWEEN 200 AND 599)']
+  response_body "VARCHAR2(4000)" [not null, note: 'Sanitised response returned the first time (validated JSON).']
+  resource_type "VARCHAR2(40)" [note: 'Kind of record created or changed (for example trade_order).']
+  resource_key "VARCHAR2(120)" [note: 'Key of that record (for example the client order key).']
+  completed_at "TIMESTAMP" [not null, note: 'When the outcome was committed.']
+  created_at "TIMESTAMP" [not null, default: `SYS_EXTRACT_UTC(SYSTIMESTAMP)`, note: 'UTC creation timestamp.']
+  indexes {
+    (user_id, operation_code, idempotency_key) [unique, name: 'uq_bns_api_idempotency_user_id_operation_code_idempotency_key']
+  }
+  Note: 'Operations & audit | MVP | v1.1 (new) | Stored outcome of one financial API request, so a retry with the same Idempotency-Key replays the result instead of repeating the action.'
 }
 Table bns_service_control_event [headercolor: #0B6E79] {
   service_control_event_id "NUMBER" [pk, increment, not null, note: 'Primary key (identity, starts at 1001; seed rows use explicit ids below 1000).']
@@ -1525,6 +1611,11 @@ Ref fk_bns_device_user: bns_device.user_id > bns_app_users.user_id
 Ref fk_bns_device_verification_device: bns_device_verification.device_id > bns_device.device_id
 Ref fk_bns_device_verification_user: bns_device_verification.user_id > bns_app_users.user_id
 Ref fk_bns_user_preference_user: bns_user_preference.user_id > bns_app_users.user_id
+Ref fk_bns_auth_session_user: bns_auth_session.user_id > bns_app_users.user_id
+Ref fk_bns_auth_session_auth_identity: bns_auth_session.auth_identity_id > bns_auth_identity.auth_identity_id
+Ref fk_bns_auth_session_device: bns_auth_session.device_id > bns_device.device_id
+Ref fk_bns_refresh_token_auth_session: bns_refresh_token.auth_session_id > bns_auth_session.auth_session_id
+Ref fk_bns_refresh_token_parent_token: bns_refresh_token.parent_token_id > bns_refresh_token.refresh_token_id
 Ref fk_bns_consent_event_user: bns_consent_event.user_id > bns_app_users.user_id
 Ref fk_bns_consent_event_consent_policy: bns_consent_event.consent_policy_id > bns_consent_policy.consent_policy_id
 Ref fk_bns_account_application_user: bns_account_application.user_id > bns_app_users.user_id
@@ -1572,6 +1663,7 @@ Ref fk_bns_dividend_event_dataset: bns_dividend_event.dataset_id > bns_market_da
 Ref fk_bns_investment_account_user: bns_investment_account.user_id > bns_app_users.user_id
 Ref fk_bns_paper_run_account: bns_paper_run.account_id > bns_investment_account.account_id
 Ref fk_bns_paper_run_dataset: bns_paper_run.dataset_id > bns_market_dataset.dataset_id
+Ref fk_bns_paper_run_simulation_policy: bns_paper_run.simulation_policy_id > bns_simulation_policy.simulation_policy_id
 Ref fk_bns_paper_cash_account_paper_run: bns_paper_cash_account.paper_run_id > bns_paper_run.paper_run_id
 Ref fk_bns_ledger_account_paper_run: bns_ledger_account.paper_run_id > bns_paper_run.paper_run_id
 Ref fk_bns_ledger_account_paper_cash_account: bns_ledger_account.paper_cash_account_id > bns_paper_cash_account.cash_account_id
@@ -1703,6 +1795,9 @@ Ref fk_bns_support_case_assigned_user: bns_support_case.assigned_user_id > bns_a
 Ref fk_bns_support_message_case: bns_support_message.case_id > bns_support_case.case_id
 Ref fk_bns_support_message_author_user: bns_support_message.author_user_id > bns_app_users.user_id
 Ref fk_bns_audit_event_actor_user: bns_audit_event.actor_user_id > bns_app_users.user_id
+Ref fk_bns_api_idempotency_user: bns_api_idempotency.user_id > bns_app_users.user_id
+Ref fk_bns_api_idempotency_account: bns_api_idempotency.account_id > bns_investment_account.account_id
+Ref fk_bns_api_idempotency_paper_run: bns_api_idempotency.paper_run_id > bns_paper_run.paper_run_id
 Ref fk_bns_service_control_event_actor_user: bns_service_control_event.actor_user_id > bns_app_users.user_id
 Ref fk_bns_service_control_event_incident: bns_service_control_event.incident_id > bns_incident.incident_id
 Ref fk_bns_incident_owner_user: bns_incident.owner_user_id > bns_app_users.user_id

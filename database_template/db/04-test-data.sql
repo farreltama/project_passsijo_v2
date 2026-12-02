@@ -5,15 +5,15 @@
 
 -- 1. Parent test: pengguna, akun simulasi, paper run
 INSERT INTO bns_app_users (user_id, username, password_hash, role, status, email_normalized)
-SELECT 100000 + g.lvl, 'uji.' || LPAD(g.lvl, 4, '0'), 'HASH-SIMULASI-BUKAN-PASSWORD', 'CUSTOMER', 'ACTIVE', 'uji.' || LPAD(g.lvl, 4, '0') || '@example.com'
+SELECT 100000 + g.lvl, 'uji.' || LPAD(g.lvl, 4, '0'), NULL, 'CUSTOMER', 'ACTIVE', 'uji.' || LPAD(g.lvl, 4, '0') || '@example.com'
 FROM (SELECT LEVEL AS lvl FROM dual CONNECT BY LEVEL <= 500) g;
 
 INSERT INTO bns_investment_account (account_id, user_id, account_mode, base_currency, status, label)
 SELECT 100000 + g.lvl, 100000 + g.lvl, 'PAPER', 'IDR', 'ACTIVE', 'UJI-' || LPAD(g.lvl, 4, '0')
 FROM (SELECT LEVEL AS lvl FROM dual CONNECT BY LEVEL <= 500) g;
 
-INSERT INTO bns_paper_run (paper_run_id, account_id, dataset_id, engine_version, rules_version, seed, status, started_at, cash_availability_policy)
-SELECT 100000 + g.lvl, 100000 + g.lvl, 1, 'SIM-ENGINE-1.1', 'SIM-RULES-1.1', g.lvl, 'ACTIVE', TIMESTAMP '2025-01-01 00:00:00', 'SETTLED_ONLY'
+INSERT INTO bns_paper_run (paper_run_id, account_id, dataset_id, engine_version, rules_version, seed, status, started_at, cash_availability_policy, simulation_policy_id)
+SELECT 100000 + g.lvl, 100000 + g.lvl, 1, 'SIM-ENGINE-1.1', 'SIM-RULES-1.1', g.lvl, 'ACTIVE', TIMESTAMP '2025-01-01 00:00:00', 'SETTLED_ONLY', 2
 FROM (SELECT LEVEL AS lvl FROM dual CONNECT BY LEVEL <= 500) g;
 
 -- 2. Baris test di tabel transaksi utama: hari bursa 2025-01-02 s.d. 2026-03-31, jam sesi, saham 1-5 (DGTL disuspensi tidak dipakai)

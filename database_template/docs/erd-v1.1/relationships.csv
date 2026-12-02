@@ -7,6 +7,11 @@ fk_bns_device_user,BNS_DEVICE,user_id,BNS_APP_USERS,user_id,YES,1 to 0..N,Identi
 fk_bns_device_verification_device,BNS_DEVICE_VERIFICATION,device_id,BNS_DEVICE,device_id,YES,1 to 0..N,Identity & access,Identity & access,NO
 fk_bns_device_verification_user,BNS_DEVICE_VERIFICATION,user_id,BNS_APP_USERS,user_id,YES,1 to 0..N,Identity & access,Identity & access,NO
 fk_bns_user_preference_user,BNS_USER_PREFERENCE,user_id,BNS_APP_USERS,user_id,YES,1 to 0..1,Identity & access,Identity & access,NO
+fk_bns_auth_session_user,BNS_AUTH_SESSION,user_id,BNS_APP_USERS,user_id,YES,1 to 0..N,Identity & access,Identity & access,NO
+fk_bns_auth_session_auth_identity,BNS_AUTH_SESSION,auth_identity_id,BNS_AUTH_IDENTITY,auth_identity_id,NO,1 to 0..N,Identity & access,Identity & access,NO
+fk_bns_auth_session_device,BNS_AUTH_SESSION,device_id,BNS_DEVICE,device_id,NO,1 to 0..N,Identity & access,Identity & access,NO
+fk_bns_refresh_token_auth_session,BNS_REFRESH_TOKEN,auth_session_id,BNS_AUTH_SESSION,auth_session_id,YES,1 to 0..N,Identity & access,Identity & access,NO
+fk_bns_refresh_token_parent_token,BNS_REFRESH_TOKEN,parent_token_id,BNS_REFRESH_TOKEN,refresh_token_id,NO,1 to 0..N,Identity & access,Identity & access,YES
 fk_bns_consent_event_user,BNS_CONSENT_EVENT,user_id,BNS_APP_USERS,user_id,YES,1 to 0..N,Consent & onboarding,Identity & access,NO
 fk_bns_consent_event_consent_policy,BNS_CONSENT_EVENT,consent_policy_id,BNS_CONSENT_POLICY,consent_policy_id,YES,1 to 0..N,Consent & onboarding,Consent & onboarding,NO
 fk_bns_account_application_user,BNS_ACCOUNT_APPLICATION,user_id,BNS_APP_USERS,user_id,YES,1 to 0..N,Consent & onboarding,Identity & access,NO
@@ -54,6 +59,7 @@ fk_bns_dividend_event_dataset,BNS_DIVIDEND_EVENT,dataset_id,BNS_MARKET_DATASET,d
 fk_bns_investment_account_user,BNS_INVESTMENT_ACCOUNT,user_id,BNS_APP_USERS,user_id,YES,1 to 0..N,Accounts & ledger,Identity & access,NO
 fk_bns_paper_run_account,BNS_PAPER_RUN,account_id,BNS_INVESTMENT_ACCOUNT,account_id,YES,1 to 0..N,Accounts & ledger,Accounts & ledger,NO
 fk_bns_paper_run_dataset,BNS_PAPER_RUN,dataset_id,BNS_MARKET_DATASET,dataset_id,YES,1 to 0..N,Accounts & ledger,Market data,NO
+fk_bns_paper_run_simulation_policy,BNS_PAPER_RUN,simulation_policy_id,BNS_SIMULATION_POLICY,simulation_policy_id,YES,1 to 0..N,Accounts & ledger,Accounts & ledger,NO
 fk_bns_paper_cash_account_paper_run,BNS_PAPER_CASH_ACCOUNT,paper_run_id,BNS_PAPER_RUN,paper_run_id,YES,1 to 0..N,Accounts & ledger,Accounts & ledger,NO
 fk_bns_ledger_account_paper_run,BNS_LEDGER_ACCOUNT,paper_run_id,BNS_PAPER_RUN,paper_run_id,YES,1 to 0..N,Accounts & ledger,Accounts & ledger,NO
 fk_bns_ledger_account_paper_cash_account,BNS_LEDGER_ACCOUNT,paper_cash_account_id,BNS_PAPER_CASH_ACCOUNT,cash_account_id,NO,1 to 0..N,Accounts & ledger,Accounts & ledger,NO
@@ -185,6 +191,9 @@ fk_bns_support_case_assigned_user,BNS_SUPPORT_CASE,assigned_user_id,BNS_APP_USER
 fk_bns_support_message_case,BNS_SUPPORT_MESSAGE,case_id,BNS_SUPPORT_CASE,case_id,YES,1 to 0..N,Notifications & support,Notifications & support,NO
 fk_bns_support_message_author_user,BNS_SUPPORT_MESSAGE,author_user_id,BNS_APP_USERS,user_id,YES,1 to 0..N,Notifications & support,Identity & access,NO
 fk_bns_audit_event_actor_user,BNS_AUDIT_EVENT,actor_user_id,BNS_APP_USERS,user_id,NO,1 to 0..N,Operations & audit,Identity & access,NO
+fk_bns_api_idempotency_user,BNS_API_IDEMPOTENCY,user_id,BNS_APP_USERS,user_id,YES,1 to 0..N,Operations & audit,Identity & access,NO
+fk_bns_api_idempotency_account,BNS_API_IDEMPOTENCY,account_id,BNS_INVESTMENT_ACCOUNT,account_id,NO,1 to 0..N,Operations & audit,Accounts & ledger,NO
+fk_bns_api_idempotency_paper_run,BNS_API_IDEMPOTENCY,paper_run_id,BNS_PAPER_RUN,paper_run_id,NO,1 to 0..N,Operations & audit,Accounts & ledger,NO
 fk_bns_service_control_event_actor_user,BNS_SERVICE_CONTROL_EVENT,actor_user_id,BNS_APP_USERS,user_id,YES,1 to 0..N,Operations & audit,Identity & access,NO
 fk_bns_service_control_event_incident,BNS_SERVICE_CONTROL_EVENT,incident_id,BNS_INCIDENT,incident_id,NO,1 to 0..N,Operations & audit,Operations & audit,NO
 fk_bns_incident_owner_user,BNS_INCIDENT,owner_user_id,BNS_APP_USERS,user_id,NO,1 to 0..N,Operations & audit,Identity & access,NO

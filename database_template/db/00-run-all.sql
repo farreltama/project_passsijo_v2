@@ -1,5 +1,5 @@
--- 00 Bangun ulang database group dari nol · BIONS ERD v1.1 (awalan BNS_, 112 tabel)
--- Buka file ini di VS Code, pasang koneksi ALP_DEV @ FREEPDB1, tekan F5 (Run Script).
+-- 00 Bangun ulang database group dari nol · BIONS ERD v1.1 (awalan BNS_, 116 tabel)
+-- Buka file ini di VS Code, pasang koneksi PASSSIJO_DEV @ FREEPDB1, tekan F5 (Run Script).
 -- Harus aman dijalankan berkali-kali: 01-ddl.sql menghapus objek lama dulu.
 -- 03-test-invalid.sql dan 06-transaksi.sql tidak dipanggil di sini (sengaja memicu error); jalankan terpisah.
 
@@ -17,6 +17,8 @@ UNION ALL SELECT 'BNS_USER_ROLE' AS tabel, COUNT(*) AS jumlah FROM bns_user_role
 UNION ALL SELECT 'BNS_DEVICE' AS tabel, COUNT(*) AS jumlah FROM bns_device
 UNION ALL SELECT 'BNS_DEVICE_VERIFICATION' AS tabel, COUNT(*) AS jumlah FROM bns_device_verification
 UNION ALL SELECT 'BNS_USER_PREFERENCE' AS tabel, COUNT(*) AS jumlah FROM bns_user_preference
+UNION ALL SELECT 'BNS_AUTH_SESSION' AS tabel, COUNT(*) AS jumlah FROM bns_auth_session
+UNION ALL SELECT 'BNS_REFRESH_TOKEN' AS tabel, COUNT(*) AS jumlah FROM bns_refresh_token
 UNION ALL SELECT 'BNS_CONSENT_POLICY' AS tabel, COUNT(*) AS jumlah FROM bns_consent_policy
 UNION ALL SELECT 'BNS_CONSENT_EVENT' AS tabel, COUNT(*) AS jumlah FROM bns_consent_event
 UNION ALL SELECT 'BNS_ACCOUNT_APPLICATION' AS tabel, COUNT(*) AS jumlah FROM bns_account_application
@@ -48,6 +50,7 @@ UNION ALL SELECT 'BNS_FINANCIAL_METRIC_DEFINITION' AS tabel, COUNT(*) AS jumlah 
 UNION ALL SELECT 'BNS_FINANCIAL_METRIC_VALUE' AS tabel, COUNT(*) AS jumlah FROM bns_financial_metric_value
 UNION ALL SELECT 'BNS_DIVIDEND_EVENT' AS tabel, COUNT(*) AS jumlah FROM bns_dividend_event
 UNION ALL SELECT 'BNS_INVESTMENT_ACCOUNT' AS tabel, COUNT(*) AS jumlah FROM bns_investment_account
+UNION ALL SELECT 'BNS_SIMULATION_POLICY' AS tabel, COUNT(*) AS jumlah FROM bns_simulation_policy
 UNION ALL SELECT 'BNS_PAPER_RUN' AS tabel, COUNT(*) AS jumlah FROM bns_paper_run
 UNION ALL SELECT 'BNS_PAPER_CASH_ACCOUNT' AS tabel, COUNT(*) AS jumlah FROM bns_paper_cash_account
 UNION ALL SELECT 'BNS_LEDGER_ACCOUNT' AS tabel, COUNT(*) AS jumlah FROM bns_ledger_account
@@ -112,6 +115,7 @@ UNION ALL SELECT 'BNS_SUPPORT_CASE' AS tabel, COUNT(*) AS jumlah FROM bns_suppor
 UNION ALL SELECT 'BNS_SUPPORT_MESSAGE' AS tabel, COUNT(*) AS jumlah FROM bns_support_message
 UNION ALL SELECT 'BNS_AUDIT_EVENT' AS tabel, COUNT(*) AS jumlah FROM bns_audit_event
 UNION ALL SELECT 'BNS_OUTBOX_EVENT' AS tabel, COUNT(*) AS jumlah FROM bns_outbox_event
+UNION ALL SELECT 'BNS_API_IDEMPOTENCY' AS tabel, COUNT(*) AS jumlah FROM bns_api_idempotency
 UNION ALL SELECT 'BNS_SERVICE_CONTROL_EVENT' AS tabel, COUNT(*) AS jumlah FROM bns_service_control_event
 UNION ALL SELECT 'BNS_INCIDENT' AS tabel, COUNT(*) AS jumlah FROM bns_incident
 UNION ALL SELECT 'BNS_INCIDENT_EVENT' AS tabel, COUNT(*) AS jumlah FROM bns_incident_event

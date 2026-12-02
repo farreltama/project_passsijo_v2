@@ -1,9 +1,9 @@
 INSERT INTO bns_app_users (user_id, username, password_hash, role, status, email_normalized)
-SELECT 100000 + g.lvl, 'uji.' || lpad(g.lvl::text, 4, '0'), 'HASH-SIMULASI-BUKAN-PASSWORD', 'CUSTOMER', 'ACTIVE', 'uji.' || lpad(g.lvl::text, 4, '0') || '@example.com' FROM (SELECT g AS lvl FROM generate_series(1, 500) g) g;
+SELECT 100000 + g.lvl, 'uji.' || lpad(g.lvl::text, 4, '0'), NULL, 'CUSTOMER', 'ACTIVE', 'uji.' || lpad(g.lvl::text, 4, '0') || '@example.com' FROM (SELECT g AS lvl FROM generate_series(1, 500) g) g;
 INSERT INTO bns_investment_account (account_id, user_id, account_mode, base_currency, status, label)
 SELECT 100000 + g.lvl, 100000 + g.lvl, 'PAPER', 'IDR', 'ACTIVE', 'UJI-' || lpad(g.lvl::text, 4, '0') FROM (SELECT g AS lvl FROM generate_series(1, 500) g) g;
-INSERT INTO bns_paper_run (paper_run_id, account_id, dataset_id, engine_version, rules_version, seed, status, started_at, cash_availability_policy)
-SELECT 100000 + g.lvl, 100000 + g.lvl, 1, 'SIM-ENGINE-1.1', 'SIM-RULES-1.1', g.lvl, 'ACTIVE', TIMESTAMP '2025-01-01 00:00:00', 'SETTLED_ONLY' FROM (SELECT g AS lvl FROM generate_series(1, 500) g) g;
+INSERT INTO bns_paper_run (paper_run_id, account_id, dataset_id, engine_version, rules_version, seed, status, started_at, cash_availability_policy, simulation_policy_id)
+SELECT 100000 + g.lvl, 100000 + g.lvl, 1, 'SIM-ENGINE-1.1', 'SIM-RULES-1.1', g.lvl, 'ACTIVE', TIMESTAMP '2025-01-01 00:00:00', 'SETTLED_ONLY', 2 FROM (SELECT g AS lvl FROM generate_series(1, 500) g) g;
 INSERT INTO bns_trade_order (account_id, paper_run_id, instrument_id, instrument_rule_id, fee_schedule_id, client_order_key, side, order_type,
                              quantity, limit_price, status, submitted_at, version, time_in_force, session_id, expires_at, terminal_reason_code)
 SELECT 100001 + mod(n.lvl, 500), 100001 + mod(n.lvl, 500), 1 + mod(n.lvl, 5), 1 + mod(n.lvl, 5), 1, 'UJI-' || lpad(n.lvl::text, 6, '0'),

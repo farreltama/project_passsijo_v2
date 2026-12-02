@@ -1,5 +1,5 @@
 -- 01 DDL (Lab sesi 22) · BIONS ERD v1.1 · dibuat otomatis dari satu definisi skema (tools/schema_v11.json)
--- Awalan tabel BNS_ (BIONS). 112 tabel, 202 foreign key. Target: Oracle Database 23ai Free (ALP_DEV @ FREEPDB1).
+-- Awalan tabel BNS_ (BIONS). 116 tabel, 211 foreign key. Target: Oracle Database 23ai Free (PASSSIJO_DEV @ FREEPDB1).
 -- Aman dijalankan ulang: hapus view, lalu tabel (CASCADE CONSTRAINTS memutus FK melingkar), lalu buat parent -> child.
 -- Konvensi: PK <nama>_id NUMBER identity mulai 1001 (seed memakai id < 1000), waktu dalam UTC, uang NUMBER(15,2),
 --           boolean NUMBER(1) 0/1, JSON disimpan di VARCHAR2(4000) dengan CHECK (kolom IS JSON).
@@ -35,6 +35,7 @@ DROP TABLE IF EXISTS bns_integration_provider CASCADE CONSTRAINTS PURGE;
 DROP TABLE IF EXISTS bns_analytics_bucket CASCADE CONSTRAINTS PURGE;
 DROP TABLE IF EXISTS bns_incident_event CASCADE CONSTRAINTS PURGE;
 DROP TABLE IF EXISTS bns_incident CASCADE CONSTRAINTS PURGE;
+DROP TABLE IF EXISTS bns_api_idempotency CASCADE CONSTRAINTS PURGE;
 DROP TABLE IF EXISTS bns_outbox_event CASCADE CONSTRAINTS PURGE;
 DROP TABLE IF EXISTS bns_audit_event CASCADE CONSTRAINTS PURGE;
 DROP TABLE IF EXISTS bns_notification_delivery CASCADE CONSTRAINTS PURGE;
@@ -88,6 +89,7 @@ DROP TABLE IF EXISTS bns_ledger_journal CASCADE CONSTRAINTS PURGE;
 DROP TABLE IF EXISTS bns_ledger_account CASCADE CONSTRAINTS PURGE;
 DROP TABLE IF EXISTS bns_paper_cash_account CASCADE CONSTRAINTS PURGE;
 DROP TABLE IF EXISTS bns_paper_run CASCADE CONSTRAINTS PURGE;
+DROP TABLE IF EXISTS bns_simulation_policy CASCADE CONSTRAINTS PURGE;
 DROP TABLE IF EXISTS bns_investment_account CASCADE CONSTRAINTS PURGE;
 DROP TABLE IF EXISTS bns_dividend_event CASCADE CONSTRAINTS PURGE;
 DROP TABLE IF EXISTS bns_financial_metric_definition CASCADE CONSTRAINTS PURGE;
@@ -114,6 +116,8 @@ DROP TABLE IF EXISTS bns_trading_session CASCADE CONSTRAINTS PURGE;
 DROP TABLE IF EXISTS bns_venue CASCADE CONSTRAINTS PURGE;
 DROP TABLE IF EXISTS bns_consent_event CASCADE CONSTRAINTS PURGE;
 DROP TABLE IF EXISTS bns_consent_policy CASCADE CONSTRAINTS PURGE;
+DROP TABLE IF EXISTS bns_refresh_token CASCADE CONSTRAINTS PURGE;
+DROP TABLE IF EXISTS bns_auth_session CASCADE CONSTRAINTS PURGE;
 DROP TABLE IF EXISTS bns_user_preference CASCADE CONSTRAINTS PURGE;
 DROP TABLE IF EXISTS bns_device_verification CASCADE CONSTRAINTS PURGE;
 DROP TABLE IF EXISTS bns_device CASCADE CONSTRAINTS PURGE;
@@ -134,22 +138,30 @@ CREATE TABLE bns_app_users (
   email_normalized VARCHAR2(400),
   email_verified_at TIMESTAMP,
   closed_at TIMESTAMP,
+  failed_login_count NUMBER(10) DEFAULT 0 NOT NULL,
+  locked_until TIMESTAMP,
+  password_changed_at TIMESTAMP,
   created_at TIMESTAMP DEFAULT SYS_EXTRACT_UTC(SYSTIMESTAMP) NOT NULL,
   CONSTRAINT pk_bns_app_users PRIMARY KEY (user_id),
   CONSTRAINT uq_bns_app_users_username UNIQUE (username),
   CONSTRAINT uq_bns_app_users_email_normalized UNIQUE (email_normalized),
+  CONSTRAINT ck_bns_app_users_password_hash CHECK (password_hash IS NULL OR (LENGTH(password_hash) = 60 AND SUBSTR(password_hash, 1, 4) IN ('$2a$', '$2b$', '$2y$'))),
   CONSTRAINT ck_bns_app_users_role CHECK (role IN ('CUSTOMER', 'STAFF', 'SYSTEM')),
-  CONSTRAINT ck_bns_app_users_status CHECK (status IN ('ACTIVE', 'SUSPENDED', 'CLOSED'))
+  CONSTRAINT ck_bns_app_users_status CHECK (status IN ('ACTIVE', 'SUSPENDED', 'CLOSED')),
+  CONSTRAINT ck_bns_app_users_failed_login_count CHECK (failed_login_count >= 0)
 );
 COMMENT ON TABLE bns_app_users IS 'Private application identity; never use this table as a public community profile.';
 COMMENT ON COLUMN bns_app_users.user_id IS 'Primary key (identity, starts at 1001; seed rows use explicit ids below 1000).';
 COMMENT ON COLUMN bns_app_users.username IS 'Unique sign-in name for the demo/lab login. Simulated values only.';
-COMMENT ON COLUMN bns_app_users.password_hash IS 'Lab login placeholder hash, never a real password. Null for users who sign in through the identity provider (auth_identity).';
+COMMENT ON COLUMN bns_app_users.password_hash IS 'bcrypt hash (cost 12 or higher) of the local sign-in password; never the password itself. NULL when the user has no local password: identity-provider users, SYSTEM actors and demo users before the backend seed sets one.';
 COMMENT ON COLUMN bns_app_users.role IS 'Login tier: CUSTOMER app, STAFF console or SYSTEM actor. Staff duties come from time-bound user_role grants.';
 COMMENT ON COLUMN bns_app_users.status IS 'ACTIVE / SUSPENDED / CLOSED.';
 COMMENT ON COLUMN bns_app_users.email_normalized IS 'Optional normalized contact; verify before use.';
 COMMENT ON COLUMN bns_app_users.email_verified_at IS 'Verification completion.';
 COMMENT ON COLUMN bns_app_users.closed_at IS 'Logical closure time.';
+COMMENT ON COLUMN bns_app_users.failed_login_count IS 'Consecutive failed local sign-ins; reset to 0 after a successful sign-in.';
+COMMENT ON COLUMN bns_app_users.locked_until IS 'Local sign-in is refused until this time after too many failed attempts.';
+COMMENT ON COLUMN bns_app_users.password_changed_at IS 'Last password change; sessions issued before it are revoked.';
 COMMENT ON COLUMN bns_app_users.created_at IS 'UTC creation timestamp.';
 CREATE TABLE bns_auth_identity (
   auth_identity_id NUMBER GENERATED BY DEFAULT ON NULL AS IDENTITY (START WITH 1001),
@@ -291,6 +303,81 @@ COMMENT ON COLUMN bns_user_preference.text_scale IS 'Text size multiplier.';
 COMMENT ON COLUMN bns_user_preference.theme IS 'Colour theme.';
 COMMENT ON COLUMN bns_user_preference.updated_at IS 'Last change.';
 COMMENT ON COLUMN bns_user_preference.created_at IS 'UTC creation timestamp.';
+CREATE TABLE bns_auth_session (
+  auth_session_id NUMBER GENERATED BY DEFAULT ON NULL AS IDENTITY (START WITH 1001),
+  user_id NUMBER NOT NULL,
+  auth_method VARCHAR2(20) NOT NULL,
+  auth_identity_id NUMBER,
+  device_id NUMBER,
+  client_type VARCHAR2(8) NOT NULL,
+  status VARCHAR2(12) DEFAULT 'ACTIVE' NOT NULL,
+  issued_at TIMESTAMP NOT NULL,
+  expires_at TIMESTAMP NOT NULL,
+  last_seen_at TIMESTAMP,
+  mfa_verified_at TIMESTAMP,
+  revoked_at TIMESTAMP,
+  revoke_reason VARCHAR2(20),
+  created_at TIMESTAMP DEFAULT SYS_EXTRACT_UTC(SYSTIMESTAMP) NOT NULL,
+  CONSTRAINT pk_bns_auth_session PRIMARY KEY (auth_session_id),
+  CONSTRAINT fk_bns_auth_session_user FOREIGN KEY (user_id) REFERENCES bns_app_users (user_id),
+  CONSTRAINT fk_bns_auth_session_auth_identity FOREIGN KEY (auth_identity_id) REFERENCES bns_auth_identity (auth_identity_id),
+  CONSTRAINT fk_bns_auth_session_device FOREIGN KEY (device_id) REFERENCES bns_device (device_id),
+  CONSTRAINT ck_bns_auth_session_auth_method CHECK (auth_method IN ('PASSWORD', 'IDENTITY_PROVIDER')),
+  CONSTRAINT ck_bns_auth_session_client_type CHECK (client_type IN ('WEB', 'MOBILE')),
+  CONSTRAINT ck_bns_auth_session_status CHECK (status IN ('ACTIVE', 'REVOKED', 'EXPIRED')),
+  CONSTRAINT ck_bns_auth_session_revoke_reason CHECK (revoke_reason IN ('LOGOUT', 'LOGOUT_ALL', 'ADMIN_REVOKED', 'REFRESH_REUSE', 'PASSWORD_CHANGED', 'ACCOUNT_DISABLED')),
+  CONSTRAINT ck_bns_auth_session_window CHECK (expires_at > issued_at),
+  CONSTRAINT ck_bns_auth_session_revoked CHECK ((status = 'REVOKED' AND revoked_at IS NOT NULL AND revoke_reason IS NOT NULL) OR (status <> 'REVOKED' AND revoked_at IS NULL AND revoke_reason IS NULL)),
+  CONSTRAINT ck_bns_auth_session_method CHECK ((auth_method = 'IDENTITY_PROVIDER' AND auth_identity_id IS NOT NULL) OR (auth_method = 'PASSWORD' AND auth_identity_id IS NULL))
+);
+COMMENT ON TABLE bns_auth_session IS 'Server-side sign-in session; the JWT sid claim points here so logout and revocation take effect immediately.';
+COMMENT ON COLUMN bns_auth_session.auth_session_id IS 'Primary key (identity, starts at 1001; seed rows use explicit ids below 1000).';
+COMMENT ON COLUMN bns_auth_session.user_id IS 'Signed-in user.';
+COMMENT ON COLUMN bns_auth_session.auth_method IS 'How the user proved identity. PASSWORD = local bcrypt sign-in; IDENTITY_PROVIDER = external sign-in through auth_identity.';
+COMMENT ON COLUMN bns_auth_session.auth_identity_id IS 'External identity used; required for IDENTITY_PROVIDER.';
+COMMENT ON COLUMN bns_auth_session.device_id IS 'Registered device, when known (mobile app).';
+COMMENT ON COLUMN bns_auth_session.client_type IS 'WEB = browser (refresh token in an HttpOnly cookie); MOBILE = app (refresh token in secure storage).';
+COMMENT ON COLUMN bns_auth_session.status IS 'ACTIVE = usable; REVOKED = ended by logout or a security action; EXPIRED = lifetime ended.';
+COMMENT ON COLUMN bns_auth_session.issued_at IS 'Sign-in time.';
+COMMENT ON COLUMN bns_auth_session.expires_at IS 'Absolute end of the session (proposed 7 days); refreshing never extends it.';
+COMMENT ON COLUMN bns_auth_session.last_seen_at IS 'Last authenticated request or refresh.';
+COMMENT ON COLUMN bns_auth_session.mfa_verified_at IS 'When the OTP or new-device step succeeded for this session; staff routes require it.';
+COMMENT ON COLUMN bns_auth_session.revoked_at IS 'Revocation time.';
+COMMENT ON COLUMN bns_auth_session.revoke_reason IS 'Why the session was revoked.';
+COMMENT ON COLUMN bns_auth_session.created_at IS 'UTC creation timestamp.';
+CREATE TABLE bns_refresh_token (
+  refresh_token_id NUMBER GENERATED BY DEFAULT ON NULL AS IDENTITY (START WITH 1001),
+  auth_session_id NUMBER NOT NULL,
+  token_hash VARCHAR2(64) NOT NULL,
+  parent_token_id NUMBER,
+  status VARCHAR2(12) DEFAULT 'ACTIVE' NOT NULL,
+  issued_at TIMESTAMP NOT NULL,
+  expires_at TIMESTAMP NOT NULL,
+  used_at TIMESTAMP,
+  revoked_at TIMESTAMP,
+  created_at TIMESTAMP DEFAULT SYS_EXTRACT_UTC(SYSTIMESTAMP) NOT NULL,
+  CONSTRAINT pk_bns_refresh_token PRIMARY KEY (refresh_token_id),
+  CONSTRAINT uq_bns_refresh_token_token_hash UNIQUE (token_hash),
+  CONSTRAINT fk_bns_refresh_token_auth_session FOREIGN KEY (auth_session_id) REFERENCES bns_auth_session (auth_session_id),
+  CONSTRAINT fk_bns_refresh_token_parent_token FOREIGN KEY (parent_token_id) REFERENCES bns_refresh_token (refresh_token_id),
+  CONSTRAINT ck_bns_refresh_token_token_hash CHECK (LENGTH(token_hash) = 64),
+  CONSTRAINT ck_bns_refresh_token_status CHECK (status IN ('ACTIVE', 'ROTATED', 'REVOKED', 'EXPIRED')),
+  CONSTRAINT ck_bns_refresh_token_window CHECK (expires_at > issued_at),
+  CONSTRAINT ck_bns_refresh_token_not_self CHECK (parent_token_id IS NULL OR parent_token_id <> refresh_token_id),
+  CONSTRAINT ck_bns_refresh_token_rotated CHECK ((status = 'ROTATED' AND used_at IS NOT NULL) OR (status <> 'ROTATED' AND used_at IS NULL)),
+  CONSTRAINT ck_bns_refresh_token_revoked CHECK ((status = 'REVOKED' AND revoked_at IS NOT NULL) OR (status <> 'REVOKED' AND revoked_at IS NULL))
+);
+COMMENT ON TABLE bns_refresh_token IS 'One opaque refresh token of a session, stored only as a hash and replaced on every use.';
+COMMENT ON COLUMN bns_refresh_token.refresh_token_id IS 'Primary key (identity, starts at 1001; seed rows use explicit ids below 1000).';
+COMMENT ON COLUMN bns_refresh_token.auth_session_id IS 'Session the token belongs to.';
+COMMENT ON COLUMN bns_refresh_token.token_hash IS 'SHA-256 (hex) of the random token; the token itself is never stored.';
+COMMENT ON COLUMN bns_refresh_token.parent_token_id IS 'Token this one replaced (rotation chain); empty for the first token of a session.';
+COMMENT ON COLUMN bns_refresh_token.status IS 'ACTIVE = can be used once; ROTATED = used and replaced; REVOKED = ended with its session; EXPIRED = lifetime ended.';
+COMMENT ON COLUMN bns_refresh_token.issued_at IS 'Issue time.';
+COMMENT ON COLUMN bns_refresh_token.expires_at IS 'Expiry; never later than the session expires_at.';
+COMMENT ON COLUMN bns_refresh_token.used_at IS 'When it was exchanged for a new token.';
+COMMENT ON COLUMN bns_refresh_token.revoked_at IS 'Revocation time.';
+COMMENT ON COLUMN bns_refresh_token.created_at IS 'UTC creation timestamp.';
 
 -- ───────── Consent & onboarding ─────────
 CREATE TABLE bns_consent_policy (
@@ -944,6 +1031,52 @@ COMMENT ON COLUMN bns_investment_account.base_currency IS 'Initial scope IDR.';
 COMMENT ON COLUMN bns_investment_account.status IS 'ACTIVE / RESTRICTED / CLOSED.';
 COMMENT ON COLUMN bns_investment_account.label IS 'Customer-visible account label.';
 COMMENT ON COLUMN bns_investment_account.created_at IS 'UTC creation timestamp.';
+CREATE TABLE bns_simulation_policy (
+  simulation_policy_id NUMBER GENERATED BY DEFAULT ON NULL AS IDENTITY (START WITH 1001),
+  version_code VARCHAR2(30) NOT NULL,
+  status VARCHAR2(12) NOT NULL,
+  effective_from TIMESTAMP NOT NULL,
+  starting_cash NUMBER(15,2) NOT NULL,
+  max_top_up_per_day NUMBER(15,2) NOT NULL,
+  max_order_value NUMBER(15,2) NOT NULL,
+  settlement_local_minute NUMBER(4) NOT NULL,
+  quote_interval_seconds NUMBER(10) NOT NULL,
+  max_quote_age_seconds NUMBER(10) NOT NULL,
+  min_lots_per_tick NUMBER(10) NOT NULL,
+  max_lots_per_tick NUMBER(10) NOT NULL,
+  fill_price_rule VARCHAR2(24) NOT NULL,
+  price_model VARCHAR2(4000) NOT NULL,
+  created_at TIMESTAMP DEFAULT SYS_EXTRACT_UTC(SYSTIMESTAMP) NOT NULL,
+  CONSTRAINT pk_bns_simulation_policy PRIMARY KEY (simulation_policy_id),
+  CONSTRAINT uq_bns_simulation_policy_version_code UNIQUE (version_code),
+  CONSTRAINT ck_bns_simulation_policy_status CHECK (status IN ('DRAFT', 'ACTIVE', 'RETIRED')),
+  CONSTRAINT ck_bns_simulation_policy_starting_cash CHECK (starting_cash >= 0),
+  CONSTRAINT ck_bns_simulation_policy_max_top_up_per_day CHECK (max_top_up_per_day > 0),
+  CONSTRAINT ck_bns_simulation_policy_max_order_value CHECK (max_order_value > 0),
+  CONSTRAINT ck_bns_simulation_policy_settlement_local_minute CHECK (settlement_local_minute BETWEEN 0 AND 1439),
+  CONSTRAINT ck_bns_simulation_policy_quote_interval_seconds CHECK (quote_interval_seconds > 0),
+  CONSTRAINT ck_bns_simulation_policy_max_quote_age_seconds CHECK (max_quote_age_seconds > 0),
+  CONSTRAINT ck_bns_simulation_policy_min_lots_per_tick CHECK (min_lots_per_tick > 0),
+  CONSTRAINT ck_bns_simulation_policy_fill_price_rule CHECK (fill_price_rule IN ('BUY_AT_ASK_SELL_AT_BID')),
+  CONSTRAINT ck_bns_simulation_policy_price_model_json CHECK (price_model IS JSON),
+  CONSTRAINT ck_bns_simulation_policy_lots CHECK (max_lots_per_tick >= min_lots_per_tick)
+);
+COMMENT ON TABLE bns_simulation_policy IS 'Versioned simulator rules: starting cash, funding limits, synthetic prices, matching and settlement time.';
+COMMENT ON COLUMN bns_simulation_policy.simulation_policy_id IS 'Primary key (identity, starts at 1001; seed rows use explicit ids below 1000).';
+COMMENT ON COLUMN bns_simulation_policy.version_code IS 'Rules version, for example SIM-RULES-1.2; paper_run.rules_version repeats it.';
+COMMENT ON COLUMN bns_simulation_policy.status IS 'ACTIVE = used for new runs (only one); RETIRED = kept for older runs; DRAFT = not yet usable.';
+COMMENT ON COLUMN bns_simulation_policy.effective_from IS 'When the version became usable for new runs.';
+COMMENT ON COLUMN bns_simulation_policy.starting_cash IS 'Virtual cash posted by the SEED journal when a run starts (Rp).';
+COMMENT ON COLUMN bns_simulation_policy.max_top_up_per_day IS 'Most virtual cash a run may top up per venue business day (Rp).';
+COMMENT ON COLUMN bns_simulation_policy.max_order_value IS 'Upper bound of quantity x limit price for one order (Rp); buying power still applies.';
+COMMENT ON COLUMN bns_simulation_policy.settlement_local_minute IS 'Settlement time on the due trading day, in minutes after local midnight of the venue (480 = 08:00 WIB).';
+COMMENT ON COLUMN bns_simulation_policy.quote_interval_seconds IS 'How often the synthetic feed writes a new quote per instrument during matching phases.';
+COMMENT ON COLUMN bns_simulation_policy.max_quote_age_seconds IS 'Older quotes never fill an order.';
+COMMENT ON COLUMN bns_simulation_policy.min_lots_per_tick IS 'Smallest quantity (lots) the simulated market offers per quote.';
+COMMENT ON COLUMN bns_simulation_policy.max_lots_per_tick IS 'Largest quantity (lots) offered per quote; larger orders fill in parts.';
+COMMENT ON COLUMN bns_simulation_policy.fill_price_rule IS 'BUY_AT_ASK_SELL_AT_BID: a buy fills at the ask when ask <= limit; a sell fills at the bid when bid >= limit.';
+COMMENT ON COLUMN bns_simulation_policy.price_model IS 'Synthetic price parameters (validated JSON): random-walk step size and probability, bid offset, phases, price-limit clamp.';
+COMMENT ON COLUMN bns_simulation_policy.created_at IS 'UTC creation timestamp.';
 CREATE TABLE bns_paper_run (
   paper_run_id NUMBER GENERATED BY DEFAULT ON NULL AS IDENTITY (START WITH 1001),
   account_id NUMBER NOT NULL,
@@ -955,10 +1088,12 @@ CREATE TABLE bns_paper_run (
   started_at TIMESTAMP NOT NULL,
   ended_at TIMESTAMP,
   cash_availability_policy VARCHAR2(20) DEFAULT 'SETTLED_ONLY' NOT NULL,
+  simulation_policy_id NUMBER NOT NULL,
   created_at TIMESTAMP DEFAULT SYS_EXTRACT_UTC(SYSTIMESTAMP) NOT NULL,
   CONSTRAINT pk_bns_paper_run PRIMARY KEY (paper_run_id),
   CONSTRAINT fk_bns_paper_run_account FOREIGN KEY (account_id) REFERENCES bns_investment_account (account_id),
   CONSTRAINT fk_bns_paper_run_dataset FOREIGN KEY (dataset_id) REFERENCES bns_market_dataset (dataset_id),
+  CONSTRAINT fk_bns_paper_run_simulation_policy FOREIGN KEY (simulation_policy_id) REFERENCES bns_simulation_policy (simulation_policy_id),
   CONSTRAINT ck_bns_paper_run_status CHECK (status IN ('ACTIVE', 'ARCHIVED')),
   CONSTRAINT ck_bns_paper_run_cash_availability_policy CHECK (cash_availability_policy IN ('SETTLED_ONLY'))
 );
@@ -973,6 +1108,7 @@ COMMENT ON COLUMN bns_paper_run.status IS 'ACTIVE / ARCHIVED.';
 COMMENT ON COLUMN bns_paper_run.started_at IS 'Simulation clock start.';
 COMMENT ON COLUMN bns_paper_run.ended_at IS 'Archived time.';
 COMMENT ON COLUMN bns_paper_run.cash_availability_policy IS 'Cash policy of this simulation. SETTLED_ONLY: unsettled sale proceeds never fund buys or withdrawals.';
+COMMENT ON COLUMN bns_paper_run.simulation_policy_id IS 'Simulator rules this run follows (starting cash, limits, matching, settlement time); rules_version repeats its version_code.';
 COMMENT ON COLUMN bns_paper_run.created_at IS 'UTC creation timestamp.';
 CREATE TABLE bns_paper_cash_account (
   cash_account_id NUMBER GENERATED BY DEFAULT ON NULL AS IDENTITY (START WITH 1001),
@@ -1386,6 +1522,7 @@ CREATE TABLE bns_trade_settlement (
   status VARCHAR2(24) NOT NULL,
   settled_at TIMESTAMP,
   settlement_journal_id NUMBER,
+  due_at TIMESTAMP NOT NULL,
   created_at TIMESTAMP DEFAULT SYS_EXTRACT_UTC(SYSTIMESTAMP) NOT NULL,
   CONSTRAINT pk_bns_trade_settlement PRIMARY KEY (trade_settlement_id),
   CONSTRAINT uq_bns_trade_settlement_fill_id UNIQUE (fill_id),
@@ -1394,7 +1531,8 @@ CREATE TABLE bns_trade_settlement (
   CONSTRAINT fk_bns_trade_settlement_due_session FOREIGN KEY (due_session_id) REFERENCES bns_trading_session (session_id),
   CONSTRAINT fk_bns_trade_settlement_settlement_journal FOREIGN KEY (settlement_journal_id) REFERENCES bns_ledger_journal (journal_id),
   CONSTRAINT ck_bns_trade_settlement_status CHECK (status IN ('PENDING', 'SETTLED', 'FAILED')),
-  CONSTRAINT ck_bns_trade_settlement_settled CHECK ((status = 'SETTLED' AND settled_at IS NOT NULL AND settlement_journal_id IS NOT NULL) OR status <> 'SETTLED')
+  CONSTRAINT ck_bns_trade_settlement_settled CHECK ((status = 'SETTLED' AND settled_at IS NOT NULL AND settlement_journal_id IS NOT NULL) OR status <> 'SETTLED'),
+  CONSTRAINT ck_bns_trade_settlement_due CHECK (status <> 'SETTLED' OR settled_at >= due_at)
 );
 COMMENT ON TABLE bns_trade_settlement IS 'Settlement obligation per fill in the initial simulation.';
 COMMENT ON COLUMN bns_trade_settlement.trade_settlement_id IS 'Primary key (identity, starts at 1001; seed rows use explicit ids below 1000).';
@@ -1403,6 +1541,7 @@ COMMENT ON COLUMN bns_trade_settlement.due_session_id IS 'Expected settlement bu
 COMMENT ON COLUMN bns_trade_settlement.status IS 'PENDING / SETTLED / FAILED.';
 COMMENT ON COLUMN bns_trade_settlement.settled_at IS 'Actual settlement time.';
 COMMENT ON COLUMN bns_trade_settlement.settlement_journal_id IS 'Paper settlement journal.';
+COMMENT ON COLUMN bns_trade_settlement.due_at IS 'UTC time the settlement worker may post it: the due trading day at the run policy settlement time (08:00 WIB under SIM-RULES-1.2).';
 COMMENT ON COLUMN bns_trade_settlement.created_at IS 'UTC creation timestamp.';
 
 -- ───────── Generated documents ─────────
@@ -2289,10 +2428,21 @@ CREATE TABLE bns_outbox_event (
   available_at TIMESTAMP NOT NULL,
   published_at TIMESTAMP,
   attempt_count NUMBER(10) NOT NULL,
+  status VARCHAR2(12) DEFAULT 'PENDING' NOT NULL,
+  payload_version NUMBER(10) DEFAULT 1 NOT NULL,
+  claimed_by VARCHAR2(120),
+  claim_version NUMBER(19) DEFAULT 0 NOT NULL,
+  lease_expires_at TIMESTAMP,
+  last_attempt_at TIMESTAMP,
+  last_error_code VARCHAR2(40),
   created_at TIMESTAMP DEFAULT SYS_EXTRACT_UTC(SYSTIMESTAMP) NOT NULL,
   CONSTRAINT pk_bns_outbox_event PRIMARY KEY (outbox_event_id),
   CONSTRAINT uq_bns_outbox_event_dedupe_key UNIQUE (dedupe_key),
-  CONSTRAINT ck_bns_outbox_event_payload_json CHECK (payload IS JSON)
+  CONSTRAINT ck_bns_outbox_event_payload_json CHECK (payload IS JSON),
+  CONSTRAINT ck_bns_outbox_event_status CHECK (status IN ('PENDING', 'PROCESSING', 'RETRY', 'PUBLISHED', 'DEAD')),
+  CONSTRAINT ck_bns_outbox_event_claim CHECK ((status = 'PROCESSING' AND claimed_by IS NOT NULL AND lease_expires_at IS NOT NULL) OR (status <> 'PROCESSING' AND claimed_by IS NULL AND lease_expires_at IS NULL)),
+  CONSTRAINT ck_bns_outbox_event_published CHECK ((status = 'PUBLISHED' AND published_at IS NOT NULL) OR (status <> 'PUBLISHED' AND published_at IS NULL)),
+  CONSTRAINT ck_bns_outbox_event_attempts CHECK (attempt_count >= 0)
 );
 COMMENT ON TABLE bns_outbox_event IS 'Transactional event outbox for reliable async processing.';
 COMMENT ON COLUMN bns_outbox_event.outbox_event_id IS 'Primary key (identity, starts at 1001; seed rows use explicit ids below 1000).';
@@ -2304,7 +2454,56 @@ COMMENT ON COLUMN bns_outbox_event.payload IS 'Minimal event payload.';
 COMMENT ON COLUMN bns_outbox_event.available_at IS 'Earliest processing time.';
 COMMENT ON COLUMN bns_outbox_event.published_at IS 'Successful handoff.';
 COMMENT ON COLUMN bns_outbox_event.attempt_count IS 'Delivery attempts.';
+COMMENT ON COLUMN bns_outbox_event.status IS 'PENDING = waiting; PROCESSING = claimed by a worker; RETRY = failed, tried again from available_at; PUBLISHED = handled; DEAD = retries exhausted, needs an operator.';
+COMMENT ON COLUMN bns_outbox_event.payload_version IS 'Schema version of payload.';
+COMMENT ON COLUMN bns_outbox_event.claimed_by IS 'Worker instance that holds the current claim.';
+COMMENT ON COLUMN bns_outbox_event.claim_version IS 'Fencing counter, increased on every claim; completing the event must match it.';
+COMMENT ON COLUMN bns_outbox_event.lease_expires_at IS 'End of the claim; after it another worker may take the event.';
+COMMENT ON COLUMN bns_outbox_event.last_attempt_at IS 'Time of the latest processing attempt.';
+COMMENT ON COLUMN bns_outbox_event.last_error_code IS 'Safe error category of the latest failure (never a provider response body).';
 COMMENT ON COLUMN bns_outbox_event.created_at IS 'UTC creation timestamp.';
+CREATE TABLE bns_api_idempotency (
+  api_idempotency_id NUMBER GENERATED BY DEFAULT ON NULL AS IDENTITY (START WITH 1001),
+  user_id NUMBER NOT NULL,
+  operation_code VARCHAR2(24) NOT NULL,
+  idempotency_key VARCHAR2(120) NOT NULL,
+  request_hash VARCHAR2(64) NOT NULL,
+  account_id NUMBER,
+  paper_run_id NUMBER,
+  outcome VARCHAR2(12) NOT NULL,
+  http_status NUMBER(3) NOT NULL,
+  response_body VARCHAR2(4000) NOT NULL,
+  resource_type VARCHAR2(40),
+  resource_key VARCHAR2(120),
+  completed_at TIMESTAMP NOT NULL,
+  created_at TIMESTAMP DEFAULT SYS_EXTRACT_UTC(SYSTIMESTAMP) NOT NULL,
+  CONSTRAINT pk_bns_api_idempotency PRIMARY KEY (api_idempotency_id),
+  CONSTRAINT uq_bns_api_idempotency_user_id_operation_code_idempotency_key UNIQUE (user_id, operation_code, idempotency_key),
+  CONSTRAINT fk_bns_api_idempotency_user FOREIGN KEY (user_id) REFERENCES bns_app_users (user_id),
+  CONSTRAINT fk_bns_api_idempotency_account FOREIGN KEY (account_id) REFERENCES bns_investment_account (account_id),
+  CONSTRAINT fk_bns_api_idempotency_paper_run FOREIGN KEY (paper_run_id) REFERENCES bns_paper_run (paper_run_id),
+  CONSTRAINT ck_bns_api_idempotency_operation_code CHECK (operation_code IN ('PLACE_ORDER', 'CANCEL_ORDER', 'TOP_UP', 'WITHDRAW', 'RESET_RUN', 'OPEN_ACCOUNT')),
+  CONSTRAINT ck_bns_api_idempotency_request_hash CHECK (LENGTH(request_hash) = 64),
+  CONSTRAINT ck_bns_api_idempotency_outcome CHECK (outcome IN ('COMPLETED', 'REJECTED')),
+  CONSTRAINT ck_bns_api_idempotency_http_status CHECK (http_status BETWEEN 200 AND 599),
+  CONSTRAINT ck_bns_api_idempotency_response_body_json CHECK (response_body IS JSON),
+  CONSTRAINT ck_bns_api_idempotency_status_match CHECK ((outcome = 'COMPLETED' AND http_status < 400) OR (outcome = 'REJECTED' AND http_status >= 400))
+);
+COMMENT ON TABLE bns_api_idempotency IS 'Stored outcome of one financial API request, so a retry with the same Idempotency-Key replays the result instead of repeating the action.';
+COMMENT ON COLUMN bns_api_idempotency.api_idempotency_id IS 'Primary key (identity, starts at 1001; seed rows use explicit ids below 1000).';
+COMMENT ON COLUMN bns_api_idempotency.user_id IS 'Authenticated user who sent the request.';
+COMMENT ON COLUMN bns_api_idempotency.operation_code IS 'Kind of request.';
+COMMENT ON COLUMN bns_api_idempotency.idempotency_key IS 'Client-generated UUID from the Idempotency-Key header; reused only when retrying the same intent.';
+COMMENT ON COLUMN bns_api_idempotency.request_hash IS 'SHA-256 (hex) of the canonical request: API version, route, account, run and normalised body.';
+COMMENT ON COLUMN bns_api_idempotency.account_id IS 'Account the request acted on.';
+COMMENT ON COLUMN bns_api_idempotency.paper_run_id IS 'Simulation run the request acted on.';
+COMMENT ON COLUMN bns_api_idempotency.outcome IS 'COMPLETED = the action committed; REJECTED = a known business rejection (for example INSUFFICIENT_BUYING_POWER).';
+COMMENT ON COLUMN bns_api_idempotency.http_status IS 'HTTP status returned the first time.';
+COMMENT ON COLUMN bns_api_idempotency.response_body IS 'Sanitised response returned the first time (validated JSON).';
+COMMENT ON COLUMN bns_api_idempotency.resource_type IS 'Kind of record created or changed (for example trade_order).';
+COMMENT ON COLUMN bns_api_idempotency.resource_key IS 'Key of that record (for example the client order key).';
+COMMENT ON COLUMN bns_api_idempotency.completed_at IS 'When the outcome was committed.';
+COMMENT ON COLUMN bns_api_idempotency.created_at IS 'UTC creation timestamp.';
 CREATE TABLE bns_incident (
   incident_id NUMBER GENERATED BY DEFAULT ON NULL AS IDENTITY (START WITH 1001),
   incident_number VARCHAR2(30) NOT NULL,
@@ -3115,4 +3314,6 @@ ALTER TABLE bns_community_post ADD CONSTRAINT fk_bns_community_post_current_rev 
 
 -- 4. Unique bersyarat (partial unique): hanya baris yang memenuhi syarat yang diperiksa
 CREATE UNIQUE INDEX ux_bns_user_role_active ON bns_user_role (CASE WHEN revoked_at IS NULL THEN user_id END, CASE WHEN revoked_at IS NULL THEN role_id END);
+CREATE UNIQUE INDEX ux_bns_refresh_token_active ON bns_refresh_token (CASE WHEN status = 'ACTIVE' THEN auth_session_id END);
+CREATE UNIQUE INDEX ux_bns_simulation_policy_active ON bns_simulation_policy (CASE WHEN status = 'ACTIVE' THEN status END);
 CREATE UNIQUE INDEX ux_bns_paper_run_active ON bns_paper_run (CASE WHEN status = 'ACTIVE' THEN account_id END);

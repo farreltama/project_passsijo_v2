@@ -1,0 +1,92 @@
+/**
+ * Builds the Express application. It does NOT start listening; server.js does that.
+ * Keeping the two apart lets tests create the app without opening a port or a database pool.
+ *
+ * Middleware order (from the developer guide):
+ *  1. request id               every request gets an id
+ *  2. request logger           one log line when the request ends
+ *  3. security headers, CORS   helmet + exact origin allow-list
+ *  4. body parsing             JSON only, size-limited
+ *  5. public routes            health checks, API docs, register/login/refresh
+ *  6. protected routes         each route adds `authenticate` (and staff checks) itself
+ *  7. 404 for unknown routes
+ *  8. the error handler, last
+ */
+import { readFileSync } from 'node:fs';
+import cors from 'cors';
+import express from 'express';
+import helmet from 'helmet';
+import swaggerUi from 'swagger-ui-express';
+import YAML from 'yaml';
+
+import { authenticate as createAuthenticate } from './middleware/authenticate.js';
+import { errorHandler } from './middleware/errorHandler.js';
+import { routeNotFound } from './middleware/notFound.js';
+import { requestId } from './middleware/requestId.js';
+import { requestLogger } from './middleware/requestLogger.js';
+import { requireJson } from './middleware/requireJson.js';
+import { createAccountsController } from './modules/accounts/accounts.controller.js';
+import { createAccountsRouter } from './modules/accounts/accounts.routes.js';
+import { createHealthRouter } from './modules/health/health.routes.js';
+import { createAuthController } from './modules/identity/auth.controller.js';
+import { createAuthRouter } from './modules/identity/auth.routes.js';
+import { createMarketController } from './modules/market/market.controller.js';
+import { createMarketRouter } from './modules/market/market.routes.js';
+import { createServiceControlsRouter } from './modules/ops/serviceControls.routes.js';
+
+const OPENAPI_PATH = new URL('../docs/openapi.yaml', import.meta.url);
+
+/**
+ * @param {object} deps
+ * @param {object} deps.config     result of loadConfig()
+ * @param {object} deps.logger
+ * @param {object} deps.db         database helpers (used by /health/ready)
+ * @param {object} deps.readiness  from createReadiness()
+ * @param {object} deps.services   result of createServices()
+ */
+export function createApp({ config, logger, db, readiness, services }) {
+  const app = express();
+  app.disable('x-powered-by');
+  app.set('trust proxy', config.http.trustProxy);
+
+  // 1-2. Request id and request log
+  app.use(requestId());
+  app.use(requestLogger(logger));
+
+  // 3. Security headers and CORS (preflight OPTIONS requests are answered here without a token)
+  app.use(helmet());
+  app.use(cors({ origin: config.http.corsOrigins, credentials: true, exposedHeaders: ['X-Request-Id', 'Retry-After'] }));
+
+  // 4. Body parsing
+  app.use(requireJson());
+  app.use(express.json({ limit: config.http.jsonBodyLimit, type: 'application/json' }));
+
+  // 5. Public routes
+  app.use(createHealthRouter({ readiness, db }));
+  if (config.http.docsEnabled) {
+    const openapi = YAML.parse(readFileSync(OPENAPI_PATH, 'utf8'));
+    app.get('/docs/openapi.json', (_req, res) => res.json(openapi));
+    app.use('/docs', swaggerUi.serve, swaggerUi.setup(openapi));
+  }
+
+  // 6. Business API under /api/v1
+  const authenticate = createAuthenticate({ tokens: services.tokens, authService: services.auth });
+  const api = express.Router();
+  api.use(createAuthRouter({ controller: createAuthController({ authService: services.auth, config }), authenticate, config }));
+  api.use(createAccountsRouter({ controller: createAccountsController({ accountsService: services.accounts }), authenticate }));
+  api.use(createMarketRouter({ controller: createMarketController({ marketService: services.market }), authenticate }));
+  api.use(
+    createServiceControlsRouter({
+      serviceControlsService: services.serviceControls,
+      authService: services.auth,
+      authenticate,
+      config,
+    }),
+  );
+  app.use('/api/v1', api);
+
+  // 7-8. Unknown routes, then errors
+  app.use(routeNotFound());
+  app.use(errorHandler(logger));
+  return app;
+}

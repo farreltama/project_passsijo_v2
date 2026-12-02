@@ -7,6 +7,8 @@
   "device",
   "device_verification",
   "user_preference",
+  "auth_session",
+  "refresh_token",
   "consent_policy",
   "consent_event",
   "venue",
@@ -33,6 +35,7 @@
   "financial_metric_definition",
   "dividend_event",
   "investment_account",
+  "simulation_policy",
   "paper_run",
   "paper_cash_account",
   "ledger_account",
@@ -86,6 +89,7 @@
   "notification_delivery",
   "audit_event",
   "outbox_event",
+  "api_idempotency",
   "incident",
   "incident_event",
   "analytics_bucket",
@@ -130,7 +134,7 @@
    "Username login unik",
    "ORA-00001",
    "uq_bns_app_users_username",
-   "INSERT INTO bns_app_users (username, password_hash, role, status) VALUES ('sim.budi', 'HASH-SIMULASI-BUKAN-PASSWORD', 'CUSTOMER', 'ACTIVE')"
+   "INSERT INTO bns_app_users (username, role, status) VALUES ('sim.budi', 'CUSTOMER', 'ACTIVE')"
   ],
   [
    "Order harus milik akun yang ada",
@@ -191,6 +195,12 @@
    "ORA-01400",
    null,
    "INSERT INTO bns_app_users (username, role, status) VALUES (NULL, 'CUSTOMER', 'ACTIVE')"
+  ],
+  [
+   "Password hanya boleh disimpan sebagai hash bcrypt, bukan teks biasa",
+   "ORA-02290",
+   "ck_bns_app_users_password_hash",
+   "UPDATE bns_app_users SET password_hash = 'rahasia123' WHERE user_id = 1"
   ]
  ]
 }

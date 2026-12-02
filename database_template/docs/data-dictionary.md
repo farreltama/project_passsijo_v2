@@ -2,7 +2,7 @@
 
 Lab 21 · dibuat otomatis dari satu definisi skema (`tools/schema_v11.json`), sama dengan `db/01-ddl.sql`, `docs/erd.drawio.png` dan PDF ERD v1.1. Jangan edit tabel di file ini secara manual: ubah `tools/changes_v11.py`, lalu jalankan ulang generator (lihat README).
 
-Group: `BIONS · awalan BNS_` · Tanggal: `30 November 2026` · ERD: `BIONS ERD v1.1` · 112 tabel · 202 foreign key
+Group: `BIONS · awalan BNS_` · Tanggal: `2026-12-02` · ERD: `BIONS ERD v1.1` · 116 tabel · 211 foreign key
 
 `cek-erd.mjs` (lab sesi 21) membaca file ini: judul bagian tetap berbentuk ``## Tabel: `NAMA_TABEL` `` (sama dengan judul tabel di ERD) dan nama kolom tabel markdown tidak diubah.
 
@@ -31,17 +31,20 @@ Domain: Identity & access · Tahap: MVP · Status v1.1: v1.0 (changed)
 | --- | --- | --- | --- | --- | --- |
 | `user_id` | `NUMBER` | YA | PK | IDENTITY (mulai 1001) | 1 |
 | `username` | `VARCHAR2(50)` | YA | UQ |  | 'sim.budi' |
-| `password_hash` | `VARCHAR2(200)` | TIDAK |  |  | 'HASH-SIMULASI-BUKAN-PASSWORD' |
+| `password_hash` | `VARCHAR2(200)` | TIDAK | CK: password_hash IS NULL OR (LENGTH(password_hash) = 60 AND SUBSTR(password_hash, 1, 4) IN ('$2a$', '$2b$', '$2y$')) |  | 'SIM-CONTOH' |
 | `role` | `VARCHAR2(20)` | YA | CK: role IN ('CUSTOMER', 'STAFF', 'SYSTEM') |  | 'CUSTOMER' |
 | `status` | `VARCHAR2(24)` | YA | CK: status IN ('ACTIVE', 'SUSPENDED', 'CLOSED') | 'ACTIVE' | 'ACTIVE' |
 | `email_normalized` | `VARCHAR2(400)` | TIDAK | UQ |  | 'budi.sim@example.com' |
 | `email_verified_at` | `TIMESTAMP` | TIDAK |  |  | TIMESTAMP '2026-02-20 03:00:00' |
 | `closed_at` | `TIMESTAMP` | TIDAK |  |  | TIMESTAMP '2025-12-01 02:00:00' |
+| `failed_login_count` | `NUMBER(10)` | YA | CK: failed_login_count >= 0 | 0 | 1 |
+| `locked_until` | `TIMESTAMP` | TIDAK |  |  | TIMESTAMP '2026-03-09 02:00:00' |
+| `password_changed_at` | `TIMESTAMP` | TIDAK |  |  | TIMESTAMP '2026-03-09 02:00:00' |
 | `created_at` | `TIMESTAMP` | YA |  | SYS_EXTRACT_UTC(SYSTIMESTAMP) | 2026-03-02 09:00:00 (otomatis) |
 
-Relasi dari tabel ini: `BNS_APP_USERS 1:N BNS_AUTH_IDENTITY` lewat kolom `user_id`; `BNS_APP_USERS 1:N BNS_USER_ROLE` lewat kolom `user_id`; `BNS_APP_USERS 1:N BNS_USER_ROLE` lewat kolom `granted_by_user_id`; `BNS_APP_USERS 1:N BNS_DEVICE` lewat kolom `user_id`; `BNS_APP_USERS 1:N BNS_DEVICE_VERIFICATION` lewat kolom `user_id`; `BNS_APP_USERS 1:0..1 BNS_USER_PREFERENCE` lewat kolom `user_id`; `BNS_APP_USERS 1:N BNS_CONSENT_EVENT` lewat kolom `user_id`; `BNS_APP_USERS 1:N BNS_ACCOUNT_APPLICATION` lewat kolom `user_id`; `BNS_APP_USERS 1:N BNS_APPLICATION_EVENT` lewat kolom `actor_user_id`; `BNS_APP_USERS 1:N BNS_RISK_ASSESSMENT` lewat kolom `user_id`; `BNS_APP_USERS 1:N BNS_WATCHLIST` lewat kolom `user_id`; `BNS_APP_USERS 1:N BNS_INVESTMENT_ACCOUNT` lewat kolom `user_id`; `BNS_APP_USERS 1:0..1 BNS_PUBLIC_PROFILE` lewat kolom `user_id`; `BNS_APP_USERS 1:N BNS_PUBLIC_PROFILE` lewat kolom `badge_verified_by_user_id`; `BNS_APP_USERS 1:N BNS_POST_REVISION` lewat kolom `edited_by_user_id`; `BNS_APP_USERS 1:N BNS_POST_BOOKMARK` lewat kolom `user_id`; `BNS_APP_USERS 1:N BNS_TOPIC_FOLLOW` lewat kolom `user_id`; `BNS_APP_USERS 1:N BNS_CONTENT_REPORT` lewat kolom `reporter_user_id`; `BNS_APP_USERS 1:N BNS_MODERATION_ACTION` lewat kolom `moderator_user_id`; `BNS_APP_USERS 1:N BNS_USER_RESTRICTION_EVENT` lewat kolom `subject_user_id`; `BNS_APP_USERS 1:N BNS_USER_RESTRICTION_EVENT` lewat kolom `actor_user_id`; `BNS_APP_USERS 1:N BNS_DOCUMENT_VERSION` lewat kolom `approved_by_user_id`; `BNS_APP_USERS 1:N BNS_RESEARCH_ACCESS_GRANT` lewat kolom `user_id`; `BNS_APP_USERS 1:N BNS_RESEARCH_AUTHOR` lewat kolom `user_id`; `BNS_APP_USERS 1:N BNS_RESEARCH_WORKFLOW_EVENT` lewat kolom `actor_user_id`; `BNS_APP_USERS 1:N BNS_AI_CONVERSATION` lewat kolom `user_id`; `BNS_APP_USERS 1:N BNS_AI_FEEDBACK` lewat kolom `user_id`; `BNS_APP_USERS 1:N BNS_AI_FEEDBACK_REVIEW` lewat kolom `reviewer_user_id`; `BNS_APP_USERS 1:N BNS_AI_CAPABILITY_EVENT` lewat kolom `actor_user_id`; `BNS_APP_USERS 1:N BNS_NOTIFICATION_PREFERENCE` lewat kolom `user_id`; `BNS_APP_USERS 1:N BNS_NOTIFICATION` lewat kolom `user_id`; `BNS_APP_USERS 1:N BNS_SUPPORT_CASE` lewat kolom `user_id`; `BNS_APP_USERS 1:N BNS_SUPPORT_CASE` lewat kolom `assigned_user_id`; `BNS_APP_USERS 1:N BNS_SUPPORT_MESSAGE` lewat kolom `author_user_id`; `BNS_APP_USERS 1:N BNS_AUDIT_EVENT` lewat kolom `actor_user_id`; `BNS_APP_USERS 1:N BNS_SERVICE_CONTROL_EVENT` lewat kolom `actor_user_id`; `BNS_APP_USERS 1:N BNS_INCIDENT` lewat kolom `owner_user_id`; `BNS_APP_USERS 1:N BNS_INCIDENT_EVENT` lewat kolom `actor_user_id`; `BNS_APP_USERS 1:N BNS_EXTERNAL_ACCOUNT_LINK` lewat kolom `user_id`; `BNS_APP_USERS 1:N BNS_RECONCILIATION_ISSUE` lewat kolom `resolved_by_user_id`
+Relasi dari tabel ini: `BNS_APP_USERS 1:N BNS_AUTH_IDENTITY` lewat kolom `user_id`; `BNS_APP_USERS 1:N BNS_USER_ROLE` lewat kolom `user_id`; `BNS_APP_USERS 1:N BNS_USER_ROLE` lewat kolom `granted_by_user_id`; `BNS_APP_USERS 1:N BNS_DEVICE` lewat kolom `user_id`; `BNS_APP_USERS 1:N BNS_DEVICE_VERIFICATION` lewat kolom `user_id`; `BNS_APP_USERS 1:0..1 BNS_USER_PREFERENCE` lewat kolom `user_id`; `BNS_APP_USERS 1:N BNS_AUTH_SESSION` lewat kolom `user_id`; `BNS_APP_USERS 1:N BNS_CONSENT_EVENT` lewat kolom `user_id`; `BNS_APP_USERS 1:N BNS_ACCOUNT_APPLICATION` lewat kolom `user_id`; `BNS_APP_USERS 1:N BNS_APPLICATION_EVENT` lewat kolom `actor_user_id`; `BNS_APP_USERS 1:N BNS_RISK_ASSESSMENT` lewat kolom `user_id`; `BNS_APP_USERS 1:N BNS_WATCHLIST` lewat kolom `user_id`; `BNS_APP_USERS 1:N BNS_INVESTMENT_ACCOUNT` lewat kolom `user_id`; `BNS_APP_USERS 1:0..1 BNS_PUBLIC_PROFILE` lewat kolom `user_id`; `BNS_APP_USERS 1:N BNS_PUBLIC_PROFILE` lewat kolom `badge_verified_by_user_id`; `BNS_APP_USERS 1:N BNS_POST_REVISION` lewat kolom `edited_by_user_id`; `BNS_APP_USERS 1:N BNS_POST_BOOKMARK` lewat kolom `user_id`; `BNS_APP_USERS 1:N BNS_TOPIC_FOLLOW` lewat kolom `user_id`; `BNS_APP_USERS 1:N BNS_CONTENT_REPORT` lewat kolom `reporter_user_id`; `BNS_APP_USERS 1:N BNS_MODERATION_ACTION` lewat kolom `moderator_user_id`; `BNS_APP_USERS 1:N BNS_USER_RESTRICTION_EVENT` lewat kolom `subject_user_id`; `BNS_APP_USERS 1:N BNS_USER_RESTRICTION_EVENT` lewat kolom `actor_user_id`; `BNS_APP_USERS 1:N BNS_DOCUMENT_VERSION` lewat kolom `approved_by_user_id`; `BNS_APP_USERS 1:N BNS_RESEARCH_ACCESS_GRANT` lewat kolom `user_id`; `BNS_APP_USERS 1:N BNS_RESEARCH_AUTHOR` lewat kolom `user_id`; `BNS_APP_USERS 1:N BNS_RESEARCH_WORKFLOW_EVENT` lewat kolom `actor_user_id`; `BNS_APP_USERS 1:N BNS_AI_CONVERSATION` lewat kolom `user_id`; `BNS_APP_USERS 1:N BNS_AI_FEEDBACK` lewat kolom `user_id`; `BNS_APP_USERS 1:N BNS_AI_FEEDBACK_REVIEW` lewat kolom `reviewer_user_id`; `BNS_APP_USERS 1:N BNS_AI_CAPABILITY_EVENT` lewat kolom `actor_user_id`; `BNS_APP_USERS 1:N BNS_NOTIFICATION_PREFERENCE` lewat kolom `user_id`; `BNS_APP_USERS 1:N BNS_NOTIFICATION` lewat kolom `user_id`; `BNS_APP_USERS 1:N BNS_SUPPORT_CASE` lewat kolom `user_id`; `BNS_APP_USERS 1:N BNS_SUPPORT_CASE` lewat kolom `assigned_user_id`; `BNS_APP_USERS 1:N BNS_SUPPORT_MESSAGE` lewat kolom `author_user_id`; `BNS_APP_USERS 1:N BNS_AUDIT_EVENT` lewat kolom `actor_user_id`; `BNS_APP_USERS 1:N BNS_API_IDEMPOTENCY` lewat kolom `user_id`; `BNS_APP_USERS 1:N BNS_SERVICE_CONTROL_EVENT` lewat kolom `actor_user_id`; `BNS_APP_USERS 1:N BNS_INCIDENT` lewat kolom `owner_user_id`; `BNS_APP_USERS 1:N BNS_INCIDENT_EVENT` lewat kolom `actor_user_id`; `BNS_APP_USERS 1:N BNS_EXTERNAL_ACCOUNT_LINK` lewat kolom `user_id`; `BNS_APP_USERS 1:N BNS_RECONCILIATION_ISSUE` lewat kolom `resolved_by_user_id`
 
-Aturan integritas: Financial and audit records survive account closure under the approved retention schedule. Public profiles expose no private account identifiers. role decides which surface a user may sign in to; it never grants staff duties by itself. password_hash exists only for the simulated lab login and stores no real credential.
+Aturan integritas: Financial and audit records survive account closure under the approved retention schedule. Public profiles expose no private account identifiers. role decides which surface a user may sign in to; it never grants staff duties by itself. password_hash may only hold a bcrypt hash (enforced by CHECK); plaintext passwords, OTPs and tokens are never stored. Sign-in sessions live in auth_session and refresh tokens in refresh_token.
 
 ## Tabel: `BNS_AUTH_IDENTITY`
 
@@ -60,7 +63,7 @@ Domain: Identity & access · Tahap: MVP · Status v1.1: v1.0
 
 Aturan tingkat tabel: `UQ (issuer, subject)`
 
-Relasi dari tabel ini: tidak menjadi parent; child dari `BNS_APP_USERS` lewat `user_id`
+Relasi dari tabel ini: `BNS_AUTH_IDENTITY 1:N BNS_AUTH_SESSION` lewat kolom `auth_identity_id`
 
 Aturan integritas: UNIQUE(issuer, subject). Store no plaintext password, access token, or refresh token.
 
@@ -123,7 +126,7 @@ Domain: Identity & access · Tahap: MVP · Status v1.1: v1.0 (changed)
 
 Aturan tingkat tabel: `UQ (user_id, device_key_hash)`
 
-Relasi dari tabel ini: `BNS_DEVICE 1:N BNS_DEVICE_VERIFICATION` lewat kolom `device_id`
+Relasi dari tabel ini: `BNS_DEVICE 1:N BNS_DEVICE_VERIFICATION` lewat kolom `device_id`; `BNS_DEVICE 1:N BNS_AUTH_SESSION` lewat kolom `device_id`
 
 Aturan integritas: UNIQUE(user_id, device_key_hash). Device trust is not a substitute for authentication.
 
@@ -173,6 +176,60 @@ Domain: Identity & access · Tahap: MVP · Status v1.1: v1.1 (new)
 Relasi dari tabel ini: tidak menjadi parent; child dari `BNS_APP_USERS` lewat `user_id`
 
 Aturan integritas: One row per user. Supported languages and text-scale bounds validated.
+
+## Tabel: `BNS_AUTH_SESSION`
+
+Fungsi tabel (satu kalimat): `Server-side sign-in session; the JWT sid claim points here so logout and revocation take effect immediately.`
+
+Domain: Identity & access · Tahap: MVP · Status v1.1: v1.1 (new)
+
+| Kolom | Tipe Oracle | Wajib diisi? | Constraint | Default | Contoh nilai |
+| --- | --- | --- | --- | --- | --- |
+| `auth_session_id` | `NUMBER` | YA | PK | IDENTITY (mulai 1001) | 1 |
+| `user_id` | `NUMBER` | YA | FK -> BNS_APP_USERS.user_id |  | 1 |
+| `auth_method` | `VARCHAR2(20)` | YA | CK: auth_method IN ('PASSWORD', 'IDENTITY_PROVIDER') |  | 'IDENTITY_PROVIDER' |
+| `auth_identity_id` | `NUMBER` | TIDAK | FK -> BNS_AUTH_IDENTITY.auth_identity_id |  | 1 |
+| `device_id` | `NUMBER` | TIDAK | FK -> BNS_DEVICE.device_id |  | 2 |
+| `client_type` | `VARCHAR2(8)` | YA | CK: client_type IN ('WEB', 'MOBILE') |  | 'MOBILE' |
+| `status` | `VARCHAR2(12)` | YA | CK: status IN ('ACTIVE', 'REVOKED', 'EXPIRED') | 'ACTIVE' | 'ACTIVE' |
+| `issued_at` | `TIMESTAMP` | YA |  |  | TIMESTAMP '2026-03-06 01:12:00' |
+| `expires_at` | `TIMESTAMP` | YA |  |  | TIMESTAMP '2026-03-13 01:12:00' |
+| `last_seen_at` | `TIMESTAMP` | TIDAK |  |  | TIMESTAMP '2026-03-06 03:00:05' |
+| `mfa_verified_at` | `TIMESTAMP` | TIDAK |  |  | TIMESTAMP '2026-03-06 01:11:30' |
+| `revoked_at` | `TIMESTAMP` | TIDAK |  |  | TIMESTAMP '2026-03-05 12:30:00' |
+| `revoke_reason` | `VARCHAR2(20)` | TIDAK | CK: revoke_reason IN ('LOGOUT', 'LOGOUT_ALL', 'ADMIN_REVOKED', 'REFRESH_REUSE', 'PASSWORD_CHANGED', 'ACCOUNT_DISABLED') |  | 'LOGOUT' |
+| `created_at` | `TIMESTAMP` | YA |  | SYS_EXTRACT_UTC(SYSTIMESTAMP) | 2026-03-02 09:00:00 (otomatis) |
+
+Aturan tingkat tabel: `CK ck_bns_auth_session_window: expires_at > issued_at`; `CK ck_bns_auth_session_revoked: (status = 'REVOKED' AND revoked_at IS NOT NULL AND revoke_reason IS NOT NULL) OR (status <> 'REVOKED' AND revoked_at IS NULL AND revoke_reason IS NULL)`; `CK ck_bns_auth_session_method: (auth_method = 'IDENTITY_PROVIDER' AND auth_identity_id IS NOT NULL) OR (auth_method = 'PASSWORD' AND auth_identity_id IS NULL)`
+
+Relasi dari tabel ini: `BNS_AUTH_SESSION 1:N BNS_REFRESH_TOKEN` lewat kolom `auth_session_id`
+
+Aturan integritas: Every protected request checks status = ACTIVE and expires_at > now, not only the JWT signature. Logout revokes the session and all its refresh tokens in one transaction. auth_identity and device must belong to user_id. No token values are stored.
+
+## Tabel: `BNS_REFRESH_TOKEN`
+
+Fungsi tabel (satu kalimat): `One opaque refresh token of a session, stored only as a hash and replaced on every use.`
+
+Domain: Identity & access · Tahap: MVP · Status v1.1: v1.1 (new)
+
+| Kolom | Tipe Oracle | Wajib diisi? | Constraint | Default | Contoh nilai |
+| --- | --- | --- | --- | --- | --- |
+| `refresh_token_id` | `NUMBER` | YA | PK | IDENTITY (mulai 1001) | 1 |
+| `auth_session_id` | `NUMBER` | YA | FK -> BNS_AUTH_SESSION.auth_session_id |  | 1 |
+| `token_hash` | `VARCHAR2(64)` | YA | UQ, CK: LENGTH(token_hash) = 64 |  | '6652b8b411eee8cc2595d4e2803e69af2e41e8736e9af402c6d41e0eb5179ad9' |
+| `parent_token_id` | `NUMBER` | TIDAK | FK -> BNS_REFRESH_TOKEN.refresh_token_id |  | 1 |
+| `status` | `VARCHAR2(12)` | YA | CK: status IN ('ACTIVE', 'ROTATED', 'REVOKED', 'EXPIRED') | 'ACTIVE' | 'ROTATED' |
+| `issued_at` | `TIMESTAMP` | YA |  |  | TIMESTAMP '2026-03-06 01:12:00' |
+| `expires_at` | `TIMESTAMP` | YA |  |  | TIMESTAMP '2026-03-13 01:12:00' |
+| `used_at` | `TIMESTAMP` | TIDAK |  |  | TIMESTAMP '2026-03-06 01:27:00' |
+| `revoked_at` | `TIMESTAMP` | TIDAK |  |  | TIMESTAMP '2026-03-05 12:30:00' |
+| `created_at` | `TIMESTAMP` | YA |  | SYS_EXTRACT_UTC(SYSTIMESTAMP) | 2026-03-02 09:00:00 (otomatis) |
+
+Aturan tingkat tabel: `CK ck_bns_refresh_token_window: expires_at > issued_at`; `CK ck_bns_refresh_token_not_self: parent_token_id IS NULL OR parent_token_id <> refresh_token_id`; `CK ck_bns_refresh_token_rotated: (status = 'ROTATED' AND used_at IS NOT NULL) OR (status <> 'ROTATED' AND used_at IS NULL)`; `CK ck_bns_refresh_token_revoked: (status = 'REVOKED' AND revoked_at IS NOT NULL) OR (status <> 'REVOKED' AND revoked_at IS NULL)`; `UQ bersyarat (auth_session_id) WHERE status = 'ACTIVE'`
+
+Relasi dari tabel ini: `BNS_REFRESH_TOKEN 1:N BNS_REFRESH_TOKEN` lewat kolom `parent_token_id`
+
+Aturan integritas: At most one ACTIVE token per session. Rotation marks the old token ROTATED and inserts its replacement in one transaction. Presenting a ROTATED or REVOKED token is reuse: revoke the whole session with REFRESH_REUSE.
 
 <!-- Domain: Consent & onboarding -->
 
@@ -310,7 +367,7 @@ Domain: Market reference · Tahap: MVP · Status v1.1: v1.0 (changed)
 | `code` | `VARCHAR2(16)` | YA | UQ |  | 'SIM-IDX' |
 | `name` | `VARCHAR2(200)` | YA |  |  | 'Bursa Simulasi BNS (SIM)' |
 | `time_zone` | `VARCHAR2(60)` | YA |  |  | 'Asia/Jakarta' |
-| `calendar_version` | `VARCHAR2(60)` | YA |  |  | 'DEMO-2026.11' |
+| `calendar_version` | `VARCHAR2(60)` | YA |  |  | 'DEMO-2026.12' |
 | `created_at` | `TIMESTAMP` | YA |  | SYS_EXTRACT_UTC(SYSTIMESTAMP) | 2026-03-02 09:00:00 (otomatis) |
 
 Relasi dari tabel ini: `BNS_VENUE 1:N BNS_TRADING_SESSION` lewat kolom `venue_id`; `BNS_VENUE 1:N BNS_INSTRUMENT` lewat kolom `venue_id`; `BNS_VENUE 1:N BNS_MARKET_INDEX` lewat kolom `venue_id`
@@ -900,9 +957,39 @@ Domain: Accounts & ledger · Tahap: MVP · Status v1.1: v1.0 (changed)
 | `label` | `VARCHAR2(80)` | YA |  |  | 'Akun Simulasi Budi' |
 | `created_at` | `TIMESTAMP` | YA |  | SYS_EXTRACT_UTC(SYSTIMESTAMP) | 2026-03-02 09:00:00 (otomatis) |
 
-Relasi dari tabel ini: `BNS_INVESTMENT_ACCOUNT 1:N BNS_ACCOUNT_APPLICATION` lewat kolom `account_id`; `BNS_INVESTMENT_ACCOUNT 1:N BNS_PAPER_RUN` lewat kolom `account_id`; `BNS_INVESTMENT_ACCOUNT 1:N BNS_TRADE_ORDER` lewat kolom `account_id`; `BNS_INVESTMENT_ACCOUNT 1:N BNS_GENERATED_DOCUMENT` lewat kolom `account_id`; `BNS_INVESTMENT_ACCOUNT 1:N BNS_AI_CONVERSATION` lewat kolom `account_id`; `BNS_INVESTMENT_ACCOUNT 1:N BNS_EXTERNAL_ACCOUNT_LINK` lewat kolom `investment_account_id`
+Relasi dari tabel ini: `BNS_INVESTMENT_ACCOUNT 1:N BNS_ACCOUNT_APPLICATION` lewat kolom `account_id`; `BNS_INVESTMENT_ACCOUNT 1:N BNS_PAPER_RUN` lewat kolom `account_id`; `BNS_INVESTMENT_ACCOUNT 1:N BNS_TRADE_ORDER` lewat kolom `account_id`; `BNS_INVESTMENT_ACCOUNT 1:N BNS_GENERATED_DOCUMENT` lewat kolom `account_id`; `BNS_INVESTMENT_ACCOUNT 1:N BNS_AI_CONVERSATION` lewat kolom `account_id`; `BNS_INVESTMENT_ACCOUNT 1:N BNS_API_IDEMPOTENCY` lewat kolom `account_id`; `BNS_INVESTMENT_ACCOUNT 1:N BNS_EXTERNAL_ACCOUNT_LINK` lewat kolom `investment_account_id`
 
 Aturan integritas: Initial deployment CHECK(mode = PAPER). Live accounts are introduced only in a separately authorized deployment. No joint ownership in v1. Account mode is immutable.
+
+## Tabel: `BNS_SIMULATION_POLICY`
+
+Fungsi tabel (satu kalimat): `Versioned simulator rules: starting cash, funding limits, synthetic prices, matching and settlement time.`
+
+Domain: Accounts & ledger · Tahap: MVP · Status v1.1: v1.1 (new)
+
+| Kolom | Tipe Oracle | Wajib diisi? | Constraint | Default | Contoh nilai |
+| --- | --- | --- | --- | --- | --- |
+| `simulation_policy_id` | `NUMBER` | YA | PK | IDENTITY (mulai 1001) | 1 |
+| `version_code` | `VARCHAR2(30)` | YA | UQ |  | 'SIM-RULES-1.0' |
+| `status` | `VARCHAR2(12)` | YA | CK: status IN ('DRAFT', 'ACTIVE', 'RETIRED') |  | 'RETIRED' |
+| `effective_from` | `TIMESTAMP` | YA |  |  | TIMESTAMP '2025-10-01 00:00:00' |
+| `starting_cash` | `NUMBER(15,2)` | YA | CK: starting_cash >= 0 |  | 0 |
+| `max_top_up_per_day` | `NUMBER(15,2)` | YA | CK: max_top_up_per_day > 0 |  | 100000000 |
+| `max_order_value` | `NUMBER(15,2)` | YA | CK: max_order_value > 0 |  | 1000000000 |
+| `settlement_local_minute` | `NUMBER(4)` | YA | CK: settlement_local_minute BETWEEN 0 AND 1439 |  | 1020 |
+| `quote_interval_seconds` | `NUMBER(10)` | YA | CK: quote_interval_seconds > 0 |  | 5 |
+| `max_quote_age_seconds` | `NUMBER(10)` | YA | CK: max_quote_age_seconds > 0 |  | 15 |
+| `min_lots_per_tick` | `NUMBER(10)` | YA | CK: min_lots_per_tick > 0 |  | 10 |
+| `max_lots_per_tick` | `NUMBER(10)` | YA |  |  | 200 |
+| `fill_price_rule` | `VARCHAR2(24)` | YA | CK: fill_price_rule IN ('BUY_AT_ASK_SELL_AT_BID') |  | 'BUY_AT_ASK_SELL_AT_BID' |
+| `price_model` | `VARCHAR2(4000)` | YA | CK: IS JSON |  | '{"model": "RANDOM_WALK", "max_steps_per_move": 2, "move_probability…' |
+| `created_at` | `TIMESTAMP` | YA |  | SYS_EXTRACT_UTC(SYSTIMESTAMP) | 2026-03-02 09:00:00 (otomatis) |
+
+Aturan tingkat tabel: `CK ck_bns_simulation_policy_lots: max_lots_per_tick >= min_lots_per_tick`; `UQ bersyarat (status) WHERE status = 'ACTIVE'`
+
+Relasi dari tabel ini: `BNS_SIMULATION_POLICY 1:N BNS_PAPER_RUN` lewat kolom `simulation_policy_id`
+
+Aturan integritas: Only one ACTIVE version. A version referenced by a run is never edited; changed rules are a new version. Draws (price moves, lots per tick) come from the run seed and quote sequence so a run can be replayed.
 
 ## Tabel: `BNS_PAPER_RUN`
 
@@ -922,13 +1009,14 @@ Domain: Accounts & ledger · Tahap: MVP · Status v1.1: v1.0 (changed)
 | `started_at` | `TIMESTAMP` | YA |  |  | TIMESTAMP '2026-03-01 00:00:00' |
 | `ended_at` | `TIMESTAMP` | TIDAK |  |  | TIMESTAMP '2026-02-28 00:00:00' |
 | `cash_availability_policy` | `VARCHAR2(20)` | YA | CK: cash_availability_policy IN ('SETTLED_ONLY') | 'SETTLED_ONLY' | 'SETTLED_ONLY' |
+| `simulation_policy_id` | `NUMBER` | YA | FK -> BNS_SIMULATION_POLICY.simulation_policy_id |  | 2 |
 | `created_at` | `TIMESTAMP` | YA |  | SYS_EXTRACT_UTC(SYSTIMESTAMP) | 2026-03-02 09:00:00 (otomatis) |
 
 Aturan tingkat tabel: `UQ bersyarat (account_id) WHERE status = 'ACTIVE'`
 
-Relasi dari tabel ini: `BNS_PAPER_RUN 1:N BNS_PAPER_CASH_ACCOUNT` lewat kolom `paper_run_id`; `BNS_PAPER_RUN 1:N BNS_LEDGER_ACCOUNT` lewat kolom `paper_run_id`; `BNS_PAPER_RUN 1:N BNS_LEDGER_JOURNAL` lewat kolom `paper_run_id`; `BNS_PAPER_RUN 1:N BNS_POSITION` lewat kolom `paper_run_id`; `BNS_PAPER_RUN 1:N BNS_PORTFOLIO_SNAPSHOT` lewat kolom `paper_run_id`; `BNS_PAPER_RUN 1:N BNS_TRADE_ORDER` lewat kolom `paper_run_id`; `BNS_PAPER_RUN 1:N BNS_GENERATED_DOCUMENT` lewat kolom `paper_run_id`
+Relasi dari tabel ini: `BNS_PAPER_RUN 1:N BNS_PAPER_CASH_ACCOUNT` lewat kolom `paper_run_id`; `BNS_PAPER_RUN 1:N BNS_LEDGER_ACCOUNT` lewat kolom `paper_run_id`; `BNS_PAPER_RUN 1:N BNS_LEDGER_JOURNAL` lewat kolom `paper_run_id`; `BNS_PAPER_RUN 1:N BNS_POSITION` lewat kolom `paper_run_id`; `BNS_PAPER_RUN 1:N BNS_PORTFOLIO_SNAPSHOT` lewat kolom `paper_run_id`; `BNS_PAPER_RUN 1:N BNS_TRADE_ORDER` lewat kolom `paper_run_id`; `BNS_PAPER_RUN 1:N BNS_GENERATED_DOCUMENT` lewat kolom `paper_run_id`; `BNS_PAPER_RUN 1:N BNS_API_IDEMPOTENCY` lewat kolom `paper_run_id`
 
-Aturan integritas: Partial UNIQUE(account_id) WHERE status = ACTIVE. Historical runs and their orders remain immutable. Exactly one dataset per run in v1.
+Aturan integritas: Partial UNIQUE(account_id) WHERE status = ACTIVE. Historical runs and their orders remain immutable. Exactly one dataset per run in v1. A run keeps its simulation_policy for life; new rules apply only to runs created after them.
 
 ## Tabel: `BNS_PAPER_CASH_ACCOUNT`
 
@@ -1289,13 +1377,14 @@ Domain: Orders & execution · Tahap: MVP · Status v1.1: v1.0 (changed)
 | `status` | `VARCHAR2(24)` | YA | CK: status IN ('PENDING', 'SETTLED', 'FAILED') |  | 'SETTLED' |
 | `settled_at` | `TIMESTAMP` | TIDAK |  |  | TIMESTAMP '2026-03-04 10:00:00' |
 | `settlement_journal_id` | `NUMBER` | TIDAK | FK -> BNS_LEDGER_JOURNAL.journal_id, UQ |  | 3 |
+| `due_at` | `TIMESTAMP` | YA |  |  | TIMESTAMP '2026-03-04 10:00:00' |
 | `created_at` | `TIMESTAMP` | YA |  | SYS_EXTRACT_UTC(SYSTIMESTAMP) | 2026-03-02 09:00:00 (otomatis) |
 
-Aturan tingkat tabel: `CK ck_bns_trade_settlement_settled: (status = 'SETTLED' AND settled_at IS NOT NULL AND settlement_journal_id IS NOT NULL) OR status <> 'SETTLED'`
+Aturan tingkat tabel: `CK ck_bns_trade_settlement_settled: (status = 'SETTLED' AND settled_at IS NOT NULL AND settlement_journal_id IS NOT NULL) OR status <> 'SETTLED'`; `CK ck_bns_trade_settlement_due: status <> 'SETTLED' OR settled_at >= due_at`
 
 Relasi dari tabel ini: tidak menjadi parent; child dari `BNS_EXECUTION_FILL` lewat `fill_id`, `BNS_TRADING_SESSION` lewat `due_session_id`, `BNS_LEDGER_JOURNAL` lewat `settlement_journal_id`
 
-Aturan integritas: Fill, settlement date venue and journal scope must agree. Posting updates receivable/payable, settled cash and settled quantity together. LIVE imports are status mirrors, not authority to move bank funds.
+Aturan integritas: Fill, settlement date venue and journal scope must agree. Posting updates receivable/payable, settled cash and settled quantity together. LIVE imports are status mirrors, not authority to move bank funds. due_at is fixed at fill time from due_session_id (N settlement days later on the venue calendar) and the run policy settlement time, and lies on the due session date. The worker selects PENDING rows with due_at <= now, including overdue ones after downtime.
 
 <!-- Domain: Generated documents -->
 
@@ -2396,7 +2485,7 @@ Aturan integritas: Audit resource references are intentionally polymorphic descr
 
 Fungsi tabel (satu kalimat): `Transactional event outbox for reliable async processing.`
 
-Domain: Operations & audit · Tahap: MVP · Status v1.1: v1.0
+Domain: Operations & audit · Tahap: MVP · Status v1.1: v1.0 (changed)
 
 | Kolom | Tipe Oracle | Wajib diisi? | Constraint | Default | Contoh nilai |
 | --- | --- | --- | --- | --- | --- |
@@ -2409,11 +2498,49 @@ Domain: Operations & audit · Tahap: MVP · Status v1.1: v1.0
 | `available_at` | `TIMESTAMP` | YA |  |  | TIMESTAMP '2026-03-02 02:05:10' |
 | `published_at` | `TIMESTAMP` | TIDAK |  |  | TIMESTAMP '2026-03-02 02:05:11' |
 | `attempt_count` | `NUMBER(10)` | YA |  |  | 1 |
+| `status` | `VARCHAR2(12)` | YA | CK: status IN ('PENDING', 'PROCESSING', 'RETRY', 'PUBLISHED', 'DEAD') | 'PENDING' | 'PUBLISHED' |
+| `payload_version` | `NUMBER(10)` | YA |  | 1 | 1 |
+| `claimed_by` | `VARCHAR2(120)` | TIDAK |  |  | 'worker-sim-1' |
+| `claim_version` | `NUMBER(19)` | YA |  | 0 | 1 |
+| `lease_expires_at` | `TIMESTAMP` | TIDAK |  |  | TIMESTAMP '2026-03-06 02:11:01' |
+| `last_attempt_at` | `TIMESTAMP` | TIDAK |  |  | TIMESTAMP '2026-03-02 02:05:11' |
+| `last_error_code` | `VARCHAR2(40)` | TIDAK |  |  | 'SMTP_TIMEOUT' |
 | `created_at` | `TIMESTAMP` | YA |  | SYS_EXTRACT_UTC(SYSTIMESTAMP) | 2026-03-02 09:00:00 (otomatis) |
+
+Aturan tingkat tabel: `CK ck_bns_outbox_event_claim: (status = 'PROCESSING' AND claimed_by IS NOT NULL AND lease_expires_at IS NOT NULL) OR (status <> 'PROCESSING' AND claimed_by IS NULL AND lease_expires_at IS NULL)`; `CK ck_bns_outbox_event_published: (status = 'PUBLISHED' AND published_at IS NOT NULL) OR (status <> 'PUBLISHED' AND published_at IS NULL)`; `CK ck_bns_outbox_event_attempts: attempt_count >= 0`
 
 Relasi dari tabel ini: tidak menjadi parent
 
-Aturan integritas: Insert with the business transaction. Consumers must be idempotent: an outbox is at-least-once delivery, not a guarantee of exactly-once external effects.
+Aturan integritas: Insert with the business transaction. Consumers must be idempotent: an outbox is at-least-once delivery, not a guarantee of exactly-once external effects. Workers claim due rows (status PENDING or RETRY with available_at <= now, or PROCESSING with an expired lease) using FOR UPDATE SKIP LOCKED in a short transaction that sets PROCESSING, claimed_by, lease_expires_at and claim_version + 1. Completion and failure updates include WHERE claim_version = the claimed value, so a worker whose lease expired cannot overwrite a newer claim. available_at is the next eligible time (capped backoff for RETRY).
+
+## Tabel: `BNS_API_IDEMPOTENCY`
+
+Fungsi tabel (satu kalimat): `Stored outcome of one financial API request, so a retry with the same Idempotency-Key replays the result instead of repeating the action.`
+
+Domain: Operations & audit · Tahap: MVP · Status v1.1: v1.1 (new)
+
+| Kolom | Tipe Oracle | Wajib diisi? | Constraint | Default | Contoh nilai |
+| --- | --- | --- | --- | --- | --- |
+| `api_idempotency_id` | `NUMBER` | YA | PK | IDENTITY (mulai 1001) | 1 |
+| `user_id` | `NUMBER` | YA | FK -> BNS_APP_USERS.user_id |  | 1 |
+| `operation_code` | `VARCHAR2(24)` | YA | CK: operation_code IN ('PLACE_ORDER', 'CANCEL_ORDER', 'TOP_UP', 'WITHDRAW', 'RESET_RUN', 'OPEN_ACCOUNT') |  | 'PLACE_ORDER' |
+| `idempotency_key` | `VARCHAR2(120)` | YA |  |  | '7f1c9a52-3b1e-4c8a-9d2f-5a0e6b1c0001' |
+| `request_hash` | `VARCHAR2(64)` | YA | CK: LENGTH(request_hash) = 64 |  | 'f4f891eb62112189773c31e8c40b6ec17fa01a73d3863c7c83a34e70239d3941' |
+| `account_id` | `NUMBER` | TIDAK | FK -> BNS_INVESTMENT_ACCOUNT.account_id |  | 1 |
+| `paper_run_id` | `NUMBER` | TIDAK | FK -> BNS_PAPER_RUN.paper_run_id |  | 1 |
+| `outcome` | `VARCHAR2(12)` | YA | CK: outcome IN ('COMPLETED', 'REJECTED') |  | 'COMPLETED' |
+| `http_status` | `NUMBER(3)` | YA | CK: http_status BETWEEN 200 AND 599 |  | 201 |
+| `response_body` | `VARCHAR2(4000)` | YA | CK: IS JSON |  | '{"orderId": 1, "status": "PENDING_ACK", "sim": true}' |
+| `resource_type` | `VARCHAR2(40)` | TIDAK |  |  | 'trade_order' |
+| `resource_key` | `VARCHAR2(120)` | TIDAK |  |  | 'SIM-ORD-0001' |
+| `completed_at` | `TIMESTAMP` | YA |  |  | TIMESTAMP '2026-03-02 02:04:00' |
+| `created_at` | `TIMESTAMP` | YA |  | SYS_EXTRACT_UTC(SYSTIMESTAMP) | 2026-03-02 09:00:00 (otomatis) |
+
+Aturan tingkat tabel: `UQ (user_id, operation_code, idempotency_key)`; `CK ck_bns_api_idempotency_status_match: (outcome = 'COMPLETED' AND http_status < 400) OR (outcome = 'REJECTED' AND http_status >= 400)`
+
+Relasi dari tabel ini: tidak menjadi parent; child dari `BNS_APP_USERS` lewat `user_id`, `BNS_INVESTMENT_ACCOUNT` lewat `account_id`, `BNS_PAPER_RUN` lewat `paper_run_id`
+
+Aturan integritas: Inserted in the same transaction as the business action: insert the receipt, set a savepoint, run the action; on a known rejection roll back to the savepoint and store the rejection. There is no PENDING row, so a crash leaves nothing stranded. The same key with a different request_hash returns 409 IDEMPOTENCY_KEY_REUSED. Unexpected errors are never stored. Keep rows as long as the financial records they protect.
 
 ## Tabel: `BNS_SERVICE_CONTROL_EVENT`
 
@@ -2656,9 +2783,9 @@ Aturan integritas: Order must belong to linked account. Resolution uses controll
 
 ## Pemeriksaan sebelum sesi 22
 
-- [x] Setiap tabel di ERD punya satu bagian di data dictionary ini (112 tabel).
+- [x] Setiap tabel di ERD punya satu bagian di data dictionary ini (116 tabel).
 - [x] Setiap tabel punya tepat satu `PK`.
-- [x] Setiap `FK` menyebut tabel dan kolom yang ditunjuk (202 FK, semua tervalidasi).
+- [x] Setiap `FK` menyebut tabel dan kolom yang ditunjuk (211 FK, semua tervalidasi).
 - [x] Kolom uang memakai `NUMBER(15,2)`, bukan `FLOAT`.
 - [x] Kolom yang nilainya dibatasi (status, jenis, kategori) punya `CK` dengan daftar nilainya.
 - [x] Setiap kolom punya satu contoh nilai simulasi.

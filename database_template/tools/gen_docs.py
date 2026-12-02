@@ -67,7 +67,7 @@ def lab_dictionary():
     L = ['# Data Dictionary · ERD Group', '',
          'Lab 21 · dibuat otomatis dari satu definisi skema (`tools/schema_v11.json`), sama dengan `db/01-ddl.sql`, `docs/erd.drawio.png` dan PDF ERD v1.1. '
          'Jangan edit tabel di file ini secara manual: ubah `tools/changes_v11.py`, lalu jalankan ulang generator (lihat README).', '',
-         'Group: `BIONS · awalan BNS_` · Tanggal: `30 November 2026` · ERD: `BIONS ERD v1.1` · 112 tabel · 202 foreign key', '',
+         f"Group: `BIONS · awalan BNS_` · Tanggal: `{S['date']}` · ERD: `BIONS ERD v1.1` · {S['stats']['tables']} tabel · {S['stats']['fks']} foreign key", '',
          '`cek-erd.mjs` (lab sesi 21) membaca file ini: judul bagian tetap berbentuk ``## Tabel: `NAMA_TABEL` `` (sama dengan judul tabel di ERD) dan nama kolom tabel markdown tidak diubah.', '',
          '## Cara mengisi', '', '| Kolom | Isi |', '| --- | --- |',
          '| Kolom | Nama kolom `snake_case`, sama persis dengan di ERD |',
@@ -102,9 +102,9 @@ def lab_dictionary():
             L.append('Relasi dari tabel ini: tidak menjadi parent' + ('; child dari ' + ', '.join(f"`{P(p)}` lewat `{col}`" for col, p, _ in ps) if ps else ''))
         L += ['', f"Aturan integritas: {t['integrity']}", '']
     L += ['## Pemeriksaan sebelum sesi 22', '',
-          '- [x] Setiap tabel di ERD punya satu bagian di data dictionary ini (112 tabel).',
+          f"- [x] Setiap tabel di ERD punya satu bagian di data dictionary ini ({S['stats']['tables']} tabel).",
           '- [x] Setiap tabel punya tepat satu `PK`.',
-          '- [x] Setiap `FK` menyebut tabel dan kolom yang ditunjuk (202 FK, semua tervalidasi).',
+          f"- [x] Setiap `FK` menyebut tabel dan kolom yang ditunjuk ({S['stats']['fks']} FK, semua tervalidasi).",
           '- [x] Kolom uang memakai `NUMBER(15,2)`, bukan `FLOAT`.',
           '- [x] Kolom yang nilainya dibatasi (status, jenis, kategori) punya `CK` dengan daftar nilainya.',
           '- [x] Setiap kolom punya satu contoh nilai simulasi.', '']

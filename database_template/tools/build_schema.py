@@ -121,7 +121,7 @@ def build():
         tables[T['name']] = T
     for N in NEW:
         T = dict(name=N['name'], stage=N['stage'], desc=N['desc'], cols=copy.deepcopy(N['cols']), uniques=N.get('uniques', []),
-                 checks=N.get('checks', []), partial_uniques=[], integrity=N['integrity'], origin='v1.1 (new)',
+                 checks=N.get('checks', []), partial_uniques=N.get('partial_uniques', []), integrity=N['integrity'], origin='v1.1 (new)',
                  changes=['New table'], why=N['why'])
         tables[T['name']] = T
         changelog.append(dict(table=T['name'], kind='NEW', changes=['New table'], why=N['why']))
@@ -248,7 +248,7 @@ if __name__ == '__main__':
     for t in tables:
         for c in t['cols']:
             if c['check'] is not None: c['check_sql'] = check_expr(c)
-    out = dict(version='1.1', date='2026-11-30', prefix=PREFIX, tables=tables, changelog=changelog, domains=list(DOMAINS.keys()),
+    out = dict(version='1.1', date='2026-12-02', prefix=PREFIX, tables=tables, changelog=changelog, domains=list(DOMAINS.keys()),
                stats=dict(tables=len(tables), fks=fks, new=sum(t['origin'] == 'v1.1 (new)' for t in tables),
                           changed=sum(t['origin'] == 'v1.0 (changed)' for t in tables), unchanged=sum(t['origin'] == 'v1.0' for t in tables),
                           stages={s: sum(t['stage'] == s for t in tables) for s in ('MVP', 'PILOT', 'FUTURE')}))
