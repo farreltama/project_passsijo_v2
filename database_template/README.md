@@ -83,13 +83,14 @@ Integrasi disimulasikan di database group dengan data `SIM`, tanpa API atau data
 
 1. Pastikan container `oracle-alp` jalan (`docker ps` menunjukkan `(healthy)`). Perlu Oracle Database **23ai**: skrip memakai `DROP ... IF EXISTS` dan nama constraint lebih dari 30 karakter.
 2. Buka `db/00-run-all.sql` di VS Code, pasang koneksi `ALP_DEV @ FREEPDB1`, tekan **F5**.
-3. Hasil akhir: 112 tabel BNS_ dengan total **52.815 baris**. Angka ini hasil yang diharapkan, diverifikasi pada salinan PostgreSQL dari skrip yang sama; cocokkan dengan output Oracle. Ringkasan:
+3. Hasil akhir: 112 tabel BNS_ dengan total **52.815 baris**. Angka ini sudah dicocokkan di Oracle (2 Desember 2026, lihat [Bukti cek](#bukti-cek)) dan di salinan PostgreSQL dari skrip yang sama. Ringkasan:
    - `BNS_TRADE_ORDER`: 50.009 baris (9 SIM + 50.000 UJI).
    - `BNS_APP_USERS`: 509; `BNS_INVESTMENT_ACCOUNT`: 503; `BNS_PAPER_RUN`: 504.
    - `BNS_TRADING_SESSION`: 730 (kalender 2025–2026).
    - Setiap tabel lain: 3–28 baris.
 4. Test aturan data: `db/03-test-invalid.sql`, **F5**. Semua 12 perintah harus ditolak.
-5. Test transaksi: `db/06-transaksi.sql`, **F5**. Skenario A di-COMMIT, skenario B ditolak `ORA-02290` lalu di-ROLLBACK.
+5. Test transaksi: `db/06-transaksi.sql`, **F5**. Skenario A di-COMMIT, skenario B ditolak `ORA-02290` lalu di-ROLLBACK. Skenario A menambah 3 baris (order, event, reservasi), jadi total menjadi 52.818 baris.
+   - Kalau memakai SQL\*Plus, pindahkan dulu komentar di akhir baris 48 dan 50 (sesudah `;`) ke baris sendiri. Tanpa itu skenario B salah jalan (lihat catatan SQL\*Plus di [Bukti cek](#bukti-cek)).
 
 <details><summary>Jumlah baris per tabel (hasil yang diharapkan)</summary>
 
@@ -369,15 +370,27 @@ Hal yang sudah diverifikasi saat file dibuat:
   - COMMIT/ROLLBACK di 06
   - index dipakai setelah dibuat
 
-Baris di bawah harus diisi setelah menjalankan cek resmi di Oracle:
+### Verifikasi di Oracle (2 Desember 2026)
+
+Dijalankan di container `oracle-alp` (Oracle AI Database 26ai Free 23.26.4, keluarga 23ai), skema `PASSSIJO_DEV` @ FREEPDB1, dengan SQL\*Plus 23.26.4 dan `NLS_LANG=AMERICAN_AMERICA.AL32UTF8`.
+
+- **`00-run-all.sql` dua kali berturut-turut:** tanpa error ORA/SP2. Setiap build membuat ulang 112 tabel dan mengisi 52.815 baris (7 dan 6 detik). Output kedua build sama, kecuali satu nilai `created_at`.
+- **Objek:** 112 tabel, 4 view, 112 sequence, 208 index, semuanya VALID.
+- **Constraint:** 202 FK, 112 PK, 93 unique, 246 CHECK bernama, semuanya ENABLED dan VALIDATED.
+- **Jumlah baris:** ke-112 tabel sama persis dengan tabel jumlah baris di atas (total 52.815). `bns_cek_validasi` = 0. Teks UTF-8 (misalnya tanda `—`) tersimpan benar.
+- **`03-test-invalid.sql`:** 12 dari 12 perintah ditolak, masing-masing dengan kode ORA dan constraint yang tertulis di komentarnya. Setelah ROLLBACK tidak ada baris yang berubah.
+- **`06-transaksi.sql`:** skenario A di-COMMIT (dana dicadangkan 530.795). Skenario B ditolak `ORA-02290 (CK_BNS_ORDER_RESERVATION_AMOUNTS)` lalu di-ROLLBACK, `order_demo_b` = 0, `bns_cek_validasi` = 0.
+- **Catatan SQL\*Plus untuk 06:** baris 48 dan 50 punya komentar sesudah `;`. SQL\*Plus hanya mengakhiri perintah kalau `;` ada di akhir baris. Akibatnya INSERT reservasi skenario B tergabung dengan `ROLLBACK` dan ditolak `ORA-03405`. Saat `EXIT`, SQL\*Plus melakukan COMMIT, sehingga order `SIM-ORD-DEMO-B` ikut tersimpan. Hasil 06 di atas memakai salinan dengan komentar dipindah ke baris sendiri. Run F5 di VS Code sebelumnya tidak meninggalkan order DEMO-B, jadi runner VS Code tampaknya tidak terpengaruh. Perbaikan permanen ada di `tools/gen_sql.py` (baris 502 dan 504), karena `db/*.sql` tidak boleh diedit manual.
+
+Skor cek resmi di bawah masih harus diisi setelah menjalankan cek resmi di Oracle:
 
 | Cek | Skor |
 | --- | --- |
 | `cek-erd.mjs` (sesi 21) | TODO / 80 |
 | `cek-lab.sql` sesi 22 | TODO / 80 |
 | `cek-lab.sql` sesi 23 | TODO / 80 |
-| `00-run-all.sql` dua kali berturut-turut | TODO (di salinan PostgreSQL: berhasil dua kali) |
-| Plan query utama | cost TODO → TODO (`INDEX RANGE SCAN` pada `BNS_IDX_ORDER_AKUN_WAKTU`). Sebelum index, Oracle diperkirakan memakai full scan tabel atau full/skip scan pada unique index order |
+| `00-run-all.sql` dua kali berturut-turut | Berhasil di Oracle (`PASSSIJO_DEV`, 2 Des 2026): dua kali tanpa error, 52.815 baris tiap build. Juga berhasil dua kali di salinan PostgreSQL |
+| Plan query utama | cost 242 → 12 (`INDEX RANGE SCAN` pada `BNS_IDX_ORDER_AKUN_WAKTU`). Sebelum index, Oracle memakai `TABLE ACCESS FULL` pada `BNS_TRADE_ORDER` (cost 239 dari total 242) |
 
 ## Alur presentasi (5 menit)
 
