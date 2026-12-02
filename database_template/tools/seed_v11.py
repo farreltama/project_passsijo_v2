@@ -1,4 +1,4 @@
-"""Seed data (Lab sesi 22) for every BNS_ table: simulated only (SIM codes, example.com e-mails, placeholder hashes).
+"""Seed data (Lab sesi 22) for every BNS_ table: simulated only (SIM codes, example.com e-mails, no passwords: password_hash is NULL).
 
 Rows carry explicit primary keys below 1000 (identities start at 1001), so the story is readable and deterministic.
 Times are UTC (WIB = UTC+7). One coherent story:
@@ -19,8 +19,8 @@ class raw(str): pass         # SQL expression
 
 def h(s): return hashlib.sha256(s.encode()).hexdigest()
 CAL0 = date(2025, 1, 1)
-CAL_END = date(2026, 12, 31)
-HOLIDAYS = {'2025-12-25', '2025-12-31', '2026-01-01', '2026-12-25', '2026-12-31'}
+CAL_END = date(2027, 12, 31)
+HOLIDAYS = {'2025-12-25', '2025-12-31', '2026-01-01', '2026-12-25', '2026-12-31', '2027-01-01', '2027-12-31'}
 def sid(day):                 # trading_session id for a date (calendar generated in 02-seed)
     y, m, dd = map(int, day.split('-')); return (date(y, m, dd) - CAL0).days + 1
 def is_trading(dt): return dt.weekday() < 5 and dt.isoformat() not in HOLIDAYS
@@ -39,15 +39,15 @@ def S(table, cols, rows): SEED.append((table, cols.split(), rows))
 J = '{"sim": true}'
 # ───────────── Identity & access ─────────────
 S('app_users', 'user_id username password_hash role status email_normalized email_verified_at closed_at', [
-    (1, 'sim.budi', 'HASH-SIMULASI-BUKAN-PASSWORD', 'CUSTOMER', 'ACTIVE', 'budi.sim@example.com', ts('2026-02-20 03:00:00'), None),
-    (2, 'sim.rina', 'HASH-SIMULASI-BUKAN-PASSWORD', 'CUSTOMER', 'ACTIVE', 'rina.sim@example.com', ts('2026-03-01 02:00:00'), None),
-    (3, 'sim.sari', 'HASH-SIMULASI-BUKAN-PASSWORD', 'CUSTOMER', 'ACTIVE', 'sari.sim@example.com', ts('2026-02-21 04:00:00'), None),
-    (4, 'sim.support', 'HASH-SIMULASI-BUKAN-PASSWORD', 'STAFF', 'ACTIVE', 'support.sim@example.com', ts('2026-01-05 02:00:00'), None),
-    (5, 'sim.moderator', 'HASH-SIMULASI-BUKAN-PASSWORD', 'STAFF', 'ACTIVE', 'moderator.sim@example.com', ts('2026-01-05 02:00:00'), None),
-    (6, 'sim.analis', 'HASH-SIMULASI-BUKAN-PASSWORD', 'STAFF', 'ACTIVE', 'analis.sim@example.com', ts('2026-01-05 02:00:00'), None),
-    (7, 'sim.admin', 'HASH-SIMULASI-BUKAN-PASSWORD', 'STAFF', 'ACTIVE', 'admin.sim@example.com', ts('2026-01-05 02:00:00'), None),
+    (1, 'sim.budi', None, 'CUSTOMER', 'ACTIVE', 'budi.sim@example.com', ts('2026-02-20 03:00:00'), None),
+    (2, 'sim.rina', None, 'CUSTOMER', 'ACTIVE', 'rina.sim@example.com', ts('2026-03-01 02:00:00'), None),
+    (3, 'sim.sari', None, 'CUSTOMER', 'ACTIVE', 'sari.sim@example.com', ts('2026-02-21 04:00:00'), None),
+    (4, 'sim.support', None, 'STAFF', 'ACTIVE', 'support.sim@example.com', ts('2026-01-05 02:00:00'), None),
+    (5, 'sim.moderator', None, 'STAFF', 'ACTIVE', 'moderator.sim@example.com', ts('2026-01-05 02:00:00'), None),
+    (6, 'sim.analis', None, 'STAFF', 'ACTIVE', 'analis.sim@example.com', ts('2026-01-05 02:00:00'), None),
+    (7, 'sim.admin', None, 'STAFF', 'ACTIVE', 'admin.sim@example.com', ts('2026-01-05 02:00:00'), None),
     (8, 'sim.sistem', None, 'SYSTEM', 'ACTIVE', None, None, None),
-    (9, 'sim.lama', 'HASH-SIMULASI-BUKAN-PASSWORD', 'CUSTOMER', 'CLOSED', 'lama.sim@example.com', ts('2025-06-01 02:00:00'), ts('2025-12-01 02:00:00')),
+    (9, 'sim.lama', None, 'CUSTOMER', 'CLOSED', 'lama.sim@example.com', ts('2025-06-01 02:00:00'), ts('2025-12-01 02:00:00')),
 ])
 S('auth_identity', 'auth_identity_id user_id issuer subject last_authenticated_at', [
     (1, 1, 'https://idp.sim.example.com', 'SIM-SUB-0001', ts('2026-03-06 01:10:00')),
@@ -84,6 +84,22 @@ S('user_preference', 'user_preference_id user_id language_code hide_balances tex
     (1, 1, 'id', 0, 1.00, 'SYSTEM', ts('2026-03-01 02:00:00')),
     (2, 2, 'id', 1, 1.15, 'LIGHT', ts('2026-03-05 12:00:00')),
     (3, 3, 'en', 0, 1.00, 'DARK', ts('2026-02-21 04:00:00')),
+])
+# Sign-in sessions: Budi on his verified phone (one rotated + one active refresh token) and an expired web session,
+# Rina logged out, Sari's session revoked after an old refresh token was presented again (reuse detection).
+S('auth_session', 'auth_session_id user_id auth_method auth_identity_id device_id client_type status issued_at expires_at last_seen_at mfa_verified_at revoked_at revoke_reason', [
+    (1, 1, 'IDENTITY_PROVIDER', 1, 2, 'MOBILE', 'ACTIVE', ts('2026-03-06 01:12:00'), ts('2026-03-13 01:12:00'), ts('2026-03-06 03:00:05'), ts('2026-03-06 01:11:30'), None, None),
+    (2, 1, 'IDENTITY_PROVIDER', 1, None, 'WEB', 'EXPIRED', ts('2026-02-20 03:00:00'), ts('2026-02-27 03:00:00'), ts('2026-02-26 10:00:00'), None, None, None),
+    (3, 2, 'IDENTITY_PROVIDER', 2, None, 'WEB', 'REVOKED', ts('2026-03-05 12:00:00'), ts('2026-03-12 12:00:00'), ts('2026-03-05 12:20:00'), None, ts('2026-03-05 12:30:00'), 'LOGOUT'),
+    (4, 3, 'IDENTITY_PROVIDER', 3, 4, 'MOBILE', 'REVOKED', ts('2026-03-04 02:00:00'), ts('2026-03-11 02:00:00'), ts('2026-03-04 04:59:00'), ts('2026-03-04 02:00:30'), ts('2026-03-04 05:00:00'), 'REFRESH_REUSE'),
+])
+S('refresh_token', 'refresh_token_id auth_session_id token_hash parent_token_id status issued_at expires_at used_at revoked_at', [
+    (1, 1, h('SIM-RT-0001'), None, 'ROTATED', ts('2026-03-06 01:12:00'), ts('2026-03-13 01:12:00'), ts('2026-03-06 01:27:00'), None),
+    (2, 1, h('SIM-RT-0002'), 1, 'ACTIVE', ts('2026-03-06 01:27:00'), ts('2026-03-13 01:12:00'), None, None),
+    (3, 2, h('SIM-RT-0003'), None, 'EXPIRED', ts('2026-02-20 03:00:00'), ts('2026-02-27 03:00:00'), None, None),
+    (4, 3, h('SIM-RT-0004'), None, 'REVOKED', ts('2026-03-05 12:00:00'), ts('2026-03-12 12:00:00'), None, ts('2026-03-05 12:30:00')),
+    (5, 4, h('SIM-RT-0005'), None, 'ROTATED', ts('2026-03-04 02:00:00'), ts('2026-03-11 02:00:00'), ts('2026-03-04 02:15:00'), None),
+    (6, 4, h('SIM-RT-0006'), 5, 'REVOKED', ts('2026-03-04 02:15:00'), ts('2026-03-11 02:00:00'), None, ts('2026-03-04 05:00:00')),
 ])
 # ───────────── Consent & onboarding ─────────────
 POL = [(1, 'PORTFOLIO_AI', 'CONSENT'), (2, 'WONDR_IDENTITY_SHARE', 'CONSENT'), (3, 'WONDR_PORTFOLIO_DISPLAY', 'CONSENT'),
@@ -133,11 +149,11 @@ S('risk_assessment', 'assessment_id user_id application_id questionnaire_version
 ])
 # ───────────── Market reference ─────────────
 S('venue', 'venue_id code name time_zone calendar_version', [
-    (1, 'SIM-IDX', 'Bursa Simulasi BNS (SIM)', 'Asia/Jakarta', 'DEMO-2026.11'),
-    (2, 'SIM-REPLAY', 'Replay data historis (SIM)', 'Asia/Jakarta', 'DEMO-2026.11'),
-    (3, 'SIM-SANDBOX', 'Venue uji integrasi (SIM)', 'Asia/Jakarta', 'DEMO-2026.11'),
+    (1, 'SIM-IDX', 'Bursa Simulasi BNS (SIM)', 'Asia/Jakarta', 'DEMO-2026.12'),
+    (2, 'SIM-REPLAY', 'Replay data historis (SIM)', 'Asia/Jakarta', 'DEMO-2026.12'),
+    (3, 'SIM-SANDBOX', 'Venue uji integrasi (SIM)', 'Asia/Jakarta', 'DEMO-2026.12'),
 ])
-# trading_session is generated for venue 1 (2025-01-01 … 2026-12-31) in 02-seed.sql; see CALENDAR below.
+# trading_session is generated for venue 1 (2025-01-01 … 2027-12-31) in 02-seed.sql; phases for the other trading days are generated there too.
 S1 = sid('2026-03-02')
 S('session_phase', 'session_phase_id session_id phase_code sequence_no starts_at ends_at accepts_orders allows_matching', [
     (1, S1, 'PRE_OPENING', 1, ts('2026-03-02 01:45:00'), ts('2026-03-02 02:00:00'), 1, 0),
@@ -310,11 +326,22 @@ S('dividend_event', 'dividend_event_id instrument_id dataset_id source_event_key
     (3, 3, 2, 'SIM-DIV-TLNK-2025F', 2, d('2026-03-25'), None, None, None, None, None, 'IDR', 'REVISED'),
 ])
 # ───────────── Accounts & ledger ─────────────
-S('paper_run', 'paper_run_id account_id dataset_id engine_version rules_version seed status started_at ended_at cash_availability_policy', [
-    (1, 1, 1, 'SIM-ENGINE-1.1', 'SIM-RULES-1.1', 1001, 'ACTIVE', ts('2026-03-01 00:00:00'), None, 'SETTLED_ONLY'),
-    (2, 2, 1, 'SIM-ENGINE-1.1', 'SIM-RULES-1.1', 1002, 'ACTIVE', ts('2026-03-01 00:00:00'), None, 'SETTLED_ONLY'),
-    (3, 3, 1, 'SIM-ENGINE-1.1', 'SIM-RULES-1.1', 1003, 'ACTIVE', ts('2026-03-02 03:00:00'), None, 'SETTLED_ONLY'),
-    (4, 1, 2, 'SIM-ENGINE-1.0', 'SIM-RULES-1.0', 901, 'ARCHIVED', ts('2025-10-01 00:00:00'), ts('2026-02-28 00:00:00'), 'SETTLED_ONLY'),
+# Simulator rules. The seed story (runs 1-4) followed 1.0/1.1: no starting cash (funded by top-ups) and settlement at 17:00 WIB.
+# 1.2 is the approved rule set for new runs: Rp100 jt starting cash, settlement 08:00 WIB on the due trading day.
+PRICE_MODEL = ('{"model": "RANDOM_WALK", "max_steps_per_move": 2, "move_probability": 0.3, "bid_offset_steps": 1, '
+               '"phases": ["SESSION_1", "SESSION_2"], "clamp_to_price_limits": true, "opening_auction": false}')
+SETTLE_1700, SETTLE_0800 = 17 * 60, 8 * 60
+S('simulation_policy', 'simulation_policy_id version_code status effective_from starting_cash max_top_up_per_day max_order_value settlement_local_minute '
+                       'quote_interval_seconds max_quote_age_seconds min_lots_per_tick max_lots_per_tick fill_price_rule price_model', [
+    (1, 'SIM-RULES-1.0', 'RETIRED', ts('2025-10-01 00:00:00'), 0, 100000000, 1000000000, SETTLE_1700, 5, 15, 10, 200, 'BUY_AT_ASK_SELL_AT_BID', PRICE_MODEL),
+    (2, 'SIM-RULES-1.1', 'RETIRED', ts('2026-03-01 00:00:00'), 0, 100000000, 1000000000, SETTLE_1700, 5, 15, 10, 200, 'BUY_AT_ASK_SELL_AT_BID', PRICE_MODEL),
+    (3, 'SIM-RULES-1.2', 'ACTIVE', ts('2026-12-02 00:00:00'), 100000000, 100000000, 1000000000, SETTLE_0800, 5, 15, 10, 200, 'BUY_AT_ASK_SELL_AT_BID', PRICE_MODEL),
+])
+S('paper_run', 'paper_run_id account_id dataset_id engine_version rules_version seed status started_at ended_at cash_availability_policy simulation_policy_id', [
+    (1, 1, 1, 'SIM-ENGINE-1.1', 'SIM-RULES-1.1', 1001, 'ACTIVE', ts('2026-03-01 00:00:00'), None, 'SETTLED_ONLY', 2),
+    (2, 2, 1, 'SIM-ENGINE-1.1', 'SIM-RULES-1.1', 1002, 'ACTIVE', ts('2026-03-01 00:00:00'), None, 'SETTLED_ONLY', 2),
+    (3, 3, 1, 'SIM-ENGINE-1.1', 'SIM-RULES-1.1', 1003, 'ACTIVE', ts('2026-03-02 03:00:00'), None, 'SETTLED_ONLY', 2),
+    (4, 1, 2, 'SIM-ENGINE-1.0', 'SIM-RULES-1.0', 901, 'ARCHIVED', ts('2025-10-01 00:00:00'), ts('2026-02-28 00:00:00'), 'SETTLED_ONLY', 1),
 ])
 S('paper_cash_account', 'cash_account_id paper_run_id currency', [(1, 1, 'IDR'), (2, 2, 'IDR'), (3, 3, 'IDR'), (4, 4, 'IDR')])
 CODES = [('SETTLED_CASH', 'DEBIT'), ('RECEIVABLE', 'DEBIT'), ('PAYABLE', 'CREDIT'), ('INVESTMENT_COST', 'DEBIT'), ('REALIZED_PNL', 'CREDIT'), ('SEED_OFFSET', 'CREDIT')]
@@ -414,11 +441,12 @@ S('order_reservation', 'order_reservation_id order_id cash_account_id position_i
     (4, 4, 1, None, 0, 0, 'RELEASED', 2), (5, 5, 1, None, 0, 0, 'RELEASED', 3), (6, 6, 1, None, 613418.75, 0, 'ACTIVE', 1),
     (7, 7, 1, None, 535802.50, 0, 'ACTIVE', 1), (8, 8, 2, None, 0, 0, 'RELEASED', 2),
 ])
-S('trade_settlement', 'trade_settlement_id fill_id due_session_id status settled_at settlement_journal_id', [
-    (1, 1, sid(next_trading('2026-03-02', 2)), 'SETTLED', ts('2026-03-04 10:00:00'), 3),
-    (2, 2, sid(next_trading('2026-03-05', 2)), 'PENDING', None, None),
-    (3, 3, sid(next_trading('2026-03-02', 2)), 'SETTLED', ts('2026-03-04 10:00:00'), 6),
-    (4, 4, sid(next_trading('2026-03-02', 2)), 'SETTLED', ts('2026-03-04 10:00:00'), 10),
+def due(day): return ts(f'{next_trading(day, 2)} 10:00:00')   # SIM-RULES-1.1: 17:00 WIB = 10:00 UTC on the due trading day
+S('trade_settlement', 'trade_settlement_id fill_id due_session_id due_at status settled_at settlement_journal_id', [
+    (1, 1, sid(next_trading('2026-03-02', 2)), due('2026-03-02'), 'SETTLED', ts('2026-03-04 10:00:00'), 3),
+    (2, 2, sid(next_trading('2026-03-05', 2)), due('2026-03-05'), 'PENDING', None, None),
+    (3, 3, sid(next_trading('2026-03-02', 2)), due('2026-03-02'), 'SETTLED', ts('2026-03-04 10:00:00'), 6),
+    (4, 4, sid(next_trading('2026-03-02', 2)), due('2026-03-02'), 'SETTLED', ts('2026-03-04 10:00:00'), 10),
 ])
 # ───────────── Generated documents ─────────────
 S('generated_document', 'generated_document_id account_id paper_run_id document_type order_id period_start period_end version_no template_version data_cutoff_at status storage_key sha256 supersedes_document_id is_simulated', [
@@ -609,10 +637,24 @@ S('audit_event', 'audit_event_id actor_user_id action resource_type resource_key
     (3, 1, 'ORDER_CANCEL_REQUESTED', 'trade_order', 'SIM-ORD-0004', 'SIM-COR-0003', ts('2026-03-02 02:30:00'), J),
     (4, None, 'POST_AUTO_HELD', 'community_post', 'SIM-POST-3', 'SIM-COR-0004', ts('2026-03-03 03:00:03'), '{"detector": "SIM-GUARANTEE"}'),
 ])
-S('outbox_event', 'outbox_event_id aggregate_type aggregate_key event_type dedupe_key payload available_at published_at attempt_count', [
-    (1, 'trade_order', 'SIM-ORD-0001', 'order.filled', 'SIM-OUT-0001', J, ts('2026-03-02 02:05:10'), ts('2026-03-02 02:05:11'), 1),
-    (2, 'trade_settlement', 'SIM-STL-0001', 'settlement.completed', 'SIM-OUT-0002', J, ts('2026-03-04 10:00:00'), ts('2026-03-04 10:00:01'), 1),
-    (3, 'community_post', 'SIM-POST-3', 'post.removed', 'SIM-OUT-0003', J, ts('2026-03-04 02:00:00'), None, 2),
+S('outbox_event', 'outbox_event_id aggregate_type aggregate_key event_type dedupe_key payload available_at published_at attempt_count '
+                  'status payload_version claimed_by claim_version lease_expires_at last_attempt_at last_error_code', [
+    (1, 'trade_order', 'SIM-ORD-0001', 'order.filled', 'SIM-OUT-0001', J, ts('2026-03-02 02:05:10'), ts('2026-03-02 02:05:11'), 1,
+     'PUBLISHED', 1, None, 1, None, ts('2026-03-02 02:05:11'), None),
+    (2, 'trade_settlement', 'SIM-STL-0001', 'settlement.completed', 'SIM-OUT-0002', J, ts('2026-03-04 10:00:00'), ts('2026-03-04 10:00:01'), 1,
+     'PUBLISHED', 1, None, 1, None, ts('2026-03-04 10:00:01'), None),
+    (3, 'community_post', 'SIM-POST-3', 'post.removed', 'SIM-OUT-0003', J, ts('2026-03-04 02:01:00'), None, 2,
+     'RETRY', 1, None, 2, None, ts('2026-03-04 02:00:30'), 'SMTP_TIMEOUT'),
+    (4, 'trade_order', 'SIM-ORD-0003', 'order.acknowledged', 'SIM-OUT-0004', J, ts('2026-03-06 02:10:01'), None, 1,
+     'PROCESSING', 1, 'worker-sim-1', 3, ts('2026-03-06 02:11:01'), ts('2026-03-06 02:10:01'), None),
+])
+# Stored outcomes of financial requests (Idempotency-Key replay): an order, a withdrawal, a rejected top-up and a cancel request.
+UUID = lambda n: f'7f1c9a52-3b1e-4c8a-9d2f-5a0e6b1c{n:04d}'
+S('api_idempotency', 'api_idempotency_id user_id operation_code idempotency_key request_hash account_id paper_run_id outcome http_status response_body resource_type resource_key completed_at', [
+    (1, 1, 'PLACE_ORDER', UUID(1), h('SIM-REQ-0001'), 1, 1, 'COMPLETED', 201, '{"orderId": 1, "status": "PENDING_ACK", "sim": true}', 'trade_order', 'SIM-ORD-0001', ts('2026-03-02 02:04:00')),
+    (2, 1, 'WITHDRAW', UUID(2), h('SIM-REQ-0002'), 1, 1, 'COMPLETED', 201, '{"transferId": 2, "status": "COMPLETED", "sim": true}', 'paper_transfer', 'SIM-TRF-0002', ts('2026-03-06 03:00:00')),
+    (3, 1, 'TOP_UP', UUID(3), h('SIM-REQ-0003'), 1, 1, 'REJECTED', 409, '{"error": {"code": "DAILY_LIMIT"}, "sim": true}', 'paper_transfer', 'SIM-TRF-0003', ts('2026-03-03 04:00:00')),
+    (4, 3, 'CANCEL_ORDER', UUID(4), h('SIM-REQ-0004'), 2, 2, 'COMPLETED', 202, '{"orderId": 8, "status": "CANCEL_REQUESTED", "sim": true}', 'trade_order', 'SIM-ORD-0008', ts('2026-03-02 02:08:05')),
 ])
 S('incident', 'incident_id incident_number severity summary service_code environment detected_at owner_user_id status', [
     (1, 'SIM-INC-0001', 'SEV2', 'Jawaban portofolio AI lambat', 'AI', 'PAPER_PROD', ts('2026-03-03 03:50:00'), 7, 'RESOLVED'),

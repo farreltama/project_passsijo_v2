@@ -6,7 +6,7 @@
 UPDATE bns_trade_order SET status = 'DONE' WHERE order_id = 1;
 
 -- 2. Username login unik. Expected: ORA-00001 (UQ_BNS_APP_USERS_USERNAME)
-INSERT INTO bns_app_users (username, password_hash, role, status) VALUES ('sim.budi', 'HASH-SIMULASI-BUKAN-PASSWORD', 'CUSTOMER', 'ACTIVE');
+INSERT INTO bns_app_users (username, role, status) VALUES ('sim.budi', 'CUSTOMER', 'ACTIVE');
 
 -- 3. Order harus milik akun yang ada. Expected: ORA-02291 (FK_BNS_TRADE_ORDER_ACCOUNT)
 INSERT INTO bns_trade_order (account_id, paper_run_id, instrument_id, instrument_rule_id, fee_schedule_id, client_order_key, side, order_type, quantity, limit_price, status, submitted_at, session_id, expires_at) VALUES (999999, 1, 1, 1, 1, 'SIM-ORD-INVALID-1', 'BUY', 'LIMIT', 100, 5300, 'WORKING', TIMESTAMP '2026-03-09 02:10:00', 434, TIMESTAMP '2026-03-09 09:00:00');
@@ -37,5 +37,8 @@ UPDATE bns_device_verification SET verified_at = expires_at + INTERVAL '1' MINUT
 
 -- 12. Kolom wajib (NOT NULL): nama pengguna harus diisi. Expected: ORA-01400 (cannot insert NULL into BNS_APP_USERS.USERNAME)
 INSERT INTO bns_app_users (username, role, status) VALUES (NULL, 'CUSTOMER', 'ACTIVE');
+
+-- 13. Password hanya boleh disimpan sebagai hash bcrypt, bukan teks biasa. Expected: ORA-02290 (CK_BNS_APP_USERS_PASSWORD_HASH)
+UPDATE bns_app_users SET password_hash = 'rahasia123' WHERE user_id = 1;
 
 ROLLBACK;

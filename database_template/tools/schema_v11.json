@@ -1,6 +1,6 @@
 {
  "version": "1.1",
- "date": "2026-11-30",
+ "date": "2026-12-02",
  "prefix": "BNS_",
  "tables": [
   {
@@ -37,13 +37,15 @@
      "name": "password_hash",
      "type": "VARCHAR2(200)",
      "null": true,
-     "desc": "Lab login placeholder hash, never a real password. Null for users who sign in through the identity provider (auth_identity).",
+     "desc": "bcrypt hash (cost 12 or higher) of the local sign-in password; never the password itself. NULL when the user has no local password: identity-provider users, SYSTEM actors and demo users before the backend seed sets one.",
      "fk": null,
      "uq": false,
      "default": null,
-     "check": null,
+     "check": "password_hash IS NULL OR (LENGTH(password_hash) = 60 AND SUBSTR(password_hash, 1, 4) IN ('$2a$', '$2b$', '$2y$'))",
      "is_pk": false,
-     "json": false
+     "json": false,
+     "ck_name": "ck_bns_app_users_password_hash",
+     "check_sql": "password_hash IS NULL OR (LENGTH(password_hash) = 60 AND SUBSTR(password_hash, 1, 4) IN ('$2a$', '$2b$', '$2y$'))"
     },
     {
      "name": "role",
@@ -119,6 +121,44 @@
      "json": false
     },
     {
+     "name": "failed_login_count",
+     "type": "NUMBER(10)",
+     "null": false,
+     "desc": "Consecutive failed local sign-ins; reset to 0 after a successful sign-in.",
+     "fk": null,
+     "uq": false,
+     "default": "0",
+     "check": "failed_login_count >= 0",
+     "is_pk": false,
+     "json": false,
+     "ck_name": "ck_bns_app_users_failed_login_count",
+     "check_sql": "failed_login_count >= 0"
+    },
+    {
+     "name": "locked_until",
+     "type": "TIMESTAMP",
+     "null": true,
+     "desc": "Local sign-in is refused until this time after too many failed attempts.",
+     "fk": null,
+     "uq": false,
+     "default": null,
+     "check": null,
+     "is_pk": false,
+     "json": false
+    },
+    {
+     "name": "password_changed_at",
+     "type": "TIMESTAMP",
+     "null": true,
+     "desc": "Last password change; sessions issued before it are revoked.",
+     "fk": null,
+     "uq": false,
+     "default": null,
+     "check": null,
+     "is_pk": false,
+     "json": false
+    },
+    {
      "name": "created_at",
      "type": "TIMESTAMP",
      "null": false,
@@ -134,17 +174,20 @@
    "uniques": [],
    "checks": [],
    "partial_uniques": [],
-   "integrity": "Financial and audit records survive account closure under the approved retention schedule. Public profiles expose no private account identifiers. role decides which surface a user may sign in to; it never grants staff duties by itself. password_hash exists only for the simulated lab login and stores no real credential.",
+   "integrity": "Financial and audit records survive account closure under the approved retention schedule. Public profiles expose no private account identifiers. role decides which surface a user may sign in to; it never grants staff duties by itself. password_hash may only hold a bcrypt hash (enforced by CHECK); plaintext passwords, OTPs and tokens are never stored. Sign-in sessions live in auth_session and refresh tokens in refresh_token.",
    "origin": "v1.0 (changed)",
    "changes": [
     "Renamed app_user \u2192 app_users",
     "Changed status (default)",
     "Added username",
     "Added password_hash",
-    "Added role"
+    "Added role",
+    "Added failed_login_count",
+    "Added locked_until",
+    "Added password_changed_at"
    ],
    "renamed_from": "app_user",
-   "why": "Lab convention requires <AWALAN>_APP_USERS with username, password_hash and role.",
+   "why": "Lab convention requires <AWALAN>_APP_USERS with username, password_hash and role; real bcrypt sign-in with lockout counters (developer guide D05, 2 Dec 2026).",
    "domain": "Identity & access",
    "physical": "BNS_APP_USERS",
    "pk": "user_id",
@@ -988,6 +1031,463 @@
    "unique_constraints": [],
    "table_checks": [],
    "partial_unique_indexes": []
+  },
+  {
+   "name": "auth_session",
+   "stage": "MVP",
+   "desc": "Server-side sign-in session; the JWT sid claim points here so logout and revocation take effect immediately.",
+   "cols": [
+    {
+     "name": "auth_session_id",
+     "type": "NUMBER",
+     "null": false,
+     "desc": "Primary key (identity, starts at 1001; seed rows use explicit ids below 1000).",
+     "fk": null,
+     "uq": false,
+     "default": null,
+     "check": null,
+     "is_pk": true,
+     "json": false
+    },
+    {
+     "name": "user_id",
+     "type": "NUMBER",
+     "null": false,
+     "desc": "Signed-in user.",
+     "fk": "app_users",
+     "uq": false,
+     "default": null,
+     "check": null,
+     "is_pk": false,
+     "json": false,
+     "fk_col": "user_id",
+     "fk_name": "fk_bns_auth_session_user"
+    },
+    {
+     "name": "auth_method",
+     "type": "VARCHAR2(20)",
+     "null": false,
+     "desc": "How the user proved identity. PASSWORD = local bcrypt sign-in; IDENTITY_PROVIDER = external sign-in through auth_identity.",
+     "fk": null,
+     "uq": false,
+     "default": null,
+     "check": [
+      "PASSWORD",
+      "IDENTITY_PROVIDER"
+     ],
+     "is_pk": false,
+     "json": false,
+     "ck_name": "ck_bns_auth_session_auth_method",
+     "check_sql": "auth_method IN ('PASSWORD', 'IDENTITY_PROVIDER')"
+    },
+    {
+     "name": "auth_identity_id",
+     "type": "NUMBER",
+     "null": true,
+     "desc": "External identity used; required for IDENTITY_PROVIDER.",
+     "fk": "auth_identity",
+     "uq": false,
+     "default": null,
+     "check": null,
+     "is_pk": false,
+     "json": false,
+     "fk_col": "auth_identity_id",
+     "fk_name": "fk_bns_auth_session_auth_identity"
+    },
+    {
+     "name": "device_id",
+     "type": "NUMBER",
+     "null": true,
+     "desc": "Registered device, when known (mobile app).",
+     "fk": "device",
+     "uq": false,
+     "default": null,
+     "check": null,
+     "is_pk": false,
+     "json": false,
+     "fk_col": "device_id",
+     "fk_name": "fk_bns_auth_session_device"
+    },
+    {
+     "name": "client_type",
+     "type": "VARCHAR2(8)",
+     "null": false,
+     "desc": "WEB = browser (refresh token in an HttpOnly cookie); MOBILE = app (refresh token in secure storage).",
+     "fk": null,
+     "uq": false,
+     "default": null,
+     "check": [
+      "WEB",
+      "MOBILE"
+     ],
+     "is_pk": false,
+     "json": false,
+     "ck_name": "ck_bns_auth_session_client_type",
+     "check_sql": "client_type IN ('WEB', 'MOBILE')"
+    },
+    {
+     "name": "status",
+     "type": "VARCHAR2(12)",
+     "null": false,
+     "desc": "ACTIVE = usable; REVOKED = ended by logout or a security action; EXPIRED = lifetime ended.",
+     "fk": null,
+     "uq": false,
+     "default": "'ACTIVE'",
+     "check": [
+      "ACTIVE",
+      "REVOKED",
+      "EXPIRED"
+     ],
+     "is_pk": false,
+     "json": false,
+     "ck_name": "ck_bns_auth_session_status",
+     "check_sql": "status IN ('ACTIVE', 'REVOKED', 'EXPIRED')"
+    },
+    {
+     "name": "issued_at",
+     "type": "TIMESTAMP",
+     "null": false,
+     "desc": "Sign-in time.",
+     "fk": null,
+     "uq": false,
+     "default": null,
+     "check": null,
+     "is_pk": false,
+     "json": false
+    },
+    {
+     "name": "expires_at",
+     "type": "TIMESTAMP",
+     "null": false,
+     "desc": "Absolute end of the session (proposed 7 days); refreshing never extends it.",
+     "fk": null,
+     "uq": false,
+     "default": null,
+     "check": null,
+     "is_pk": false,
+     "json": false
+    },
+    {
+     "name": "last_seen_at",
+     "type": "TIMESTAMP",
+     "null": true,
+     "desc": "Last authenticated request or refresh.",
+     "fk": null,
+     "uq": false,
+     "default": null,
+     "check": null,
+     "is_pk": false,
+     "json": false
+    },
+    {
+     "name": "mfa_verified_at",
+     "type": "TIMESTAMP",
+     "null": true,
+     "desc": "When the OTP or new-device step succeeded for this session; staff routes require it.",
+     "fk": null,
+     "uq": false,
+     "default": null,
+     "check": null,
+     "is_pk": false,
+     "json": false
+    },
+    {
+     "name": "revoked_at",
+     "type": "TIMESTAMP",
+     "null": true,
+     "desc": "Revocation time.",
+     "fk": null,
+     "uq": false,
+     "default": null,
+     "check": null,
+     "is_pk": false,
+     "json": false
+    },
+    {
+     "name": "revoke_reason",
+     "type": "VARCHAR2(20)",
+     "null": true,
+     "desc": "Why the session was revoked.",
+     "fk": null,
+     "uq": false,
+     "default": null,
+     "check": [
+      "LOGOUT",
+      "LOGOUT_ALL",
+      "ADMIN_REVOKED",
+      "REFRESH_REUSE",
+      "PASSWORD_CHANGED",
+      "ACCOUNT_DISABLED"
+     ],
+     "is_pk": false,
+     "json": false,
+     "ck_name": "ck_bns_auth_session_revoke_reason",
+     "check_sql": "revoke_reason IN ('LOGOUT', 'LOGOUT_ALL', 'ADMIN_REVOKED', 'REFRESH_REUSE', 'PASSWORD_CHANGED', 'ACCOUNT_DISABLED')"
+    },
+    {
+     "name": "created_at",
+     "type": "TIMESTAMP",
+     "null": false,
+     "desc": "UTC creation timestamp.",
+     "fk": null,
+     "uq": false,
+     "default": "SYS_EXTRACT_UTC(SYSTIMESTAMP)",
+     "check": null,
+     "is_pk": false,
+     "json": false
+    }
+   ],
+   "uniques": [],
+   "checks": [
+    [
+     "window",
+     "expires_at > issued_at"
+    ],
+    [
+     "revoked",
+     "(status = 'REVOKED' AND revoked_at IS NOT NULL AND revoke_reason IS NOT NULL) OR (status <> 'REVOKED' AND revoked_at IS NULL AND revoke_reason IS NULL)"
+    ],
+    [
+     "method",
+     "(auth_method = 'IDENTITY_PROVIDER' AND auth_identity_id IS NOT NULL) OR (auth_method = 'PASSWORD' AND auth_identity_id IS NULL)"
+    ]
+   ],
+   "partial_uniques": [],
+   "integrity": "Every protected request checks status = ACTIVE and expires_at > now, not only the JWT signature. Logout revokes the session and all its refresh tokens in one transaction. auth_identity and device must belong to user_id. No token values are stored.",
+   "origin": "v1.1 (new)",
+   "changes": [
+    "New table"
+   ],
+   "why": "Revocable sessions for the local JWT login (developer guide D05, 2 Dec 2026).",
+   "domain": "Identity & access",
+   "physical": "BNS_AUTH_SESSION",
+   "pk": "auth_session_id",
+   "composite_fks": [],
+   "pk_name": "pk_bns_auth_session",
+   "unique_constraints": [],
+   "table_checks": [
+    {
+     "name": "ck_bns_auth_session_window",
+     "expr": "expires_at > issued_at"
+    },
+    {
+     "name": "ck_bns_auth_session_revoked",
+     "expr": "(status = 'REVOKED' AND revoked_at IS NOT NULL AND revoke_reason IS NOT NULL) OR (status <> 'REVOKED' AND revoked_at IS NULL AND revoke_reason IS NULL)"
+    },
+    {
+     "name": "ck_bns_auth_session_method",
+     "expr": "(auth_method = 'IDENTITY_PROVIDER' AND auth_identity_id IS NOT NULL) OR (auth_method = 'PASSWORD' AND auth_identity_id IS NULL)"
+    }
+   ],
+   "partial_unique_indexes": []
+  },
+  {
+   "name": "refresh_token",
+   "stage": "MVP",
+   "desc": "One opaque refresh token of a session, stored only as a hash and replaced on every use.",
+   "cols": [
+    {
+     "name": "refresh_token_id",
+     "type": "NUMBER",
+     "null": false,
+     "desc": "Primary key (identity, starts at 1001; seed rows use explicit ids below 1000).",
+     "fk": null,
+     "uq": false,
+     "default": null,
+     "check": null,
+     "is_pk": true,
+     "json": false
+    },
+    {
+     "name": "auth_session_id",
+     "type": "NUMBER",
+     "null": false,
+     "desc": "Session the token belongs to.",
+     "fk": "auth_session",
+     "uq": false,
+     "default": null,
+     "check": null,
+     "is_pk": false,
+     "json": false,
+     "fk_col": "auth_session_id",
+     "fk_name": "fk_bns_refresh_token_auth_session"
+    },
+    {
+     "name": "token_hash",
+     "type": "VARCHAR2(64)",
+     "null": false,
+     "desc": "SHA-256 (hex) of the random token; the token itself is never stored.",
+     "fk": null,
+     "uq": true,
+     "default": null,
+     "check": "LENGTH(token_hash) = 64",
+     "is_pk": false,
+     "json": false,
+     "uq_name": "uq_bns_refresh_token_token_hash",
+     "ck_name": "ck_bns_refresh_token_token_hash",
+     "check_sql": "LENGTH(token_hash) = 64"
+    },
+    {
+     "name": "parent_token_id",
+     "type": "NUMBER",
+     "null": true,
+     "desc": "Token this one replaced (rotation chain); empty for the first token of a session.",
+     "fk": "refresh_token",
+     "uq": false,
+     "default": null,
+     "check": null,
+     "is_pk": false,
+     "json": false,
+     "fk_col": "refresh_token_id",
+     "fk_name": "fk_bns_refresh_token_parent_token"
+    },
+    {
+     "name": "status",
+     "type": "VARCHAR2(12)",
+     "null": false,
+     "desc": "ACTIVE = can be used once; ROTATED = used and replaced; REVOKED = ended with its session; EXPIRED = lifetime ended.",
+     "fk": null,
+     "uq": false,
+     "default": "'ACTIVE'",
+     "check": [
+      "ACTIVE",
+      "ROTATED",
+      "REVOKED",
+      "EXPIRED"
+     ],
+     "is_pk": false,
+     "json": false,
+     "ck_name": "ck_bns_refresh_token_status",
+     "check_sql": "status IN ('ACTIVE', 'ROTATED', 'REVOKED', 'EXPIRED')"
+    },
+    {
+     "name": "issued_at",
+     "type": "TIMESTAMP",
+     "null": false,
+     "desc": "Issue time.",
+     "fk": null,
+     "uq": false,
+     "default": null,
+     "check": null,
+     "is_pk": false,
+     "json": false
+    },
+    {
+     "name": "expires_at",
+     "type": "TIMESTAMP",
+     "null": false,
+     "desc": "Expiry; never later than the session expires_at.",
+     "fk": null,
+     "uq": false,
+     "default": null,
+     "check": null,
+     "is_pk": false,
+     "json": false
+    },
+    {
+     "name": "used_at",
+     "type": "TIMESTAMP",
+     "null": true,
+     "desc": "When it was exchanged for a new token.",
+     "fk": null,
+     "uq": false,
+     "default": null,
+     "check": null,
+     "is_pk": false,
+     "json": false
+    },
+    {
+     "name": "revoked_at",
+     "type": "TIMESTAMP",
+     "null": true,
+     "desc": "Revocation time.",
+     "fk": null,
+     "uq": false,
+     "default": null,
+     "check": null,
+     "is_pk": false,
+     "json": false
+    },
+    {
+     "name": "created_at",
+     "type": "TIMESTAMP",
+     "null": false,
+     "desc": "UTC creation timestamp.",
+     "fk": null,
+     "uq": false,
+     "default": "SYS_EXTRACT_UTC(SYSTIMESTAMP)",
+     "check": null,
+     "is_pk": false,
+     "json": false
+    }
+   ],
+   "uniques": [],
+   "checks": [
+    [
+     "window",
+     "expires_at > issued_at"
+    ],
+    [
+     "not_self",
+     "parent_token_id IS NULL OR parent_token_id <> refresh_token_id"
+    ],
+    [
+     "rotated",
+     "(status = 'ROTATED' AND used_at IS NOT NULL) OR (status <> 'ROTATED' AND used_at IS NULL)"
+    ],
+    [
+     "revoked",
+     "(status = 'REVOKED' AND revoked_at IS NOT NULL) OR (status <> 'REVOKED' AND revoked_at IS NULL)"
+    ]
+   ],
+   "partial_uniques": [
+    [
+     "active",
+     [
+      "auth_session_id"
+     ],
+     "status = 'ACTIVE'"
+    ]
+   ],
+   "integrity": "At most one ACTIVE token per session. Rotation marks the old token ROTATED and inserts its replacement in one transaction. Presenting a ROTATED or REVOKED token is reuse: revoke the whole session with REFRESH_REUSE.",
+   "origin": "v1.1 (new)",
+   "changes": [
+    "New table"
+   ],
+   "why": "Refresh-token rotation and reuse detection (developer guide D05, 2 Dec 2026).",
+   "domain": "Identity & access",
+   "physical": "BNS_REFRESH_TOKEN",
+   "pk": "refresh_token_id",
+   "composite_fks": [],
+   "pk_name": "pk_bns_refresh_token",
+   "unique_constraints": [],
+   "table_checks": [
+    {
+     "name": "ck_bns_refresh_token_window",
+     "expr": "expires_at > issued_at"
+    },
+    {
+     "name": "ck_bns_refresh_token_not_self",
+     "expr": "parent_token_id IS NULL OR parent_token_id <> refresh_token_id"
+    },
+    {
+     "name": "ck_bns_refresh_token_rotated",
+     "expr": "(status = 'ROTATED' AND used_at IS NOT NULL) OR (status <> 'ROTATED' AND used_at IS NULL)"
+    },
+    {
+     "name": "ck_bns_refresh_token_revoked",
+     "expr": "(status = 'REVOKED' AND revoked_at IS NOT NULL) OR (status <> 'REVOKED' AND revoked_at IS NULL)"
+    }
+   ],
+   "partial_unique_indexes": [
+    {
+     "name": "ux_bns_refresh_token_active",
+     "cols": [
+      "auth_session_id"
+     ],
+     "where": "status = 'ACTIVE'"
+    }
+   ]
   },
   {
    "name": "consent_policy",
@@ -5776,6 +6276,262 @@
    "partial_unique_indexes": []
   },
   {
+   "name": "simulation_policy",
+   "stage": "MVP",
+   "desc": "Versioned simulator rules: starting cash, funding limits, synthetic prices, matching and settlement time.",
+   "cols": [
+    {
+     "name": "simulation_policy_id",
+     "type": "NUMBER",
+     "null": false,
+     "desc": "Primary key (identity, starts at 1001; seed rows use explicit ids below 1000).",
+     "fk": null,
+     "uq": false,
+     "default": null,
+     "check": null,
+     "is_pk": true,
+     "json": false
+    },
+    {
+     "name": "version_code",
+     "type": "VARCHAR2(30)",
+     "null": false,
+     "desc": "Rules version, for example SIM-RULES-1.2; paper_run.rules_version repeats it.",
+     "fk": null,
+     "uq": true,
+     "default": null,
+     "check": null,
+     "is_pk": false,
+     "json": false,
+     "uq_name": "uq_bns_simulation_policy_version_code"
+    },
+    {
+     "name": "status",
+     "type": "VARCHAR2(12)",
+     "null": false,
+     "desc": "ACTIVE = used for new runs (only one); RETIRED = kept for older runs; DRAFT = not yet usable.",
+     "fk": null,
+     "uq": false,
+     "default": null,
+     "check": [
+      "DRAFT",
+      "ACTIVE",
+      "RETIRED"
+     ],
+     "is_pk": false,
+     "json": false,
+     "ck_name": "ck_bns_simulation_policy_status",
+     "check_sql": "status IN ('DRAFT', 'ACTIVE', 'RETIRED')"
+    },
+    {
+     "name": "effective_from",
+     "type": "TIMESTAMP",
+     "null": false,
+     "desc": "When the version became usable for new runs.",
+     "fk": null,
+     "uq": false,
+     "default": null,
+     "check": null,
+     "is_pk": false,
+     "json": false
+    },
+    {
+     "name": "starting_cash",
+     "type": "NUMBER(15,2)",
+     "null": false,
+     "desc": "Virtual cash posted by the SEED journal when a run starts (Rp).",
+     "fk": null,
+     "uq": false,
+     "default": null,
+     "check": "starting_cash >= 0",
+     "is_pk": false,
+     "json": false,
+     "ck_name": "ck_bns_simulation_policy_starting_cash",
+     "check_sql": "starting_cash >= 0"
+    },
+    {
+     "name": "max_top_up_per_day",
+     "type": "NUMBER(15,2)",
+     "null": false,
+     "desc": "Most virtual cash a run may top up per venue business day (Rp).",
+     "fk": null,
+     "uq": false,
+     "default": null,
+     "check": "max_top_up_per_day > 0",
+     "is_pk": false,
+     "json": false,
+     "ck_name": "ck_bns_simulation_policy_max_top_up_per_day",
+     "check_sql": "max_top_up_per_day > 0"
+    },
+    {
+     "name": "max_order_value",
+     "type": "NUMBER(15,2)",
+     "null": false,
+     "desc": "Upper bound of quantity x limit price for one order (Rp); buying power still applies.",
+     "fk": null,
+     "uq": false,
+     "default": null,
+     "check": "max_order_value > 0",
+     "is_pk": false,
+     "json": false,
+     "ck_name": "ck_bns_simulation_policy_max_order_value",
+     "check_sql": "max_order_value > 0"
+    },
+    {
+     "name": "settlement_local_minute",
+     "type": "NUMBER(4)",
+     "null": false,
+     "desc": "Settlement time on the due trading day, in minutes after local midnight of the venue (480 = 08:00 WIB).",
+     "fk": null,
+     "uq": false,
+     "default": null,
+     "check": "settlement_local_minute BETWEEN 0 AND 1439",
+     "is_pk": false,
+     "json": false,
+     "ck_name": "ck_bns_simulation_policy_settlement_local_minute",
+     "check_sql": "settlement_local_minute BETWEEN 0 AND 1439"
+    },
+    {
+     "name": "quote_interval_seconds",
+     "type": "NUMBER(10)",
+     "null": false,
+     "desc": "How often the synthetic feed writes a new quote per instrument during matching phases.",
+     "fk": null,
+     "uq": false,
+     "default": null,
+     "check": "quote_interval_seconds > 0",
+     "is_pk": false,
+     "json": false,
+     "ck_name": "ck_bns_simulation_policy_quote_interval_seconds",
+     "check_sql": "quote_interval_seconds > 0"
+    },
+    {
+     "name": "max_quote_age_seconds",
+     "type": "NUMBER(10)",
+     "null": false,
+     "desc": "Older quotes never fill an order.",
+     "fk": null,
+     "uq": false,
+     "default": null,
+     "check": "max_quote_age_seconds > 0",
+     "is_pk": false,
+     "json": false,
+     "ck_name": "ck_bns_simulation_policy_max_quote_age_seconds",
+     "check_sql": "max_quote_age_seconds > 0"
+    },
+    {
+     "name": "min_lots_per_tick",
+     "type": "NUMBER(10)",
+     "null": false,
+     "desc": "Smallest quantity (lots) the simulated market offers per quote.",
+     "fk": null,
+     "uq": false,
+     "default": null,
+     "check": "min_lots_per_tick > 0",
+     "is_pk": false,
+     "json": false,
+     "ck_name": "ck_bns_simulation_policy_min_lots_per_tick",
+     "check_sql": "min_lots_per_tick > 0"
+    },
+    {
+     "name": "max_lots_per_tick",
+     "type": "NUMBER(10)",
+     "null": false,
+     "desc": "Largest quantity (lots) offered per quote; larger orders fill in parts.",
+     "fk": null,
+     "uq": false,
+     "default": null,
+     "check": null,
+     "is_pk": false,
+     "json": false
+    },
+    {
+     "name": "fill_price_rule",
+     "type": "VARCHAR2(24)",
+     "null": false,
+     "desc": "BUY_AT_ASK_SELL_AT_BID: a buy fills at the ask when ask <= limit; a sell fills at the bid when bid >= limit.",
+     "fk": null,
+     "uq": false,
+     "default": null,
+     "check": [
+      "BUY_AT_ASK_SELL_AT_BID"
+     ],
+     "is_pk": false,
+     "json": false,
+     "ck_name": "ck_bns_simulation_policy_fill_price_rule",
+     "check_sql": "fill_price_rule IN ('BUY_AT_ASK_SELL_AT_BID')"
+    },
+    {
+     "name": "price_model",
+     "type": "VARCHAR2(4000)",
+     "null": false,
+     "desc": "Synthetic price parameters (validated JSON): random-walk step size and probability, bid offset, phases, price-limit clamp.",
+     "fk": null,
+     "uq": false,
+     "default": null,
+     "check": null,
+     "is_pk": false,
+     "json": true,
+     "json_ck_name": "ck_bns_simulation_policy_price_model_json"
+    },
+    {
+     "name": "created_at",
+     "type": "TIMESTAMP",
+     "null": false,
+     "desc": "UTC creation timestamp.",
+     "fk": null,
+     "uq": false,
+     "default": "SYS_EXTRACT_UTC(SYSTIMESTAMP)",
+     "check": null,
+     "is_pk": false,
+     "json": false
+    }
+   ],
+   "uniques": [],
+   "checks": [
+    [
+     "lots",
+     "max_lots_per_tick >= min_lots_per_tick"
+    ]
+   ],
+   "partial_uniques": [
+    [
+     "active",
+     [
+      "status"
+     ],
+     "status = 'ACTIVE'"
+    ]
+   ],
+   "integrity": "Only one ACTIVE version. A version referenced by a run is never edited; changed rules are a new version. Draws (price moves, lots per tick) come from the run seed and quote sequence so a run can be replayed.",
+   "origin": "v1.1 (new)",
+   "changes": [
+    "New table"
+   ],
+   "why": "Versioned simulator rules (simulator decision 2 Dec 2026).",
+   "domain": "Accounts & ledger",
+   "physical": "BNS_SIMULATION_POLICY",
+   "pk": "simulation_policy_id",
+   "composite_fks": [],
+   "pk_name": "pk_bns_simulation_policy",
+   "unique_constraints": [],
+   "table_checks": [
+    {
+     "name": "ck_bns_simulation_policy_lots",
+     "expr": "max_lots_per_tick >= min_lots_per_tick"
+    }
+   ],
+   "partial_unique_indexes": [
+    {
+     "name": "ux_bns_simulation_policy_active",
+     "cols": [
+      "status"
+     ],
+     "where": "status = 'ACTIVE'"
+    }
+   ]
+  },
+  {
    "name": "paper_run",
    "stage": "MVP",
    "desc": "Reproducible paper-trading simulation; reset creates a new run.",
@@ -5914,6 +6670,20 @@
      "check_sql": "cash_availability_policy IN ('SETTLED_ONLY')"
     },
     {
+     "name": "simulation_policy_id",
+     "type": "NUMBER",
+     "null": false,
+     "desc": "Simulator rules this run follows (starting cash, limits, matching, settlement time); rules_version repeats its version_code.",
+     "fk": "simulation_policy",
+     "uq": false,
+     "default": null,
+     "check": null,
+     "is_pk": false,
+     "json": false,
+     "fk_col": "simulation_policy_id",
+     "fk_name": "fk_bns_paper_run_simulation_policy"
+    },
+    {
      "name": "created_at",
      "type": "TIMESTAMP",
      "null": false,
@@ -5937,13 +6707,14 @@
      "status = 'ACTIVE'"
     ]
    ],
-   "integrity": "Partial UNIQUE(account_id) WHERE status = ACTIVE. Historical runs and their orders remain immutable. Exactly one dataset per run in v1.",
+   "integrity": "Partial UNIQUE(account_id) WHERE status = ACTIVE. Historical runs and their orders remain immutable. Exactly one dataset per run in v1. A run keeps its simulation_policy for life; new rules apply only to runs created after them.",
    "origin": "v1.0 (changed)",
    "changes": [
     "Added cash_availability_policy",
+    "Added simulation_policy_id",
     "Added partial unique index"
    ],
-   "why": "Records the cash rule behind each simulation (addendum \u00a71).",
+   "why": "Records the cash rule and the versioned simulator rules behind each simulation (addendum \u00a71; simulator decision 2 Dec 2026).",
    "domain": "Accounts & ledger",
    "physical": "BNS_PAPER_RUN",
    "pk": "paper_run_id",
@@ -8472,6 +9243,18 @@
      "uq_name": "uq_bns_trade_settlement_settlement_journal_id"
     },
     {
+     "name": "due_at",
+     "type": "TIMESTAMP",
+     "null": false,
+     "desc": "UTC time the settlement worker may post it: the due trading day at the run policy settlement time (08:00 WIB under SIM-RULES-1.2).",
+     "fk": null,
+     "uq": false,
+     "default": null,
+     "check": null,
+     "is_pk": false,
+     "json": false
+    },
+    {
      "name": "created_at",
      "type": "TIMESTAMP",
      "null": false,
@@ -8489,15 +9272,20 @@
     [
      "settled",
      "(status = 'SETTLED' AND settled_at IS NOT NULL AND settlement_journal_id IS NOT NULL) OR status <> 'SETTLED'"
+    ],
+    [
+     "due",
+     "status <> 'SETTLED' OR settled_at >= due_at"
     ]
    ],
    "partial_uniques": [],
-   "integrity": "Fill, settlement date venue and journal scope must agree. Posting updates receivable/payable, settled cash and settled quantity together. LIVE imports are status mirrors, not authority to move bank funds.",
+   "integrity": "Fill, settlement date venue and journal scope must agree. Posting updates receivable/payable, settled cash and settled quantity together. LIVE imports are status mirrors, not authority to move bank funds. due_at is fixed at fill time from due_session_id (N settlement days later on the venue calendar) and the run policy settlement time, and lies on the due session date. The worker selects PENDING rows with due_at <= now, including overdue ones after downtime.",
    "origin": "v1.0 (changed)",
    "changes": [
-    "Added row checks: settled"
+    "Added due_at",
+    "Added row checks: settled, due"
    ],
-   "why": "",
+   "why": "Explicit settlement time for the worker (settlement decision 2 Dec 2026).",
    "domain": "Orders & execution",
    "physical": "BNS_TRADE_SETTLEMENT",
    "pk": "trade_settlement_id",
@@ -8508,6 +9296,10 @@
     {
      "name": "ck_bns_trade_settlement_settled",
      "expr": "(status = 'SETTLED' AND settled_at IS NOT NULL AND settlement_journal_id IS NOT NULL) OR status <> 'SETTLED'"
+    },
+    {
+     "name": "ck_bns_trade_settlement_due",
+     "expr": "status <> 'SETTLED' OR settled_at >= due_at"
     }
    ],
    "partial_unique_indexes": []
@@ -15756,6 +16548,98 @@
      "json": false
     },
     {
+     "name": "status",
+     "type": "VARCHAR2(12)",
+     "null": false,
+     "desc": "PENDING = waiting; PROCESSING = claimed by a worker; RETRY = failed, tried again from available_at; PUBLISHED = handled; DEAD = retries exhausted, needs an operator.",
+     "fk": null,
+     "uq": false,
+     "default": "'PENDING'",
+     "check": [
+      "PENDING",
+      "PROCESSING",
+      "RETRY",
+      "PUBLISHED",
+      "DEAD"
+     ],
+     "is_pk": false,
+     "json": false,
+     "ck_name": "ck_bns_outbox_event_status",
+     "check_sql": "status IN ('PENDING', 'PROCESSING', 'RETRY', 'PUBLISHED', 'DEAD')"
+    },
+    {
+     "name": "payload_version",
+     "type": "NUMBER(10)",
+     "null": false,
+     "desc": "Schema version of payload.",
+     "fk": null,
+     "uq": false,
+     "default": "1",
+     "check": null,
+     "is_pk": false,
+     "json": false
+    },
+    {
+     "name": "claimed_by",
+     "type": "VARCHAR2(120)",
+     "null": true,
+     "desc": "Worker instance that holds the current claim.",
+     "fk": null,
+     "uq": false,
+     "default": null,
+     "check": null,
+     "is_pk": false,
+     "json": false
+    },
+    {
+     "name": "claim_version",
+     "type": "NUMBER(19)",
+     "null": false,
+     "desc": "Fencing counter, increased on every claim; completing the event must match it.",
+     "fk": null,
+     "uq": false,
+     "default": "0",
+     "check": null,
+     "is_pk": false,
+     "json": false
+    },
+    {
+     "name": "lease_expires_at",
+     "type": "TIMESTAMP",
+     "null": true,
+     "desc": "End of the claim; after it another worker may take the event.",
+     "fk": null,
+     "uq": false,
+     "default": null,
+     "check": null,
+     "is_pk": false,
+     "json": false
+    },
+    {
+     "name": "last_attempt_at",
+     "type": "TIMESTAMP",
+     "null": true,
+     "desc": "Time of the latest processing attempt.",
+     "fk": null,
+     "uq": false,
+     "default": null,
+     "check": null,
+     "is_pk": false,
+     "json": false
+    },
+    {
+     "name": "last_error_code",
+     "type": "VARCHAR2(40)",
+     "null": true,
+     "desc": "Safe error category of the latest failure (never a provider response body).",
+     "fk": null,
+     "uq": false,
+     "default": null,
+     "check": null,
+     "is_pk": false,
+     "json": false
+    },
+    {
      "name": "created_at",
      "type": "TIMESTAMP",
      "null": false,
@@ -15769,18 +16653,296 @@
     }
    ],
    "uniques": [],
-   "checks": [],
+   "checks": [
+    [
+     "claim",
+     "(status = 'PROCESSING' AND claimed_by IS NOT NULL AND lease_expires_at IS NOT NULL) OR (status <> 'PROCESSING' AND claimed_by IS NULL AND lease_expires_at IS NULL)"
+    ],
+    [
+     "published",
+     "(status = 'PUBLISHED' AND published_at IS NOT NULL) OR (status <> 'PUBLISHED' AND published_at IS NULL)"
+    ],
+    [
+     "attempts",
+     "attempt_count >= 0"
+    ]
+   ],
    "partial_uniques": [],
-   "integrity": "Insert with the business transaction. Consumers must be idempotent: an outbox is at-least-once delivery, not a guarantee of exactly-once external effects.",
-   "origin": "v1.0",
-   "changes": [],
+   "integrity": "Insert with the business transaction. Consumers must be idempotent: an outbox is at-least-once delivery, not a guarantee of exactly-once external effects. Workers claim due rows (status PENDING or RETRY with available_at <= now, or PROCESSING with an expired lease) using FOR UPDATE SKIP LOCKED in a short transaction that sets PROCESSING, claimed_by, lease_expires_at and claim_version + 1. Completion and failure updates include WHERE claim_version = the claimed value, so a worker whose lease expired cannot overwrite a newer claim. available_at is the next eligible time (capped backoff for RETRY).",
+   "origin": "v1.0 (changed)",
+   "changes": [
+    "Added status",
+    "Added payload_version",
+    "Added claimed_by",
+    "Added claim_version",
+    "Added lease_expires_at",
+    "Added last_attempt_at",
+    "Added last_error_code",
+    "Added row checks: claim, published, attempts"
+   ],
+   "why": "Durable worker claims, retries and fencing (developer guide D07, 2 Dec 2026).",
    "domain": "Operations & audit",
    "physical": "BNS_OUTBOX_EVENT",
    "pk": "outbox_event_id",
    "composite_fks": [],
    "pk_name": "pk_bns_outbox_event",
    "unique_constraints": [],
-   "table_checks": [],
+   "table_checks": [
+    {
+     "name": "ck_bns_outbox_event_claim",
+     "expr": "(status = 'PROCESSING' AND claimed_by IS NOT NULL AND lease_expires_at IS NOT NULL) OR (status <> 'PROCESSING' AND claimed_by IS NULL AND lease_expires_at IS NULL)"
+    },
+    {
+     "name": "ck_bns_outbox_event_published",
+     "expr": "(status = 'PUBLISHED' AND published_at IS NOT NULL) OR (status <> 'PUBLISHED' AND published_at IS NULL)"
+    },
+    {
+     "name": "ck_bns_outbox_event_attempts",
+     "expr": "attempt_count >= 0"
+    }
+   ],
+   "partial_unique_indexes": []
+  },
+  {
+   "name": "api_idempotency",
+   "stage": "MVP",
+   "desc": "Stored outcome of one financial API request, so a retry with the same Idempotency-Key replays the result instead of repeating the action.",
+   "cols": [
+    {
+     "name": "api_idempotency_id",
+     "type": "NUMBER",
+     "null": false,
+     "desc": "Primary key (identity, starts at 1001; seed rows use explicit ids below 1000).",
+     "fk": null,
+     "uq": false,
+     "default": null,
+     "check": null,
+     "is_pk": true,
+     "json": false
+    },
+    {
+     "name": "user_id",
+     "type": "NUMBER",
+     "null": false,
+     "desc": "Authenticated user who sent the request.",
+     "fk": "app_users",
+     "uq": false,
+     "default": null,
+     "check": null,
+     "is_pk": false,
+     "json": false,
+     "fk_col": "user_id",
+     "fk_name": "fk_bns_api_idempotency_user"
+    },
+    {
+     "name": "operation_code",
+     "type": "VARCHAR2(24)",
+     "null": false,
+     "desc": "Kind of request.",
+     "fk": null,
+     "uq": false,
+     "default": null,
+     "check": [
+      "PLACE_ORDER",
+      "CANCEL_ORDER",
+      "TOP_UP",
+      "WITHDRAW",
+      "RESET_RUN",
+      "OPEN_ACCOUNT"
+     ],
+     "is_pk": false,
+     "json": false,
+     "ck_name": "ck_bns_api_idempotency_operation_code",
+     "check_sql": "operation_code IN ('PLACE_ORDER', 'CANCEL_ORDER', 'TOP_UP', 'WITHDRAW', 'RESET_RUN', 'OPEN_ACCOUNT')"
+    },
+    {
+     "name": "idempotency_key",
+     "type": "VARCHAR2(120)",
+     "null": false,
+     "desc": "Client-generated UUID from the Idempotency-Key header; reused only when retrying the same intent.",
+     "fk": null,
+     "uq": false,
+     "default": null,
+     "check": null,
+     "is_pk": false,
+     "json": false
+    },
+    {
+     "name": "request_hash",
+     "type": "VARCHAR2(64)",
+     "null": false,
+     "desc": "SHA-256 (hex) of the canonical request: API version, route, account, run and normalised body.",
+     "fk": null,
+     "uq": false,
+     "default": null,
+     "check": "LENGTH(request_hash) = 64",
+     "is_pk": false,
+     "json": false,
+     "ck_name": "ck_bns_api_idempotency_request_hash",
+     "check_sql": "LENGTH(request_hash) = 64"
+    },
+    {
+     "name": "account_id",
+     "type": "NUMBER",
+     "null": true,
+     "desc": "Account the request acted on.",
+     "fk": "investment_account",
+     "uq": false,
+     "default": null,
+     "check": null,
+     "is_pk": false,
+     "json": false,
+     "fk_col": "account_id",
+     "fk_name": "fk_bns_api_idempotency_account"
+    },
+    {
+     "name": "paper_run_id",
+     "type": "NUMBER",
+     "null": true,
+     "desc": "Simulation run the request acted on.",
+     "fk": "paper_run",
+     "uq": false,
+     "default": null,
+     "check": null,
+     "is_pk": false,
+     "json": false,
+     "fk_col": "paper_run_id",
+     "fk_name": "fk_bns_api_idempotency_paper_run"
+    },
+    {
+     "name": "outcome",
+     "type": "VARCHAR2(12)",
+     "null": false,
+     "desc": "COMPLETED = the action committed; REJECTED = a known business rejection (for example INSUFFICIENT_BUYING_POWER).",
+     "fk": null,
+     "uq": false,
+     "default": null,
+     "check": [
+      "COMPLETED",
+      "REJECTED"
+     ],
+     "is_pk": false,
+     "json": false,
+     "ck_name": "ck_bns_api_idempotency_outcome",
+     "check_sql": "outcome IN ('COMPLETED', 'REJECTED')"
+    },
+    {
+     "name": "http_status",
+     "type": "NUMBER(3)",
+     "null": false,
+     "desc": "HTTP status returned the first time.",
+     "fk": null,
+     "uq": false,
+     "default": null,
+     "check": "http_status BETWEEN 200 AND 599",
+     "is_pk": false,
+     "json": false,
+     "ck_name": "ck_bns_api_idempotency_http_status",
+     "check_sql": "http_status BETWEEN 200 AND 599"
+    },
+    {
+     "name": "response_body",
+     "type": "VARCHAR2(4000)",
+     "null": false,
+     "desc": "Sanitised response returned the first time (validated JSON).",
+     "fk": null,
+     "uq": false,
+     "default": null,
+     "check": null,
+     "is_pk": false,
+     "json": true,
+     "json_ck_name": "ck_bns_api_idempotency_response_body_json"
+    },
+    {
+     "name": "resource_type",
+     "type": "VARCHAR2(40)",
+     "null": true,
+     "desc": "Kind of record created or changed (for example trade_order).",
+     "fk": null,
+     "uq": false,
+     "default": null,
+     "check": null,
+     "is_pk": false,
+     "json": false
+    },
+    {
+     "name": "resource_key",
+     "type": "VARCHAR2(120)",
+     "null": true,
+     "desc": "Key of that record (for example the client order key).",
+     "fk": null,
+     "uq": false,
+     "default": null,
+     "check": null,
+     "is_pk": false,
+     "json": false
+    },
+    {
+     "name": "completed_at",
+     "type": "TIMESTAMP",
+     "null": false,
+     "desc": "When the outcome was committed.",
+     "fk": null,
+     "uq": false,
+     "default": null,
+     "check": null,
+     "is_pk": false,
+     "json": false
+    },
+    {
+     "name": "created_at",
+     "type": "TIMESTAMP",
+     "null": false,
+     "desc": "UTC creation timestamp.",
+     "fk": null,
+     "uq": false,
+     "default": "SYS_EXTRACT_UTC(SYSTIMESTAMP)",
+     "check": null,
+     "is_pk": false,
+     "json": false
+    }
+   ],
+   "uniques": [
+    [
+     "user_id",
+     "operation_code",
+     "idempotency_key"
+    ]
+   ],
+   "checks": [
+    [
+     "status_match",
+     "(outcome = 'COMPLETED' AND http_status < 400) OR (outcome = 'REJECTED' AND http_status >= 400)"
+    ]
+   ],
+   "partial_uniques": [],
+   "integrity": "Inserted in the same transaction as the business action: insert the receipt, set a savepoint, run the action; on a known rejection roll back to the savepoint and store the rejection. There is no PENDING row, so a crash leaves nothing stranded. The same key with a different request_hash returns 409 IDEMPOTENCY_KEY_REUSED. Unexpected errors are never stored. Keep rows as long as the financial records they protect.",
+   "origin": "v1.1 (new)",
+   "changes": [
+    "New table"
+   ],
+   "why": "Safe retries for financial requests (developer guide D04, 2 Dec 2026).",
+   "domain": "Operations & audit",
+   "physical": "BNS_API_IDEMPOTENCY",
+   "pk": "api_idempotency_id",
+   "composite_fks": [],
+   "pk_name": "pk_bns_api_idempotency",
+   "unique_constraints": [
+    {
+     "name": "uq_bns_api_idempotency_user_id_operation_code_idempotency_key",
+     "cols": [
+      "user_id",
+      "operation_code",
+      "idempotency_key"
+     ]
+    }
+   ],
+   "table_checks": [
+    {
+     "name": "ck_bns_api_idempotency_status_match",
+     "expr": "(outcome = 'COMPLETED' AND http_status < 400) OR (outcome = 'REJECTED' AND http_status >= 400)"
+    }
+   ],
    "partial_unique_indexes": []
   },
   {
@@ -17394,9 +18556,12 @@
     "Changed status (default)",
     "Added username",
     "Added password_hash",
-    "Added role"
+    "Added role",
+    "Added failed_login_count",
+    "Added locked_until",
+    "Added password_changed_at"
    ],
-   "why": "Lab convention requires <AWALAN>_APP_USERS with username, password_hash and role."
+   "why": "Lab convention requires <AWALAN>_APP_USERS with username, password_hash and role; real bcrypt sign-in with lockout counters (developer guide D05, 2 Dec 2026)."
   },
   {
    "table": "role",
@@ -17490,9 +18655,10 @@
    "kind": "CHANGED",
    "changes": [
     "Added cash_availability_policy",
+    "Added simulation_policy_id",
     "Added partial unique index"
    ],
-   "why": "Records the cash rule behind each simulation (addendum \u00a71)."
+   "why": "Records the cash rule and the versioned simulator rules behind each simulation (addendum \u00a71; simulator decision 2 Dec 2026)."
   },
   {
    "table": "paper_cash_account",
@@ -17613,9 +18779,10 @@
    "table": "trade_settlement",
    "kind": "CHANGED",
    "changes": [
-    "Added row checks: settled"
+    "Added due_at",
+    "Added row checks: settled, due"
    ],
-   "why": ""
+   "why": "Explicit settlement time for the worker (settlement decision 2 Dec 2026)."
   },
   {
    "table": "community_post",
@@ -17767,6 +18934,21 @@
    "why": "Case number, category, priority, SLA and appeal outcome (addendum \u00a712, correction 2)."
   },
   {
+   "table": "outbox_event",
+   "kind": "CHANGED",
+   "changes": [
+    "Added status",
+    "Added payload_version",
+    "Added claimed_by",
+    "Added claim_version",
+    "Added lease_expires_at",
+    "Added last_attempt_at",
+    "Added last_error_code",
+    "Added row checks: claim, published, attempts"
+   ],
+   "why": "Durable worker claims, retries and fencing (developer guide D07, 2 Dec 2026)."
+  },
+  {
    "table": "device_verification",
    "kind": "NEW",
    "changes": [
@@ -17781,6 +18963,22 @@
     "New table"
    ],
    "why": "Profile settings (correction 9)."
+  },
+  {
+   "table": "auth_session",
+   "kind": "NEW",
+   "changes": [
+    "New table"
+   ],
+   "why": "Revocable sessions for the local JWT login (developer guide D05, 2 Dec 2026)."
+  },
+  {
+   "table": "refresh_token",
+   "kind": "NEW",
+   "changes": [
+    "New table"
+   ],
+   "why": "Refresh-token rotation and reuse detection (developer guide D05, 2 Dec 2026)."
   },
   {
    "table": "account_application",
@@ -18127,6 +19325,22 @@
    "why": "Replaces analytics_event (correction 4)."
   },
   {
+   "table": "simulation_policy",
+   "kind": "NEW",
+   "changes": [
+    "New table"
+   ],
+   "why": "Versioned simulator rules (simulator decision 2 Dec 2026)."
+  },
+  {
+   "table": "api_idempotency",
+   "kind": "NEW",
+   "changes": [
+    "New table"
+   ],
+   "why": "Safe retries for financial requests (developer guide D04, 2 Dec 2026)."
+  },
+  {
    "table": "analytics_event",
    "kind": "REPLACED",
    "changes": [
@@ -18155,13 +19369,13 @@
   "Integration (future)"
  ],
  "stats": {
-  "tables": 112,
-  "fks": 202,
-  "new": 45,
-  "changed": 38,
-  "unchanged": 29,
+  "tables": 116,
+  "fks": 211,
+  "new": 49,
+  "changed": 39,
+  "unchanged": 28,
   "stages": {
-   "MVP": 101,
+   "MVP": 105,
    "PILOT": 5,
    "FUTURE": 6
   }

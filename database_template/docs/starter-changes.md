@@ -101,3 +101,24 @@ ERD (`docs/erd.drawio.png`) dan data dictionary sudah mengikuti setiap perubahan
 | `BNS_RESEARCH_DOCUMENT`: Changed access_class (allowed values); Added document_type | Document type for research screens (addendum §4). |
 | `BNS_DOCUMENT_VERSION`: Changed published_at (nullable); Added workflow_status; Added scheduled_publish_at; Added archived_at; Added row checks: published | Controlled publication workflow (addendum §4). |
 | `BNS_ANALYTICS_EVENT`: Proposed in the addendum; replaced by analytics_bucket before release | Correction 4: aggregate analytics without subject identifiers. |
+
+## Perubahan untuk backend (2 Desember 2026)
+
+Setelah presentasi, skema ditambah untuk kebutuhan backend Node.js/Express (developer guide v2.0, keputusan D04, D05, D07, settlement dan simulator; lihat `docs/keputusan-backend.md`). Semua perubahan dibuat lewat `tools/changes_v11.py` dan `tools/seed_v11.py`, lalu `db/*.sql`, data dictionary, DBML dan `relationships.csv` dibuat ulang. Hasilnya 116 tabel dan 211 FK. `docs/erd.drawio.png`, diagram SVG dan PDF ERD belum dibuat ulang (perlu Graphviz dan Playwright), jadi belum memuat empat tabel baru di bawah.
+
+| Perubahan | Alasan |
+| --- | --- |
+| `BNS_APP_USERS.password_hash`: sekarang hash bcrypt asli (CHECK format bcrypt), NULL bila belum ada password lokal; data contoh tidak lagi memakai teks placeholder | Login lokal dengan bcrypt (D05). Password demo diisi skrip seed backend, bukan migrasi |
+| `BNS_APP_USERS`: tambah `failed_login_count`, `locked_until`, `password_changed_at` | Batas percobaan login dan pencabutan sesi saat password diganti |
+| Tabel baru `BNS_AUTH_SESSION` (Identity & access) | Sesi login di server; klaim `sid` di JWT menunjuk ke sini sehingga logout langsung berlaku (D05) |
+| Tabel baru `BNS_REFRESH_TOKEN` (Identity & access) | Refresh token disimpan sebagai hash, dirotasi setiap dipakai; pemakaian ulang mencabut sesi (D05) |
+| Tabel baru `BNS_API_IDEMPOTENCY` (Operations & audit) | Hasil request keuangan per Idempotency-Key dan hash request, supaya retry tidak membuat order atau transfer kedua (D04) |
+| `BNS_OUTBOX_EVENT`: tambah `status`, `payload_version`, `claimed_by`, `claim_version`, `lease_expires_at`, `last_attempt_at`, `last_error_code` dan tiga CHECK | Klaim worker dengan lease dan fencing, retry, dead letter (D07) |
+| `BNS_TRADING_SESSION`: kalender diperpanjang sampai 2027-12-31 (1.095 hari); identity dilanjutkan dari id terbesar | Settlement T+2 untuk order akhir Desember 2026 butuh hari bursa 2027 |
+| `BNS_SESSION_PHASE`: 6 fase dibuat untuk setiap hari bursa (Jumat dengan istirahat 11:30–14:00 WIB) | Matching dan order antre butuh fase di setiap hari, bukan hanya 2 Maret 2026 |
+| `BNS_CEK_VALIDASI`: aturan ke-15 `TOKEN_AKTIF_SESI_BERAKHIR` | Refresh token aktif tidak boleh tersisa di sesi yang sudah berakhir |
+| `03-test-invalid.sql`: perintah ke-13 (password teks biasa ditolak) | Bukti CHECK bcrypt bekerja |
+| `06-transaksi.sql`: komentar sesudah `;` dipindah ke baris sendiri | SQL\*Plus menggabungkan perintah yang diikuti komentar di baris yang sama |
+| Tabel baru `BNS_SIMULATION_POLICY` (Accounts & ledger); `BNS_PAPER_RUN.simulation_policy_id` | Aturan simulator berversi: kas awal Rp100 jt, batas top-up dan order, harga sintetis, pencocokan, jam settlement. Aktif: `SIM-RULES-1.2` |
+| `BNS_TRADE_SETTLEMENT`: tambah `due_at` dan CHECK `due` | Worker settlement memilih `due_at <= now`; aturan 1.2 settle 08:00 WIB di hari jatuh tempo |
+| `BNS_CEK_VALIDASI`: aturan ke-16 `RUN_VERSI_ATURAN_BEDA` dan ke-17 `JATUH_TEMPO_BUKAN_HARI_SETTLEMENT` | `rules_version` run harus sama dengan aturannya; `due_at` harus jatuh di tanggal hari jatuh tempo |

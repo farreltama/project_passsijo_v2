@@ -4,7 +4,7 @@ Ide: `BIONS — Invest, Learn, Connect` · Tema: `Perbankan` · Awalan tabel: `B
 
 Repo ini berisi database ALP group dari sesi 21–23. Database dipresentasikan di akhir sesi 24, lalu diserahkan ke pengajar backend (Node.js/Express).
 
-Titik awalnya adalah ERD starter lab dan **BIONS ERD v1.0**. Versi di repo ini adalah **ERD v1.1**: 112 tabel dan 202 foreign key.
+Titik awalnya adalah ERD starter lab dan **BIONS ERD v1.0**. Versi di repo ini adalah **ERD v1.1**: 116 tabel dan 211 foreign key. Empat tabel terakhir (`BNS_AUTH_SESSION`, `BNS_REFRESH_TOKEN`, `BNS_API_IDEMPOTENCY`, `BNS_SIMULATION_POLICY`) serta kolom login, outbox dan jatuh tempo settlement ditambahkan 2 Desember 2026 untuk kebutuhan backend; lihat bagian "Perubahan untuk backend" di `docs/starter-changes.md`. Keputusan di baliknya ada di `docs/keputusan-backend.md`.
 
 Semua data simulasi: kode bertanda `SIM` atau `UJI`, email `example.com`, tanpa data nasabah atau data internal bank.
 
@@ -82,15 +82,15 @@ Integrasi disimulasikan di database group dengan data `SIM`, tanpa API atau data
 ## Cara menjalankan
 
 1. Pastikan container `oracle-alp` jalan (`docker ps` menunjukkan `(healthy)`). Perlu Oracle Database **23ai**: skrip memakai `DROP ... IF EXISTS` dan nama constraint lebih dari 30 karakter.
-2. Buka `db/00-run-all.sql` di VS Code, pasang koneksi `ALP_DEV @ FREEPDB1`, tekan **F5**.
-3. Hasil akhir: 112 tabel BNS_ dengan total **52.815 baris**. Angka ini sudah dicocokkan di Oracle (2 Desember 2026, lihat [Bukti cek](#bukti-cek)) dan di salinan PostgreSQL dari skrip yang sama. Ringkasan:
+2. Buka `db/00-run-all.sql` di VS Code, pasang koneksi `PASSSIJO_DEV @ FREEPDB1` (skema yang dipakai backend), tekan **F5**.
+3. Hasil akhir: 116 tabel BNS_ dengan total **57.848 baris**. Angka ini sudah dicocokkan di Oracle (2 Desember 2026, lihat [Bukti cek](#bukti-cek)). Ringkasan:
    - `BNS_TRADE_ORDER`: 50.009 baris (9 SIM + 50.000 UJI).
    - `BNS_APP_USERS`: 509; `BNS_INVESTMENT_ACCOUNT`: 503; `BNS_PAPER_RUN`: 504.
-   - `BNS_TRADING_SESSION`: 730 (kalender 2025–2026).
+   - `BNS_TRADING_SESSION`: 1.095 (kalender 2025–2027).
+   - `BNS_SESSION_PHASE`: 4.656 (6 fase untuk setiap 776 hari bursa).
    - Setiap tabel lain: 3–28 baris.
-4. Test aturan data: `db/03-test-invalid.sql`, **F5**. Semua 12 perintah harus ditolak.
-5. Test transaksi: `db/06-transaksi.sql`, **F5**. Skenario A di-COMMIT, skenario B ditolak `ORA-02290` lalu di-ROLLBACK. Skenario A menambah 3 baris (order, event, reservasi), jadi total menjadi 52.818 baris.
-   - Kalau memakai SQL\*Plus, pindahkan dulu komentar di akhir baris 48 dan 50 (sesudah `;`) ke baris sendiri. Tanpa itu skenario B salah jalan (lihat catatan SQL\*Plus di [Bukti cek](#bukti-cek)).
+4. Test aturan data: `db/03-test-invalid.sql`, **F5**. Semua 13 perintah harus ditolak.
+5. Test transaksi: `db/06-transaksi.sql`, **F5**. Skenario A di-COMMIT, skenario B ditolak `ORA-02290` lalu di-ROLLBACK. Skenario A menambah 3 baris (order, event, reservasi), jadi total menjadi 57.851 baris. Skrip ini juga bisa dijalankan dengan SQL\*Plus.
 
 <details><summary>Jumlah baris per tabel (hasil yang diharapkan)</summary>
 
@@ -103,14 +103,16 @@ Integrasi disimulasikan di database group dengan data `SIM`, tanpa API atau data
 | `BNS_DEVICE` | 4 |
 | `BNS_DEVICE_VERIFICATION` | 4 |
 | `BNS_USER_PREFERENCE` | 3 |
+| `BNS_AUTH_SESSION` | 4 |
+| `BNS_REFRESH_TOKEN` | 6 |
 | `BNS_CONSENT_POLICY` | 7 |
 | `BNS_CONSENT_EVENT` | 10 |
 | `BNS_ACCOUNT_APPLICATION` | 4 |
 | `BNS_APPLICATION_EVENT` | 10 |
 | `BNS_RISK_ASSESSMENT` | 4 |
 | `BNS_VENUE` | 3 |
-| `BNS_TRADING_SESSION` | 730 |
-| `BNS_SESSION_PHASE` | 6 |
+| `BNS_TRADING_SESSION` | 1.095 |
+| `BNS_SESSION_PHASE` | 4.656 |
 | `BNS_INSTRUMENT` | 6 |
 | `BNS_INSTRUMENT_RULE` | 6 |
 | `BNS_INSTRUMENT_SUSPENSION` | 3 |
@@ -134,6 +136,7 @@ Integrasi disimulasikan di database group dengan data `SIM`, tanpa API atau data
 | `BNS_FINANCIAL_METRIC_VALUE` | 15 |
 | `BNS_DIVIDEND_EVENT` | 3 |
 | `BNS_INVESTMENT_ACCOUNT` | 503 |
+| `BNS_SIMULATION_POLICY` | 3 |
 | `BNS_PAPER_RUN` | 504 |
 | `BNS_PAPER_CASH_ACCOUNT` | 4 |
 | `BNS_LEDGER_ACCOUNT` | 18 |
@@ -197,7 +200,8 @@ Integrasi disimulasikan di database group dengan data `SIM`, tanpa API atau data
 | `BNS_SUPPORT_CASE` | 4 |
 | `BNS_SUPPORT_MESSAGE` | 5 |
 | `BNS_AUDIT_EVENT` | 4 |
-| `BNS_OUTBOX_EVENT` | 3 |
+| `BNS_OUTBOX_EVENT` | 4 |
+| `BNS_API_IDEMPOTENCY` | 4 |
 | `BNS_SERVICE_CONTROL_EVENT` | 3 |
 | `BNS_INCIDENT` | 3 |
 | `BNS_INCIDENT_EVENT` | 6 |
@@ -222,13 +226,13 @@ config:
 ---
 flowchart TB
   run["00-run-all.sql · F5"]
-  run -->|1| f01["01-ddl.sql<br/>112 tabel + constraint · sesi 22"]
+  run -->|1| f01["01-ddl.sql<br/>116 tabel + constraint · sesi 22"]
   run -->|2| f02["02-seed.sql<br/>data contoh SIM · sesi 22"]
   run -->|3| f04["04-test-data.sql<br/>50.000 order UJI · sesi 23"]
   run -->|4| f05["05-laporan.sql<br/>4 view · sesi 23"]
   run -->|5| f07["07-index.sql<br/>index + plan · sesi 23"]
   subgraph sendiri["Dijalankan sendiri, tidak lewat 00-run-all.sql"]
-    f03["03-test-invalid.sql<br/>12 perintah harus ditolak · sesi 22"]
+    f03["03-test-invalid.sql<br/>13 perintah harus ditolak · sesi 22"]
     f06["06-transaksi.sql<br/>COMMIT dan ROLLBACK · sesi 23"]
   end
   f04 ~~~ sendiri
@@ -245,13 +249,13 @@ flowchart TB
 
 ## ERD
 
-Gambar di bawah adalah `docs/erd.drawio.png`: semua 112 tabel dengan semua kolom, dikelompokkan per domain. File PNG ini membawa diagram draw.io di dalamnya, jadi bisa dibuka dan diedit di VS Code (Draw.io Integration). Versi XML-nya ada di `docs/erd.drawio`.
+Gambar di bawah adalah `docs/erd.drawio.png`: 112 tabel dengan semua kolom, dikelompokkan per domain. Gambar ini dan diagram SVG belum memuat empat tabel baru 2 Desember 2026 (perlu Graphviz untuk dibuat ulang); data dictionary, DBML dan `relationships.csv` sudah memuatnya. File PNG ini membawa diagram draw.io di dalamnya, jadi bisa dibuka dan diedit di VS Code (Draw.io Integration). Versi XML-nya ada di `docs/erd.drawio`.
 
 Dokumen lengkap ada di `docs/erd-v1.1/BIONS_ERD_and_Data_Dictionary_v1.1.pdf`: 17 diagram domain, kamus data, registri relasi dan bukti validasi. Daftar perubahan dari starter ada di `docs/starter-changes.md`.
 
 ![ERD](docs/erd.drawio.png)
 
-Relasi utama (seluruh 202 relasi ada di `docs/erd-v1.1/relationships.csv` dan di bagian "Relasi dari tabel ini" pada `docs/data-dictionary.md`):
+Relasi utama (seluruh 211 relasi ada di `docs/erd-v1.1/relationships.csv` dan di bagian "Relasi dari tabel ini" pada `docs/data-dictionary.md`):
 
 | Relasi | Arti |
 | --- | --- |
@@ -292,12 +296,17 @@ Relasi utama (seluruh 202 relasi ada di `docs/erd-v1.1/relationships.csv` dan di
 | Postingan bersponsor wajib menyebut sponsor | `ck_bns_post_revision_sponsor` | Transparansi konten bersponsor |
 | Keputusan moderasi otomatis wajib punya kebijakan dan bukti | `ck_bns_moderation_action_actor` | Tidak ada "moderator fiktif" untuk keputusan sistem |
 | Satu bukti per sitasi AI | `ck_bns_ai_citation_one_source` | Setiap klaim AI bisa ditelusuri ke tepat satu sumber |
+| Password hanya disimpan sebagai hash bcrypt | `ck_bns_app_users_password_hash` | Teks password biasa tidak pernah masuk database |
+| Satu refresh token aktif per sesi | `ux_bns_refresh_token_active` | Token yang sudah dipakai tidak bisa dipakai lagi; pemakaian ulang mencabut sesi |
+| Satu hasil per Idempotency-Key | `uq_bns_api_idempotency_user_id_operation_code_idempotency_key` | Request keuangan yang diulang tidak membuat order atau transfer kedua |
+| Settlement tidak boleh sebelum jatuh tempo | `ck_bns_trade_settlement_due` | Kas dan saham hanya settle pada atau sesudah `due_at` (08:00 WIB di hari bursa ke-2 menurut aturan aktif) |
+| Hanya satu versi aturan simulator yang aktif | `ux_bns_simulation_policy_active` | Run baru selalu memakai satu aturan yang jelas; run lama tetap di aturannya sendiri |
 
 ## Peta fitur → tabel → query
 
 | Fitur MVP | Tabel | Query / pola | Endpoint usulan |
 | --- | --- | --- | --- |
-| Login + role | `BNS_APP_USERS`, `BNS_USER_ROLE`, `BNS_ROLE` | `SELECT ... WHERE username = :u`; grant aktif: `revoked_at IS NULL AND valid_from <= :now AND (expires_at IS NULL OR expires_at > :now)` | `POST /auth/login` |
+| Login + role | `BNS_APP_USERS`, `BNS_USER_ROLE`, `BNS_ROLE`, `BNS_AUTH_SESSION`, `BNS_REFRESH_TOKEN` | `SELECT ... WHERE username = :u`, cocokkan bcrypt; buat sesi + refresh token; grant aktif: `revoked_at IS NULL AND valid_from <= :now AND (expires_at IS NULL OR expires_at > :now)` | `POST /auth/login`, `/auth/refresh`, `/auth/logout` |
 | Pembukaan akun simulasi | `BNS_ACCOUNT_APPLICATION`, `BNS_APPLICATION_EVENT`, `BNS_RISK_ASSESSMENT` | INSERT pengajuan + event dalam satu transaksi | `POST /applications`, `GET /applications/:id` |
 | Persetujuan data | `BNS_CONSENT_POLICY`, `BNS_CONSENT_EVENT` | Event terakhir per pengguna dan tujuan (`ORDER BY sequence_no DESC FETCH FIRST 1 ROW ONLY`) | `GET /consents`, `POST /consents` |
 | Daftar saham dan detail | `BNS_INSTRUMENT`, `BNS_MARKET_QUOTE`, `BNS_MARKET_DAILY_BAR`, `BNS_ORDER_BOOK_LEVEL` | Kuotasi terakhir per saham; orderbook snapshot terbaru | `GET /instruments`, `GET /instruments/:symbol` |
@@ -329,7 +338,7 @@ Relasi utama (seluruh 202 relasi ada di `docs/erd-v1.1/relationships.csv` dan di
 | View | Hasil |
 | --- | --- |
 | `BNS_LAP_TANPA_PASANGAN` | 1 baris: akun 3 `Akun Simulasi Rina` (`sim.rina`), sudah isi saldo tetapi belum pernah order |
-| `BNS_CEK_VALIDASI` | 0 baris (14 aturan lintas tabel; uji negatif membuktikan pelanggaran memang muncul) |
+| `BNS_CEK_VALIDASI` | 0 baris (17 aturan lintas tabel; uji negatif membuktikan pelanggaran memang muncul) |
 | `BNS_QUERY_UTAMA` | 7 baris: order akun UJI-0042 (id 100042) pada Maret 2026 |
 
 <details><summary>Isi BNS_QUERY_UTAMA</summary>
@@ -357,9 +366,9 @@ Relasi utama (seluruh 202 relasi ada di `docs/erd-v1.1/relationships.csv` dan di
 
 ## Bukti cek
 
-Hal yang sudah diverifikasi saat file dibuat:
+Hal yang sudah diverifikasi saat file dibuat (versi 112 tabel, sebelum perubahan backend 2 Desember 2026; salinan PostgreSQL belum dijalankan ulang untuk versi 116 tabel):
 
-- **Skema:** semua 202 FK menunjuk tabel dan PK yang ada.
+- **Skema:** semua 202 FK menunjuk tabel dan PK yang ada (generator sekarang memvalidasi 211 FK, 0 error).
 - **Seed:** tidak ada error.
 - **Sintaks:** 1.956 dari 1.958 perintah lolos parser dialek Oracle.
 - **Eksekusi:** 33 dari 33 cek lolos di salinan PostgreSQL 16 yang dibuat dari definisi yang sama. Cek ini mencakup:
@@ -374,13 +383,16 @@ Hal yang sudah diverifikasi saat file dibuat:
 
 Dijalankan di container `oracle-alp` (Oracle AI Database 26ai Free 23.26.4, keluarga 23ai), skema `PASSSIJO_DEV` @ FREEPDB1, dengan SQL\*Plus 23.26.4 dan `NLS_LANG=AMERICAN_AMERICA.AL32UTF8`.
 
-- **`00-run-all.sql` dua kali berturut-turut:** tanpa error ORA/SP2. Setiap build membuat ulang 112 tabel dan mengisi 52.815 baris (7 dan 6 detik). Output kedua build sama, kecuali satu nilai `created_at`.
-- **Objek:** 112 tabel, 4 view, 112 sequence, 208 index, semuanya VALID.
-- **Constraint:** 202 FK, 112 PK, 93 unique, 246 CHECK bernama, semuanya ENABLED dan VALIDATED.
-- **Jumlah baris:** ke-112 tabel sama persis dengan tabel jumlah baris di atas (total 52.815). `bns_cek_validasi` = 0. Teks UTF-8 (misalnya tanda `—`) tersimpan benar.
-- **`03-test-invalid.sql`:** 12 dari 12 perintah ditolak, masing-masing dengan kode ORA dan constraint yang tertulis di komentarnya. Setelah ROLLBACK tidak ada baris yang berubah.
-- **`06-transaksi.sql`:** skenario A di-COMMIT (dana dicadangkan 530.795). Skenario B ditolak `ORA-02290 (CK_BNS_ORDER_RESERVATION_AMOUNTS)` lalu di-ROLLBACK, `order_demo_b` = 0, `bns_cek_validasi` = 0.
-- **Catatan SQL\*Plus untuk 06:** baris 48 dan 50 punya komentar sesudah `;`. SQL\*Plus hanya mengakhiri perintah kalau `;` ada di akhir baris. Akibatnya INSERT reservasi skenario B tergabung dengan `ROLLBACK` dan ditolak `ORA-03405`. Saat `EXIT`, SQL\*Plus melakukan COMMIT, sehingga order `SIM-ORD-DEMO-B` ikut tersimpan. Hasil 06 di atas memakai salinan dengan komentar dipindah ke baris sendiri. Run F5 di VS Code sebelumnya tidak meninggalkan order DEMO-B, jadi runner VS Code tampaknya tidak terpengaruh. Perbaikan permanen ada di `tools/gen_sql.py` (baris 502 dan 504), karena `db/*.sql` tidak boleh diedit manual.
+Hasil untuk versi 116 tabel (dibuat ulang dari generator):
+
+- **`00-run-all.sql` dua kali berturut-turut:** tanpa error ORA/SP2. Setiap build membuat ulang 116 tabel dan mengisi 57.848 baris.
+- **Objek:** 116 tabel, 4 view, 116 sequence, 217 index, semuanya VALID.
+- **Constraint:** 211 FK, 116 PK, 96 unique, 283 CHECK bernama, semuanya ENABLED dan VALIDATED.
+- **Jumlah baris:** ke-116 tabel sama persis dengan tabel jumlah baris di atas (total 57.848). `bns_cek_validasi` = 0. Teks UTF-8 (misalnya tanda `—`) tersimpan benar.
+- **Kalender:** 1.095 hari (2025-01-01 s.d. 2027-12-31), 776 hari bursa, masing-masing tepat 6 fase; hari Jumat memakai istirahat 11:30–14:00 WIB. Identity `session_id` dilanjutkan dari 1096.
+- **`03-test-invalid.sql`:** 13 dari 13 perintah ditolak, masing-masing dengan kode ORA dan constraint yang tertulis di komentarnya (termasuk password teks biasa → `CK_BNS_APP_USERS_PASSWORD_HASH`). Setelah ROLLBACK tidak ada baris yang berubah.
+- **`06-transaksi.sql`:** dijalankan apa adanya dengan SQL\*Plus. Skenario A di-COMMIT (dana dicadangkan 530.795). Skenario B ditolak `ORA-02290 (CK_BNS_ORDER_RESERVATION_AMOUNTS)` lalu di-ROLLBACK, `order_demo_b` = 0, `bns_cek_validasi` = 0. Komentar yang dulu ada sesudah `;` (membuat SQL\*Plus menggabungkan INSERT dengan ROLLBACK) sudah dipindah ke baris sendiri di generator.
+- **Uji tambahan (di-ROLLBACK):** hash berformat bcrypt diterima; refresh token AKTIF kedua untuk sesi yang sama ditolak `UX_BNS_REFRESH_TOKEN_ACTIVE`; outbox `PROCESSING` tanpa pemilik klaim ditolak `CK_BNS_OUTBOX_EVENT_CLAIM`; Idempotency-Key yang sama untuk user dan operasi yang sama ditolak `ORA-00001`; sesi `REVOKED` tanpa alasan ditolak `CK_BNS_AUTH_SESSION_REVOKED`; aturan simulator AKTIF kedua ditolak `UX_BNS_SIMULATION_POLICY_ACTIVE`; settlement sebelum `due_at` ditolak `CK_BNS_TRADE_SETTLEMENT_DUE`; `due_at` di hari yang salah muncul di `bns_cek_validasi`.
 
 Skor cek resmi di bawah masih harus diisi setelah menjalankan cek resmi di Oracle:
 
@@ -389,7 +401,7 @@ Skor cek resmi di bawah masih harus diisi setelah menjalankan cek resmi di Oracl
 | `cek-erd.mjs` (sesi 21) | TODO / 80 |
 | `cek-lab.sql` sesi 22 | TODO / 80 |
 | `cek-lab.sql` sesi 23 | TODO / 80 |
-| `00-run-all.sql` dua kali berturut-turut | Berhasil di Oracle (`PASSSIJO_DEV`, 2 Des 2026): dua kali tanpa error, 52.815 baris tiap build. Juga berhasil dua kali di salinan PostgreSQL |
+| `00-run-all.sql` dua kali berturut-turut | Berhasil di Oracle (`PASSSIJO_DEV`, 2 Des 2026): dua kali tanpa error, 57.848 baris tiap build |
 | Plan query utama | cost 242 → 12 (`INDEX RANGE SCAN` pada `BNS_IDX_ORDER_AKUN_WAKTU`). Sebelum index, Oracle memakai `TABLE ACCESS FULL` pada `BNS_TRADE_ORDER` (cost 239 dari total 242) |
 
 ## Alur presentasi (5 menit)
@@ -412,7 +424,7 @@ Skor cek resmi di bawah masih harus diisi setelah menjalankan cek resmi di Oracl
 - [ ] `00-run-all.sql` jalan dua kali berturut-turut tanpa error, di laptop yang dipakai presentasi.
 - [x] ERD punya tabel user + role; ERD dan data dictionary sama dengan tabel di database (dibuat dari satu definisi).
 - [x] Bagian "Perubahan dari starter" di `docs/starter-changes.md` terisi.
-- [x] `03-test-invalid.sql` minimal 3 perintah ditolak, kode ORA dicatat di komentar (12 perintah).
+- [x] `03-test-invalid.sql` minimal 3 perintah ditolak, kode ORA dicatat di komentar (13 perintah).
 - [x] Empat view Lab 23 ada; `bns_cek_validasi` 0 baris.
 - [ ] Bagian "Bukti cek" terisi (skor cek resmi dan cost plan dari Oracle).
 - [x] Posisi ide terhadap produk BNI terisi dan titik integrasinya ada di ERD.
@@ -439,3 +451,5 @@ python3 tools/build_schema.py && python3 tools/gen_sql.py && python3 tools/gen_d
 ```
 
 Butuh Python 3, Graphviz (`dot`), Playwright dengan Chrome (untuk PDF), dan PostgreSQL 16 (opsional, untuk verifikasi).
+
+Di Windows, Python menulis akhir baris CRLF dan memakai encoding bawaan Windows, sehingga hasilnya berbeda dari file di repo (LF, UTF-8). Jalankan dengan mode UTF-8 lalu ubah akhir baris file hasil ke LF, atau jalankan generator di Linux/WSL. `build_schema.py` dan `gen_sql.py` tidak butuh paket tambahan.
