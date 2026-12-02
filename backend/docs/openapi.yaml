@@ -364,6 +364,10 @@ paths:
         required: true
         content:
           application/json:
+            example:
+              username: tester01
+              password: my-long-test-password
+              email: tester01@example.com
             schema:
               type: object
               additionalProperties: false
@@ -390,6 +394,10 @@ paths:
         required: true
         content:
           application/json:
+            example:
+              username: tester01
+              password: my-long-test-password
+              clientType: MOBILE
             schema:
               type: object
               additionalProperties: false
@@ -466,6 +474,8 @@ paths:
       requestBody:
         content:
           application/json:
+            example:
+              label: Akun Simulasi
             schema:
               type: object
               additionalProperties: false
@@ -596,6 +606,8 @@ paths:
         required: true
         content:
           application/json:
+            example:
+              currentPaperRunId: 1
             schema:
               type: object
               additionalProperties: false
@@ -652,6 +664,10 @@ paths:
         required: true
         content:
           application/json:
+            example:
+              paperRunId: 1
+              direction: TOP_UP
+              amount: '1000000.00'
             schema:
               type: object
               additionalProperties: false
@@ -697,7 +713,18 @@ paths:
       parameters: [{ $ref: '#/components/parameters/IdempotencyKey' }]
       requestBody:
         required: true
-        content: { application/json: { schema: { $ref: '#/components/schemas/PlaceOrderRequest' } } }
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/PlaceOrderRequest' }
+            example:
+              accountId: 1
+              paperRunId: 1
+              instrumentId: 1
+              side: BUY
+              orderType: LIMIT
+              quantity: 100
+              limitPrice: '5400.00'
+              timeInForce: DAY
       responses:
         '201':
           description: Accepted
@@ -762,6 +789,8 @@ paths:
       requestBody:
         content:
           application/json:
+            example:
+              expectedVersion: 0
             schema:
               type: object
               additionalProperties: false
