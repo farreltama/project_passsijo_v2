@@ -1,7 +1,7 @@
 openapi: 3.1.0
 info:
   title: BIONS API
-  version: 0.1.0
+  version: 0.2.0
   description: |
     Paper-trading API for BIONS. All money and prices are simulated.
 
@@ -24,6 +24,9 @@ tags:
   - name: Auth
   - name: Accounts
   - name: Market
+  - name: Transfers
+  - name: Portfolio
+  - name: Orders
   - name: Staff
 
 components:
@@ -47,6 +50,30 @@ components:
       in: path
       required: true
       schema: { type: integer, minimum: 1 }
+    AccountId:
+      name: accountId
+      in: path
+      required: true
+      schema: { type: integer, minimum: 1 }
+    OrderId:
+      name: orderId
+      in: path
+      required: true
+      schema: { type: integer, minimum: 1 }
+    PaperRunQuery:
+      name: paperRunId
+      in: query
+      description: Which simulation run. Default is the account's ACTIVE run.
+      schema: { type: integer, minimum: 1 }
+    IdempotencyKey:
+      name: Idempotency-Key
+      in: header
+      required: true
+      description: |
+        A UUID the client creates once per intent and sends again unchanged when retrying.
+        The same key with the same request replays the first response (header `Idempotency-Replayed: true`).
+        The same key with a different request gives 409 IDEMPOTENCY_KEY_REUSED. A changed intent needs a new key.
+      schema: { type: string, format: uuid }
 
   schemas:
     Error:
@@ -194,7 +221,102 @@ components:
               allowsMatching: { type: boolean }
         asOf: { type: string, format: date-time }
 
+    Money:
+      type: string
+      pattern: '^-?(0|[1-9]\d*)\.\d{2}$'
+      description: Exact amount in IDR with two decimals.
+      examples: ['5000000.00']
+
+    CashView:
+      type: object
+      description: |
+        buyingPower = settledCash - reservedForBuyOrders - unsettledBuyPayables - pendingWithdrawals.
+        unsettledSellReceivables are shown but can only be used after settlement (SETTLED_ONLY).
+      properties:
+        accountId: { type: integer }
+        paperRunId: { type: integer }
+        runStatus: { type: string, enum: [ACTIVE, ARCHIVED] }
+        currency: { type: string, const: IDR }
+        settledCash: { $ref: '#/components/schemas/Money' }
+        reservedForBuyOrders: { $ref: '#/components/schemas/Money' }
+        unsettledBuyPayables: { $ref: '#/components/schemas/Money' }
+        unsettledSellReceivables: { $ref: '#/components/schemas/Money' }
+        pendingWithdrawals: { $ref: '#/components/schemas/Money' }
+        buyingPower: { $ref: '#/components/schemas/Money' }
+        withdrawableCash: { $ref: '#/components/schemas/Money' }
+        asOf: { type: string, format: date-time }
+
+    Transfer:
+      type: object
+      properties:
+        transferId: { type: integer }
+        direction: { type: string, enum: [TOP_UP, WITHDRAW] }
+        amount: { $ref: '#/components/schemas/Money' }
+        status: { type: string, enum: [REQUESTED, COMPLETED, FAILED] }
+        simulatedBankLabel: { type: string, examples: ['Dompet demo wondr (SIM)'] }
+        failureCode: { type: [string, 'null'], examples: [TOP_UP_LIMIT_REACHED] }
+        failureMessage: { type: [string, 'null'] }
+        completedAt: { type: [string, 'null'], format: date-time }
+        failedAt: { type: [string, 'null'], format: date-time }
+        createdAt: { type: string, format: date-time }
+
+    Order:
+      type: object
+      properties:
+        orderId: { type: integer }
+        accountId: { type: integer }
+        paperRunId: { type: integer }
+        instrumentId: { type: integer }
+        symbol: { type: string }
+        side: { type: string, enum: [BUY, SELL] }
+        orderType: { type: string, const: LIMIT }
+        quantity: { type: integer, description: Shares (a multiple of the lot size). }
+        limitPrice: { $ref: '#/components/schemas/Money' }
+        timeInForce: { type: string, const: DAY }
+        status: { type: string, enum: [QUEUED, PENDING_ACK, WORKING, PARTIALLY_FILLED, FILLED, CANCELED, REJECTED, EXPIRED, UNKNOWN] }
+        version: { type: integer }
+        sessionDate: { type: string, format: date }
+        expiresAt: { type: string, format: date-time }
+        submittedAt: { type: [string, 'null'], format: date-time }
+        queuedAt: { type: [string, 'null'], format: date-time }
+        cancelRequestedAt: { type: [string, 'null'], format: date-time }
+        terminalReasonCode: { type: [string, 'null'] }
+        filledQuantity: { type: integer }
+
+    PlaceOrderRequest:
+      type: object
+      additionalProperties: false
+      required: [accountId, paperRunId, instrumentId, side, orderType, quantity, limitPrice, timeInForce]
+      properties:
+        accountId: { type: integer }
+        paperRunId: { type: integer, description: The run you see on screen. A reset run gives 409 PAPER_RUN_CLOSED. }
+        instrumentId: { type: integer }
+        side: { type: string, enum: [BUY, SELL] }
+        orderType: { type: string, const: LIMIT }
+        quantity: { type: integer, minimum: 1 }
+        limitPrice: { $ref: '#/components/schemas/Money' }
+        timeInForce: { type: string, const: DAY }
+
+    Position:
+      type: object
+      properties:
+        positionId: { type: integer }
+        instrumentId: { type: integer }
+        symbol: { type: string }
+        name: { type: string }
+        totalQuantity: { type: integer, description: Owned, including bought shares not settled yet. }
+        settledQuantity: { type: integer }
+        reservedForSell: { type: integer, description: Held by open SELL orders. }
+        sellableQuantity: { type: integer, description: settledQuantity - reservedForSell. }
+        costBasis: { $ref: '#/components/schemas/Money' }
+        averageCost: { type: [string, 'null'] }
+        realizedPnl: { $ref: '#/components/schemas/Money' }
+        asOf: { type: string, format: date-time }
+
   responses:
+    Conflict:
+      description: A business rule refused the action (see error.code). Stored for the Idempotency-Key, so a retry gives the same answer.
+      content: { application/json: { schema: { $ref: '#/components/schemas/Error' } } }
     BadRequest:
       description: The input is not valid (VALIDATION_FAILED, MALFORMED_JSON).
       content: { application/json: { schema: { $ref: '#/components/schemas/Error' } } }
@@ -334,6 +456,26 @@ paths:
                 properties:
                   data: { type: array, items: { $ref: '#/components/schemas/Account' } }
         '401': { $ref: '#/components/responses/Unauthorized' }
+    post:
+      tags: [Accounts]
+      summary: Open my paper account
+      description: |
+        Customers only, one open account each. Creates the account, its first simulation run and the
+        starting cash from the active simulator rules (Rp100,000,000 in SIM-RULES-1.2), all at once.
+      parameters: [{ $ref: '#/components/parameters/IdempotencyKey' }]
+      requestBody:
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              properties:
+                label: { type: string, maxLength: 80, default: Akun Simulasi }
+      responses:
+        '201': { description: Opened, content: { application/json: { schema: { $ref: '#/components/schemas/Account' } } } }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '403': { description: CUSTOMERS_ONLY }
+        '409': { description: ACCOUNT_ALREADY_EXISTS or IDEMPOTENCY_KEY_REUSED }
 
   /api/v1/accounts/{accountId}:
     get:
@@ -429,3 +571,231 @@ paths:
                         lastChange: { type: [object, 'null'] }
         '401': { $ref: '#/components/responses/Unauthorized' }
         '403': { $ref: '#/components/responses/Forbidden' }
+
+  /api/v1/accounts/{accountId}/cash:
+    get:
+      tags: [Accounts]
+      summary: Cash and buying power of a run
+      description: All parts are read from one consistent database snapshot.
+      parameters: [{ $ref: '#/components/parameters/AccountId' }, { $ref: '#/components/parameters/PaperRunQuery' }]
+      responses:
+        '200': { description: OK, content: { application/json: { schema: { $ref: '#/components/schemas/CashView' } } } }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '404': { description: ACCOUNT_NOT_FOUND or PAPER_RUN_NOT_FOUND }
+
+  /api/v1/accounts/{accountId}/runs:
+    post:
+      tags: [Accounts]
+      summary: Reset the simulation (start a fresh run)
+      description: |
+        Archives the current run (its history stays) and starts a new run with fresh starting cash.
+        Refused with 409 RUN_RESET_BLOCKED while the run has open orders, reservations, unsettled trades or
+        pending transfers; `details` lists them.
+      parameters: [{ $ref: '#/components/parameters/AccountId' }, { $ref: '#/components/parameters/IdempotencyKey' }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [currentPaperRunId]
+              properties:
+                currentPaperRunId: { type: integer, description: The run being reset. A different active run gives 409 PAPER_RUN_CLOSED. }
+      responses:
+        '201':
+          description: New run started
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  accountId: { type: integer }
+                  previousPaperRunId: { type: integer }
+                  paperRunId: { type: integer }
+                  startedAt: { type: string, format: date-time }
+                  rulesVersion: { type: string }
+                  startingCash: { $ref: '#/components/schemas/Money' }
+        '409': { $ref: '#/components/responses/Conflict' }
+
+  /api/v1/accounts/{accountId}/transfers:
+    get:
+      tags: [Transfers]
+      summary: Virtual top-ups and withdrawals of a run (newest first)
+      parameters:
+        - $ref: '#/components/parameters/AccountId'
+        - $ref: '#/components/parameters/PaperRunQuery'
+        - $ref: '#/components/parameters/Page'
+        - $ref: '#/components/parameters/PageSize'
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data: { type: array, items: { $ref: '#/components/schemas/Transfer' } }
+                  page: { type: integer }
+                  pageSize: { type: integer }
+                  total: { type: integer }
+                  paperRunId: { type: integer }
+    post:
+      tags: [Transfers]
+      summary: Top up or withdraw virtual cash
+      description: |
+        Completes at once (ledger journal and transfer in one transaction). Top-ups are limited per Jakarta
+        business day (TOP_UP_LIMIT_REACHED); withdrawals cannot exceed withdrawable cash (INSUFFICIENT_FUNDS).
+        A refused transfer is listed as FAILED. Paused with 503 SERVICE_PAUSED when SIMULATED_TRANSFERS is off.
+      parameters: [{ $ref: '#/components/parameters/AccountId' }, { $ref: '#/components/parameters/IdempotencyKey' }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [paperRunId, direction, amount]
+              properties:
+                paperRunId: { type: integer }
+                direction: { type: string, enum: [TOP_UP, WITHDRAW] }
+                amount: { $ref: '#/components/schemas/Money' }
+      responses:
+        '201': { description: Completed, content: { application/json: { schema: { $ref: '#/components/schemas/Transfer' } } } }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '409': { $ref: '#/components/responses/Conflict' }
+        '503': { description: SERVICE_PAUSED }
+
+  /api/v1/accounts/{accountId}/positions:
+    get:
+      tags: [Portfolio]
+      summary: Holdings of a run
+      parameters: [{ $ref: '#/components/parameters/AccountId' }, { $ref: '#/components/parameters/PaperRunQuery' }]
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  accountId: { type: integer }
+                  paperRunId: { type: integer }
+                  data: { type: array, items: { $ref: '#/components/schemas/Position' } }
+
+  /api/v1/orders:
+    post:
+      tags: [Orders]
+      summary: Place a LIMIT DAY order
+      description: |
+        Checked in one locked transaction: instrument active and not suspended; quantity a multiple of the lot;
+        price on a valid price step and inside today's limits (400 VALIDATION_FAILED with INVALID_LOT_MULTIPLE,
+        INVALID_PRICE_STEP or PRICE_OUTSIDE_LIMIT); BUY needs buying power for value + estimated fees
+        (409 INSUFFICIENT_BUYING_POWER); SELL needs settled shares not held by other orders (409 INSUFFICIENT_SHARES).
+        During trading hours the order is PENDING_ACK; outside them it is QUEUED for the next trading day.
+        Paused with 503 SERVICE_PAUSED when ORDER_SUBMISSION is off.
+      parameters: [{ $ref: '#/components/parameters/IdempotencyKey' }]
+      requestBody:
+        required: true
+        content: { application/json: { schema: { $ref: '#/components/schemas/PlaceOrderRequest' } } }
+      responses:
+        '201':
+          description: Accepted
+          headers:
+            Location: { schema: { type: string } }
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/Order'
+                  - type: object
+                    properties:
+                      reservedCash: { $ref: '#/components/schemas/Money' }
+                      reservedQuantity: { type: integer }
+                      estimatedFees: { type: [string, 'null'] }
+                      createdAt: { type: string, format: date-time }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '404': { description: ACCOUNT_NOT_FOUND, PAPER_RUN_NOT_FOUND or INSTRUMENT_NOT_FOUND }
+        '409': { $ref: '#/components/responses/Conflict' }
+        '503': { description: SERVICE_PAUSED, CALENDAR_NOT_AVAILABLE or MARKET_DATA_UNAVAILABLE }
+    get:
+      tags: [Orders]
+      summary: My orders in one run (newest first)
+      parameters:
+        - { name: accountId, in: query, required: true, schema: { type: integer, minimum: 1 } }
+        - $ref: '#/components/parameters/PaperRunQuery'
+        - { name: status, in: query, schema: { type: string } }
+        - $ref: '#/components/parameters/Page'
+        - $ref: '#/components/parameters/PageSize'
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data: { type: array, items: { $ref: '#/components/schemas/Order' } }
+                  page: { type: integer }
+                  pageSize: { type: integer }
+                  total: { type: integer }
+                  paperRunId: { type: integer }
+
+  /api/v1/orders/{orderId}:
+    get:
+      tags: [Orders]
+      summary: One order with its history, reservation and fills
+      parameters: [{ $ref: '#/components/parameters/OrderId' }]
+      responses:
+        '200': { description: OK, content: { application/json: { schema: { $ref: '#/components/schemas/Order' } } } }
+        '404': { description: ORDER_NOT_FOUND, also for orders of other users }
+
+  /api/v1/orders/{orderId}/cancel:
+    post:
+      tags: [Orders]
+      summary: Cancel the open part of an order
+      description: |
+        Releases the order's reservation at once. A finished order gives 409 ORDER_NOT_CANCELABLE and a
+        CANCEL_REJECTED event in its history. Optional `expectedVersion` refuses the cancel when the order
+        changed meanwhile (409 VERSION_CONFLICT). Allowed even while ORDER_SUBMISSION is paused.
+      parameters: [{ $ref: '#/components/parameters/OrderId' }, { $ref: '#/components/parameters/IdempotencyKey' }]
+      requestBody:
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              properties:
+                expectedVersion: { type: integer, minimum: 0 }
+      responses:
+        '200': { description: Canceled, content: { application/json: { schema: { $ref: '#/components/schemas/Order' } } } }
+        '404': { description: ORDER_NOT_FOUND }
+        '409': { $ref: '#/components/responses/Conflict' }
+
+  /api/v1/requests/{idempotencyKey}:
+    get:
+      tags: [Orders]
+      summary: Outcome of an earlier request
+      description: |
+        Use after a timeout to learn what happened, instead of sending the request again with a new key.
+        404 REQUEST_NOT_FOUND means no finished result yet; if the first attempt may still be running, ask again shortly.
+      parameters:
+        - { name: idempotencyKey, in: path, required: true, schema: { type: string, format: uuid } }
+        - { name: operation, in: query, required: true, schema: { type: string, enum: [PLACE_ORDER, CANCEL_ORDER, TOP_UP, WITHDRAW, RESET_RUN, OPEN_ACCOUNT] } }
+      responses:
+        '200':
+          description: The stored outcome
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  operation: { type: string }
+                  idempotencyKey: { type: string }
+                  outcome: { type: string, enum: [COMPLETED, REJECTED] }
+                  httpStatus: { type: integer }
+                  response: { type: object }
+                  resourceType: { type: [string, 'null'] }
+                  resourceKey: { type: [string, 'null'] }
+                  completedAt: { type: string, format: date-time }
+        '404': { description: REQUEST_NOT_FOUND }
