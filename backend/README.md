@@ -21,7 +21,12 @@ What is built so far:
 - Safe retries with `Idempotency-Key`, and a route that tells a client what happened to a request it is unsure about.
 - Resetting the simulation.
 
-Not built yet (slice B2, the background worker): price generation, matching, order expiry and T+2 settlement. Until then, orders stay `PENDING_ACK` or `QUEUED` until you cancel them.
+**Slice B2: the background worker** (`npm run worker:dev`, a second process next to the API)
+- A synthetic price feed: a daily bar (reference price and price limits) and a new quote every 5 seconds during trading sessions.
+- Order life cycle: queued orders are sent when their session opens, then acknowledged; DAY orders that did not fill expire after the close.
+- Matching: orders fill against the synthetic quotes (buy at the ask, sell at the bid), in parts when liquidity is short, with fees, a balanced journal and a position update.
+- T+2 settlement at 08:00 WIB on the due day: bought shares become sellable, sale money becomes spendable.
+- An outbox dispatcher with leases and claim versions, and catch-up after a crash or restart.
 
 ---
 
@@ -68,6 +73,8 @@ Open http://localhost:3000/docs to try the API in the browser.
 | --- | --- |
 | `npm run dev` | Start the API and restart it when a file changes. Reads `.env`. |
 | `npm start` | Start the API (production style). Settings come from the environment. |
+| `npm run worker:dev` | Start the background worker and restart it when a file changes. Reads `.env`. |
+| `npm run worker` | Start the background worker (production style). |
 | `npm run db:check` | Check the database connection and schema version, then exit. |
 | `npm run seed:dev` | Set the demo users' password. Only runs when `BIONS_ENV=DEV`. |
 | `npm run lint` | Check code style with ESLint. |
@@ -84,6 +91,8 @@ backend/
     server.js            starts the process: config -> database -> schema check -> listen; clean shutdown
     app.js               builds the Express app (middleware order, routes); does not listen
     services.js          creates every service and connects it to its repository ("wiring")
+    worker.js            starts the background worker: the same checks, then a tick loop that never overlaps
+    workerJobs.js        creates the worker's jobs, in tick order, and runs them once per tick
     config.js            reads and checks environment variables once
     db/
       oracle.js          connection pool, withConnection, withTransaction
@@ -101,7 +110,9 @@ backend/
       portfolio/         positions (owned, settled, sellable shares)
       requests/          Idempotency-Key receipts and GET /requests/{key}
       market/            instruments, quotes, trading calendar
-      ops/               service switches (and their check), outbox events
+      simulator/         worker jobs: price feed, order life cycle, matching, settlement;
+                         simulator.rules.js holds the pure price, fill and settlement maths
+      ops/               service switches (and their check), outbox events and their dispatcher
     shared/              small helpers: errors, logger, clock, time, money, ids, pagination
   docs/openapi.yaml      the API contract (served at /docs)
   scripts/               db-check.js, seed-dev.js
@@ -193,6 +204,52 @@ Every money action names its `paperRunId`. After a reset, an old browser tab get
 
 **Lock order** (used everywhere, so transactions never deadlock): run → cash account → position → order → reservation.
 
+## 6c. How the background worker works (slice B2)
+
+Start it in a second terminal, next to `npm run dev`:
+
+```bash
+npm run worker:dev
+```
+
+It uses the same `.env`, code and database as the API. Every `WORKER_TICK_MS` (1 second) it runs these jobs once, in this order. A new tick starts only after the last one finished.
+
+| # | Job | What it does |
+| --- | --- | --- |
+| 1 | `reconcile_unknown` | An order left `UNKNOWN` is decided from its fill records (filled, partly filled or still working). |
+| 2 | `expire_orders` | A DAY order whose session has closed becomes `EXPIRED`; its hold is released. |
+| 3 | `settlement` | Every `PENDING` settlement whose `due_at` has passed is settled (see below). |
+| 4 | `market_feed` | Creates today's daily bar from pre-opening; writes a quote every 5 s during sessions (only while `MARKET_DATA` is on). |
+| 5 | `activate_queued` | A `QUEUED` order whose session has opened goes to `PENDING_ACK`, or is `REJECTED` (suspended stock, price outside today's limits) and its hold released. |
+| 6 | `acknowledge` | `PENDING_ACK` becomes `WORKING`. |
+| 7 | `matching` | `WORKING` / `PARTIALLY_FILLED` orders are compared with the newest quote (no older than 15 s). |
+| 8 | `outbox_dispatcher` | Publishes outbox events (no outside delivery yet, so they are simply marked `PUBLISHED`). |
+
+**Prices.** All users see the same synthetic market. The price moves in a small random walk on valid price steps and never leaves the daily limits. Ask = last price, bid = one step lower. The random numbers come from a hash of stable ids (`draw()` in `simulator.rules.js`), not `Math.random`, so a day can be replayed.
+
+**Fills.** BUY fills at the ask when ask ≤ limit; SELL fills at the bid when bid ≥ limit. Each quote offers each order a random 10–200 lots, so a big order fills in parts (`PARTIALLY_FILLED`). One fill is one transaction:
+
+| Event | Debit | Credit |
+| --- | --- | --- |
+| Buy fill | INVESTMENT_COST (value + fees) | PAYABLE |
+| Sell fill (profit) | RECEIVABLE (value − fees) | INVESTMENT_COST (average cost) + REALIZED_PNL |
+| Sell fill (loss) | RECEIVABLE + REALIZED_PNL | INVESTMENT_COST |
+
+Each fill also writes its fee lines, updates the position (average cost), lowers the hold, and creates a settlement row with `due_at` = 08:00 WIB on the second trading day after the trade. A fill key `quote:<quoteId>` is unique per order, so the same quote can never fill the same order twice.
+
+**Settlement** (08:00 WIB on the due day, SIM-RULES-1.2):
+
+| Side | Debit | Credit | Effect |
+| --- | --- | --- | --- |
+| BUY | PAYABLE | SETTLED_CASH | Bought shares become sellable |
+| SELL | SETTLED_CASH | RECEIVABLE | Sale money can be spent or withdrawn |
+
+**Outbox.** Events are claimed in a short transaction with `FOR UPDATE SKIP LOCKED`, a lease (`OUTBOX_LEASE_SECONDS`) and a `claim_version`. The handler runs outside the transaction. The result is saved only when the `claim_version` still matches, so a worker whose lease ran out cannot overwrite the worker that took over. Failures wait 2, 4, 8 … up to 300 seconds; after `OUTBOX_MAX_ATTEMPTS` the event becomes `DEAD`.
+
+**Crash safety.** Timers only wake the worker. What has to happen is always read from the database, so after a stop it catches up on the next tick: overdue settlements, missed expiries, events whose lease ran out. Every step is one transaction with a unique key, so running a job twice (or two workers) never does the work twice.
+
+> **Running the worker on `PASSSIJO_DEV` changes the seed data.** On its first tick it expires the seeded March 2026 orders, settles the seeded pending settlement, decides `sim.budi`'s `UNKNOWN` order and publishes the waiting outbox events. Rebuild the database (`00-run-all.sql`, then `npm run seed:dev`) to get the original seed back.
+
 ## 7. Endpoints
 
 | Method and path | Who | Purpose |
@@ -231,7 +288,8 @@ The full contract, with request and response shapes, is in `docs/openapi.yaml`.
 
 - **Unit** (`test/unit`):
   - money, ids, time, config, passwords, tokens, log redaction;
-  - (B1) price steps, price limits, fees, holds, choosing the order's session, journal balance, the cash formula and request fingerprints.
+  - (B1) price steps, price limits, fees, holds, choosing the order's session, journal balance, the cash formula and request fingerprints;
+  - (B2) repeatable random draws, the price walk and its limits, bid/ask, liquidity, fill accounting (the guide's 9.3 example and a loss), average cost, settlement journals and `due_at`, retry waits.
 - **API** (`test/api`): the real Express app and real services, with in-memory fake repositories and a fixed clock. Covers:
   - the error format, body rules, CORS, docs;
   - every sign-in flow, ownership, market data and staff checks;
@@ -242,6 +300,12 @@ The full contract, with request and response shapes, is in `docs/openapi.yaml`.
   - two buys, and two sells, at the same moment (only one may win);
   - balanced journals.
 
+  For B2 (`worker.test.js`), the worker jobs run against Oracle with a fixed test clock on a random 2027 trading day:
+  - daily bar, quotes, fills and partial fills; no double fill from the same quote;
+  - expiry after the close; queued orders sent when the session opens;
+  - T+2 settlement (not before `due_at`, never twice); sale money not spendable before settlement;
+  - outbox lease takeover and claim-version fencing; balanced journals.
+
   They only run when `.env.test` exists and `INTEGRATION_DB_CONFIRM` equals `DB_USER`, so they never hit the wrong schema by accident.
 
 ## 9. Known limits
@@ -249,7 +313,10 @@ The full contract, with request and response shapes, is in `docs/openapi.yaml`.
 - The login rate limit is counted in memory. With more than one API instance, a shared store is needed.
 - The OTP / new-device step is not built yet (`device_verification` exists in the schema).
 - Sign-in through an external identity provider (`BNS_AUTH_IDENTITY`) is not built yet.
-- **No background worker yet (slice B2):** no price generation, matching, fills, expiry or settlement. Orders stay `PENDING_ACK` / `QUEUED` until canceled, and quotes stay stale. Outbox events wait in `BNS_OUTBOX_EVENT` for the worker.
+- Without `npm run worker:dev` running, orders stay `PENDING_ACK` / `QUEUED` and quotes go stale.
+- The outbox dispatcher has no outside delivery yet (no e-mail, push or websocket). Events are only marked `PUBLISHED`; notifications come later.
+- Only LIMIT DAY orders. The market is simulated per instrument; users never trade with each other.
+- Price history: the feed only writes new quotes while the worker runs. Days the worker missed have no quotes; it does not back-fill them.
 - Opening an account does not yet ask for terms acceptance or a risk profile (onboarding and consents come later).
-- Daily price limits use the session's daily bar when there is one; otherwise the newest quote. Until the B2 price generator writes daily bars, that is the seeded March 2026 quote.
+- Daily price limits use the session's daily bar when there is one; otherwise the newest quote. The worker writes the bar from pre-opening; an order placed earlier in the day (or with the worker off) is checked against the newest quote.
 - There is no separate test schema yet. Integration tests run against `PASSSIJO_DEV`. Each run registers a new test customer (username `it.*`) and leaves its account and history behind. `sim.budi` gets one canceled sell order per run. A dedicated schema such as `PASSSIJO_TEST` is recommended.
