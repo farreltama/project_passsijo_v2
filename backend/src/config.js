@@ -1,0 +1,156 @@
+/**
+ * Application settings.
+ *
+ * All settings come from environment variables. They are read and checked once, when the
+ * process starts. If something required is missing or wrong, the process stops with a clear
+ * message instead of failing later on the first customer request.
+ *
+ * The rest of the code receives the plain `config` object returned by `loadConfig` and never
+ * reads `process.env` directly. This keeps the code easy to test.
+ */
+import { z } from 'zod';
+
+const ONE_DAY_SECONDS = 24 * 60 * 60;
+
+// Helpers for environment variables, which are always strings.
+const int = (min, max, fallback) => z.coerce.number().int().min(min).max(max).default(fallback);
+const bool = (fallback) =>
+  z.enum(['true', 'false']).default(String(fallback)).transform((value) => value === 'true');
+const required = (name) => z.string({ error: `${name} is required` }).trim().min(1, `${name} is required`);
+
+const envSchema = z.object({
+  NODE_ENV: z.enum(['development', 'test', 'production']).default('development'),
+  BIONS_ENV: z.enum(['DEV', 'TEST', 'PAPER_PROD']).default('DEV'),
+  HOST: z.string().default('0.0.0.0'),
+  PORT: int(1, 65535, 3000),
+  LOG_LEVEL: z.enum(['debug', 'info', 'warn', 'error']).default('info'),
+
+  DB_USER: required('DB_USER'),
+  DB_PASSWORD: required('DB_PASSWORD'),
+  DB_CONNECT_STRING: required('DB_CONNECT_STRING'),
+  DB_POOL_MIN: int(0, 50, 1),
+  DB_POOL_MAX: int(1, 100, 10),
+  DB_QUEUE_TIMEOUT_MS: int(100, 120000, 5000),
+  DB_CALL_TIMEOUT_MS: int(100, 300000, 10000),
+
+  JWT_SECRET_HEX: z
+    .string({ error: 'JWT_SECRET_HEX is required' })
+    .regex(/^[0-9a-fA-F]+$/, 'JWT_SECRET_HEX must be hex characters only')
+    .min(64, 'JWT_SECRET_HEX must be at least 32 bytes (64 hex characters)'),
+  JWT_ISSUER: z.string().min(1).default('bions-api'),
+  JWT_AUDIENCE: z.string().min(1).default('bions-app'),
+  ACCESS_TOKEN_TTL_SECONDS: int(60, 3600, 900),
+  SESSION_TTL_SECONDS: int(3600, 30 * ONE_DAY_SECONDS, 7 * ONE_DAY_SECONDS),
+
+  BCRYPT_COST: int(4, 15, 12),
+  PASSWORD_MIN_LENGTH: int(8, 64, 15),
+  LOGIN_MAX_FAILED_ATTEMPTS: int(1, 50, 5),
+  LOGIN_LOCK_SECONDS: int(1, ONE_DAY_SECONDS, 900),
+  LOGIN_RATE_LIMIT_PER_15_MIN: int(1, 10000, 20),
+
+  CORS_ORIGINS: z.string().default(''),
+  JSON_BODY_LIMIT: z.string().default('256kb'),
+  TRUST_PROXY: z.string().default('false'),
+
+  STAFF_MFA_REQUIRED: bool(true),
+
+  MARKET_VENUE_ID: int(1, Number.MAX_SAFE_INTEGER, 1),
+  MARKET_DATASET_ID: int(1, Number.MAX_SAFE_INTEGER, 1),
+});
+
+/** Turns "a, b" into ["a", "b"] and drops empty items. */
+function splitList(text) {
+  return text
+    .split(',')
+    .map((item) => item.trim())
+    .filter(Boolean);
+}
+
+/** TRUST_PROXY accepts "false", "true" or a number of proxy hops. */
+function parseTrustProxy(text) {
+  if (text === 'false') return false;
+  if (text === 'true') return true;
+  const hops = Number(text);
+  if (Number.isInteger(hops) && hops >= 0) return hops;
+  throw new Error('TRUST_PROXY must be "false", "true" or a whole number of proxy hops');
+}
+
+/**
+ * Reads and checks the settings.
+ * @param {Record<string, string | undefined>} env usually `process.env`
+ * @returns the frozen config object used by the whole application
+ * @throws Error with a list of every problem found
+ */
+export function loadConfig(env) {
+  const parsed = envSchema.safeParse(env);
+  if (!parsed.success) {
+    const problems = parsed.error.issues.map((issue) => `- ${issue.path.join('.')}: ${issue.message}`);
+    throw new Error(`Invalid configuration:\n${problems.join('\n')}`);
+  }
+  const e = parsed.data;
+  const corsOrigins = splitList(e.CORS_ORIGINS);
+  const isProduction = e.NODE_ENV === 'production';
+
+  // Rules that involve more than one variable.
+  const problems = [];
+  if (corsOrigins.includes('*')) problems.push('CORS_ORIGINS must list exact origins; "*" is not allowed');
+  if (e.BIONS_ENV === 'PAPER_PROD' && !e.STAFF_MFA_REQUIRED) {
+    problems.push('STAFF_MFA_REQUIRED must be true in PAPER_PROD');
+  }
+  if (e.BIONS_ENV === 'PAPER_PROD' && !isProduction) problems.push('PAPER_PROD must run with NODE_ENV=production');
+  if (e.DB_POOL_MIN > e.DB_POOL_MAX) problems.push('DB_POOL_MIN must not be larger than DB_POOL_MAX');
+  if (e.ACCESS_TOKEN_TTL_SECONDS >= e.SESSION_TTL_SECONDS) {
+    problems.push('ACCESS_TOKEN_TTL_SECONDS must be shorter than SESSION_TTL_SECONDS');
+  }
+  let trustProxy = false;
+  try {
+    trustProxy = parseTrustProxy(e.TRUST_PROXY);
+  } catch (error) {
+    problems.push(error.message);
+  }
+  if (problems.length > 0) throw new Error(`Invalid configuration:\n${problems.map((p) => `- ${p}`).join('\n')}`);
+
+  return Object.freeze({
+    nodeEnv: e.NODE_ENV,
+    bionsEnv: e.BIONS_ENV,
+    isProduction,
+    logLevel: e.LOG_LEVEL,
+    http: Object.freeze({
+      host: e.HOST,
+      port: e.PORT,
+      corsOrigins,
+      jsonBodyLimit: e.JSON_BODY_LIMIT,
+      trustProxy,
+      // Swagger UI is only shown outside production.
+      docsEnabled: !isProduction,
+    }),
+    db: Object.freeze({
+      user: e.DB_USER,
+      password: e.DB_PASSWORD,
+      connectString: e.DB_CONNECT_STRING,
+      poolMin: e.DB_POOL_MIN,
+      poolMax: e.DB_POOL_MAX,
+      queueTimeoutMs: e.DB_QUEUE_TIMEOUT_MS,
+      callTimeoutMs: e.DB_CALL_TIMEOUT_MS,
+    }),
+    auth: Object.freeze({
+      jwtSecret: Buffer.from(e.JWT_SECRET_HEX, 'hex'),
+      jwtIssuer: e.JWT_ISSUER,
+      jwtAudience: e.JWT_AUDIENCE,
+      accessTokenTtlSeconds: e.ACCESS_TOKEN_TTL_SECONDS,
+      sessionTtlSeconds: e.SESSION_TTL_SECONDS,
+      bcryptCost: e.BCRYPT_COST,
+      passwordMinLength: e.PASSWORD_MIN_LENGTH,
+      maxFailedLogins: e.LOGIN_MAX_FAILED_ATTEMPTS,
+      lockSeconds: e.LOGIN_LOCK_SECONDS,
+      loginRateLimitPer15Min: e.LOGIN_RATE_LIMIT_PER_15_MIN,
+      staffMfaRequired: e.STAFF_MFA_REQUIRED,
+      // The refresh-token cookie is only sent over HTTPS in production.
+      secureCookies: isProduction,
+    }),
+    market: Object.freeze({
+      venueId: e.MARKET_VENUE_ID,
+      datasetId: e.MARKET_DATASET_ID,
+    }),
+  });
+}
