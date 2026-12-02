@@ -1,0 +1,431 @@
+openapi: 3.1.0
+info:
+  title: BIONS API
+  version: 0.1.0
+  description: |
+    Paper-trading API for BIONS. All money and prices are simulated.
+
+    Conventions:
+    - Business routes live under `/api/v1`. Health checks and these docs do not.
+    - JSON fields use camelCase. Times are UTC ISO-8601 strings ending in `Z`.
+    - Money and prices are strings with two decimals, for example `"5000.00"`.
+    - Ids are positive whole numbers.
+    - Every response has an `X-Request-Id` header. Errors repeat it in `error.requestId`.
+    - Lists use `?page=1&pageSize=20` (pageSize at most 100) and return `{ data, page, pageSize, total }`.
+
+    Signing in: `POST /api/v1/auth/login` returns a 15-minute access token. Send it as
+    `Authorization: Bearer <token>`. Get a new one with `POST /api/v1/auth/refresh`.
+servers:
+  - url: http://localhost:3000
+    description: Local development
+
+tags:
+  - name: Health
+  - name: Auth
+  - name: Accounts
+  - name: Market
+  - name: Staff
+
+components:
+  securitySchemes:
+    bearerAuth:
+      type: http
+      scheme: bearer
+      bearerFormat: JWT
+
+  parameters:
+    Page:
+      name: page
+      in: query
+      schema: { type: integer, minimum: 1, default: 1 }
+    PageSize:
+      name: pageSize
+      in: query
+      schema: { type: integer, minimum: 1, maximum: 100, default: 20 }
+    InstrumentId:
+      name: instrumentId
+      in: path
+      required: true
+      schema: { type: integer, minimum: 1 }
+
+  schemas:
+    Error:
+      type: object
+      required: [error]
+      properties:
+        error:
+          type: object
+          required: [code, message, requestId]
+          properties:
+            code: { type: string, examples: [VALIDATION_FAILED] }
+            message: { type: string }
+            requestId: { type: string, format: uuid }
+            details:
+              type: array
+              items:
+                type: object
+                properties:
+                  location: { type: string, enum: [params, query, body] }
+                  field: { type: [string, 'null'] }
+                  issue: { type: string }
+                  message: { type: string }
+
+    User:
+      type: object
+      properties:
+        userId: { type: integer }
+        username: { type: string }
+        role: { type: string, enum: [CUSTOMER, STAFF, SYSTEM], description: Which app the user signs in to. }
+        status: { type: string, enum: [ACTIVE, SUSPENDED, CLOSED] }
+        email: { type: [string, 'null'] }
+        emailVerified: { type: boolean }
+
+    Profile:
+      allOf:
+        - $ref: '#/components/schemas/User'
+        - type: object
+          properties:
+            staffRoles:
+              type: array
+              description: Active staff role grants (empty for customers).
+              items:
+                type: object
+                properties:
+                  code: { type: string, examples: [ADMIN] }
+                  expiresAt: { type: [string, 'null'], format: date-time }
+
+    TokenResponse:
+      type: object
+      properties:
+        accessToken: { type: string }
+        tokenType: { type: string, const: Bearer }
+        accessTokenExpiresAt: { type: string, format: date-time }
+        refreshTokenExpiresAt: { type: string, format: date-time, description: End of the session. }
+        refreshToken:
+          type: string
+          description: Only for MOBILE clients. WEB clients get it as the HttpOnly cookie `bions_refresh`.
+        user: { $ref: '#/components/schemas/User' }
+
+    Run:
+      type: object
+      properties:
+        paperRunId: { type: integer }
+        status: { type: string, enum: [ACTIVE, ARCHIVED] }
+        startedAt: { type: string, format: date-time }
+        endedAt: { type: [string, 'null'], format: date-time }
+        rulesVersion: { type: string, examples: [SIM-RULES-1.2] }
+        engineVersion: { type: string }
+        cashAvailabilityPolicy: { type: string, const: SETTLED_ONLY }
+
+    Account:
+      type: object
+      properties:
+        accountId: { type: integer }
+        label: { type: string }
+        mode: { type: string, const: PAPER }
+        currency: { type: string, const: IDR }
+        status: { type: string, enum: [ACTIVE, RESTRICTED, CLOSED] }
+        createdAt: { type: string, format: date-time }
+        activeRun:
+          type: [object, 'null']
+          properties:
+            paperRunId: { type: integer }
+            startedAt: { type: string, format: date-time }
+            rulesVersion: { type: string }
+            cashAvailabilityPolicy: { type: string }
+
+    Instrument:
+      type: object
+      properties:
+        instrumentId: { type: integer }
+        symbol: { type: string, examples: [BNSA] }
+        name: { type: string }
+        status: { type: string, enum: [ACTIVE, SUSPENDED, DELISTED] }
+        assetType: { type: string, const: EQUITY }
+        currency: { type: string, const: IDR }
+        venueCode: { type: string }
+        lotSize: { type: [integer, 'null'], description: Shares per lot from the rule in force. }
+        settlementDays: { type: [integer, 'null'] }
+        priceStepRules: { type: object, description: Only on the single-instrument route. }
+        priceLimit: { type: [object, 'null'], description: Only on the single-instrument route. }
+
+    Quote:
+      type: object
+      properties:
+        instrumentId: { type: integer }
+        symbol: { type: string }
+        quoteId: { type: integer }
+        observedAt: { type: string, format: date-time }
+        lastPrice: { type: string, examples: ['5025.00'] }
+        bidPrice: { type: [string, 'null'] }
+        askPrice: { type: [string, 'null'] }
+        tradingStatus: { type: string, enum: [TRADING, HALTED, SUSPENDED, CLOSED] }
+        sourceSequence: { type: [integer, 'null'] }
+        dataMode: { type: string, examples: [SYNTHETIC] }
+        datasetName: { type: string }
+        synthetic: { type: boolean }
+        ageSeconds: { type: integer }
+        isStale: { type: boolean, description: True when older than the active simulator rule allows. Never trade on a stale quote. }
+        maxQuoteAgeSeconds: { type: [integer, 'null'] }
+        asOf: { type: string, format: date-time }
+
+    TradingDay:
+      type: object
+      properties:
+        sessionId: { type: integer }
+        venueCode: { type: string }
+        timeZone: { type: string, examples: [Asia/Jakarta] }
+        sessionDate: { type: string, format: date }
+        isTradingDay: { type: boolean }
+        isSettlementDay: { type: boolean }
+        opensAt: { type: [string, 'null'], format: date-time }
+        closesAt: { type: [string, 'null'], format: date-time }
+        currentPhase: { type: [string, 'null'], examples: [SESSION_1] }
+        phases:
+          type: array
+          items:
+            type: object
+            properties:
+              phaseCode: { type: string, enum: [PRE_OPENING, SESSION_1, BREAK, SESSION_2, PRE_CLOSING, POST_TRADING] }
+              sequenceNo: { type: integer }
+              startsAt: { type: string, format: date-time }
+              endsAt: { type: string, format: date-time }
+              acceptsOrders: { type: boolean }
+              allowsMatching: { type: boolean }
+        asOf: { type: string, format: date-time }
+
+  responses:
+    BadRequest:
+      description: The input is not valid (VALIDATION_FAILED, MALFORMED_JSON).
+      content: { application/json: { schema: { $ref: '#/components/schemas/Error' } } }
+    Unauthorized:
+      description: Not signed in, or the token or session is no longer valid.
+      content: { application/json: { schema: { $ref: '#/components/schemas/Error' } } }
+    Forbidden:
+      description: Signed in, but not allowed to do this.
+      content: { application/json: { schema: { $ref: '#/components/schemas/Error' } } }
+    NotFound:
+      description: Not found, or it belongs to another user.
+      content: { application/json: { schema: { $ref: '#/components/schemas/Error' } } }
+    TooManyRequests:
+      description: Too many attempts. See the Retry-After header.
+      content: { application/json: { schema: { $ref: '#/components/schemas/Error' } } }
+
+security:
+  - bearerAuth: []
+
+paths:
+  /health/live:
+    get:
+      tags: [Health]
+      summary: The process is running
+      security: []
+      responses:
+        '200': { description: OK, content: { application/json: { schema: { type: object, properties: { status: { const: ok } } } } } }
+
+  /health/ready:
+    get:
+      tags: [Health]
+      summary: This instance can take traffic (database reachable)
+      security: []
+      responses:
+        '200': { description: Ready }
+        '503': { description: Not ready (starting, shutting down, or database unreachable) }
+
+  /api/v1/auth/register:
+    post:
+      tags: [Auth]
+      summary: Create a customer user
+      description: The role is always CUSTOMER. Unknown fields are rejected.
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [username, password]
+              properties:
+                username: { type: string, pattern: '^[a-z0-9._]{3,50}$' }
+                password: { type: string, description: 'At least PASSWORD_MIN_LENGTH characters (15 by default), at most 72 bytes.' }
+                email: { type: string, format: email }
+      responses:
+        '201': { description: Created, content: { application/json: { schema: { $ref: '#/components/schemas/User' } } } }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '409': { description: USERNAME_TAKEN or EMAIL_TAKEN, content: { application/json: { schema: { $ref: '#/components/schemas/Error' } } } }
+        '429': { $ref: '#/components/responses/TooManyRequests' }
+
+  /api/v1/auth/login:
+    post:
+      tags: [Auth]
+      summary: Sign in with username and password
+      description: |
+        Every failure returns the same 401 INVALID_CREDENTIALS. After LOGIN_MAX_FAILED_ATTEMPTS wrong passwords
+        the account is locked for LOGIN_LOCK_SECONDS.
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [username, password]
+              properties:
+                username: { type: string }
+                password: { type: string }
+                clientType: { type: string, enum: [WEB, MOBILE], default: WEB }
+      responses:
+        '200': { description: Signed in, content: { application/json: { schema: { $ref: '#/components/schemas/TokenResponse' } } } }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '429': { $ref: '#/components/responses/TooManyRequests' }
+
+  /api/v1/auth/refresh:
+    post:
+      tags: [Auth]
+      summary: Swap a refresh token for a new token pair
+      description: |
+        WEB: send no body; the `bions_refresh` cookie is used. MOBILE: send `{ "refreshToken": "..." }`.
+        Each refresh token works once. Using an old one again ends the whole session (REFRESH_TOKEN_REUSED).
+      security: []
+      requestBody:
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              properties:
+                refreshToken: { type: string }
+      responses:
+        '200': { description: New tokens, content: { application/json: { schema: { $ref: '#/components/schemas/TokenResponse' } } } }
+        '401': { description: REFRESH_TOKEN_INVALID, REFRESH_TOKEN_REUSED or SESSION_EXPIRED }
+        '403': { description: ORIGIN_NOT_ALLOWED }
+
+  /api/v1/auth/logout:
+    post:
+      tags: [Auth]
+      summary: End this session
+      description: The access token stops working at once, and all refresh tokens of the session are revoked.
+      responses:
+        '204': { description: Signed out }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+
+  /api/v1/me:
+    get:
+      tags: [Auth]
+      summary: The signed-in user
+      responses:
+        '200': { description: OK, content: { application/json: { schema: { $ref: '#/components/schemas/Profile' } } } }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+
+  /api/v1/accounts:
+    get:
+      tags: [Accounts]
+      summary: My paper accounts
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data: { type: array, items: { $ref: '#/components/schemas/Account' } }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+
+  /api/v1/accounts/{accountId}:
+    get:
+      tags: [Accounts]
+      summary: One of my accounts, with all its simulation runs
+      parameters:
+        - { name: accountId, in: path, required: true, schema: { type: integer, minimum: 1 } }
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/Account'
+                  - type: object
+                    properties:
+                      runs: { type: array, items: { $ref: '#/components/schemas/Run' } }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '404': { $ref: '#/components/responses/NotFound' }
+
+  /api/v1/instruments:
+    get:
+      tags: [Market]
+      summary: Instruments (simulated stocks)
+      parameters:
+        - $ref: '#/components/parameters/Page'
+        - $ref: '#/components/parameters/PageSize'
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data: { type: array, items: { $ref: '#/components/schemas/Instrument' } }
+                  page: { type: integer }
+                  pageSize: { type: integer }
+                  total: { type: integer }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+
+  /api/v1/instruments/{instrumentId}:
+    get:
+      tags: [Market]
+      summary: One instrument with its trading rules in force
+      parameters: [{ $ref: '#/components/parameters/InstrumentId' }]
+      responses:
+        '200': { description: OK, content: { application/json: { schema: { $ref: '#/components/schemas/Instrument' } } } }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '404': { $ref: '#/components/responses/NotFound' }
+
+  /api/v1/instruments/{instrumentId}/quote:
+    get:
+      tags: [Market]
+      summary: Newest synthetic quote
+      parameters: [{ $ref: '#/components/parameters/InstrumentId' }]
+      responses:
+        '200': { description: OK, content: { application/json: { schema: { $ref: '#/components/schemas/Quote' } } } }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '404': { description: INSTRUMENT_NOT_FOUND or QUOTE_NOT_FOUND }
+
+  /api/v1/market/sessions/today:
+    get:
+      tags: [Market]
+      summary: Today's trading day (Jakarta date) and its phases
+      responses:
+        '200': { description: OK, content: { application/json: { schema: { $ref: '#/components/schemas/TradingDay' } } } }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '503': { description: CALENDAR_NOT_AVAILABLE (the calendar does not cover today) }
+
+  /api/v1/staff/ops/service-controls:
+    get:
+      tags: [Staff]
+      summary: Current state of each service switch
+      description: Needs the STAFF login and an active TRADING_OPS, SECURITY_OPS or ADMIN grant (plus the OTP step when STAFF_MFA_REQUIRED is on).
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  environment: { type: string }
+                  data:
+                    type: array
+                    items:
+                      type: object
+                      properties:
+                        serviceCode: { type: string }
+                        enabled: { type: boolean }
+                        lastChange: { type: [object, 'null'] }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
