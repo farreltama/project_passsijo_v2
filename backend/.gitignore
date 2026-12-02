@@ -1,0 +1,10 @@
+# Installed packages
+node_modules/
+
+# Local configuration with secrets. Copy the *.example files instead.
+.env
+.env.test
+
+# Test and tool output
+coverage/
+*.log
