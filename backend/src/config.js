@@ -8,6 +8,7 @@
  * The rest of the code receives the plain `config` object returned by `loadConfig` and never
  * reads `process.env` directly. This keeps the code easy to test.
  */
+import { hostname } from 'node:os';
 import { z } from 'zod';
 
 const ONE_DAY_SECONDS = 24 * 60 * 60;
@@ -56,6 +57,13 @@ const envSchema = z.object({
 
   MARKET_VENUE_ID: int(1, Number.MAX_SAFE_INTEGER, 1),
   MARKET_DATASET_ID: int(1, Number.MAX_SAFE_INTEGER, 1),
+
+  // Background worker (src/worker.js)
+  WORKER_ID: z.string().trim().min(1).max(100).optional(),
+  WORKER_TICK_MS: int(200, 60000, 1000),
+  WORKER_BATCH_SIZE: int(1, 1000, 50),
+  OUTBOX_LEASE_SECONDS: int(5, 3600, 30),
+  OUTBOX_MAX_ATTEMPTS: int(1, 100, 10),
 });
 
 /** Turns "a, b" into ["a", "b"] and drops empty items. */
@@ -151,6 +159,14 @@ export function loadConfig(env) {
     market: Object.freeze({
       venueId: e.MARKET_VENUE_ID,
       datasetId: e.MARKET_DATASET_ID,
+    }),
+    worker: Object.freeze({
+      // Written on claimed outbox events, so operators can see which process holds a claim.
+      workerId: e.WORKER_ID ?? `${hostname()}-${process.pid}`,
+      tickMs: e.WORKER_TICK_MS,
+      batchSize: e.WORKER_BATCH_SIZE,
+      outboxLeaseSeconds: e.OUTBOX_LEASE_SECONDS,
+      outboxMaxAttempts: e.OUTBOX_MAX_ATTEMPTS,
     }),
   });
 }

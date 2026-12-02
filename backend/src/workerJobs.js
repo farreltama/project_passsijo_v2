@@ -1,0 +1,79 @@
+/**
+ * Builds the background worker's jobs and connects them to their repositories ("wiring"),
+ * like services.js does for the API.
+ *
+ * The order of the list is the order of one tick:
+ *   1. reconcile UNKNOWN orders   5. activate QUEUED orders (their session is open)
+ *   2. expire ended DAY orders    6. acknowledge PENDING_ACK orders
+ *   3. settle due trades          7. match WORKING orders against the quotes
+ *   4. write new quotes           8. dispatch outbox events
+ * Settling before matching means shares and cash that settle this morning can already be used
+ * by orders in the same tick.
+ */
+import { accountsRepository } from './modules/accounts/accounts.repository.js';
+import { ledgerRepository } from './modules/ledger/ledger.repository.js';
+import { marketRepository } from './modules/market/market.repository.js';
+import { outboxRepository } from './modules/ops/outbox.repository.js';
+import { createOutboxDispatcherJob } from './modules/ops/outboxDispatcher.job.js';
+import { serviceControlsRepository } from './modules/ops/serviceControls.repository.js';
+import { createServiceControlsService } from './modules/ops/serviceControls.service.js';
+import { createMarketFeedJob } from './modules/simulator/marketFeed.job.js';
+import { createMatchingJob } from './modules/simulator/matching.job.js';
+import { createOrderLifecycleJobs } from './modules/simulator/orderLifecycle.job.js';
+import { createSettlementJob } from './modules/simulator/settlement.job.js';
+import { simulatorRepository } from './modules/simulator/simulator.repository.js';
+import { tradingRepository } from './modules/trading/trading.repository.js';
+
+/**
+ * @param {object} deps
+ * @param {object} deps.config
+ * @param {object} deps.db
+ * @param {object} deps.clock
+ * @param {object} deps.logger
+ * @param {number} [deps.onlyAccountId] tests only: limit order and settlement jobs to one account
+ * @returns {{ name: string, run: () => Promise<object> }[]} the jobs, in tick order
+ */
+export function createWorkerJobs({ config, db, clock, logger, onlyAccountId = null }) {
+  const shared = {
+    db,
+    clock,
+    logger,
+    repository: simulatorRepository,
+    accountsRepository,
+    ledgerRepository,
+    tradingRepository,
+    marketRepository,
+    outboxRepository,
+    marketConfig: config.market,
+    batchSize: config.worker.batchSize,
+    onlyAccountId,
+  };
+  const serviceControls = createServiceControlsService({ db, repository: serviceControlsRepository, clock, environment: config.bionsEnv });
+  const lifecycle = createOrderLifecycleJobs(shared);
+
+  return [
+    { name: 'reconcile_unknown', run: lifecycle.reconcileUnknown },
+    { name: 'expire_orders', run: lifecycle.expire },
+    createSettlementJob(shared),
+    createMarketFeedJob({ ...shared, serviceControls }),
+    { name: 'activate_queued', run: lifecycle.activateQueued },
+    { name: 'acknowledge', run: lifecycle.acknowledge },
+    createMatchingJob(shared),
+    createOutboxDispatcherJob({ db, repository: outboxRepository, clock, logger, workerConfig: config.worker }),
+  ];
+}
+
+/** Runs every job once, in order. Used by the worker loop and by tests. Returns each job's result. */
+export async function runJobsOnce(jobs, logger) {
+  const results = {};
+  for (const job of jobs) {
+    try {
+      results[job.name] = await job.run();
+    } catch (error) {
+      // One failing job must not stop the others; it is tried again on the next tick.
+      results[job.name] = { error: error.code ?? error.message };
+      logger.error({ event: 'job_failed', job: job.name, code: error.code ?? error.errorNum, message: error.message });
+    }
+  }
+  return results;
+}

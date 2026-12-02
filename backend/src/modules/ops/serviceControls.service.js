@@ -38,6 +38,12 @@ export function createServiceControlsService({ db, repository, clock, environmen
      * incident). Read fresh inside the caller's transaction, never cached, so a switch works at once.
      * Throws 503 SERVICE_PAUSED.
      */
+    async isEnabled(connection, serviceCode) {
+      const now = clock.now();
+      const events = await repository.findLatestEvents(connection, { environment, now: toDbTimestamp(now) });
+      return !isDisabled(events.find((event) => event.serviceCode === serviceCode), now);
+    },
+
     async assertEnabled(connection, serviceCode) {
       const now = clock.now();
       const events = await repository.findLatestEvents(connection, { environment, now: toDbTimestamp(now) });

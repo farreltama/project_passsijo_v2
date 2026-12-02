@@ -30,16 +30,21 @@ export const describeOracle = oracleEnabled ? describe : describe.skip;
 /** The demo password set by `npm run seed:dev`. */
 export const demoPassword = () => process.env.DEV_DEMO_PASSWORD;
 
-/** Builds the real app on a real pool. Call `close()` in afterAll. */
-export async function createOracleTestApp() {
-  const config = loadConfig(process.env);
+/**
+ * Builds the real app on a real pool. Call `close()` in afterAll.
+ * @param {object} [options]
+ * @param {object} [options.envOverrides] settings to change for this test file (e.g. another dataset)
+ * @param {object} [options.clock] a test clock shared by the API and the worker jobs
+ */
+export async function createOracleTestApp({ envOverrides = {}, clock = systemClock } = {}) {
+  const config = loadConfig({ ...process.env, ...envOverrides });
   const logger = createSilentLogger();
   const db = await createDatabase(config.db, logger);
   const readiness = createReadiness();
   readiness.setReady(true);
-  const services = createServices({ config, db, clock: systemClock, logger });
+  const services = createServices({ config, db, clock, logger });
   const app = createApp({ config, logger, db, readiness, services });
-  return { app, db, config, close: () => db.close(0) };
+  return { app, db, config, logger, close: () => db.close(0) };
 }
 
 /** Small helpers for calling the API as one user. */
@@ -58,5 +63,5 @@ export async function newCustomer(app) {
   const password = 'integration-test-passphrase';
   await request(app).post('/api/v1/auth/register').send({ username, password }).expect(201);
   const login = await request(app).post('/api/v1/auth/login').send({ username, password, clientType: 'MOBILE' }).expect(200);
-  return { username, accessToken: login.body.accessToken, userId: login.body.user.userId };
+  return { username, password, accessToken: login.body.accessToken, userId: login.body.user.userId };
 }
