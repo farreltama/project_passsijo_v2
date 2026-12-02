@@ -1,0 +1,237 @@
+/**
+ * SQL for users, sign-in sessions, refresh tokens and staff role grants.
+ *
+ * Rules for every repository:
+ * - Each function receives the `connection` from the service. It never opens its own connection
+ *   and never commits; the service owns the transaction.
+ * - Values are always passed as bind variables (`:name`), never pasted into the SQL text.
+ * - Rows are turned into plain camelCase objects here, so services never see column names.
+ * - Times are written and read as UTC ISO text (see shared/time.js).
+ */
+import { returningId } from '../../db/oracle.js';
+import { isUniqueViolation, violatedConstraint } from '../../db/oracleErrors.js';
+import { conflict } from '../../shared/errors.js';
+import { toCount, toId } from '../../shared/ids.js';
+import { sqlTimestampParam as tsParam, sqlTimestampText as tsText } from '../../shared/time.js';
+
+const USER_COLUMNS = `
+  u.user_id, u.username, u.password_hash, u.role, u.status, u.email_normalized,
+  ${tsText('u.email_verified_at')} AS email_verified_at,
+  u.failed_login_count,
+  ${tsText('u.locked_until')} AS locked_until`;
+
+function mapUser(row) {
+  if (!row) return null;
+  return {
+    userId: toId(row.USER_ID),
+    username: row.USERNAME,
+    passwordHash: row.PASSWORD_HASH,
+    role: row.ROLE,
+    status: row.STATUS,
+    email: row.EMAIL_NORMALIZED,
+    emailVerifiedAt: row.EMAIL_VERIFIED_AT,
+    failedLoginCount: toCount(row.FAILED_LOGIN_COUNT),
+    lockedUntil: row.LOCKED_UNTIL,
+  };
+}
+
+export const authRepository = {
+  async findUserByUsername(connection, username) {
+    const result = await connection.execute(`SELECT ${USER_COLUMNS} FROM bns_app_users u WHERE u.username = :username`, { username });
+    return mapUser(result.rows[0]);
+  },
+
+  async findUserById(connection, userId) {
+    const result = await connection.execute(`SELECT ${USER_COLUMNS} FROM bns_app_users u WHERE u.user_id = :userId`, { userId });
+    return mapUser(result.rows[0]);
+  },
+
+  /**
+   * Creates a CUSTOMER-tier user (or the given role) and returns the new user id.
+   * Throws 409 USERNAME_TAKEN / EMAIL_TAKEN when the unique constraints say so.
+   */
+  async createUser(connection, { username, email, passwordHash, role, now }) {
+    try {
+      const result = await connection.execute(
+        `INSERT INTO bns_app_users (username, password_hash, role, status, email_normalized, password_changed_at)
+         VALUES (:username, :passwordHash, :role, 'ACTIVE', :email, ${tsParam('now')})
+         RETURNING user_id INTO :userId`,
+        { username, passwordHash, role, email: email ?? null, now, userId: returningId() },
+      );
+      return toId(result.outBinds.userId[0]);
+    } catch (error) {
+      if (isUniqueViolation(error)) {
+        const constraint = violatedConstraint(error);
+        if (constraint === 'UQ_BNS_APP_USERS_USERNAME') throw conflict('USERNAME_TAKEN', 'This username is already used.');
+        if (constraint === 'UQ_BNS_APP_USERS_EMAIL_NORMALIZED') throw conflict('EMAIL_TAKEN', 'This e-mail address is already used.');
+      }
+      throw error;
+    }
+  },
+
+  /**
+   * Counts one failed sign-in in a single UPDATE (safe when two requests fail at the same time).
+   * When the count reaches `maxAttempts`, the account is locked until `lockUntil` and the count
+   * starts again from zero.
+   */
+  async recordFailedLogin(connection, { userId, maxAttempts, lockUntil }) {
+    await connection.execute(
+      `UPDATE bns_app_users
+          SET locked_until = CASE WHEN failed_login_count + 1 >= :maxAttempts THEN ${tsParam('lockUntil')} ELSE locked_until END,
+              failed_login_count = CASE WHEN failed_login_count + 1 >= :maxAttempts THEN 0 ELSE failed_login_count + 1 END
+        WHERE user_id = :userId`,
+      { userId, maxAttempts, lockUntil },
+    );
+  },
+
+  async recordSuccessfulLogin(connection, { userId }) {
+    await connection.execute(
+      `UPDATE bns_app_users SET failed_login_count = 0, locked_until = NULL WHERE user_id = :userId`,
+      { userId },
+    );
+  },
+
+  /** Starts a sign-in session and returns its id. */
+  async createSession(connection, { userId, clientType, issuedAt, expiresAt }) {
+    const result = await connection.execute(
+      `INSERT INTO bns_auth_session (user_id, auth_method, auth_identity_id, device_id, client_type, status, issued_at, expires_at, last_seen_at)
+       VALUES (:userId, 'PASSWORD', NULL, NULL, :clientType, 'ACTIVE', ${tsParam('issuedAt')}, ${tsParam('expiresAt')}, ${tsParam('issuedAt')})
+       RETURNING auth_session_id INTO :sessionId`,
+      { userId, clientType, issuedAt, expiresAt, sessionId: returningId() },
+    );
+    return toId(result.outBinds.sessionId[0]);
+  },
+
+  /** A session together with its user, or null. */
+  async findSessionWithUser(connection, sessionId) {
+    const result = await connection.execute(
+      `SELECT s.auth_session_id, s.user_id, s.status, ${tsText('s.expires_at')} AS expires_at,
+              ${tsText('s.mfa_verified_at')} AS mfa_verified_at,
+              u.username, u.role, u.status AS user_status
+         FROM bns_auth_session s
+         JOIN bns_app_users u ON u.user_id = s.user_id
+        WHERE s.auth_session_id = :sessionId`,
+      { sessionId },
+    );
+    const row = result.rows[0];
+    if (!row) return null;
+    return {
+      sessionId: toId(row.AUTH_SESSION_ID),
+      userId: toId(row.USER_ID),
+      status: row.STATUS,
+      expiresAt: row.EXPIRES_AT,
+      mfaVerifiedAt: row.MFA_VERIFIED_AT,
+      username: row.USERNAME,
+      role: row.ROLE,
+      userStatus: row.USER_STATUS,
+    };
+  },
+
+  async touchSession(connection, { sessionId, now }) {
+    await connection.execute(
+      `UPDATE bns_auth_session SET last_seen_at = ${tsParam('now')} WHERE auth_session_id = :sessionId`,
+      { sessionId, now },
+    );
+  },
+
+  /** Ends an ACTIVE session. Returns true when a row changed. */
+  async revokeSession(connection, { sessionId, reason, now }) {
+    const result = await connection.execute(
+      `UPDATE bns_auth_session
+          SET status = 'REVOKED', revoked_at = ${tsParam('now')}, revoke_reason = :reason
+        WHERE auth_session_id = :sessionId AND status = 'ACTIVE'`,
+      { sessionId, reason, now },
+    );
+    return result.rowsAffected > 0;
+  },
+
+  async expireSession(connection, { sessionId }) {
+    await connection.execute(
+      `UPDATE bns_auth_session SET status = 'EXPIRED' WHERE auth_session_id = :sessionId AND status = 'ACTIVE'`,
+      { sessionId },
+    );
+  },
+
+  /** Revokes every still-ACTIVE refresh token of a session. */
+  async revokeActiveRefreshTokens(connection, { sessionId, now }) {
+    await connection.execute(
+      `UPDATE bns_refresh_token SET status = 'REVOKED', revoked_at = ${tsParam('now')}
+        WHERE auth_session_id = :sessionId AND status = 'ACTIVE'`,
+      { sessionId, now },
+    );
+  },
+
+  /** Stores a new refresh token (hash only) and returns its id. */
+  async createRefreshToken(connection, { sessionId, tokenHash, parentTokenId, issuedAt, expiresAt }) {
+    const result = await connection.execute(
+      `INSERT INTO bns_refresh_token (auth_session_id, token_hash, parent_token_id, status, issued_at, expires_at)
+       VALUES (:sessionId, :tokenHash, :parentTokenId, 'ACTIVE', ${tsParam('issuedAt')}, ${tsParam('expiresAt')})
+       RETURNING refresh_token_id INTO :tokenId`,
+      { sessionId, tokenHash, parentTokenId: parentTokenId ?? null, issuedAt, expiresAt, tokenId: returningId() },
+    );
+    return toId(result.outBinds.tokenId[0]);
+  },
+
+  /**
+   * Finds a refresh token by its hash and LOCKS the token row until the transaction ends.
+   * The lock makes two refreshes with the same token run one after the other, so only the first
+   * can rotate it; the second sees ROTATED and is treated as reuse.
+   */
+  async findRefreshTokenForUpdate(connection, tokenHash) {
+    const result = await connection.execute(
+      `SELECT t.refresh_token_id, t.auth_session_id, t.status, ${tsText('t.expires_at')} AS expires_at,
+              s.user_id, s.status AS session_status, ${tsText('s.expires_at')} AS session_expires_at,
+              u.role, u.status AS user_status
+         FROM bns_refresh_token t
+         JOIN bns_auth_session s ON s.auth_session_id = t.auth_session_id
+         JOIN bns_app_users u ON u.user_id = s.user_id
+        WHERE t.token_hash = :tokenHash
+          FOR UPDATE OF t.status`,
+      { tokenHash },
+    );
+    const row = result.rows[0];
+    if (!row) return null;
+    return {
+      tokenId: toId(row.REFRESH_TOKEN_ID),
+      sessionId: toId(row.AUTH_SESSION_ID),
+      status: row.STATUS,
+      expiresAt: row.EXPIRES_AT,
+      userId: toId(row.USER_ID),
+      sessionStatus: row.SESSION_STATUS,
+      sessionExpiresAt: row.SESSION_EXPIRES_AT,
+      role: row.ROLE,
+      userStatus: row.USER_STATUS,
+    };
+  },
+
+  async markRefreshTokenRotated(connection, { tokenId, now }) {
+    await connection.execute(
+      `UPDATE bns_refresh_token SET status = 'ROTATED', used_at = ${tsParam('now')}
+        WHERE refresh_token_id = :tokenId AND status = 'ACTIVE'`,
+      { tokenId, now },
+    );
+  },
+
+  async markRefreshTokenExpired(connection, { tokenId }) {
+    await connection.execute(
+      `UPDATE bns_refresh_token SET status = 'EXPIRED' WHERE refresh_token_id = :tokenId AND status = 'ACTIVE'`,
+      { tokenId },
+    );
+  },
+
+  /** Staff roles that are active right now: not revoked, already started, not expired. */
+  async findActiveStaffRoles(connection, { userId, now }) {
+    const result = await connection.execute(
+      `SELECT r.code, ${tsText('ur.expires_at')} AS expires_at
+         FROM bns_user_role ur
+         JOIN bns_role r ON r.role_id = ur.role_id
+        WHERE ur.user_id = :userId
+          AND ur.revoked_at IS NULL
+          AND ur.valid_from <= ${tsParam('now')}
+          AND (ur.expires_at IS NULL OR ur.expires_at > ${tsParam('now')})
+        ORDER BY r.code`,
+      { userId, now },
+    );
+    return result.rows.map((row) => ({ code: row.CODE, expiresAt: row.EXPIRES_AT }));
+  },
+};
