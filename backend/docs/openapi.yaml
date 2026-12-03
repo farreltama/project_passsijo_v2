@@ -1,7 +1,7 @@
 openapi: 3.1.0
 info:
   title: BIONS API
-  version: 0.6.0
+  version: 0.7.0
   description: |
     Paper-trading API for BIONS. All money and prices are simulated.
 

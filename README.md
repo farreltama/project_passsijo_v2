@@ -6,7 +6,7 @@ BIONS is a paper-trading app (all money and trades are simulated) built on **Ora
 | --- | --- | --- |
 | `database_template/` | The database: 116 `BNS_` tables, sample data, reports, tests (SQL), and the generator that writes them | [`database_template/README.md`](database_template/README.md) (Indonesian) |
 | `backend/` | The API and the background worker (prices, matching, settlement) | [`backend/README.md`](backend/README.md) |
-| `log*.md` | What was built in each backend slice, commit by commit | `log.md`, `log-b1.md`, `log-b2.md`, `log-b3.md`, `log-b4.md`, `log-c1.md` |
+| `log*.md` | What was built in each backend slice, commit by commit | `log.md`, `log-b1.md`, `log-b2.md`, `log-b3.md`, `log-b4.md`, `log-c1.md`, `log-c2.md` |
 
 This page takes you from an empty computer to a running app in about 30 minutes; most of that is the first Oracle download. Steps 3–7 were tested from zero in a brand-new schema on Windows 11 with PowerShell 7 (3 December 2026). The `docker run` command in step 2 uses the same image and settings as the tested container.
 
@@ -152,7 +152,7 @@ npm run lint
 npm test
 ```
 
-`npm test` needs no database. Expected: 137 unit and 59 API tests pass.
+`npm test` needs no database. Expected: 167 unit and 61 API tests pass.
 
 **Oracle tests** run in their own schema, `PASSSIJO_TEST`, never in `PASSSIJO_DEV`: they add users and orders and change shared data such as the calendar and the fee schedule. Create that schema once, with a different password from the DEV one:
 
@@ -182,7 +182,7 @@ npm run seed:test
 npm run test:integration
 ```
 
-Expected: 71 integration tests pass. Run `db:build:test` and `seed:test` again whenever you want clean test data.
+Expected: 81 integration tests pass. Run `db:build:test` and `seed:test` again whenever you want clean test data.
 
 **Checks** (read-only):
 
