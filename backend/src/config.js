@@ -72,6 +72,13 @@ const envSchema = z.object({
 
   // Private folder for generated documents (src/shared/fileStorage.js). Never served directly.
   FILE_STORAGE_DIR: z.string().trim().min(1).default('var/files'),
+
+  // E-mail (slice C2). Off by default; in DEV it goes to a local Mailpit inbox.
+  EMAIL_ENABLED: bool(false),
+  SMTP_HOST: z.string().trim().min(1).default('127.0.0.1'),
+  SMTP_PORT: int(1, 65535, 1025),
+  SMTP_SECURE: bool(false),
+  MAIL_FROM: z.string().trim().min(3).default('BIONS Simulasi <no-reply@bions.example>'),
 });
 
 /** Turns "a, b" into ["a", "b"] and drops empty items. */
@@ -181,6 +188,12 @@ export function loadConfig(env) {
     storage: Object.freeze({
       // Relative paths are taken from the folder the process starts in (backend/).
       root: resolve(e.FILE_STORAGE_DIR),
+    }),
+    email: Object.freeze({
+      enabled: e.EMAIL_ENABLED,
+      // No user name or password: the SMTP server is a local test inbox (Mailpit) in DEV.
+      smtp: Object.freeze({ host: e.SMTP_HOST, port: e.SMTP_PORT, secure: e.SMTP_SECURE }),
+      from: e.MAIL_FROM,
     }),
   });
 }

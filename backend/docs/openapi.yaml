@@ -452,7 +452,7 @@ components:
         locked: { type: boolean, description: True for required notices in the app; they cannot be switched off. }
         requiresConsent: { type: [string, 'null'], description: Consent purpose that must be GRANTED as well (marketing). }
         consentGiven: { type: [boolean, 'null'] }
-        deliveryAvailable: { type: boolean, description: Only IN_APP is delivered so far; other switches are kept for later. }
+        deliveryAvailable: { type: boolean, description: "IN_APP is always delivered; EMAIL when the server has e-mail switched on (EMAIL_ENABLED); PUSH switches are kept for later." }
 
     SupportCase:
       type: object

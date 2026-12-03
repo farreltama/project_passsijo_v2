@@ -10,8 +10,9 @@
  * request makes no second document), AUTH-03 (another user's account or document is "not found").
  *
  * Time and data: like worker.test.js, the test moves a shared test clock through a trading day of
- * market dataset 2 and runs the order jobs only for its own account. It uses a late-December 2027
- * day, which no other test file uses. Files go to a temporary folder that is removed at the end.
+ * market dataset 2 and runs the order jobs only for its own account. It uses a day from 20 to 28
+ * December 2027, which no other test file uses; later days have no T+2 settlement day in the
+ * calendar (it ends in 2027), so a buy there is refused with SETTLEMENT_CALENDAR_MISSING. Files go to a temporary folder that is removed at the end.
  */
 import { mkdtemp, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
@@ -93,7 +94,7 @@ describeOracle('Slice C2 documents on Oracle', () => {
     day = await db.withConnection(async (connection) => {
       const days = await connection.execute(
         `SELECT session_id, TO_CHAR(session_date, 'YYYY-MM-DD') AS d FROM bns_trading_session
-          WHERE venue_id = 1 AND opens_at IS NOT NULL AND session_date BETWEEN DATE '2027-12-20' AND DATE '2027-12-29'
+          WHERE venue_id = 1 AND opens_at IS NOT NULL AND session_date BETWEEN DATE '2027-12-20' AND DATE '2027-12-28'
           ORDER BY session_date`,
       );
       const chosen = days.rows[Math.floor(Math.random() * days.rows.length)];

@@ -5,6 +5,7 @@
  * BNS_NOTIFICATION has a unique key on (user_id, dedupe_key). The worker uses the outbox event's
  * dedupe key, so delivering the same event twice can never create a second notification.
  */
+import { returningId } from '../../db/oracle.js';
 import { isUniqueViolation, violatedConstraint } from '../../db/oracleErrors.js';
 import { toBoolean, toCount, toId } from '../../shared/ids.js';
 import { normalizeDecimal } from '../../shared/money.js';
@@ -82,21 +83,101 @@ export const notificationRepository = {
   },
 
   /**
-   * Adds a notification once. Returns false when one with the same (user, dedupe key) already
-   * exists (a repeated delivery of the same event).
+   * Adds a notification once. Returns the new notification id, or null when one with the same
+   * (user, dedupe key) already exists (a repeated delivery of the same event).
    */
   async insertOnce(connection, { userId, dedupeKey, typeId, title, body, deepLink }) {
     try {
-      await connection.execute(
+      const result = await connection.execute(
         `INSERT INTO bns_notification (user_id, dedupe_key, title, body, deep_link, notification_type_id)
-         VALUES (:userId, :dedupeKey, :title, :body, :deepLink, :typeId)`,
-        { userId, dedupeKey, title, body, deepLink, typeId },
+         VALUES (:userId, :dedupeKey, :title, :body, :deepLink, :typeId)
+         RETURNING notification_id INTO :id`,
+        { userId, dedupeKey, title, body, deepLink, typeId, id: returningId() },
       );
-      return true;
+      return toId(result.outBinds.id[0]);
     } catch (error) {
-      if (isUniqueViolation(error) && violatedConstraint(error) === 'UQ_BNS_NOTIFICATION_USER_ID_DEDUPE_KEY') return false;
+      if (isUniqueViolation(error) && violatedConstraint(error) === 'UQ_BNS_NOTIFICATION_USER_ID_DEDUPE_KEY') return null;
       throw error;
     }
+  },
+
+  // ------------------------------------------------------------ e-mail delivery (slice C2)
+
+  /** Where and whether the user can get e-mail: { status, email, verified }, or null. */
+  async emailContact(connection, userId) {
+    const result = await connection.execute(
+      'SELECT status, email_normalized, email_verified_at FROM bns_app_users WHERE user_id = :userId',
+      { userId },
+    );
+    const row = result.rows[0];
+    return row ? { status: row.STATUS, email: row.EMAIL_NORMALIZED, verified: row.EMAIL_VERIFIED_AT !== null } : null;
+  },
+
+  /**
+   * Queues one send attempt. `createdAt` is the worker's clock, because the retry wait is measured
+   * from it (attempt n waits retryDelay(n - 1) after its row was created).
+   */
+  async queueDelivery(connection, { notificationId, channel, attemptNo, createdAt }) {
+    await connection.execute(
+      `INSERT INTO bns_notification_delivery (notification_id, channel, attempt_no, status, created_at)
+       VALUES (:notificationId, :channel, :attemptNo, 'QUEUED', ${tsParam('createdAt')})`,
+      { notificationId, channel, attemptNo, createdAt },
+    );
+  },
+
+  /**
+   * Locks the next due e-mail attempt (SKIP LOCKED, so two workers never take the same row) and
+   * returns it with its notification and type. Null when nothing is due.
+   * @param {object} args
+   * @param {string} args.now
+   * @param {number} [args.onlyUserId] tests only: look at this user's e-mails only
+   */
+  async lockNextEmail(connection, { now, onlyUserId = null }) {
+    const locked = await connection.execute(
+      `SELECT d.notification_delivery_id
+         FROM bns_notification_delivery d
+        WHERE d.channel = 'EMAIL' AND d.status = 'QUEUED'
+          AND d.created_at <= ${tsParam('now')}
+              - NUMTODSINTERVAL(CASE WHEN d.attempt_no = 1 THEN 0 ELSE LEAST(60 * POWER(2, d.attempt_no - 2), 3600) END, 'SECOND')
+          AND (:onlyUserId IS NULL OR EXISTS (
+                SELECT 1 FROM bns_notification n WHERE n.notification_id = d.notification_id AND n.user_id = :onlyUserId))
+          AND ROWNUM <= 5
+          FOR UPDATE SKIP LOCKED`,
+      { now, onlyUserId },
+    );
+    if (locked.rows.length === 0) return null;
+    const result = await connection.execute(
+      `SELECT d.notification_delivery_id, d.notification_id, d.attempt_no, n.user_id, n.title, n.body, n.deep_link,
+              ${TYPE_COLUMNS.split(', ').map((c) => `t.${c}`).join(', ')}
+         FROM bns_notification_delivery d
+         JOIN bns_notification n ON n.notification_id = d.notification_id
+         JOIN bns_notification_type t ON t.notification_type_id = n.notification_type_id
+        WHERE d.notification_delivery_id = :deliveryId`,
+      { deliveryId: locked.rows[0].NOTIFICATION_DELIVERY_ID },
+    );
+    const row = result.rows[0];
+    return {
+      deliveryId: toId(row.NOTIFICATION_DELIVERY_ID),
+      notificationId: toId(row.NOTIFICATION_ID),
+      attemptNo: toCount(row.ATTEMPT_NO),
+      userId: toId(row.USER_ID),
+      title: row.TITLE,
+      body: row.BODY,
+      deepLink: row.DEEP_LINK,
+      type: mapType(row),
+    };
+  },
+
+  /** Ends a QUEUED attempt as SENT or FAILED. Returns false when it was not QUEUED any more. */
+  async finishDelivery(connection, { deliveryId, status, providerMessageId = null, sentAt = null }) {
+    const result = await connection.execute(
+      `UPDATE bns_notification_delivery
+          SET status = :status, provider_message_id = :providerMessageId,
+              sent_at = CASE WHEN :sentAt IS NULL THEN NULL ELSE ${tsParam('sentAt')} END
+        WHERE notification_delivery_id = :deliveryId AND status = 'QUEUED'`,
+      { deliveryId, status, providerMessageId, sentAt },
+    );
+    return result.rowsAffected === 1;
   },
 
   async countNotifications(connection, { userId, unreadOnly }) {

@@ -1,0 +1,117 @@
+/**
+ * E-mail delivery (slice C2): the pure rules, and the send step with a fake repository and mailer.
+ * The real SQL (due times, SKIP LOCKED, the JOB-02 duplicate caveat) is covered by
+ * test/integration/email.test.js.
+ */
+import { createEmailDeliveryJob } from '../../src/modules/notification/email.job.js';
+import { classifyMailError, emailMessageId, emailRetryDelaySeconds, MAX_EMAIL_ATTEMPTS, renderEmail } from '../../src/modules/notification/email.rules.js';
+import { createEmailDeliveryService } from '../../src/modules/notification/email.service.js';
+import { preferenceMatrix } from '../../src/modules/notification/notification.rules.js';
+import { createFixedClock } from '../../src/shared/clock.js';
+
+describe('rules', () => {
+  test('SMTP 5xx and bad envelopes are permanent; 4xx and connection trouble are worth a retry', () => {
+    expect(classifyMailError({ responseCode: 550 })).toBe('PERMANENT');
+    expect(classifyMailError({ responseCode: 553, code: 'EENVELOPE' })).toBe('PERMANENT');
+    expect(classifyMailError({ code: 'EENVELOPE' })).toBe('PERMANENT');
+    expect(classifyMailError({ responseCode: 421 })).toBe('TRANSIENT');
+    expect(classifyMailError({ code: 'ECONNECTION' })).toBe('TRANSIENT');
+    expect(classifyMailError({ code: 'ETIMEDOUT' })).toBe('TRANSIENT');
+    expect(classifyMailError(new Error('surprise'))).toBe('TRANSIENT');
+  });
+
+  test('retries wait 1, 2, 4 … minutes, at most one hour; one Message-ID per notification', () => {
+    expect([1, 2, 3, 4, 7, 8].map(emailRetryDelaySeconds)).toEqual([60, 120, 240, 480, 3600, 3600]);
+    expect(emailMessageId(42)).toBe('<bions-notification-42@bions.example>');
+  });
+
+  test('the e-mail says SIMULATED, keeps the safe in-app text, and has a one-line subject', () => {
+    const id = renderEmail({ title: 'Dokumen siap\r\nBcc: x@example.com', body: 'Laporan bulanan 2026-11 siap diunduh (simulasi).', deepLink: '/documents/7', language: 'id' });
+    expect(id.subject).toBe('[SIMULASI] Dokumen siap Bcc: x@example.com');
+    expect(id.text).toContain('Laporan bulanan 2026-11 siap diunduh (simulasi).');
+    expect(id.text).toContain('Buka di aplikasi BIONS: /documents/7');
+    expect(id.text).toContain('e-mail SIMULASI');
+    const en = renderEmail({ title: 'Ready', body: 'Body', deepLink: null, language: 'en' });
+    expect(en.text).toContain('SIMULATED e-mail');
+    expect(en.text).not.toContain('Open in the BIONS app');
+  });
+
+  test('the switch list says which channels are really delivered', () => {
+    const types = [{ category: 'ACCOUNT', deliveryRequirement: 'REQUIRED_SERVICE', requiredConsentPurpose: null, allowedChannels: ['IN_APP', 'PUSH', 'EMAIL'] }];
+    const rows = preferenceMatrix(types, new Map(), new Map(), ['IN_APP', 'EMAIL']);
+    expect(rows.map((r) => [r.channel, r.deliveryAvailable, r.locked])).toEqual([
+      ['IN_APP', true, true],
+      ['PUSH', false, false],
+      ['EMAIL', true, false],
+    ]);
+    expect(preferenceMatrix(types, new Map(), new Map()).find((r) => r.channel === 'EMAIL').deliveryAvailable).toBe(false);
+  });
+});
+
+describe('sending', () => {
+  const ACCOUNT_TYPE = { code: 'ACCOUNT_APPROVED', category: 'ACCOUNT', deliveryRequirement: 'REQUIRED_SERVICE', requiredConsentPurpose: null, allowedChannels: ['IN_APP', 'PUSH', 'EMAIL'] };
+
+  /** A tiny in-memory stand-in for the delivery table and the user. */
+  function setup({ contact = { status: 'ACTIVE', email: 'budi.sim@example.com', verified: true }, saved = new Map(), mailer } = {}) {
+    const rows = [{ deliveryId: 1, notificationId: 9, attemptNo: 1, status: 'QUEUED', createdAt: '2026-12-03T00:00:00.000Z' }];
+    const repository = {
+      async lockNextEmail(_c, { now }) {
+        const row = rows.find((r) => r.status === 'QUEUED' && r.createdAt <= now);
+        return row && { ...row, userId: 1, title: 'Akun disetujui', body: 'Akun simulasi Anda siap.', deepLink: '/accounts/1', type: ACCOUNT_TYPE };
+      },
+      emailContact: async () => contact,
+      listPreferences: async () => saved,
+      findLanguage: async () => 'id',
+      async finishDelivery(_c, { deliveryId, status, providerMessageId = null }) {
+        Object.assign(rows.find((r) => r.deliveryId === deliveryId), { status, providerMessageId });
+        return true;
+      },
+      async queueDelivery(_c, { notificationId, attemptNo, createdAt }) {
+        rows.push({ deliveryId: rows.length + 1, notificationId, attemptNo, status: 'QUEUED', createdAt });
+      },
+    };
+    const db = { withTransaction: (work) => work({}) };
+    const consent = { isPermitted: async () => true };
+    const clock = createFixedClock('2026-12-03T00:00:00.000Z');
+    const service = createEmailDeliveryService({ db, repository, consent, mailer, clock });
+    return { rows, service, clock };
+  }
+
+  test('a verified address gets the e-mail with the fixed Message-ID; the row becomes SENT', async () => {
+    const sent = [];
+    const { rows, service } = setup({ mailer: { send: async (m) => (sent.push(m), { messageId: m.messageId }) } });
+    const job = createEmailDeliveryJob({ service });
+    expect(await job.run()).toEqual({ emailsSent: 1, emailsFailed: 0 });
+    expect(sent).toEqual([expect.objectContaining({ to: 'budi.sim@example.com', subject: '[SIMULASI] Akun disetujui', messageId: '<bions-notification-9@bions.example>' })]);
+    expect(rows[0]).toMatchObject({ status: 'SENT', providerMessageId: '<bions-notification-9@bions.example>' });
+  });
+
+  test('the rules are checked again right before sending: switched off or unverified means no e-mail', async () => {
+    let sends = 0;
+    const mailer = { send: async () => { sends += 1; return { messageId: 'x' }; } };
+    const off = setup({ mailer, saved: new Map([['ACCOUNT:EMAIL', false]]) });
+    expect(await off.service.sendNext()).toEqual({ deliveryId: 1, sent: false, reason: 'SWITCHED_OFF' });
+    expect(off.rows[0].status).toBe('FAILED');
+    const unverified = setup({ mailer, contact: { status: 'ACTIVE', email: 'x@example.com', verified: false } });
+    expect((await unverified.service.sendNext()).reason).toBe('EMAIL_NOT_VERIFIED');
+    const closed = setup({ mailer, contact: { status: 'CLOSED', email: 'x@example.com', verified: true } });
+    expect((await closed.service.sendNext()).reason).toBe('USER_NOT_ACTIVE');
+    expect(sends).toBe(0);
+  });
+
+  test('a temporary failure queues the next attempt, up to the limit; a permanent one does not', async () => {
+    const busy = setup({ mailer: { send: async () => Promise.reject(Object.assign(new Error('try later'), { responseCode: 421 })) } });
+    for (let i = 0; i < MAX_EMAIL_ATTEMPTS + 2; i += 1) await busy.service.sendNext();
+    expect(busy.rows.map((r) => [r.attemptNo, r.status])).toEqual([
+      [1, 'FAILED'],
+      [2, 'FAILED'],
+      [3, 'FAILED'],
+      [4, 'FAILED'],
+      [5, 'FAILED'],
+    ]);
+
+    const refused = setup({ mailer: { send: async () => Promise.reject(Object.assign(new Error('no such user'), { responseCode: 550 })) } });
+    expect(await refused.service.sendNext()).toEqual({ deliveryId: 1, sent: false, reason: 'PERMANENT', retry: false });
+    expect(refused.rows).toHaveLength(1);
+  });
+});

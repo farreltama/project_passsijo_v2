@@ -113,7 +113,7 @@ export function createServices({ config, db, clock, logger, repositories = oracl
     idempotency,
     consent,
     preferences: createPreferencesService({ db, repository: repos.preferences, clock }),
-    notifications: createNotificationService({ db, repository: repos.notification, consent, clock }),
+    notifications: createNotificationService({ db, repository: repos.notification, consent, clock, emailEnabled: config.email.enabled }),
     documents: createDocumentsService({ db, repository: repos.documents, outboxRepository: repos.outbox, storage, clock, logger }),
     support: createSupportService({ db, repository: repos.support, outboxRepository: repos.outbox, auditRepository: repos.audit, clock }),
     auth: createAuthService({ db, repository: repos.auth, auditRepository: repos.audit, passwords, tokens, clock, authConfig: config.auth, logger }),

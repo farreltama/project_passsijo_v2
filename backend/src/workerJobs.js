@@ -8,7 +8,8 @@
  *   3. settle due trades          7. match WORKING orders against the quotes
  *   4. write new quotes           8. dispatch outbox events (notifications, confirmation requests)
  *                                 9. make due documents (PDF confirmations and statements)
- *                                10. data check (only every DATA_CHECK_EVERY_MINUTES)
+ *                                10. send due e-mails (only when EMAIL_ENABLED=true)
+ *                                11. data check (only every DATA_CHECK_EVERY_MINUTES)
  * Settling before matching means shares and cash that settle this morning can already be used
  * by orders in the same tick.
  */
@@ -18,6 +19,8 @@ import { createDocumentJob } from './modules/documents/documents.job.js';
 import { documentsRepository } from './modules/documents/documents.repository.js';
 import { createDocumentsService } from './modules/documents/documents.service.js';
 import { createConsentService } from './modules/consent/consent.service.js';
+import { createEmailDeliveryJob } from './modules/notification/email.job.js';
+import { createEmailDeliveryService } from './modules/notification/email.service.js';
 import { notificationRepository } from './modules/notification/notification.repository.js';
 import { createNotificationService, NOTIFYING_EVENT_TYPES } from './modules/notification/notification.service.js';
 import { ledgerRepository } from './modules/ledger/ledger.repository.js';
@@ -34,6 +37,7 @@ import { createSettlementJob } from './modules/simulator/settlement.job.js';
 import { simulatorRepository } from './modules/simulator/simulator.repository.js';
 import { tradingRepository } from './modules/trading/trading.repository.js';
 import { createFileStorage } from './shared/fileStorage.js';
+import { createMailer } from './shared/mailer.js';
 
 /** Order events after which an order may need a trade confirmation (it ended with fills). */
 const CONFIRMATION_EVENT_TYPES = Object.freeze(['order.filled', 'order.canceled', 'order.expired', 'order.reconciled']);
@@ -48,9 +52,19 @@ const CONFIRMATION_EVENT_TYPES = Object.freeze(['order.filled', 'order.canceled'
  * @param {object} [deps.repositories] tests only: replace a repository, for example an outbox that
  *        fails on purpose to prove a fill rolls back completely (TRADE-14)
  * @param {object} [deps.storage] tests only: the file storage for documents (default: FILE_STORAGE_DIR)
+ * @param {object} [deps.mailer]  tests only: the e-mail sender (default: SMTP from the config)
  * @returns {{ name: string, run: () => Promise<object> }[]} the jobs, in tick order
  */
-export function createWorkerJobs({ config, db, clock, logger, onlyAccountId = null, repositories = {}, storage = createFileStorage({ root: config.storage.root }) }) {
+export function createWorkerJobs({
+  config,
+  db,
+  clock,
+  logger,
+  onlyAccountId = null,
+  repositories = {},
+  storage = createFileStorage({ root: config.storage.root }),
+  mailer = config.email.enabled ? createMailer(config.email) : null,
+}) {
   const shared = {
     db,
     clock,
@@ -75,7 +89,12 @@ export function createWorkerJobs({ config, db, clock, logger, onlyAccountId = nu
     clock,
     logger,
   });
-  const handlers = createOutboxHandlers({ db, clock, repositories, documents });
+  const emailEnabled = config.email.enabled;
+  const handlers = createOutboxHandlers({ db, clock, repositories, documents, emailEnabled });
+  const consent = createConsentService({ db, repository: repositories.consent ?? consentRepository, clock });
+  const email = emailEnabled
+    ? createEmailDeliveryService({ db, repository: repositories.notification ?? notificationRepository, consent, mailer, clock, logger })
+    : null;
 
   return [
     { name: 'reconcile_unknown', run: lifecycle.reconcileUnknown },
@@ -87,6 +106,7 @@ export function createWorkerJobs({ config, db, clock, logger, onlyAccountId = nu
     createMatchingJob(shared),
     createOutboxDispatcherJob({ db, repository: outboxRepository, clock, logger, workerConfig: config.worker, handlers }),
     createDocumentJob({ service: documents }),
+    ...(email ? [createEmailDeliveryJob({ service: email })] : []),
     createDataCheckJob({ db, clock, logger, everyMinutes: config.worker.dataCheckEveryMinutes }),
   ];
 }
@@ -96,9 +116,9 @@ export function createWorkerJobs({ config, db, clock, logger, onlyAccountId = nu
  * notification (see notification.service.js). Exported so tests can deliver events the same way.
  * @returns {Record<string, (event) => Promise<object>>} event type -> handler
  */
-export function createNotificationHandlers({ db, clock, repositories = {} }) {
+export function createNotificationHandlers({ db, clock, repositories = {}, emailEnabled = false }) {
   const consent = createConsentService({ db, repository: repositories.consent ?? consentRepository, clock });
-  const notifications = createNotificationService({ db, repository: repositories.notification ?? notificationRepository, consent, clock });
+  const notifications = createNotificationService({ db, repository: repositories.notification ?? notificationRepository, consent, clock, emailEnabled });
   return Object.fromEntries(NOTIFYING_EVENT_TYPES.map((eventType) => [eventType, (event) => notifications.notifyFromEvent(event)]));
 }
 
@@ -107,8 +127,8 @@ export function createNotificationHandlers({ db, clock, repositories = {} }) {
  * events. Both sides are safe to repeat (unique keys), so a repeated delivery changes nothing.
  * @param {{ documents: ReturnType<typeof createDocumentsService> }} deps
  */
-export function createOutboxHandlers({ db, clock, repositories = {}, documents }) {
-  const handlers = { ...createNotificationHandlers({ db, clock, repositories }) };
+export function createOutboxHandlers({ db, clock, repositories = {}, documents, emailEnabled = false }) {
+  const handlers = { ...createNotificationHandlers({ db, clock, repositories, emailEnabled }) };
   for (const eventType of CONFIRMATION_EVENT_TYPES) {
     const notify = handlers[eventType];
     handlers[eventType] = async (event) => {
