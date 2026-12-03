@@ -7,6 +7,7 @@
  *   2. expire ended DAY orders    6. acknowledge PENDING_ACK orders
  *   3. settle due trades          7. match WORKING orders against the quotes
  *   4. write new quotes           8. dispatch outbox events (in-app notifications)
+ *                                 9. data check (only every DATA_CHECK_EVERY_MINUTES)
  * Settling before matching means shares and cash that settle this morning can already be used
  * by orders in the same tick.
  */
@@ -19,6 +20,7 @@ import { ledgerRepository } from './modules/ledger/ledger.repository.js';
 import { marketRepository } from './modules/market/market.repository.js';
 import { outboxRepository } from './modules/ops/outbox.repository.js';
 import { createOutboxDispatcherJob } from './modules/ops/outboxDispatcher.job.js';
+import { createDataCheckJob } from './modules/ops/dataCheck.job.js';
 import { serviceControlsRepository } from './modules/ops/serviceControls.repository.js';
 import { createServiceControlsService } from './modules/ops/serviceControls.service.js';
 import { createMarketFeedJob } from './modules/simulator/marketFeed.job.js';
@@ -67,6 +69,7 @@ export function createWorkerJobs({ config, db, clock, logger, onlyAccountId = nu
     { name: 'acknowledge', run: lifecycle.acknowledge },
     createMatchingJob(shared),
     createOutboxDispatcherJob({ db, repository: outboxRepository, clock, logger, workerConfig: config.worker, handlers }),
+    createDataCheckJob({ db, clock, logger, everyMinutes: config.worker.dataCheckEveryMinutes }),
   ];
 }
 
