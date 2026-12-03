@@ -4,12 +4,13 @@
  * Every error response has the same shape:
  *   { "error": { "code": "VALIDATION_FAILED", "message": "...", "details": [...], "requestId": "..." } }
  *
- * Known errors (AppError, bad JSON, body too large, database down) get their own status and code.
+ * Known errors (AppError, bad JSON, body too large, database busy or down) get their own status
+ * and code. A 503 for load or an outage also gets a Retry-After header.
  * Anything else becomes a generic 500. Stack traces, SQL, Oracle messages and tokens are never
  * sent to the client; they only go to the log, by request id.
  */
 import { AppError } from '../shared/errors.js';
-import { isDatabaseUnavailable } from '../db/oracleErrors.js';
+import { isDatabaseUnavailable, isPoolBusy } from '../db/oracleErrors.js';
 
 /** Maps any thrown value to an AppError the client may see. */
 function toPublicError(error) {
@@ -25,11 +26,17 @@ function toPublicError(error) {
   if (error?.code === 'OUTCOME_UNCONFIRMED') {
     return new AppError(503, 'OUTCOME_UNCONFIRMED', 'We could not confirm whether your request was saved. Please check before trying again.');
   }
+  if (isPoolBusy(error)) {
+    return new AppError(503, 'DATABASE_BUSY', 'The service is busy. Please try again in a few seconds.');
+  }
   if (isDatabaseUnavailable(error)) {
     return new AppError(503, 'SERVICE_UNAVAILABLE', 'The service is temporarily unavailable. Please try again shortly.');
   }
   return new AppError(500, 'INTERNAL_ERROR', 'Something went wrong on our side.');
 }
+
+// How long clients should wait before retrying a 503 caused by load or an outage (seconds).
+const RETRY_AFTER_SECONDS = { DATABASE_BUSY: 2, SERVICE_UNAVAILABLE: 10 };
 
 export function errorHandler(logger) {
   // Express recognises an error handler by its four arguments.
@@ -52,6 +59,7 @@ export function errorHandler(logger) {
     // If the response already started, we cannot send a second one. Express's own handler closes it.
     if (res.headersSent) return next(error);
 
+    if (RETRY_AFTER_SECONDS[publicError.code]) res.setHeader('Retry-After', String(RETRY_AFTER_SECONDS[publicError.code]));
     const body = { code: publicError.code, message: publicError.message, requestId: req.id };
     if (publicError.details !== undefined) body.details = publicError.details;
     return res.status(publicError.status).json({ error: body });

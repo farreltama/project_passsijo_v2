@@ -96,6 +96,15 @@ export function createTradingService({
           const next = await repository.findNextTradingSession(connection, { venueId: instrument.venueId, afterDate: today });
           const target = chooseTargetSession({ now, today: todaySession, todayPhases, next });
           if (!target) throw serviceUnavailable('CALENDAR_NOT_AVAILABLE', 'The trading calendar has no upcoming trading day.');
+          // A fill on that day must have a known T+2 date. No date is ever guessed (TRADE-13).
+          const due = await marketRepository.findDueSession(connection, {
+            venueId: instrument.venueId,
+            tradeDate: target.session.sessionDate,
+            settlementDays: instrument.rule.settlementDays,
+          });
+          if (!due) {
+            throw serviceUnavailable('SETTLEMENT_CALENDAR_MISSING', 'The trading calendar does not include the settlement day for this order yet.');
+          }
 
           // Daily price limits around the reference price of that session.
           const reference = await repository.findReferencePrice(connection, {
