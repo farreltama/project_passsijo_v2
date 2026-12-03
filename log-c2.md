@@ -4,8 +4,8 @@
 | --- | --- |
 | Date | 3 December 2026 |
 | Branch | `feat/backend-slice-c2`, created from `main` at `977a8f4` (C1 is merged) |
-| Commits | 8 commits + 1 commit for this log, not pushed |
-| Size | 49 files changed (17 new, 32 changed), 3,700 lines added, 195 removed (without this log) |
+| Commits | 9 commits + 2 commits for this log |
+| Size | 49 files changed (17 new, 32 changed), 3,709 lines added, 195 removed (without this log) |
 | Scope | Private file storage, PDF trade confirmations and monthly statements, document routes, e-mail copies of notifications over SMTP |
 | Schema | One generator change (two partial unique keys on `bns_generated_document`, one index on `bns_market_quote`) and one reference-data change (`DOCUMENT_READY`, e-mail channels). No new table or column. DEV and TEST were rebuilt with `db:build` |
 | Earlier logs | `log.md` (slice A), `log-b1.md` … `log-b4.md`, `log-c1.md`, all unchanged |
@@ -121,6 +121,16 @@ Push notifications were left for slice E on purpose: `bns_device` has no push-to
 | `database_template/README.md` | changed | 20 | 5 | Row counts and the `SIM-NOTIF-2` channel table (Indonesian) |
 | `README.md` | changed | 3 | 3 | Test counts; this log |
 | `backend/docs/openapi.yaml`, `backend/package.json`, `backend/package-lock.json` | changed | 4 | 4 | Version 0.7.0 |
+
+### 9. `5109340` Say SIMULATED once in e-mail subjects and record the Mailpit check
+
+Made after the log, when e-mail was tried on DEV with a real Mailpit.
+
+| File | Change | + | - | What it is |
+| --- | --- | ---: | ---: | --- |
+| `backend/src/modules/notification/email.rules.js` | changed | 7 | 2 | The subject starts with `[SIMULASI]` / `[SIMULATED]` and drops a title's "(SIMULASI)" ending |
+| `backend/test/unit/email.test.js` | changed | 4 | 0 | Subjects in both languages |
+| `backend/README.md`, `log-c2.md` | changed | 3 | 2 | How to see the e-mail in Mailpit; the DEV check |
 
 ## 3. Acceptance cases covered
 
