@@ -73,15 +73,19 @@ export const authRepository = {
    * Counts one failed sign-in in a single UPDATE (safe when two requests fail at the same time).
    * When the count reaches `maxAttempts`, the account is locked until `lockUntil` and the count
    * starts again from zero.
+   * @returns {Promise<{ locked: boolean }>} locked is true when THIS failure locked the account
    */
   async recordFailedLogin(connection, { userId, maxAttempts, lockUntil }) {
-    await connection.execute(
+    const result = await connection.execute(
       `UPDATE bns_app_users
           SET locked_until = CASE WHEN failed_login_count + 1 >= :maxAttempts THEN ${tsParam('lockUntil')} ELSE locked_until END,
               failed_login_count = CASE WHEN failed_login_count + 1 >= :maxAttempts THEN 0 ELSE failed_login_count + 1 END
-        WHERE user_id = :userId`,
-      { userId, maxAttempts, lockUntil },
+        WHERE user_id = :userId
+        RETURNING failed_login_count INTO :count`,
+      { userId, maxAttempts, lockUntil, count: returningId() },
     );
+    // The count only goes back to 0 when the account is locked.
+    return { locked: Number(result.outBinds.count[0]) === 0 };
   },
 
   async recordSuccessfulLogin(connection, { userId }) {

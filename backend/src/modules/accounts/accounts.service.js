@@ -26,7 +26,7 @@ const DEFAULT_LABEL = 'Akun Simulasi';
 /** Turns every BigInt of the cash view into a money string. */
 const cashViewToResponse = (view) => Object.fromEntries(Object.entries(view).map(([key, value]) => [key, minorToMoney(value)]));
 
-export function createAccountsService({ db, repository, ledgerRepository, outboxRepository, idempotency, clock, marketConfig }) {
+export function createAccountsService({ db, repository, ledgerRepository, outboxRepository, auditRepository, idempotency, clock, marketConfig }) {
   /**
    * Starts a run inside the caller's transaction: run + cash account + ledger accounts + starting cash.
    * @returns {Promise<{ paperRunId: number, cashAccountId: number, startedAt: string }>}
@@ -137,7 +137,7 @@ export function createAccountsService({ db, repository, ledgerRepository, outbox
     },
 
     /** POST /accounts/{id}/runs: archive the active run and start a fresh one. Idempotent. */
-    async resetRun({ userId, accountId, idempotencyKey, expectedPaperRunId }) {
+    async resetRun({ userId, accountId, idempotencyKey, expectedPaperRunId, requestId = 'no-request-id' }) {
       return idempotency.run({
         userId,
         operation: 'RESET_RUN',
@@ -165,6 +165,16 @@ export function createAccountsService({ db, repository, ledgerRepository, outbox
             dedupeKey: `run.reset:${run.paperRunId}`,
             payload: { accountId, previousPaperRunId: current.paperRunId, paperRunId: run.paperRunId },
             availableAt: run.startedAt,
+          });
+          // Reset is an audited action (guide 9.8): the old run is kept, never deleted.
+          await auditRepository.addEvent(connection, {
+            actorUserId: userId,
+            action: 'PAPER_RUN_RESET',
+            resourceType: 'paper_run',
+            resourceKey: current.paperRunId,
+            correlationId: requestId,
+            occurredAt: toDbTimestamp(now),
+            metadata: { accountId, previousPaperRunId: current.paperRunId, paperRunId: run.paperRunId, rulesVersion: policy.versionCode },
           });
           return {
             httpStatus: 201,

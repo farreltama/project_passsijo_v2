@@ -47,6 +47,7 @@ export function createAccountsController({ accountsService }) {
         accountId: req.valid.params.accountId,
         idempotencyKey: req.idempotencyKey,
         expectedPaperRunId: req.valid.body.currentPaperRunId,
+        requestId: req.id,
       });
       sendIdempotentResult(req, res, result);
     },

@@ -2,6 +2,8 @@
  * SQL for service switches (BNS_SERVICE_CONTROL_EVENT).
  * The table is append-only: the newest event per service decides whether it is on or off.
  */
+import { returningId } from '../../db/oracle.js';
+import { toId } from '../../shared/ids.js';
 import { sqlTimestampParam as tsParam, sqlTimestampText as tsText } from '../../shared/time.js';
 
 export const serviceControlsRepository = {
@@ -25,5 +27,19 @@ export const serviceControlsRepository = {
       expiresAt: row.EXPIRES_AT,
       reason: row.REASON,
     }));
+  },
+
+  /**
+   * Appends one switch event (the table is never updated). Returns its id.
+   * Two changes at the same moment are both kept; the one with the higher id wins.
+   */
+  async addEvent(connection, { serviceCode, environment, action, effectiveAt, expiresAt, actorUserId, reason }) {
+    const result = await connection.execute(
+      `INSERT INTO bns_service_control_event (service_code, environment, action, effective_at, expires_at, actor_user_id, reason)
+       VALUES (:serviceCode, :environment, :action, ${tsParam('effectiveAt')}, ${tsParam('expiresAt')}, :actorUserId, :reason)
+       RETURNING service_control_event_id INTO :id`,
+      { serviceCode, environment, action, effectiveAt, expiresAt, actorUserId, reason, id: returningId() },
+    );
+    return toId(result.outBinds.id[0]);
   },
 };
