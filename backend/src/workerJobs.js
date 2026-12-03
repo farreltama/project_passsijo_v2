@@ -31,19 +31,21 @@ import { tradingRepository } from './modules/trading/trading.repository.js';
  * @param {object} deps.clock
  * @param {object} deps.logger
  * @param {number} [deps.onlyAccountId] tests only: limit order and settlement jobs to one account
+ * @param {object} [deps.repositories] tests only: replace a repository, for example an outbox that
+ *        fails on purpose to prove a fill rolls back completely (TRADE-14)
  * @returns {{ name: string, run: () => Promise<object> }[]} the jobs, in tick order
  */
-export function createWorkerJobs({ config, db, clock, logger, onlyAccountId = null }) {
+export function createWorkerJobs({ config, db, clock, logger, onlyAccountId = null, repositories = {} }) {
   const shared = {
     db,
     clock,
     logger,
-    repository: simulatorRepository,
-    accountsRepository,
-    ledgerRepository,
-    tradingRepository,
-    marketRepository,
-    outboxRepository,
+    repository: repositories.simulator ?? simulatorRepository,
+    accountsRepository: repositories.accounts ?? accountsRepository,
+    ledgerRepository: repositories.ledger ?? ledgerRepository,
+    tradingRepository: repositories.trading ?? tradingRepository,
+    marketRepository: repositories.market ?? marketRepository,
+    outboxRepository: repositories.outbox ?? outboxRepository,
     marketConfig: config.market,
     batchSize: config.worker.batchSize,
     onlyAccountId,

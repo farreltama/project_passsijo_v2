@@ -71,6 +71,38 @@ describe('fees and reservations', () => {
     expect(fees).toEqual(['1.48', '0.37', '1.23']); // 1.4814, 0.37035, 1.2345
   });
 
+  test('a fee minimum and cap apply to each fill and say which one applied (TRADE-12)', () => {
+    const rates = { BROKER: { rate: 0.0012, min: 10000 }, EXCHANGE: { rate: '0.0003', max: '100.50' } };
+    // 540,000.00: broker 648.00 is below the 10,000 minimum; exchange 162.00 is above the 100.50 cap.
+    expect(feeBreakdown(m('540000.00'), rates).map((f) => [f.code, minorToMoney(f.amountMinor), f.rate, f.limit])).toEqual([
+      ['BROKER', '10000.00', '0.0012', 'MIN'],
+      ['EXCHANGE', '100.50', '0.0003', 'MAX'],
+    ]);
+    // 100,000,000.00: broker 120,000.00 is above the minimum, so the plain rate applies.
+    expect(feeBreakdown(m('100000000.00'), rates)[0]).toMatchObject({ amountMinor: m('120000.00'), limit: null });
+  });
+
+  test('two partial fills each pay the minimum, more than one fill of the same total', () => {
+    const rates = { BROKER: { rate: 0.0012, min: 10000 } };
+    const sumOf = (fees) => fees.reduce((total, f) => total + f.amountMinor, 0n);
+    const oneFill = sumOf(feeBreakdown(m('540000.00'), rates));
+    const twoFills = sumOf(feeBreakdown(m('270000.00'), rates)) + sumOf(feeBreakdown(m('270000.00'), rates));
+    expect(minorToMoney(oneFill)).toBe('10000.00');
+    expect(minorToMoney(twoFills)).toBe('20000.00'); // this is why every fill re-checks the cash
+  });
+
+  test('bad fee rules are refused', () => {
+    expect(() => feeBreakdown(m('100.00'), { BROKER: { rate: 0.001, min: 500, max: 100 } })).toThrow('MIN_ABOVE_MAX');
+    expect(() => feeBreakdown(m('100.00'), { BROKER: { rate: 0.001, min: '0.001' } })).toThrow('BAD_RULE_AMOUNT');
+  });
+
+  test('a plain-rate schedule still gives the same numbers as before', () => {
+    expect(feeBreakdown(m('540000.00'), BUY_FEES).map((f) => [f.code, minorToMoney(f.amountMinor), f.limit])).toEqual([
+      ['BROKER', '648.00', null],
+      ['EXCHANGE', '162.00', null],
+    ]);
+  });
+
   test('rates must be plain decimals', () => {
     expect(toFraction('0.0012')).toEqual({ numerator: 12n, denominator: 10000n });
     expect(() => toFraction(1e-7)).toThrow('BAD_RULE_NUMBER');

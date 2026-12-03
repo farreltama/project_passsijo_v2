@@ -67,6 +67,25 @@ describe('error format', () => {
     expect(res.body.error.code).toBe('INTERNAL_ERROR');
     expect(JSON.stringify(res.body)).not.toMatch(/ORA-|SELECT|stack/);
   });
+
+  test('a full connection pool -> 503 DATABASE_BUSY with Retry-After; an outage -> 503 with a longer wait (OPS-01)', async () => {
+    const { app, db } = await buildTestApp();
+    const login = await request(app).post('/api/v1/auth/login').send({ username: 'budi', password: 'correct-horse-battery-staple' });
+    const auth = { Authorization: `Bearer ${login.body.accessToken}` };
+    const failWith = (code) => {
+      db.withConnection = async () => {
+        throw Object.assign(new Error(`${code}: test`), { code });
+      };
+    };
+    failWith('NJS-040');
+    const busy = await request(app).get('/api/v1/accounts').set(auth).expect(503);
+    expect(busy.body.error.code).toBe('DATABASE_BUSY');
+    expect(busy.headers['retry-after']).toBe('2');
+    failWith('NJS-503');
+    const down = await request(app).get('/api/v1/accounts').set(auth).expect(503);
+    expect(down.body.error.code).toBe('SERVICE_UNAVAILABLE');
+    expect(down.headers['retry-after']).toBe('10');
+  });
 });
 
 describe('security headers and CORS', () => {

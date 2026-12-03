@@ -100,6 +100,46 @@ describe('staff service controls', () => {
     expect(res.body.error.code).toBe('ROLE_REQUIRED');
   });
 
+  test('staff switch a service off with a reason; the change is audited with the request id', async () => {
+    const { app, store } = await buildTestApp();
+    const res = await request(app)
+      .put('/api/v1/staff/ops/service-controls/ORDER_SUBMISSION')
+      .set(await signIn(app, 'admin'))
+      .send({ action: 'DISABLE', reason: 'Incident 7: quotes are stale', expiresAt: '2026-12-02T05:00:00Z' })
+      .expect(200);
+    expect(res.body).toMatchObject({ environment: 'TEST', serviceCode: 'ORDER_SUBMISSION', enabled: false, lastChange: { action: 'DISABLE' } });
+    expect(store.data.auditEvents).toEqual([
+      expect.objectContaining({
+        actorUserId: 3,
+        action: 'SERVICE_CONTROL_CHANGED',
+        resourceKey: 'TEST:ORDER_SUBMISSION',
+        correlationId: res.headers['x-request-id'],
+        metadata: expect.objectContaining({ enabledBefore: true, action: 'DISABLE', reason: 'Incident 7: quotes are stale' }),
+      }),
+    ]);
+    const list = await request(app).get('/api/v1/staff/ops/service-controls').set(await signIn(app, 'admin')).expect(200);
+    expect(list.body.data.find((s) => s.serviceCode === 'ORDER_SUBMISSION')).toMatchObject({ enabled: false });
+  });
+
+  test('a change needs a known service, a real reason and a future end time only for DISABLE', async () => {
+    const { app, store } = await buildTestApp();
+    const auth = await signIn(app, 'admin');
+    const put = (code, body) => request(app).put(`/api/v1/staff/ops/service-controls/${code}`).set(auth).send(body);
+    expect((await put('COFFEE', { action: 'DISABLE', reason: 'Out of coffee beans' }).expect(400)).body.error.details[0].field).toBe('serviceCode');
+    expect((await put('AI', { action: 'DISABLE', reason: 'short' }).expect(400)).body.error.details[0].field).toBe('reason');
+    expect((await put('AI', { action: 'ENABLE', reason: 'Back after the incident', expiresAt: '2026-12-03T00:00:00Z' }).expect(400)).body.error.details[0].issue).toBe('ONLY_FOR_DISABLE');
+    expect((await put('AI', { action: 'DISABLE', reason: 'Provider is down again', expiresAt: '2026-12-01T00:00:00Z' }).expect(400)).body.error.details[0].issue).toBe('NOT_IN_FUTURE');
+    expect((await put('AI', { action: 'DISABLE', reason: 'Provider is down again', role: 'ADMIN' }).expect(400)).body.error.code).toBe('VALIDATION_FAILED');
+    expect(store.data.serviceEvents).toHaveLength(0);
+    expect(store.data.auditEvents).toHaveLength(0);
+  });
+
+  test('customers cannot change a switch', async () => {
+    const { app } = await buildTestApp();
+    const res = await request(app).put('/api/v1/staff/ops/service-controls/AI').set(await signIn(app, 'budi')).send({ action: 'DISABLE', reason: 'I do not like AI' }).expect(403);
+    expect(res.body.error.code).toBe('STAFF_ONLY');
+  });
+
   test('with STAFF_MFA_REQUIRED, staff must finish the OTP step first', async () => {
     const { app } = await buildTestApp({ configOverrides: { STAFF_MFA_REQUIRED: 'true' } });
     const res = await request(app).get('/api/v1/staff/ops/service-controls').set(await signIn(app, 'admin')).expect(403);
