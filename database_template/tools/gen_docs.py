@@ -90,7 +90,7 @@ def lab_dictionary():
             row = [f"`{c['name']}`", f"`{c['type']}`", 'TIDAK' if c['null'] else 'YA', constraint_text(t, c), dflt, example(t, c)]
             L.append('| ' + ' | '.join(x.replace('|', '\\|') for x in row) + ' |')
         extra = [f"`UQ ({', '.join(u['cols'])})`" for u in t['unique_constraints']] + [f"`CK {k['name']}: {k['expr']}`" for k in t['table_checks']] + \
-                [f"`UQ bersyarat ({', '.join(p['cols'])}) WHERE {p['where']}`" for p in t['partial_unique_indexes']] + \
+                [f"`UQ bersyarat ({', '.join(p['cols'])}) WHERE {p['where']}`" for p in t['partial_unique_indexes']] +                 [f"`INDEX {ix['name']} ({', '.join(ix['cols'])})`" for ix in t['plain_indexes']] + \
                 [f"`FK komposit ({', '.join(cf['cols'])}) -> {P(cf['ref'])} ({', '.join(cf['ref_cols'])})`" for cf in t['composite_fks']]
         L.append('')
         if extra: L += ['Aturan tingkat tabel: ' + '; '.join(x.replace('|', '\\|') for x in extra), '']
@@ -123,10 +123,11 @@ def dbml():
             if c.get('default'): a.append(f"default: `{c['default']}`")
             a.append("note: '" + c['desc'].replace("'", "\\'") + (f" CHECK ({c['check_sql']})".replace("'", "\\'") if c.get('check_sql') else '') + "'")
             L.append(f"  {c['name']} \"{c['type']}\" [{', '.join(a)}]")
-        if t['unique_constraints'] or t['partial_unique_indexes']:
+        if t['unique_constraints'] or t['partial_unique_indexes'] or t['plain_indexes']:
             L.append('  indexes {')
             for u in t['unique_constraints']: L.append(f"    ({', '.join(u['cols'])}) [unique, name: '{u['name']}']")
             for p in t['partial_unique_indexes']: L.append(f"    ({', '.join(p['cols'])}) [unique, name: '{p['name']}', note: 'WHERE {p['where']}'.replace]".replace(".replace]", "]"))
+            for ix in t['plain_indexes']: L.append(f"    ({', '.join(ix['cols'])}) [name: '{ix['name']}']")
             L.append('  }')
         L.append(f"  Note: '{t['domain']} | {t['stage']} | {t['origin']} | {t['desc']}'".replace("'s ", "\\'s "))
         L.append('}')
@@ -315,7 +316,7 @@ Prepared for the BNI Project &nbsp;|&nbsp; Version 1.1 &nbsp;|&nbsp; 30 November
                      f"<td class='mono'>{E(constraint_text(t, c))}</td><td class='mono'>{E('IDENTITY' if c['is_pk'] else (c.get('default') or ''))}</td><td>{E(c['desc'])}</td></tr>")
         H.append('</table>')
         extra = [f"UNIQUE ({', '.join(u['cols'])})" for u in t['unique_constraints']] + [f"{k['name']}: {k['expr']}" for k in t['table_checks']] + \
-                [f"Partial UNIQUE ({', '.join(p['cols'])}) WHERE {p['where']}" for p in t['partial_unique_indexes']] + \
+                [f"Partial UNIQUE ({', '.join(p['cols'])}) WHERE {p['where']}" for p in t['partial_unique_indexes']] +                 [f"INDEX {ix['name']} ({', '.join(ix['cols'])})" for ix in t['plain_indexes']] + \
                 [f"Composite FK ({', '.join(cf['cols'])}) → {P(cf['ref'])} ({', '.join(cf['ref_cols'])})" for cf in t['composite_fks']]
         if extra: H.append(f'<p class="integrity"><b>Table constraints:</b> <span class="mono">{E(" · ".join(extra))}</span></p>')
         H.append(f'<p class="integrity"><b>Integrity:</b> {E(t["integrity"])}</p>')

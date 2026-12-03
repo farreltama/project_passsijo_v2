@@ -460,6 +460,18 @@ Dijalankan di skema `PASSSIJO_TEST`:
 - **`00-run-all.sql`** sesudahnya: tanpa error, 116 tabel, **57.848 baris** (sama seperti sebelum pemisahan). `03-test-invalid.sql`: 15 dari 15 ditolak.
 - **`npm run db:upgrade:test`:** 4 view dan 2 trigger diganti, jumlah baris semua tabel tidak berubah, semua objek VALID, cek data lolos. Uji integrasi MIG-01 menghapus kedua trigger dan mengganti view validasi dengan versi lama, menjalankan upgrade, lalu memastikan trigger kembali menolak perubahan jurnal POSTED (`ORA-20101`) dan tidak ada satu baris pun yang berubah.
 
+### Kunci dokumen dan index harga terbaru (slice C2, 3 Desember 2026)
+
+Generator sekarang bisa membuat **index biasa** (non-unique) lewat `indexes=[('nama', [kolom...])]` di `changes_v11.py`. Namanya `ix_bns_<tabel>_<nama>`, dibuat di bagian 5 `01-ddl.sql` (Oracle dan salinan PostgreSQL).
+
+| Objek | Isi | Gunanya |
+| --- | --- | --- |
+| `ux_bns_generated_document_confirmation` | unique bersyarat `(order_id, version_no)` untuk `TRADE_CONFIRMATION` | Satu konfirmasi per order per versi. Worker yang mengirim event dua kali tidak bisa membuat dokumen kedua. |
+| `ux_bns_generated_document_statement` | unique bersyarat `(paper_run_id, period_start, period_end, version_no)` untuk `MONTHLY_STATEMENT` | Satu laporan per run per periode per versi. Versi baru memakai `version_no` berikutnya dan `supersedes_document_id`, tidak menimpa yang lama. |
+| `ix_bns_market_quote_newest` | index `(instrument_id, dataset_id, observed_at)` | Mencari harga terbaru satu saham (quote, watchlist, penilaian, batas harga). |
+
+Hasil di `PASSSIJO_TEST` dan `PASSSIJO_DEV` (keduanya dibangun ulang dengan `db:build`): tanpa error ORA/SP2, 116 tabel, 57.848 baris, **220 index** (sebelumnya 217), ketiga index baru VALID. Uji yang di-ROLLBACK: konfirmasi kedua untuk order dan versi yang sama, serta laporan kedua untuk run dan periode yang sama, ditolak `ORA-00001`; versi 2 diterima. Pada data contoh, tabel quote masih kecil sehingga Oracle memilih `TABLE ACCESS FULL`; index ini baru terpakai setelah worker menulis banyak quote.
+
 Skor cek resmi di bawah masih harus diisi setelah menjalankan cek resmi di Oracle:
 
 | Cek | Skor |

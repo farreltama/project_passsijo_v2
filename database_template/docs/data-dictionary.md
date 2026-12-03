@@ -662,7 +662,7 @@ Domain: Market data · Tahap: MVP · Status v1.1: v1.0 (changed)
 | `source_sequence` | `NUMBER(19)` | TIDAK |  |  | 1001 |
 | `created_at` | `TIMESTAMP` | YA |  | SYS_EXTRACT_UTC(SYSTIMESTAMP) | 2026-03-02 09:00:00 (otomatis) |
 
-Aturan tingkat tabel: `UQ (dataset_id, source_event_key)`; `CK ck_bns_market_quote_prices: last_price >= 0 AND (bid_price IS NULL OR bid_price >= 0) AND (ask_price IS NULL OR ask_price >= 0)`
+Aturan tingkat tabel: `UQ (dataset_id, source_event_key)`; `CK ck_bns_market_quote_prices: last_price >= 0 AND (bid_price IS NULL OR bid_price >= 0) AND (ask_price IS NULL OR ask_price >= 0)`; `INDEX ix_bns_market_quote_newest (instrument_id, dataset_id, observed_at)`
 
 Relasi dari tabel ini: `BNS_MARKET_QUOTE 1:N BNS_SNAPSHOT_HOLDING` lewat kolom `quote_id`; `BNS_MARKET_QUOTE 1:N BNS_EXECUTION_FILL` lewat kolom `quote_id`; `BNS_MARKET_QUOTE 1:N BNS_AI_CITATION` lewat kolom `quote_id`
 
@@ -1413,7 +1413,7 @@ Domain: Generated documents · Tahap: MVP · Status v1.1: v1.1 (new)
 | `is_simulated` | `NUMBER(1)` | YA | CK: is_simulated IN (0, 1) | 1 | 1 |
 | `created_at` | `TIMESTAMP` | YA |  | SYS_EXTRACT_UTC(SYSTIMESTAMP) | 2026-03-02 09:00:00 (otomatis) |
 
-Aturan tingkat tabel: `CK ck_bns_generated_document_confirm: document_type <> 'TRADE_CONFIRMATION' OR order_id IS NOT NULL`; `CK ck_bns_generated_document_statement: document_type <> 'MONTHLY_STATEMENT' OR (period_start IS NOT NULL AND period_end IS NOT NULL AND paper_run_id IS NOT NULL AND period_end >= period_start)`; `CK ck_bns_generated_document_stored: status <> 'GENERATED' OR (storage_key IS NOT NULL AND sha256 IS NOT NULL)`
+Aturan tingkat tabel: `CK ck_bns_generated_document_confirm: document_type <> 'TRADE_CONFIRMATION' OR order_id IS NOT NULL`; `CK ck_bns_generated_document_statement: document_type <> 'MONTHLY_STATEMENT' OR (period_start IS NOT NULL AND period_end IS NOT NULL AND paper_run_id IS NOT NULL AND period_end >= period_start)`; `CK ck_bns_generated_document_stored: status <> 'GENERATED' OR (storage_key IS NOT NULL AND sha256 IS NOT NULL)`; `UQ bersyarat (order_id, version_no) WHERE document_type = 'TRADE_CONFIRMATION'`; `UQ bersyarat (paper_run_id, period_start, period_end, version_no) WHERE document_type = 'MONTHLY_STATEMENT'`
 
 Relasi dari tabel ini: `BNS_GENERATED_DOCUMENT 1:N BNS_GENERATED_DOCUMENT` lewat kolom `supersedes_document_id`; `BNS_GENERATED_DOCUMENT 1:N BNS_DOCUMENT_GENERATION_EVENT` lewat kolom `generated_document_id`
 

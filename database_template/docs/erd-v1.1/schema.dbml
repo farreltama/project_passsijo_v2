@@ -364,6 +364,7 @@ Table bns_market_quote [headercolor: #0B6E79] {
   created_at "TIMESTAMP" [not null, default: `SYS_EXTRACT_UTC(SYSTIMESTAMP)`, note: 'UTC creation timestamp.']
   indexes {
     (dataset_id, source_event_key) [unique, name: 'uq_bns_market_quote_dataset_id_source_event_key']
+    (instrument_id, dataset_id, observed_at) [name: 'ix_bns_market_quote_newest']
   }
   Note: 'Market data | MVP | v1.0 (changed) | Timestamped input for display and reproducible simulation.'
 }
@@ -825,6 +826,10 @@ Table bns_generated_document [headercolor: #0B6E79] {
   supersedes_document_id "NUMBER" [note: 'Earlier version replaced.']
   is_simulated "NUMBER(1)" [not null, default: `1`, note: '1 = visibly labelled simulated. CHECK (is_simulated IN (0, 1))']
   created_at "TIMESTAMP" [not null, default: `SYS_EXTRACT_UTC(SYSTIMESTAMP)`, note: 'UTC creation timestamp.']
+  indexes {
+    (order_id, version_no) [unique, name: 'ux_bns_generated_document_confirmation', note: 'WHERE document_type = 'TRADE_CONFIRMATION'']
+    (paper_run_id, period_start, period_end, version_no) [unique, name: 'ux_bns_generated_document_statement', note: 'WHERE document_type = 'MONTHLY_STATEMENT'']
+  }
   Note: 'Generated documents | MVP | v1.1 (new) | Generated trade confirmation or monthly statement (labelled simulated for paper).'
 }
 Table bns_document_generation_event [headercolor: #0B6E79] {

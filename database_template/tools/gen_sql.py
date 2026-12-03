@@ -111,6 +111,10 @@ def ddl(dialect):
                 L.append(f"CREATE UNIQUE INDEX {p['name']} ON {phys(n)} ({exprs});")
             else:
                 L.append(f"CREATE UNIQUE INDEX {p['name']} ON {phys(n)} ({', '.join(p['cols'])}) WHERE {p['where']};")
+    L += ['', '-- 5. Index biasa untuk pencarian yang sering dipakai (misalnya harga terbaru satu saham)']
+    for n in ORDER:
+        for ix in T[n]['plain_indexes']:
+            L.append(f"CREATE INDEX {ix['name']} ON {phys(n)} ({', '.join(ix['cols'])});")
     return '\n'.join(L) + '\n'
 
 # ─────────────── seed ───────────────
