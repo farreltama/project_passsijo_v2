@@ -18,7 +18,7 @@ import { notificationRepository } from '../../src/modules/notification/notificat
 import { createFixedClock } from '../../src/shared/clock.js';
 import { toDbTimestamp } from '../../src/shared/time.js';
 import { createNotificationHandlers } from '../../src/workerJobs.js';
-import { acceptCurrentTerms, apiClient, createOracleTestApp, describeOracle } from '../helpers/oracleTestApp.js';
+import { acceptCurrentTerms, apiClient, createOracleTestApp, describeOracle, TEST_CUSTOMER_PASSWORD } from '../helpers/oracleTestApp.js';
 
 /** A mail server stand-in: records what it accepted; `failNext(error)` makes the next send fail. */
 function fakeMailer() {
@@ -49,7 +49,7 @@ describeOracle('Slice C2 e-mail on Oracle', () => {
   async function customer({ verified }) {
     const username = `it.mail.${Date.now().toString(36)}.${Math.floor(Math.random() * 1e6)}`;
     const email = `${username}@example.com`;
-    const password = 'integration-test-passphrase';
+    const password = TEST_CUSTOMER_PASSWORD;
     await request(app).post('/api/v1/auth/register').send({ username, password, email }).expect(201);
     const login = await request(app).post('/api/v1/auth/login').send({ username, password, clientType: 'MOBILE' }).expect(200);
     const { userId } = login.body.user;
