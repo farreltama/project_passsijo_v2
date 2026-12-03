@@ -15,6 +15,8 @@ import { consentRepository } from './modules/consent/consent.repository.js';
 import { createConsentService } from './modules/consent/consent.service.js';
 import { notificationRepository } from './modules/notification/notification.repository.js';
 import { createNotificationService } from './modules/notification/notification.service.js';
+import { supportRepository } from './modules/support/support.repository.js';
+import { createSupportService } from './modules/support/support.service.js';
 import { accountsRepository } from './modules/accounts/accounts.repository.js';
 import { createAccountsService } from './modules/accounts/accounts.service.js';
 import { ledgerRepository } from './modules/ledger/ledger.repository.js';
@@ -44,6 +46,7 @@ export const oracleRepositories = Object.freeze({
   preferences: preferencesRepository,
   consent: consentRepository,
   notification: notificationRepository,
+  support: supportRepository,
   accounts: accountsRepository,
   ledger: ledgerRepository,
   market: marketRepository,
@@ -106,6 +109,7 @@ export function createServices({ config, db, clock, logger, repositories = oracl
     consent,
     preferences: createPreferencesService({ db, repository: repos.preferences, clock }),
     notifications: createNotificationService({ db, repository: repos.notification, consent, clock }),
+    support: createSupportService({ db, repository: repos.support, outboxRepository: repos.outbox, auditRepository: repos.audit, clock }),
     auth: createAuthService({ db, repository: repos.auth, auditRepository: repos.audit, passwords, tokens, clock, authConfig: config.auth, logger }),
     accounts: createAccountsService({ ...moneyDeps, repository: repos.accounts, marketConfig: config.market, consent }),
     market: createMarketService({ db, repository: repos.market, clock, marketConfig: config.market }),

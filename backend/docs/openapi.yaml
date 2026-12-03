@@ -32,6 +32,8 @@ tags:
   - name: Watchlists
   - name: Notifications
     description: In-app messages the worker creates from events (fills, expiry, settlement, account, support).
+  - name: Support
+    description: Customer support cases. Staff routes need the SUPPORT or ADMIN role.
   - name: Transfers
   - name: Portfolio
   - name: Orders
@@ -418,6 +420,54 @@ components:
         requiresConsent: { type: [string, 'null'], description: Consent purpose that must be GRANTED as well (marketing). }
         consentGiven: { type: [boolean, 'null'] }
         deliveryAvailable: { type: boolean, description: Only IN_APP is delivered so far; other switches are kept for later. }
+
+    SupportCase:
+      type: object
+      description: A case as the customer sees it (no staff names, no INTERNAL notes).
+      properties:
+        caseId: { type: integer }
+        caseNumber: { type: string, examples: [SUP-20261203-7KQ2MX] }
+        subject: { type: string }
+        category: { type: string, enum: [ACCOUNT, TRADING, FUNDING, TECHNICAL, AI, COMMUNITY, APPEAL, OTHER] }
+        priority: { type: string, enum: [LOW, NORMAL, HIGH, URGENT] }
+        status: { type: string, enum: [OPEN, ASSIGNED, RESOLVED, CLOSED] }
+        orderId: { type: [integer, 'null'] }
+        paperTransferId: { type: [integer, 'null'] }
+        openedAt: { type: string, format: date-time }
+        firstResponseDueAt: { type: [string, 'null'], format: date-time }
+        firstRespondedAt: { type: [string, 'null'], format: date-time }
+        resolvedAt: { type: [string, 'null'], format: date-time }
+        messages:
+          type: array
+          description: Only on single-case responses, oldest first.
+          items:
+            type: object
+            properties:
+              messageId: { type: integer }
+              authorType: { type: string, enum: [CUSTOMER, STAFF] }
+              body: { type: string }
+              createdAt: { type: string, format: date-time }
+
+    StaffSupportCase:
+      allOf:
+        - $ref: '#/components/schemas/SupportCase'
+        - type: object
+          properties:
+            customer: { type: object, properties: { userId: { type: integer }, username: { type: string } } }
+            assignedTo: { type: [object, 'null'], properties: { userId: { type: integer }, username: { type: string } } }
+            resolutionDueAt: { type: [string, 'null'], format: date-time }
+            slaPolicyVersion: { type: [string, 'null'] }
+            messages:
+              type: array
+              items:
+                type: object
+                properties:
+                  messageId: { type: integer }
+                  authorType: { type: string, enum: [CUSTOMER, STAFF] }
+                  authorUsername: { type: string }
+                  visibility: { type: string, enum: [CUSTOMER, INTERNAL] }
+                  body: { type: string }
+                  createdAt: { type: string, format: date-time }
 
   responses:
     Conflict:
@@ -1438,3 +1488,195 @@ paths:
         '400': { description: VALIDATION_FAILED or NOTIFICATION_CHANNEL_NOT_OFFERED }
         '401': { $ref: '#/components/responses/Unauthorized' }
         '409': { description: NOTIFICATION_REQUIRED }
+
+  /api/v1/support/cases:
+    get:
+      tags: [Support]
+      summary: My support cases (newest first, without messages)
+      parameters:
+        - $ref: '#/components/parameters/Page'
+        - $ref: '#/components/parameters/PageSize'
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data: { type: array, items: { $ref: '#/components/schemas/SupportCase' } }
+                  page: { type: integer }
+                  pageSize: { type: integer }
+                  total: { type: integer }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { description: CUSTOMERS_ONLY }
+    post:
+      tags: [Support]
+      summary: Open a support case
+      description: |
+        Customers only; at most 5 cases OPEN or ASSIGNED at once (409 TOO_MANY_OPEN_CASES). `orderId` and
+        `paperTransferId` must be my own. The first answer is due within 24 hours (SLA SIM-SLA-1, NORMAL).
+      requestBody:
+        required: true
+        content:
+          application/json:
+            example: { subject: Order saya belum terisi, category: TRADING, message: Kenapa order BNSA saya belum terisi?, orderId: 1234 }
+            schema:
+              type: object
+              additionalProperties: false
+              required: [subject, category, message]
+              properties:
+                subject: { type: string, minLength: 5, maxLength: 400 }
+                category: { type: string, enum: [ACCOUNT, TRADING, FUNDING, TECHNICAL, AI, COMMUNITY, OTHER] }
+                message: { type: string, minLength: 1, maxLength: 4000 }
+                orderId: { type: integer, minimum: 1 }
+                paperTransferId: { type: integer, minimum: 1 }
+      responses:
+        '201': { description: Opened, content: { application/json: { schema: { $ref: '#/components/schemas/SupportCase' } } } }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { description: CUSTOMERS_ONLY }
+        '404': { description: ORDER_NOT_FOUND or TRANSFER_NOT_FOUND }
+        '409': { description: TOO_MANY_OPEN_CASES }
+
+  /api/v1/support/cases/{caseId}:
+    get:
+      tags: [Support]
+      summary: One of my cases with its messages
+      parameters:
+        - { name: caseId, in: path, required: true, schema: { type: integer, minimum: 1 } }
+      responses:
+        '200': { description: OK, content: { application/json: { schema: { $ref: '#/components/schemas/SupportCase' } } } }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { description: CUSTOMERS_ONLY }
+        '404': { description: CASE_NOT_FOUND (also for another customer's case) }
+
+  /api/v1/support/cases/{caseId}/messages:
+    post:
+      tags: [Support]
+      summary: Write on my case
+      description: Only while the case is OPEN or ASSIGNED (409 CASE_CLOSED otherwise; open a new case).
+      parameters:
+        - { name: caseId, in: path, required: true, schema: { type: integer, minimum: 1 } }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [body]
+              properties:
+                body: { type: string, minLength: 1, maxLength: 4000 }
+      responses:
+        '201': { description: Added; the case with its messages, content: { application/json: { schema: { $ref: '#/components/schemas/SupportCase' } } } }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { description: CUSTOMERS_ONLY }
+        '404': { description: CASE_NOT_FOUND }
+        '409': { description: CASE_CLOSED }
+
+  /api/v1/staff/support/cases:
+    get:
+      tags: [Staff, Support]
+      summary: Support queue and my cases (most urgent first)
+      description: '`queue` = OPEN cases nobody has taken; `mine` = cases assigned to me; `all` (default) = both.'
+      parameters:
+        - { name: scope, in: query, schema: { type: string, enum: [queue, mine, all], default: all } }
+        - $ref: '#/components/parameters/Page'
+        - $ref: '#/components/parameters/PageSize'
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data: { type: array, items: { $ref: '#/components/schemas/StaffSupportCase' } }
+                  page: { type: integer }
+                  pageSize: { type: integer }
+                  total: { type: integer }
+                  scope: { type: string }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+
+  /api/v1/staff/support/cases/{caseId}:
+    get:
+      tags: [Staff, Support]
+      summary: A queued case or one of mine, with INTERNAL notes (ADMIN can open any case)
+      parameters:
+        - { name: caseId, in: path, required: true, schema: { type: integer, minimum: 1 } }
+      responses:
+        '200': { description: OK, content: { application/json: { schema: { $ref: '#/components/schemas/StaffSupportCase' } } } }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { description: CASE_NOT_FOUND (also for a case assigned to another agent) }
+
+  /api/v1/staff/support/cases/{caseId}/assign:
+    post:
+      tags: [Staff, Support]
+      summary: Take a queued case
+      description: Only an OPEN case nobody has taken; two agents at once cannot both win. Audited (SUPPORT_CASE_ASSIGNED).
+      parameters:
+        - { name: caseId, in: path, required: true, schema: { type: integer, minimum: 1 } }
+      responses:
+        '200': { description: Assigned to me, content: { application/json: { schema: { $ref: '#/components/schemas/StaffSupportCase' } } } }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { description: CASE_NOT_FOUND }
+        '409': { description: CASE_NOT_ASSIGNABLE }
+
+  /api/v1/staff/support/cases/{caseId}/messages:
+    post:
+      tags: [Staff, Support]
+      summary: Reply to the customer or add an internal note on my case
+      description: |
+        A CUSTOMER reply sets firstRespondedAt (once) and sends the customer a SUPPORT_REPLY notification
+        that does not repeat the text. INTERNAL notes are never shown to the customer.
+      parameters:
+        - { name: caseId, in: path, required: true, schema: { type: integer, minimum: 1 } }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            example: { body: Harga limit Anda di bawah harga pasar., visibility: CUSTOMER }
+            schema:
+              type: object
+              additionalProperties: false
+              required: [body, visibility]
+              properties:
+                body: { type: string, minLength: 1, maxLength: 4000 }
+                visibility: { type: string, enum: [CUSTOMER, INTERNAL] }
+      responses:
+        '201': { description: Added; the case with all messages, content: { application/json: { schema: { $ref: '#/components/schemas/StaffSupportCase' } } } }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { description: CASE_NOT_FOUND }
+        '409': { description: CASE_NOT_ASSIGNED_TO_YOU }
+
+  /api/v1/staff/support/cases/{caseId}/resolve:
+    post:
+      tags: [Staff, Support]
+      summary: Resolve my case with a note to the customer
+      description: The note becomes a customer-visible message. Audited (SUPPORT_CASE_RESOLVED, without the note text).
+      parameters:
+        - { name: caseId, in: path, required: true, schema: { type: integer, minimum: 1 } }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [note]
+              properties:
+                note: { type: string, minLength: 10, maxLength: 4000 }
+      responses:
+        '200': { description: Resolved, content: { application/json: { schema: { $ref: '#/components/schemas/StaffSupportCase' } } } }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { description: CASE_NOT_FOUND }
+        '409': { description: CASE_NOT_ASSIGNED_TO_YOU }

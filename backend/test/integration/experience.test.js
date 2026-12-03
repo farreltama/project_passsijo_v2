@@ -5,11 +5,16 @@
  *   - the terms gate: no paper account before the current terms are accepted
  *   - watchlists: ownership (AUTH-03), unique names and items, limits under concurrent requests
  *   - in-app notifications: once per event (JOB-02 local effect), language, read state, switches
+ *   - support cases: customer ownership, INTERNAL notes hidden, the queue, assign/reply/resolve with audit
  *
  * Every test registers NEW customers, so earlier runs never change the expected results.
  * Run with: npm run test:integration (see oracleTestApp.js for the safety switch).
  */
 import { randomUUID } from 'node:crypto';
+import request from 'supertest';
+import { provisionStaffUser } from '../../src/modules/identity/staffProvisioning.js';
+import { createNotificationHandlers } from '../../src/workerJobs.js';
+import { toDbTimestamp } from '../../src/shared/time.js';
 import { acceptCurrentTerms, apiClient, createOracleTestApp, describeOracle, newCustomer } from '../helpers/oracleTestApp.js';
 
 describeOracle('Slice C1 account experience on Oracle', () => {
@@ -266,6 +271,114 @@ describeOracle('Slice C1 account experience on Oracle', () => {
       const after = (category, channel) => saved.body.data.find((r) => r.category === category && r.channel === channel);
       expect(after('RESEARCH', 'IN_APP').enabled).toBe(false);
       expect(after('MARKETING', 'IN_APP')).toEqual(expect.objectContaining({ enabled: true, consentGiven: false }));
+    });
+  });
+
+  describe('support cases', () => {
+    /** A new staff user with the SUPPORT role, signed in. */
+    async function newAgent() {
+      const username = `it.sup.${Date.now().toString(36)}.${Math.floor(Math.random() * 1e6)}`;
+      const password = `agent-${randomUUID()}`;
+      const passwordHash = await services.passwords.hash(password);
+      await db.withTransaction((c) =>
+        provisionStaffUser(c, { username, passwordHash, roleCodes: ['SUPPORT'], reason: 'Integration test support agent', now: toDbTimestamp(new Date()), correlationId: `it-${username}`, operator: 'jest' }),
+      );
+      const login = await request(app).post('/api/v1/auth/login').send({ username, password, clientType: 'MOBILE' }).expect(200);
+      return { username, userId: login.body.user.userId, api: apiClient(app, login.body.accessToken) };
+    }
+    const openCase = (api, extra = {}) =>
+      api.post('/api/v1/support/cases', { subject: 'Order saya belum terisi', category: 'TRADING', message: 'Kenapa order BNSA saya belum terisi?', ...extra });
+
+    test('a customer opens, reads and replies to their own case; others see nothing', async () => {
+      const owner = await customer();
+      const opened = await openCase(owner.api).expect(201);
+      expect(opened.body).toEqual(
+        expect.objectContaining({
+          caseNumber: expect.stringMatching(/^SUP-\d{8}-[A-Z2-9]{6}$/),
+          status: 'OPEN',
+          priority: 'NORMAL',
+          firstResponseDueAt: expect.any(String),
+          messages: [expect.objectContaining({ authorType: 'CUSTOMER', body: 'Kenapa order BNSA saya belum terisi?' })],
+        }),
+      );
+      expect(opened.body).not.toHaveProperty('customer');
+      const id = opened.body.caseId;
+
+      await owner.api.post(`/api/v1/support/cases/${id}/messages`, { body: 'Tambahan: order dibuat jam 09:15.' }).expect(201);
+      const list = (await owner.api.get('/api/v1/support/cases').expect(200)).body;
+      expect(list).toEqual(expect.objectContaining({ total: 1, data: [expect.objectContaining({ caseId: id })] }));
+      expect((await owner.api.get(`/api/v1/support/cases/${id}`).expect(200)).body.messages).toHaveLength(2);
+
+      const other = await customer();
+      expect((await other.api.get(`/api/v1/support/cases/${id}`).expect(404)).body.error.code).toBe('CASE_NOT_FOUND');
+      expect((await other.api.post(`/api/v1/support/cases/${id}/messages`, { body: 'hello' }).expect(404)).body.error.code).toBe('CASE_NOT_FOUND');
+      expect((await other.api.get('/api/v1/support/cases').expect(200)).body.total).toBe(0);
+      // a case about someone else's order is refused
+      expect((await openCase(other.api, { orderId: 999999999 }).expect(404)).body.error.code).toBe('ORDER_NOT_FOUND');
+    });
+
+    test('at most five open cases per customer, even when sent at once', async () => {
+      const { api } = await customer();
+      const results = await Promise.all(Array.from({ length: 7 }, () => openCase(api)));
+      expect(results.filter((r) => r.status === 201)).toHaveLength(5);
+      expect(results.filter((r) => r.status === 409).every((r) => r.body.error.code === 'TOO_MANY_OPEN_CASES')).toBe(true);
+    });
+
+    test('staff: queue, assign once, internal notes stay internal, reply notifies, resolve is audited', async () => {
+      const owner = await customer();
+      const id = (await openCase(owner.api).expect(201)).body.caseId;
+      const [alice, bob] = [await newAgent(), await newAgent()];
+
+      // Customers cannot use staff routes; staff routes need the SUPPORT (or ADMIN) role.
+      expect((await owner.api.get('/api/v1/staff/support/cases').expect(403)).body.error.code).toBe('STAFF_ONLY');
+
+      const queue = (await alice.api.get('/api/v1/staff/support/cases?scope=queue&pageSize=100').expect(200)).body;
+      expect(queue.scope).toBe('queue');
+      expect((await alice.api.get(`/api/v1/staff/support/cases/${id}`).expect(200)).body.customer.username).toBe(owner.username);
+
+      // Alice and Bob both try to take the case at the same moment: exactly one wins.
+      const tries = await Promise.all([alice, bob].map((agent) => agent.api.post(`/api/v1/staff/support/cases/${id}/assign`, {})));
+      expect(tries.map((r) => r.status).sort()).toEqual([200, 409]);
+      const winner = tries[0].status === 200 ? alice : bob;
+      const loser = winner === alice ? bob : alice;
+      expect(tries.find((r) => r.status === 409).body.error.code).toBe('CASE_NOT_ASSIGNABLE');
+
+      // The other agent no longer sees it and cannot reply.
+      expect((await loser.api.get(`/api/v1/staff/support/cases/${id}`).expect(404)).body.error.code).toBe('CASE_NOT_FOUND');
+      expect((await winner.api.get('/api/v1/staff/support/cases?scope=mine').expect(200)).body.data.map((c) => c.caseId)).toContain(id);
+
+      await winner.api.post(`/api/v1/staff/support/cases/${id}/messages`, { body: 'Cek log order: harga di luar rentang.', visibility: 'INTERNAL' }).expect(201);
+      const replied = await winner.api.post(`/api/v1/staff/support/cases/${id}/messages`, { body: 'Harga limit Anda di bawah harga pasar.', visibility: 'CUSTOMER' }).expect(201);
+      expect(replied.body.firstRespondedAt).toEqual(expect.any(String));
+      expect(replied.body.messages.map((m) => m.visibility)).toEqual(['CUSTOMER', 'INTERNAL', 'CUSTOMER']);
+
+      const seenByCustomer = (await owner.api.get(`/api/v1/support/cases/${id}`).expect(200)).body;
+      expect(seenByCustomer.status).toBe('ASSIGNED');
+      expect(seenByCustomer.messages.map((m) => m.authorType)).toEqual(['CUSTOMER', 'STAFF']);
+      expect(JSON.stringify(seenByCustomer)).not.toMatch(/Cek log order|it\.sup\./);
+
+      const resolved = await winner.api.post(`/api/v1/staff/support/cases/${id}/resolve`, { note: 'Silakan ubah harga limit Anda. Kasus ditutup.' }).expect(200);
+      expect(resolved.body).toEqual(expect.objectContaining({ status: 'RESOLVED', resolvedAt: expect.any(String) }));
+      expect((await owner.api.post(`/api/v1/support/cases/${id}/messages`, { body: 'Terima kasih' }).expect(409)).body.error.code).toBe('CASE_CLOSED');
+      expect((await winner.api.post(`/api/v1/staff/support/cases/${id}/resolve`, { note: 'Sekali lagi ditutup.' }).expect(409)).body.error.code).toBe('CASE_NOT_ASSIGNED_TO_YOU');
+
+      // Audit: who assigned and resolved, without the message text.
+      const audit = await db.withConnection((c) =>
+        c.execute("SELECT action, actor_user_id, metadata_redacted FROM bns_audit_event WHERE resource_type = 'support_case' AND resource_key = :id ORDER BY audit_event_id", { id: String(id) }),
+      );
+      expect(audit.rows.map((r) => [r.ACTION, Number(r.ACTOR_USER_ID)])).toEqual([['SUPPORT_CASE_ASSIGNED', winner.userId], ['SUPPORT_CASE_RESOLVED', winner.userId]]);
+      expect(audit.rows.map((r) => r.METADATA_REDACTED).join(' ')).not.toMatch(/harga limit/i);
+
+      // The reply and the resolution reach the customer as notifications that do not repeat the text.
+      const events = await db.withConnection((c) =>
+        c.execute("SELECT event_type, dedupe_key, payload FROM bns_outbox_event WHERE aggregate_type = 'support_case' AND aggregate_key = :id ORDER BY outbox_event_id", { id: String(id) }),
+      );
+      expect(events.rows.map((r) => r.EVENT_TYPE)).toEqual(['support.replied', 'support.resolved']);
+      const handlers = createNotificationHandlers({ db, clock: { now: () => new Date() } });
+      for (const row of events.rows) await handlers[row.EVENT_TYPE]({ eventType: row.EVENT_TYPE, dedupeKey: row.DEDUPE_KEY, payload: JSON.parse(row.PAYLOAD) });
+      const notes = (await owner.api.get('/api/v1/notifications').expect(200)).body.data;
+      expect(notes.map((n) => n.type)).toEqual(['SUPPORT_REPLY', 'SUPPORT_REPLY']);
+      expect(notes.every((n) => n.deepLink === `/support/cases/${id}` && !/harga limit/i.test(n.body))).toBe(true);
     });
   });
 });
