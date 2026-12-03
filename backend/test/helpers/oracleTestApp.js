@@ -2,8 +2,10 @@
  * Shared setup for integration tests against real Oracle.
  *
  * Reads .env.test (Jest gives each test file its own copy of process.env, so the file is parsed
- * here). The tests only run when INTEGRATION_DB_CONFIRM equals DB_USER, a second safety switch so
- * they never touch the wrong schema by accident. Otherwise they are skipped, not failed.
+ * here). Two safety switches keep the tests away from data you care about:
+ *   1. INTEGRATION_DB_CONFIRM must equal DB_USER (otherwise the tests are skipped, not failed);
+ *   2. DB_USER must end with "_test" (for example passsijo_test), a schema that only the tests use
+ *      and that `npm run db:build:test` rebuilds at any time. Any other schema stops the run.
  */
 import { existsSync, readFileSync } from 'node:fs';
 import { randomUUID } from 'node:crypto';
@@ -23,6 +25,13 @@ if (existsSync(ENV_FILE)) Object.assign(process.env, parseEnv(readFileSync(ENV_F
 
 /** True when the integration tests are allowed to run. */
 export const oracleEnabled = Boolean(process.env.DB_USER) && process.env.INTEGRATION_DB_CONFIRM === process.env.DB_USER;
+
+if (oracleEnabled && !/_test$/i.test(process.env.DB_USER)) {
+  throw new Error(
+    `Integration tests refuse to run on schema "${process.env.DB_USER}": use a schema whose name ends with _test ` +
+      '(see .env.test.example). The tests add users and orders, and some change shared data such as the calendar.',
+  );
+}
 
 /** `describe` when enabled, `describe.skip` otherwise. */
 export const describeOracle = oracleEnabled ? describe : describe.skip;
