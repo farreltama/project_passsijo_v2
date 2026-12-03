@@ -36,7 +36,7 @@ What is built so far:
 | --- | --- |
 | Node.js | 24 or newer (tested on 24.21) |
 | npm | 11 (comes with Node) |
-| Oracle | The `oracle-alp` container with the BIONS schema in `PASSSIJO_DEV` (see `../database_template/README.md`) |
+| Oracle | The `oracle-alp` container with the BIONS schema in `PASSSIJO_DEV`. New here? Follow [`../README.md`](../README.md) from step 1: it sets up Docker, the database user and the schema. |
 
 ## 2. First-time setup
 
