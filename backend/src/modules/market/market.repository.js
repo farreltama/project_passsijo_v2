@@ -99,6 +99,25 @@ export const marketRepository = {
     return row ? { versionCode: row.VERSION_CODE, maxQuoteAgeSeconds: toCount(row.MAX_QUOTE_AGE_SECONDS) } : null;
   },
 
+  /**
+   * The settlement (due) day of a trade: the Nth settlement day AFTER the trade date, counting
+   * settlement days only, never calendar days (T+2 skips weekends and holidays).
+   * Returns null when the calendar does not reach that far: the caller must then stop visibly,
+   * never guess a date (developer guide 9.6, acceptance case TRADE-13).
+   */
+  async findDueSession(connection, { venueId, tradeDate, settlementDays }) {
+    const result = await connection.execute(
+      `SELECT session_id, TO_CHAR(session_date, 'YYYY-MM-DD') AS session_date
+         FROM bns_trading_session
+        WHERE venue_id = :venueId AND session_date > TO_DATE(:tradeDate, 'YYYY-MM-DD') AND is_settlement_day = 1
+        ORDER BY session_date
+       OFFSET :skip ROWS FETCH NEXT 1 ROWS ONLY`,
+      { venueId, tradeDate, skip: Math.max(settlementDays - 1, 0) },
+    );
+    const row = result.rows[0];
+    return row ? { sessionId: toId(row.SESSION_ID), sessionDate: row.SESSION_DATE } : null;
+  },
+
   /** The trading-calendar row of a venue for a local date ("YYYY-MM-DD"), or null. */
   async findSession(connection, { venueId, sessionDate }) {
     const result = await connection.execute(

@@ -54,7 +54,7 @@ export const tradingRepository = {
   async findInstrumentForOrder(connection, { instrumentId, now }) {
     const result = await connection.execute(
       `SELECT i.instrument_id, i.symbol, i.status, i.venue_id,
-              r.instrument_rule_id, r.lot_size, r.price_step_rules, r.price_limit_method, r.price_limit_parameters,
+              r.instrument_rule_id, r.lot_size, r.settlement_days, r.price_step_rules, r.price_limit_method, r.price_limit_parameters,
               (SELECT COUNT(*) FROM bns_instrument_suspension su
                 WHERE su.instrument_id = i.instrument_id AND su.starts_at <= ${tsParam('now')}
                   AND (su.ends_at IS NULL OR su.ends_at > ${tsParam('now')})) AS active_suspensions
@@ -78,6 +78,7 @@ export const tradingRepository = {
         ? {
             instrumentRuleId: toId(row.INSTRUMENT_RULE_ID),
             lotSize: toCount(row.LOT_SIZE),
+            settlementDays: toCount(row.SETTLEMENT_DAYS),
             stepRules: parseJson(row.PRICE_STEP_RULES),
             limitMethod: row.PRICE_LIMIT_METHOD,
             limitParameters: parseJson(row.PRICE_LIMIT_PARAMETERS),

@@ -4,6 +4,7 @@
  * only, no commits. Money is written as whole sen (`:xSen / 100`).
  */
 import { returningId } from '../../db/oracle.js';
+import { marketRepository } from '../market/market.repository.js';
 import { dbToMinor, minorToBind } from '../../shared/money.js';
 import { toCount, toId } from '../../shared/ids.js';
 import { sqlTimestampParam as tsParam, sqlTimestampText as tsText } from '../../shared/time.js';
@@ -384,22 +385,8 @@ export const simulatorRepository = {
 
   // ───────────────────────── settlement ─────────────────────────
 
-  /**
-   * The due trading day: the Nth settlement day AFTER the trade date (never calendar days).
-   * Returns null when the calendar does not reach that far.
-   */
-  async findDueSession(connection, { venueId, tradeDate, settlementDays }) {
-    const result = await connection.execute(
-      `SELECT session_id, TO_CHAR(session_date, 'YYYY-MM-DD') AS session_date
-         FROM bns_trading_session
-        WHERE venue_id = :venueId AND session_date > TO_DATE(:tradeDate, 'YYYY-MM-DD') AND is_settlement_day = 1
-        ORDER BY session_date
-       OFFSET :skip ROWS FETCH NEXT 1 ROWS ONLY`,
-      { venueId, tradeDate, skip: Math.max(settlementDays - 1, 0) },
-    );
-    const row = result.rows[0];
-    return row ? { sessionId: toId(row.SESSION_ID), sessionDate: row.SESSION_DATE } : null;
-  },
+  /** The due trading day of a trade, or null (same query the order checks use; see market.repository.js). */
+  findDueSession: (connection, options) => marketRepository.findDueSession(connection, options),
 
   async insertSettlement(connection, { fillId, dueSessionId, dueAt }) {
     await connection.execute(

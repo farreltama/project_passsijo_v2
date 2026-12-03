@@ -47,6 +47,7 @@ export function createStore() {
         },
       ],
       serviceEvents: [],
+      auditEvents: [],
     },
   };
 }
@@ -78,9 +79,10 @@ export function createFakeRepositories(store) {
       if (user.failedLoginCount + 1 >= maxAttempts) {
         user.lockedUntil = lockUntil;
         user.failedLoginCount = 0;
-      } else {
-        user.failedLoginCount += 1;
+        return { locked: true };
       }
+      user.failedLoginCount += 1;
+      return { locked: false };
     },
     async recordSuccessfulLogin(_c, { userId }) {
       const user = d().users.find((u) => u.userId === userId);
@@ -189,9 +191,31 @@ export function createFakeRepositories(store) {
     listPhases: async (_c, sessionId) => d().tradingDays.find((t) => t.sessionId === sessionId)?.phases ?? [],
   };
 
+  // Newest event per service that is already in effect (same rule as the SQL).
   const serviceControls = {
-    findLatestEvents: async () => d().serviceEvents,
+    async findLatestEvents(_c, { environment, now }) {
+      const latest = new Map();
+      for (const event of d().serviceEvents) {
+        if ((event.environment ?? environment) !== environment || later(event.effectiveAt, now)) continue;
+        const current = latest.get(event.serviceCode);
+        if (!current || !later(current.effectiveAt, event.effectiveAt)) latest.set(event.serviceCode, event);
+      }
+      return [...latest.values()].map(({ serviceCode, action, effectiveAt, expiresAt, reason }) => ({ serviceCode, action, effectiveAt, expiresAt, reason }));
+    },
+    async addEvent(_c, event) {
+      const id = newId();
+      d().serviceEvents.push({ id, ...event });
+      return id;
+    },
   };
 
-  return { auth, accounts, market, serviceControls };
+  const audit = {
+    async addEvent(_c, event) {
+      const id = newId();
+      d().auditEvents.push({ id, ...event });
+      return id;
+    },
+  };
+
+  return { auth, accounts, market, serviceControls, audit };
 }

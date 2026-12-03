@@ -93,7 +93,7 @@ export function createMatchingJob({
           fillId,
           code: fee.code,
           amountMinor: fee.amountMinor,
-          detail: { base: minorToMoney(money.grossMinor), rate: String(order.feeRules[order.side.toLowerCase()][fee.code]), rounding: 'HALF_UP_2' },
+          detail: { base: minorToMoney(money.grossMinor), rate: fee.rate, rounding: 'HALF_UP_2', ...(fee.limit ? { applied: fee.limit } : {}) },
         });
       }
       const journalId = await ledgerRepository.postJournal(connection, {
@@ -194,18 +194,26 @@ export function createMatchingJob({
       });
       if (!setup?.policy) return { fills: 0 };
 
-      let fills = 0;
+      // Besides fills, count the reasons orders could NOT fill, so the worker heartbeat shows them
+      // (OPS-01 stale quotes, TRADE-12 cash, TRADE-13 calendar). A calendar gap is also logged as an error.
+      const result = { fills: 0, noFreshQuote: 0, insufficientCash: 0, calendarMissing: 0, failed: 0 };
       for (const ref of setup.orders) {
         const quote = setup.quotes.get(ref.instrumentId);
-        if (!quote) continue;
+        if (!quote) {
+          result.noFreshQuote += 1;
+          continue;
+        }
         try {
           const outcome = await fillOne(ref, quote, setup.policy, now);
-          if (outcome === 'FILLED' || outcome === 'PARTIAL') fills += 1;
+          if (outcome === 'FILLED' || outcome === 'PARTIAL') result.fills += 1;
+          else if (outcome === 'INSUFFICIENT_CASH') result.insufficientCash += 1;
+          else if (outcome === 'CALENDAR_MISSING') result.calendarMissing += 1;
         } catch (error) {
+          result.failed += 1;
           logger.error({ event: 'fill_failed', orderId: ref.orderId, code: error.code ?? error.message });
         }
       }
-      return { fills };
+      return result;
     },
   };
 }

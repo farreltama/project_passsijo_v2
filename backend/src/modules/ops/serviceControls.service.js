@@ -2,10 +2,11 @@
  * Current state of each service switch (order submission, transfers, AI, ...).
  *
  * A service is OFF when its newest event is DISABLE and that event has not expired yet.
- * A service with no events is ON. Later slices will check these switches before acting
- * (for example, no new orders while ORDER_SUBMISSION is off).
+ * A service with no events is ON. Orders check ORDER_SUBMISSION and transfers check
+ * SIMULATED_TRANSFERS inside their own transaction. Staff change a switch with `changeControl`,
+ * which always writes an audit record.
  */
-import { serviceUnavailable } from '../../shared/errors.js';
+import { badRequest, serviceUnavailable } from '../../shared/errors.js';
 import { toDbTimestamp } from '../../shared/time.js';
 
 // Same list as the CHECK constraint on BNS_SERVICE_CONTROL_EVENT.SERVICE_CODE.
@@ -14,7 +15,14 @@ export const SERVICE_CODES = ['ORDER_SUBMISSION', 'SIMULATED_TRANSFERS', 'AI', '
 /** True when the newest event switches the service off and has not expired yet. */
 const isDisabled = (event, now) => event?.action === 'DISABLE' && (!event.expiresAt || new Date(event.expiresAt) > now);
 
-export function createServiceControlsService({ db, repository, clock, environment }) {
+/** One service's state as the API shows it. */
+const toState = (serviceCode, event, now) => ({
+  serviceCode,
+  enabled: !isDisabled(event, now),
+  lastChange: event ? { action: event.action, effectiveAt: event.effectiveAt, expiresAt: event.expiresAt, reason: event.reason } : null,
+});
+
+export function createServiceControlsService({ db, repository, auditRepository, clock, environment, logger }) {
   return {
     async getCurrentStates() {
       const now = clock.now();
@@ -22,15 +30,64 @@ export function createServiceControlsService({ db, repository, clock, environmen
         repository.findLatestEvents(connection, { environment, now: toDbTimestamp(now) }),
       );
       const byService = new Map(events.map((event) => [event.serviceCode, event]));
+      return SERVICE_CODES.map((serviceCode) => toState(serviceCode, byService.get(serviceCode), now));
+    },
 
-      return SERVICE_CODES.map((serviceCode) => {
-        const event = byService.get(serviceCode);
-        return {
+    /**
+     * Switches one service on (ENABLE) or off (DISABLE), starting now (developer guide 20.2).
+     * Writes the switch event and its audit record in one transaction, with the before and after
+     * state. A DISABLE may end by itself at `expiresAt`. Returns the new state of the service.
+     *
+     * Note: ORDER_SUBMISSION stops NEW orders only. Cancels, matching and settlement go on, so
+     * customers can still get out of open orders during an incident.
+     */
+    async changeControl({ actorUserId, serviceCode, action, reason, expiresAt = null, requestId = 'no-request-id' }) {
+      const now = clock.now();
+      if (expiresAt && action !== 'DISABLE') {
+        throw badRequest('VALIDATION_FAILED', 'Only a DISABLE can have an end time.', [
+          { location: 'body', field: 'expiresAt', issue: 'ONLY_FOR_DISABLE', message: 'Remove expiresAt or use DISABLE.' },
+        ]);
+      }
+      if (expiresAt && new Date(expiresAt) <= now) {
+        throw badRequest('VALIDATION_FAILED', 'The end time must be in the future.', [
+          { location: 'body', field: 'expiresAt', issue: 'NOT_IN_FUTURE', message: 'Use a time after now.' },
+        ]);
+      }
+      const state = await db.withTransaction(async (connection) => {
+        const before = (await repository.findLatestEvents(connection, { environment, now: toDbTimestamp(now) }))
+          .find((event) => event.serviceCode === serviceCode);
+        const eventId = await repository.addEvent(connection, {
           serviceCode,
-          enabled: !isDisabled(event, now),
-          lastChange: event ? { action: event.action, effectiveAt: event.effectiveAt, expiresAt: event.expiresAt, reason: event.reason } : null,
-        };
+          environment,
+          action,
+          effectiveAt: toDbTimestamp(now),
+          expiresAt: expiresAt ? toDbTimestamp(new Date(expiresAt)) : null,
+          actorUserId,
+          reason,
+        });
+        await auditRepository.addEvent(connection, {
+          actorUserId,
+          action: 'SERVICE_CONTROL_CHANGED',
+          resourceType: 'service_control',
+          resourceKey: `${environment}:${serviceCode}`,
+          correlationId: requestId,
+          occurredAt: toDbTimestamp(now),
+          metadata: {
+            serviceControlEventId: eventId,
+            environment,
+            serviceCode,
+            enabledBefore: !isDisabled(before, now),
+            action,
+            expiresAt,
+            reason,
+          },
+        });
+        const after = (await repository.findLatestEvents(connection, { environment, now: toDbTimestamp(now) }))
+          .find((event) => event.serviceCode === serviceCode);
+        return toState(serviceCode, after, now);
       });
+      logger.warn({ event: 'service_control_changed', serviceCode, action, enabled: state.enabled, actorUserId });
+      return state;
     },
 
     /**

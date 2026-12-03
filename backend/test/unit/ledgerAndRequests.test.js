@@ -1,4 +1,5 @@
-import { assertBalanced, cashInLines, cashOutLines, computeCashView } from '../../src/modules/ledger/ledger.rules.js';
+import { assertBalanced, cashInLines, cashOutLines, computeCashView, reversalLines } from '../../src/modules/ledger/ledger.rules.js';
+import { isDatabaseUnavailable, isPoolBusy } from '../../src/db/oracleErrors.js';
 import { hashRequest, stableStringify } from '../../src/modules/requests/requestHash.js';
 import { dbToMinor, minorToBind, positiveMoneyToMinor } from '../../src/shared/money.js';
 import { jakartaDayRange } from '../../src/shared/time.js';
@@ -14,6 +15,22 @@ describe('journals', () => {
     expect(() => assertBalanced([{ code: 'SETTLED_CASH', side: 'DEBIT', amountMinor: 5n }])).toThrow('JOURNAL_NEEDS_TWO_LINES');
     expect(() => assertBalanced(cashInLines(0n))).toThrow('JOURNAL_LINE_NOT_POSITIVE');
     expect(() => assertBalanced([{ code: 'A', side: 'LEFT', amountMinor: 1n }, { code: 'B', side: 'CREDIT', amountMinor: 1n }])).toThrow('JOURNAL_LINE_BAD_SIDE');
+  });
+
+  test('a reversal swaps debit and credit and still balances (LEDGER-02)', () => {
+    const reversed = reversalLines(cashInLines(500n));
+    expect(reversed).toEqual(cashOutLines(500n).slice().reverse());
+    expect(() => assertBalanced(reversed)).not.toThrow();
+    expect(() => reversalLines([{ code: 'SETTLED_CASH', side: 'DEBIT', amountMinor: 5n }])).toThrow('JOURNAL_NEEDS_TWO_LINES');
+  });
+});
+
+describe('database errors', () => {
+  test('a full connection pool is "busy", not "down" (OPS-01)', () => {
+    expect(isPoolBusy({ code: 'NJS-040' })).toBe(true);
+    expect(isPoolBusy({ code: 'NJS-076' })).toBe(true);
+    expect(isPoolBusy({ code: 'NJS-503' })).toBe(false);
+    expect(isDatabaseUnavailable({ code: 'NJS-503' })).toBe(true);
   });
 });
 

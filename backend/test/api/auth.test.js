@@ -64,10 +64,13 @@ describe('login', () => {
   });
 
   test('locks the account after too many wrong passwords, then unlocks after the lock time', async () => {
-    const { app, clock } = await buildTestApp(); // LOGIN_MAX_FAILED_ATTEMPTS=3, LOGIN_LOCK_SECONDS=600
+    const { app, clock, store } = await buildTestApp(); // LOGIN_MAX_FAILED_ATTEMPTS=3, LOGIN_LOCK_SECONDS=600
     for (let i = 0; i < 3; i += 1) {
       await request(app).post('/api/v1/auth/login').send({ username: 'budi', password: 'a-wrong-password-here' }).expect(401);
     }
+    // Only the failure that locks the account is audited, without the password.
+    expect(store.data.auditEvents).toEqual([expect.objectContaining({ action: 'ACCOUNT_LOCKED', resourceType: 'app_user', resourceKey: 1, actorUserId: null })]);
+    expect(JSON.stringify(store.data.auditEvents)).not.toContain('a-wrong-password-here');
     // Locked: even the right password is refused.
     await login(app).expect(401);
     clock.advance(601 * 1000);

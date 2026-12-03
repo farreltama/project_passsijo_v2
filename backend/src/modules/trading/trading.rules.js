@@ -6,7 +6,8 @@
  *   price steps  {"bands": [{"below": 200, "tick": 1}, ..., {"below": 5000, "tick": 10}, {"tick": 25}]}
  *   price limits {"bands": [{"below": 200, "pct": 35}, {"below": 5000, "pct": 25}, {"pct": 20}]}
  *   fees         {"buy": {"BROKER": 0.0012, "EXCHANGE": 0.0003}, "sell": {..., "TAX": 0.001}}
- * Prices and band edges in these rules are whole rupiah.
+ *                a fee may also have a minimum and a cap: {"BROKER": {"rate": 0.0012, "min": 10000}}
+ * Prices, band edges and fee minimums/caps in these rules are rupiah.
  */
 
 /** Orders that can still trade (and can be canceled). UNKNOWN is open too, but cannot be canceled. */
@@ -65,17 +66,39 @@ export function priceLimits({ referenceMinor, method, parameters, stepRules }) {
   return { lowerMinor, upperMinor };
 }
 
+/** A rupiah amount from a rule ("10000", "2500.50", 10000) -> sen. Refuses fractions of a sen. */
+function ruleRupiahToMinor(value) {
+  const { numerator, denominator } = toFraction(value);
+  if ((numerator * RUPIAH) % denominator !== 0n) throw new Error(`BAD_RULE_AMOUNT:${value}`);
+  return (numerator * RUPIAH) / denominator;
+}
+
 /**
  * Fee components for a trade value, each rounded half-up to whole sen (rule "HALF_UP_2").
  * Example: 540,000.00 buy at BROKER 0.0012 + EXCHANGE 0.0003 -> 648.00 + 162.00.
+ *
+ * A component is either a plain rate (0.0012) or an object with an optional minimum and cap in
+ * rupiah, applied to each fill on its own (acceptance case TRADE-12):
+ *   {"BROKER": {"rate": 0.0012, "min": 10000, "max": 500000}}
+ * So a big order filled in many small parts can pay the minimum several times. The matching job
+ * therefore checks, before every fill, that the real cost plus the hold for the rest still fits.
+ *
  * @param {bigint} grossMinor quantity x price
- * @param {Record<string, number|string>} rates for one side, e.g. {"BROKER": 0.0012, "EXCHANGE": 0.0003}
- * @returns {{ code: string, amountMinor: bigint }[]}
+ * @param {Record<string, number|string|{rate: number|string, min?: number|string, max?: number|string}>} rates for one side
+ * @returns {{ code: string, amountMinor: bigint, rate: string, limit: 'MIN'|'MAX'|null }[]}
  */
 export function feeBreakdown(grossMinor, rates) {
-  return Object.entries(rates ?? {}).map(([code, rate]) => {
+  return Object.entries(rates ?? {}).map(([code, rule]) => {
+    const { rate, min, max } = typeof rule === 'object' && rule !== null ? rule : { rate: rule };
     const { numerator, denominator } = toFraction(rate);
-    return { code, amountMinor: (grossMinor * numerator * 2n + denominator) / (2n * denominator) };
+    let amountMinor = (grossMinor * numerator * 2n + denominator) / (2n * denominator);
+    let limit = null;
+    const minMinor = min === undefined ? null : ruleRupiahToMinor(min);
+    const maxMinor = max === undefined ? null : ruleRupiahToMinor(max);
+    if (minMinor !== null && maxMinor !== null && minMinor > maxMinor) throw new Error(`BAD_FEE_RULE:${code}:MIN_ABOVE_MAX`);
+    if (minMinor !== null && amountMinor < minMinor) [amountMinor, limit] = [minMinor, 'MIN'];
+    if (maxMinor !== null && amountMinor > maxMinor) [amountMinor, limit] = [maxMinor, 'MAX'];
+    return { code, amountMinor, rate: String(rate), limit };
   });
 }
 

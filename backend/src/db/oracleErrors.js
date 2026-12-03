@@ -17,6 +17,13 @@ export function violatedConstraint(error) {
 export const isUniqueViolation = (error) => oracleErrorNumber(error) === 1;
 
 /**
+ * True when every pooled connection is busy and this request waited too long for one
+ * (NJS-040 queue timeout, NJS-076 queue full). The database itself is fine; the API answers
+ * 503 DATABASE_BUSY with Retry-After so clients back off (acceptance case OPS-01).
+ */
+export const isPoolBusy = (error) => ['NJS-040', 'NJS-076'].includes(String(error?.code ?? ''));
+
+/**
  * True when the error means "the database is not reachable right now" (pool timeout, network,
  * database down). These become HTTP 503 instead of 500.
  */

@@ -91,7 +91,7 @@ Integrasi disimulasikan di database group dengan data `SIM`, tanpa API atau data
    - `BNS_TRADING_SESSION`: 1.095 (kalender 2025–2027).
    - `BNS_SESSION_PHASE`: 4.656 (6 fase untuk setiap 776 hari bursa).
    - Setiap tabel lain: 3–28 baris.
-4. Test aturan data: `db/03-test-invalid.sql`, **F5**. Semua 13 perintah harus ditolak.
+4. Test aturan data: `db/03-test-invalid.sql`, **F5**. Semua 15 perintah harus ditolak (13 oleh constraint, 2 oleh trigger jurnal `ORA-20101` dan `ORA-20103`).
 5. Test transaksi: `db/06-transaksi.sql`, **F5**. Skenario A di-COMMIT, skenario B ditolak `ORA-02290` lalu di-ROLLBACK. Skenario A menambah 3 baris (order, event, reservasi), jadi total menjadi 57.851 baris. Skrip ini juga bisa dijalankan dengan SQL\*Plus.
 
 <details><summary>Jumlah baris per tabel (hasil yang diharapkan)</summary>
@@ -233,8 +233,9 @@ flowchart TB
   run -->|3| f04["04-test-data.sql<br/>50.000 order UJI · sesi 23"]
   run -->|4| f05["05-laporan.sql<br/>4 view · sesi 23"]
   run -->|5| f07["07-index.sql<br/>index + plan · sesi 23"]
+  run -->|6| f08["08-trigger.sql<br/>kunci jurnal POSTED"]
   subgraph sendiri["Dijalankan sendiri, tidak lewat 00-run-all.sql"]
-    f03["03-test-invalid.sql<br/>13 perintah harus ditolak · sesi 22"]
+    f03["03-test-invalid.sql<br/>15 perintah harus ditolak · sesi 22"]
     f06["06-transaksi.sql<br/>COMMIT dan ROLLBACK · sesi 23"]
   end
   f04 ~~~ sendiri
@@ -245,6 +246,7 @@ flowchart TB
   style f04 fill:#F06634,color:#fff,stroke:#F06634
   style f05 fill:#F06634,color:#fff,stroke:#F06634
   style f07 fill:#F06634,color:#fff,stroke:#F06634
+  style f08 fill:#1C4587,color:#fff,stroke:#1C4587
   style f03 fill:#1C4587,color:#fff,stroke:#1C4587
   style f06 fill:#F06634,color:#fff,stroke:#F06634
 ```
@@ -303,6 +305,21 @@ Relasi utama (seluruh 211 relasi ada di `docs/erd-v1.1/relationships.csv` dan di
 | Satu hasil per Idempotency-Key | `uq_bns_api_idempotency_user_id_operation_code_idempotency_key` | Request keuangan yang diulang tidak membuat order atau transfer kedua |
 | Settlement tidak boleh sebelum jatuh tempo | `ck_bns_trade_settlement_due` | Kas dan saham hanya settle pada atau sesudah `due_at` (08:00 WIB di hari bursa ke-2 menurut aturan aktif) |
 | Hanya satu versi aturan simulator yang aktif | `ux_bns_simulation_policy_active` | Run baru selalu memakai satu aturan yang jelas; run lama tetap di aturannya sendiri |
+| Jurnal POSTED tidak boleh diubah atau dihapus | trigger `bns_trg_ledger_journal_lock` (`ORA-20101`) | Riwayat uang tidak bisa ditulis ulang; kesalahan dikoreksi dengan jurnal pembalik (`REVERSAL`, `reversal_of_id`) |
+| Jurnal hanya boleh di-POST jika seimbang dan minimal 2 baris | trigger `bns_trg_ledger_journal_lock` (`ORA-20102`) | Debit selalu sama dengan kredit; backend menulis jurnal sebagai `DRAFT`, menambah barisnya, lalu baru mem-POST |
+| Baris jurnal POSTED tidak boleh ditambah, diubah, atau dihapus | trigger `bns_trg_ledger_entry_lock` (`ORA-20103`) | Sama seperti di atas, untuk baris jurnal |
+
+Trigger ada di `08-trigger.sql` dan dijalankan **sesudah** seed, karena seed memasukkan jurnal yang langsung POSTED. Salinan PostgreSQL belum punya trigger ini.
+
+Lima aturan lintas tabel baru di `bns_cek_validasi` (total sekarang 22 aturan):
+
+| Aturan | Arti pelanggaran |
+| --- | --- |
+| `EKSEKUSI_TANPA_JURNAL` | Ada eksekusi (fill) yang tidak punya jurnal TRADE |
+| `JURNAL_TANPA_SUMBER` | Jurnal POSTED bertipe TRADE, SETTLEMENT, atau TRANSFER yang tidak dipakai oleh eksekusi, settlement, atau transfer mana pun |
+| `POSISI_BEDA_EKSEKUSI` | Jumlah saham di posisi tidak sama dengan beli − jual dari eksekusi |
+| `RESERVASI_JUAL_MELEBIHI_SETTLE` | Saham yang ditahan order JUAL aktif lebih besar dari saham yang sudah settle |
+| `DAYA_BELI_NEGATIF` | Kas settle dikurangi hold, utang beli, dan penarikan yang menunggu menjadi negatif |
 
 ## Peta fitur → tabel → query
 
@@ -340,7 +357,7 @@ Relasi utama (seluruh 211 relasi ada di `docs/erd-v1.1/relationships.csv` dan di
 | View | Hasil |
 | --- | --- |
 | `BNS_LAP_TANPA_PASANGAN` | 1 baris: akun 3 `Akun Simulasi Rina` (`sim.rina`), sudah isi saldo tetapi belum pernah order |
-| `BNS_CEK_VALIDASI` | 0 baris (17 aturan lintas tabel; uji negatif membuktikan pelanggaran memang muncul) |
+| `BNS_CEK_VALIDASI` | 0 baris (22 aturan lintas tabel; uji negatif membuktikan pelanggaran memang muncul) |
 | `BNS_QUERY_UTAMA` | 7 baris: order akun UJI-0042 (id 100042) pada Maret 2026 |
 
 <details><summary>Isi BNS_QUERY_UTAMA</summary>
@@ -396,6 +413,15 @@ Hasil untuk versi 116 tabel (dibuat ulang dari generator):
 - **`06-transaksi.sql`:** dijalankan apa adanya dengan SQL\*Plus. Skenario A di-COMMIT (dana dicadangkan 530.795). Skenario B ditolak `ORA-02290 (CK_BNS_ORDER_RESERVATION_AMOUNTS)` lalu di-ROLLBACK, `order_demo_b` = 0, `bns_cek_validasi` = 0. Komentar yang dulu ada sesudah `;` (membuat SQL\*Plus menggabungkan INSERT dengan ROLLBACK) sudah dipindah ke baris sendiri di generator.
 - **Uji tambahan (di-ROLLBACK):** hash berformat bcrypt diterima; refresh token AKTIF kedua untuk sesi yang sama ditolak `UX_BNS_REFRESH_TOKEN_ACTIVE`; outbox `PROCESSING` tanpa pemilik klaim ditolak `CK_BNS_OUTBOX_EVENT_CLAIM`; Idempotency-Key yang sama untuk user dan operasi yang sama ditolak `ORA-00001`; sesi `REVOKED` tanpa alasan ditolak `CK_BNS_AUTH_SESSION_REVOKED`; aturan simulator AKTIF kedua ditolak `UX_BNS_SIMULATION_POLICY_ACTIVE`; settlement sebelum `due_at` ditolak `CK_BNS_TRADE_SETTLEMENT_DUE`; `due_at` di hari yang salah muncul di `bns_cek_validasi`.
 
+### Verifikasi trigger dan aturan baru (3 Desember 2026)
+
+Dijalankan di skema `PASSSIJO_TEST` (dibangun ulang dengan `npm run db:build:test`):
+
+- **`00-run-all.sql`** (sekarang termasuk `08-trigger.sql`): tanpa error ORA/SP2, 116 tabel, 57.848 baris. Kedua trigger VALID.
+- **`03-test-invalid.sql`:** 15 dari 15 perintah ditolak (13 constraint, `ORA-20101` dan `ORA-20103` dari trigger), lalu `Rollback complete`.
+- **`bns_cek_validasi`:** 0 baris di `PASSSIJO_TEST` dan di `PASSSIJO_DEV` (lima aturan baru dicoba dulu di data DEV, semuanya 0 baris).
+- **Uji integrasi backend** (`npm run test:integration`): UPDATE/DELETE jurnal POSTED ditolak `ORA-20101`/`ORA-20103`, POST jurnal tidak seimbang ditolak `ORA-20102`, jurnal pembalik mengembalikan kas.
+
 Skor cek resmi di bawah masih harus diisi setelah menjalankan cek resmi di Oracle:
 
 | Cek | Skor |
@@ -426,7 +452,7 @@ Skor cek resmi di bawah masih harus diisi setelah menjalankan cek resmi di Oracl
 - [ ] `00-run-all.sql` jalan dua kali berturut-turut tanpa error, di laptop yang dipakai presentasi.
 - [x] ERD punya tabel user + role; ERD dan data dictionary sama dengan tabel di database (dibuat dari satu definisi).
 - [x] Bagian "Perubahan dari starter" di `docs/starter-changes.md` terisi.
-- [x] `03-test-invalid.sql` minimal 3 perintah ditolak, kode ORA dicatat di komentar (13 perintah).
+- [x] `03-test-invalid.sql` minimal 3 perintah ditolak, kode ORA dicatat di komentar (15 perintah).
 - [x] Empat view Lab 23 ada; `bns_cek_validasi` 0 baris.
 - [ ] Bagian "Bukti cek" terisi (skor cek resmi dan cost plan dari Oracle).
 - [x] Posisi ide terhadap produk BNI terisi dan titik integrasinya ada di ERD.

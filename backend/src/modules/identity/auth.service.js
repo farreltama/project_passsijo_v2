@@ -28,8 +28,9 @@ const invalidCredentials = () => unauthorized('INVALID_CREDENTIALS', 'The userna
  * @param {object} deps.clock
  * @param {object} deps.authConfig  config.auth
  * @param {object} deps.logger
+ * @param {object} deps.auditRepository  audit trail (SQL)
  */
-export function createAuthService({ db, repository, passwords, tokens, clock, authConfig, logger }) {
+export function createAuthService({ db, repository, auditRepository, passwords, tokens, clock, authConfig, logger }) {
   /** Creates the token pair the client receives after login or refresh. */
   function issueTokens({ userId, sessionId, role, refreshToken, sessionExpiresAt }) {
     const access = tokens.signAccessToken({ userId, sessionId, role });
@@ -55,8 +56,11 @@ export function createAuthService({ db, repository, passwords, tokens, clock, au
       return db.withConnection((connection) => repository.findUserById(connection, userId));
     },
 
-    /** Checks the password and starts a session. Throws 401 INVALID_CREDENTIALS on any failure. */
-    async login({ username, password, clientType }) {
+    /**
+     * Checks the password and starts a session. Throws 401 INVALID_CREDENTIALS on any failure.
+     * @param {string} [requestId] the X-Request-Id, stored with the audit record when the account locks
+     */
+    async login({ username, password, clientType }, { requestId = 'no-request-id' } = {}) {
       const now = clock.now();
       const user = await db.withConnection((connection) => repository.findUserByUsername(connection, username));
 
@@ -69,13 +73,27 @@ export function createAuthService({ db, repository, passwords, tokens, clock, au
       if (!canSignIn || !passwordMatches) {
         if (user && canSignIn) {
           // A real account with a wrong password: count it (and maybe lock the account).
-          await db.withTransaction((connection) =>
-            repository.recordFailedLogin(connection, {
+          // A lock is a security event, so it gets an audit record in the same transaction.
+          await db.withTransaction(async (connection) => {
+            const lockUntil = toDbTimestamp(addSeconds(now, authConfig.lockSeconds));
+            const { locked } = await repository.recordFailedLogin(connection, {
               userId: user.userId,
               maxAttempts: authConfig.maxFailedLogins,
-              lockUntil: toDbTimestamp(addSeconds(now, authConfig.lockSeconds)),
-            }),
-          );
+              lockUntil,
+            });
+            if (locked) {
+              await auditRepository.addEvent(connection, {
+                actorUserId: null,
+                action: 'ACCOUNT_LOCKED',
+                resourceType: 'app_user',
+                resourceKey: user.userId,
+                correlationId: requestId,
+                occurredAt: toDbTimestamp(now),
+                metadata: { reason: 'TOO_MANY_FAILED_LOGINS', maxAttempts: authConfig.maxFailedLogins, lockedUntil: lockUntil },
+              });
+              logger.warn({ event: 'account_locked', userId: user.userId });
+            }
+          });
         }
         logger.info({ event: 'login_failed', reason: !user ? 'UNKNOWN_USER' : isLocked ? 'LOCKED' : canSignIn ? 'WRONG_PASSWORD' : 'NOT_ALLOWED' });
         throw invalidCredentials();

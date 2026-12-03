@@ -110,7 +110,52 @@ WHERE p.rules_version <> sp.version_code
 UNION ALL
 SELECT 'JATUH_TEMPO_BUKAN_HARI_SETTLEMENT', 'BNS_TRADE_SETTLEMENT', CAST(s.trade_settlement_id AS VARCHAR(60)), CAST(s.due_at AS VARCHAR(60)) || ' vs ' || CAST(ts.session_date AS VARCHAR(60))
 FROM bns_trade_settlement s JOIN bns_trading_session ts ON ts.session_id = s.due_session_id
-WHERE s.due_at < CAST(ts.session_date AS TIMESTAMP) OR s.due_at >= CAST(ts.session_date AS TIMESTAMP) + INTERVAL '1' DAY;
+WHERE s.due_at < CAST(ts.session_date AS TIMESTAMP) OR s.due_at >= CAST(ts.session_date AS TIMESTAMP) + INTERVAL '1' DAY
+UNION ALL
+SELECT 'EKSEKUSI_TANPA_JURNAL', 'BNS_EXECUTION_FILL', CAST(f.fill_id AS VARCHAR(60)), 'Order ' || CAST(f.order_id AS VARCHAR(60))
+FROM bns_execution_fill f JOIN bns_trade_order o ON o.order_id = f.order_id
+WHERE o.paper_run_id IS NOT NULL AND f.trade_journal_id IS NULL
+UNION ALL
+SELECT 'JURNAL_TANPA_SUMBER', 'BNS_LEDGER_JOURNAL', CAST(j.journal_id AS VARCHAR(60)), j.event_type || ' ' || j.event_key
+FROM bns_ledger_journal j
+WHERE j.status = 'POSTED' AND j.event_type IN ('TRADE', 'SETTLEMENT', 'TRANSFER')
+  AND NOT EXISTS (SELECT 1 FROM bns_execution_fill f WHERE f.trade_journal_id = j.journal_id)
+  AND NOT EXISTS (SELECT 1 FROM bns_trade_settlement s WHERE s.settlement_journal_id = j.journal_id)
+  AND NOT EXISTS (SELECT 1 FROM bns_paper_transfer t WHERE t.journal_id = j.journal_id)
+UNION ALL
+SELECT 'POSISI_BEDA_EKSEKUSI', 'BNS_POSITION', CAST(ps.position_id AS VARCHAR(60)), 'Posisi ' || CAST(ps.total_quantity AS VARCHAR(60)) || ' lembar, eksekusi ' || CAST(f.lembar AS VARCHAR(60))
+FROM bns_position ps
+JOIN (SELECT o.paper_run_id, o.instrument_id, SUM(CASE WHEN o.side = 'BUY' THEN ef.quantity ELSE -ef.quantity END) AS lembar
+      FROM bns_execution_fill ef JOIN bns_trade_order o ON o.order_id = ef.order_id
+      GROUP BY o.paper_run_id, o.instrument_id) f ON f.paper_run_id = ps.paper_run_id AND f.instrument_id = ps.instrument_id
+WHERE f.lembar <> ps.total_quantity
+UNION ALL
+SELECT 'RESERVASI_JUAL_MELEBIHI_SETTLE', 'BNS_POSITION', CAST(ps.position_id AS VARCHAR(60)), 'Dicadangkan ' || CAST(r.lembar AS VARCHAR(60)) || ' dari ' || CAST(ps.settled_quantity AS VARCHAR(60)) || ' lembar settle'
+FROM bns_position ps
+JOIN (SELECT position_id, SUM(reserved_quantity) AS lembar FROM bns_order_reservation
+      WHERE status = 'ACTIVE' AND position_id IS NOT NULL GROUP BY position_id) r ON r.position_id = ps.position_id
+WHERE r.lembar > ps.settled_quantity
+UNION ALL
+-- Daya beli (pasal 9.1 panduan): kas settle - dana dicadangkan order beli - utang beli belum settle - penarikan yang masih diproses
+SELECT 'DAYA_BELI_NEGATIF', 'BNS_PAPER_RUN', CAST(x.paper_run_id AS VARCHAR(60)),
+       'Kas ' || CAST(x.kas AS VARCHAR(60)) || ' - cadangan ' || CAST(x.cadangan AS VARCHAR(60)) || ' - utang ' || CAST(x.utang AS VARCHAR(60)) || ' - tarik ' || CAST(x.tarik AS VARCHAR(60))
+FROM (SELECT p.paper_run_id,
+             (SELECT COALESCE(SUM(CASE WHEN e.side = 'DEBIT' THEN e.amount ELSE -e.amount END), 0)
+              FROM bns_ledger_account la JOIN bns_ledger_entry e ON e.ledger_account_id = la.ledger_account_id
+              JOIN bns_ledger_journal j ON j.journal_id = e.journal_id AND j.status = 'POSTED'
+              WHERE la.paper_run_id = p.paper_run_id AND la.code = 'SETTLED_CASH') AS kas,
+             (SELECT COALESCE(SUM(r.reserved_cash), 0)
+              FROM bns_order_reservation r JOIN bns_trade_order o ON o.order_id = r.order_id
+              WHERE r.status = 'ACTIVE' AND o.paper_run_id = p.paper_run_id) AS cadangan,
+             (SELECT COALESCE(SUM(CASE WHEN e.side = 'CREDIT' THEN e.amount ELSE -e.amount END), 0)
+              FROM bns_ledger_account la JOIN bns_ledger_entry e ON e.ledger_account_id = la.ledger_account_id
+              JOIN bns_ledger_journal j ON j.journal_id = e.journal_id AND j.status = 'POSTED'
+              WHERE la.paper_run_id = p.paper_run_id AND la.code = 'PAYABLE') AS utang,
+             (SELECT COALESCE(SUM(t.amount), 0)
+              FROM bns_paper_transfer t JOIN bns_paper_cash_account c ON c.cash_account_id = t.cash_account_id
+              WHERE c.paper_run_id = p.paper_run_id AND t.direction = 'WITHDRAW' AND t.status = 'REQUESTED') AS tarik
+      FROM bns_paper_run p) x
+WHERE x.kas - x.cadangan - x.utang - x.tarik < 0;
 
 -- 4. Query utama aplikasi apa adanya: filter "=" pada akun + rentang waktu
 CREATE OR REPLACE VIEW bns_query_utama AS

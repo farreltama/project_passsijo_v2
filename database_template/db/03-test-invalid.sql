@@ -1,5 +1,5 @@
 -- 03 Test invalid input (Lab sesi 22) · BIONS ERD v1.1
--- Setiap perintah di bawah HARUS ditolak database. Kode ORA dan nama constraint yang diharapkan ditulis di komentar.
+-- Setiap perintah di bawah HARUS ditolak database. Kode ORA dan nama constraint/trigger yang diharapkan ditulis di komentar.
 -- Tidak dipanggil 00-run-all.sql. Jalankan terpisah dengan F5 setelah 00-run-all.sql. Diakhiri ROLLBACK.
 
 -- 1. Status order hanya boleh nilai yang terdaftar. Expected: ORA-02290 (CK_BNS_TRADE_ORDER_STATUS)
@@ -40,5 +40,11 @@ INSERT INTO bns_app_users (username, role, status) VALUES (NULL, 'CUSTOMER', 'AC
 
 -- 13. Password hanya boleh disimpan sebagai hash bcrypt, bukan teks biasa. Expected: ORA-02290 (CK_BNS_APP_USERS_PASSWORD_HASH)
 UPDATE bns_app_users SET password_hash = 'rahasia123' WHERE user_id = 1;
+
+-- 14. Jurnal yang sudah POSTED tidak boleh diubah (koreksi memakai jurnal pembalik). Expected: ORA-20101 (BNS_TRG_LEDGER_JOURNAL_LOCK)
+UPDATE bns_ledger_journal SET effective_at = effective_at + INTERVAL '1' DAY WHERE journal_id = 1;
+
+-- 15. Baris jurnal yang sudah POSTED tidak boleh dihapus. Expected: ORA-20103 (BNS_TRG_LEDGER_ENTRY_LOCK)
+DELETE FROM bns_ledger_entry WHERE ledger_entry_id = 1;
 
 ROLLBACK;

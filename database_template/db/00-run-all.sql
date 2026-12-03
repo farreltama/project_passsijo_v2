@@ -8,6 +8,7 @@
 @@04-test-data.sql
 @@05-laporan.sql
 @@07-index.sql
+@@08-trigger.sql
 
 -- Ringkasan jumlah baris tiap tabel BNS_ (urut domain ERD)
 SELECT 'BNS_APP_USERS' AS tabel, COUNT(*) AS jumlah FROM bns_app_users

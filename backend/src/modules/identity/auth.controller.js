@@ -29,7 +29,7 @@ export function createAuthController({ authService, config }) {
     /** POST /auth/login */
     async login(req, res) {
       const { clientType } = req.valid.body;
-      const result = await authService.login(req.valid.body);
+      const result = await authService.login(req.valid.body, { requestId: req.id });
       const isWeb = clientType === 'WEB';
       if (isWeb) setRefreshCookie(res, result);
       res.setHeader('Cache-Control', 'no-store');

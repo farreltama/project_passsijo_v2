@@ -292,11 +292,19 @@ INVALID = [
      "UPDATE bns_app_users SET password_hash = 'rahasia123' WHERE user_id = 1"),
 ]
 
+# Ditolak trigger di 08-trigger.sql (khusus Oracle; kembaran PostgreSQL tidak punya trigger, jadi tidak masuk meta.json).
+INVALID_TRIGGER = [
+    ('Jurnal yang sudah POSTED tidak boleh diubah (koreksi memakai jurnal pembalik)', 'ORA-20101', 'bns_trg_ledger_journal_lock',
+     "UPDATE bns_ledger_journal SET effective_at = effective_at + INTERVAL '1' DAY WHERE journal_id = 1"),
+    ('Baris jurnal yang sudah POSTED tidak boleh dihapus', 'ORA-20103', 'bns_trg_ledger_entry_lock',
+     'DELETE FROM bns_ledger_entry WHERE ledger_entry_id = 1'),
+]
+
 def invalid_ora():
     L = ['-- 03 Test invalid input (Lab sesi 22) · BIONS ERD v1.1',
-         '-- Setiap perintah di bawah HARUS ditolak database. Kode ORA dan nama constraint yang diharapkan ditulis di komentar.',
+         '-- Setiap perintah di bawah HARUS ditolak database. Kode ORA dan nama constraint/trigger yang diharapkan ditulis di komentar.',
          '-- Tidak dipanggil 00-run-all.sql. Jalankan terpisah dengan F5 setelah 00-run-all.sql. Diakhiri ROLLBACK.', '']
-    for i, (rule, code, cons, sql) in enumerate(INVALID, 1):
+    for i, (rule, code, cons, sql) in enumerate(INVALID + INVALID_TRIGGER, 1):
         exp = f'{code} ({cons.upper()})' if cons else f'{code} (cannot insert NULL into BNS_APP_USERS.USERNAME)'
         L += [f'-- {i}. {rule}. Expected: {exp}', sql + ';', '']
     L.append('ROLLBACK;')
@@ -492,7 +500,52 @@ WHERE p.rules_version <> sp.version_code
 UNION ALL
 SELECT 'JATUH_TEMPO_BUKAN_HARI_SETTLEMENT', 'BNS_TRADE_SETTLEMENT', {vc('s.trade_settlement_id')}, {vc('s.due_at')} || ' vs ' || {vc('ts.session_date')}
 FROM bns_trade_settlement s JOIN bns_trading_session ts ON ts.session_id = s.due_session_id
-WHERE s.due_at < CAST(ts.session_date AS TIMESTAMP) OR s.due_at >= CAST(ts.session_date AS TIMESTAMP) + INTERVAL '1' DAY""",
+WHERE s.due_at < CAST(ts.session_date AS TIMESTAMP) OR s.due_at >= CAST(ts.session_date AS TIMESTAMP) + INTERVAL '1' DAY
+UNION ALL
+SELECT 'EKSEKUSI_TANPA_JURNAL', 'BNS_EXECUTION_FILL', {vc('f.fill_id')}, 'Order ' || {vc('f.order_id')}
+FROM bns_execution_fill f JOIN bns_trade_order o ON o.order_id = f.order_id
+WHERE o.paper_run_id IS NOT NULL AND f.trade_journal_id IS NULL
+UNION ALL
+SELECT 'JURNAL_TANPA_SUMBER', 'BNS_LEDGER_JOURNAL', {vc('j.journal_id')}, j.event_type || ' ' || j.event_key
+FROM bns_ledger_journal j
+WHERE j.status = 'POSTED' AND j.event_type IN ('TRADE', 'SETTLEMENT', 'TRANSFER')
+  AND NOT EXISTS (SELECT 1 FROM bns_execution_fill f WHERE f.trade_journal_id = j.journal_id)
+  AND NOT EXISTS (SELECT 1 FROM bns_trade_settlement s WHERE s.settlement_journal_id = j.journal_id)
+  AND NOT EXISTS (SELECT 1 FROM bns_paper_transfer t WHERE t.journal_id = j.journal_id)
+UNION ALL
+SELECT 'POSISI_BEDA_EKSEKUSI', 'BNS_POSITION', {vc('ps.position_id')}, 'Posisi ' || {vc('ps.total_quantity')} || ' lembar, eksekusi ' || {vc('f.lembar')}
+FROM bns_position ps
+JOIN (SELECT o.paper_run_id, o.instrument_id, SUM(CASE WHEN o.side = 'BUY' THEN ef.quantity ELSE -ef.quantity END) AS lembar
+      FROM bns_execution_fill ef JOIN bns_trade_order o ON o.order_id = ef.order_id
+      GROUP BY o.paper_run_id, o.instrument_id) f ON f.paper_run_id = ps.paper_run_id AND f.instrument_id = ps.instrument_id
+WHERE f.lembar <> ps.total_quantity
+UNION ALL
+SELECT 'RESERVASI_JUAL_MELEBIHI_SETTLE', 'BNS_POSITION', {vc('ps.position_id')}, 'Dicadangkan ' || {vc('r.lembar')} || ' dari ' || {vc('ps.settled_quantity')} || ' lembar settle'
+FROM bns_position ps
+JOIN (SELECT position_id, SUM(reserved_quantity) AS lembar FROM bns_order_reservation
+      WHERE status = 'ACTIVE' AND position_id IS NOT NULL GROUP BY position_id) r ON r.position_id = ps.position_id
+WHERE r.lembar > ps.settled_quantity
+UNION ALL
+-- Daya beli (pasal 9.1 panduan): kas settle - dana dicadangkan order beli - utang beli belum settle - penarikan yang masih diproses
+SELECT 'DAYA_BELI_NEGATIF', 'BNS_PAPER_RUN', {vc('x.paper_run_id')},
+       'Kas ' || {vc('x.kas')} || ' - cadangan ' || {vc('x.cadangan')} || ' - utang ' || {vc('x.utang')} || ' - tarik ' || {vc('x.tarik')}
+FROM (SELECT p.paper_run_id,
+             (SELECT COALESCE(SUM(CASE WHEN e.side = 'DEBIT' THEN e.amount ELSE -e.amount END), 0)
+              FROM bns_ledger_account la JOIN bns_ledger_entry e ON e.ledger_account_id = la.ledger_account_id
+              JOIN bns_ledger_journal j ON j.journal_id = e.journal_id AND j.status = 'POSTED'
+              WHERE la.paper_run_id = p.paper_run_id AND la.code = 'SETTLED_CASH') AS kas,
+             (SELECT COALESCE(SUM(r.reserved_cash), 0)
+              FROM bns_order_reservation r JOIN bns_trade_order o ON o.order_id = r.order_id
+              WHERE r.status = 'ACTIVE' AND o.paper_run_id = p.paper_run_id) AS cadangan,
+             (SELECT COALESCE(SUM(CASE WHEN e.side = 'CREDIT' THEN e.amount ELSE -e.amount END), 0)
+              FROM bns_ledger_account la JOIN bns_ledger_entry e ON e.ledger_account_id = la.ledger_account_id
+              JOIN bns_ledger_journal j ON j.journal_id = e.journal_id AND j.status = 'POSTED'
+              WHERE la.paper_run_id = p.paper_run_id AND la.code = 'PAYABLE') AS utang,
+             (SELECT COALESCE(SUM(t.amount), 0)
+              FROM bns_paper_transfer t JOIN bns_paper_cash_account c ON c.cash_account_id = t.cash_account_id
+              WHERE c.paper_run_id = p.paper_run_id AND t.direction = 'WITHDRAW' AND t.status = 'REQUESTED') AS tarik
+      FROM bns_paper_run p) x
+WHERE x.kas - x.cadangan - x.utang - x.tarik < 0""",
 'query_utama': f"""CREATE OR REPLACE VIEW bns_query_utama AS
 -- Riwayat order satu akun dalam satu bulan (layar "Order" di aplikasi). Nilai contoh: akun UJI-0042 (id {ACCOUNT_CONTOH}), Maret 2026.
 SELECT o.order_id, o.client_order_key, i.symbol, o.side, o.quantity, o.limit_price, o.status, o.submitted_at
@@ -590,6 +643,65 @@ DELETE FROM plan_table WHERE statement_id IN ('BNS_SEBELUM', 'BNS_SESUDAH');
 COMMIT;
 """
 
+# ─────────────── 08 trigger (Oracle saja) ───────────────
+def triggers_ora():
+    return """-- 08 Trigger pengaman buku besar (LEDGER-02 di panduan developer) · BIONS ERD v1.1
+-- Aturan (pasal 9.1 panduan): jurnal yang sudah POSTED tidak pernah diubah atau dihapus. Kesalahan dikoreksi dengan
+-- jurnal pembalik (event_type 'REVERSAL', reversal_of_id menunjuk jurnal asal), lalu jurnal baru yang benar.
+-- Urutan menulis jurnal: INSERT jurnal berstatus DRAFT -> INSERT baris-barisnya -> UPDATE status menjadi POSTED.
+-- Saat berubah menjadi POSTED, trigger memeriksa jurnal punya minimal 2 baris dan debit = kredit.
+-- Dijalankan 00-run-all.sql SETELAH 02-seed.sql (data contoh menulis jurnal POSTED langsung). 01-ddl.sql menghapusnya
+-- bersama tabelnya, jadi aman diulang. Kode error: -20101 jurnal POSTED diubah/dihapus, -20102 jurnal tidak seimbang,
+-- -20103 baris jurnal POSTED ditambah/diubah/dihapus.
+
+CREATE OR REPLACE TRIGGER bns_trg_ledger_journal_lock
+BEFORE UPDATE OR DELETE ON bns_ledger_journal
+FOR EACH ROW
+DECLARE
+  v_baris  NUMBER;
+  v_debit  NUMBER;
+  v_kredit NUMBER;
+BEGIN
+  IF :OLD.status = 'POSTED' THEN
+    RAISE_APPLICATION_ERROR(-20101, 'Jurnal ' || :OLD.journal_id || ' sudah POSTED: tidak boleh diubah atau dihapus. Koreksi dengan jurnal pembalik (REVERSAL).');
+  END IF;
+  IF UPDATING AND :NEW.status = 'POSTED' THEN
+    SELECT COUNT(*),
+           COALESCE(SUM(CASE WHEN side = 'DEBIT' THEN amount END), 0),
+           COALESCE(SUM(CASE WHEN side = 'CREDIT' THEN amount END), 0)
+      INTO v_baris, v_debit, v_kredit
+      FROM bns_ledger_entry
+     WHERE journal_id = :NEW.journal_id;
+    IF v_baris < 2 OR v_debit <> v_kredit THEN
+      RAISE_APPLICATION_ERROR(-20102, 'Jurnal ' || :NEW.journal_id || ' tidak bisa POSTED: ' || v_baris || ' baris, debit ' || v_debit || ', kredit ' || v_kredit || '.');
+    END IF;
+  END IF;
+END;
+/
+
+CREATE OR REPLACE TRIGGER bns_trg_ledger_entry_lock
+BEFORE INSERT OR UPDATE OR DELETE ON bns_ledger_entry
+FOR EACH ROW
+DECLARE
+  PROCEDURE tolak_jika_posted(p_journal_id NUMBER) IS
+    v_status bns_ledger_journal.status%TYPE;
+  BEGIN
+    SELECT status INTO v_status FROM bns_ledger_journal WHERE journal_id = p_journal_id;
+    IF v_status = 'POSTED' THEN
+      RAISE_APPLICATION_ERROR(-20103, 'Jurnal ' || p_journal_id || ' sudah POSTED: barisnya tidak boleh ditambah, diubah atau dihapus. Koreksi dengan jurnal pembalik (REVERSAL).');
+    END IF;
+  EXCEPTION
+    WHEN NO_DATA_FOUND THEN NULL; -- jurnal tidak ada: foreign key yang menolak
+  END;
+BEGIN
+  IF INSERTING OR UPDATING THEN tolak_jika_posted(:NEW.journal_id); END IF;
+  IF UPDATING OR DELETING THEN tolak_jika_posted(:OLD.journal_id); END IF;
+END;
+/
+
+SELECT trigger_name, status FROM user_triggers WHERE trigger_name LIKE 'BNS_TRG_%' ORDER BY trigger_name;
+"""
+
 def run_all():
     counts = '\nUNION ALL '.join(f"SELECT '{phys(n).upper()}' AS tabel, COUNT(*) AS jumlah FROM {phys(n)}" for n in [t['name'] for t in S['tables']])
     return f"""-- 00 Bangun ulang database group dari nol · BIONS ERD v1.1 (awalan BNS_, {S['stats']['tables']} tabel)
@@ -602,6 +714,7 @@ def run_all():
 @@04-test-data.sql
 @@05-laporan.sql
 @@07-index.sql
+@@08-trigger.sql
 
 -- Ringkasan jumlah baris tiap tabel BNS_ (urut domain ERD)
 {counts};
@@ -618,6 +731,7 @@ if __name__ == '__main__':
     open(f'{OUT}/05-laporan.sql', 'w').write(views_ora())
     open(f'{OUT}/06-transaksi.sql', 'w').write(trx('ora'))
     open(f'{OUT}/07-index.sql', 'w').write(index_ora())
+    open(f'{OUT}/08-trigger.sql', 'w').write(triggers_ora())
     open(f'{OUT}/00-run-all.sql', 'w').write(run_all())
     # PostgreSQL twin
     open(f'{PGOUT}/01-ddl.sql', 'w').write(ddl('pg'))

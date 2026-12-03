@@ -1,7 +1,7 @@
 openapi: 3.1.0
 info:
   title: BIONS API
-  version: 0.2.0
+  version: 0.4.0
   description: |
     Paper-trading API for BIONS. All money and prices are simulated.
 
@@ -12,6 +12,9 @@ info:
     - Ids are positive whole numbers.
     - Every response has an `X-Request-Id` header. Errors repeat it in `error.requestId`.
     - Lists use `?page=1&pageSize=20` (pageSize at most 100) and return `{ data, page, pageSize, total }`.
+    - Any route can answer `503`: `DATABASE_BUSY` when every database connection is in use
+      (`Retry-After: 2`), `SERVICE_UNAVAILABLE` when the database cannot be reached (`Retry-After: 10`).
+      Retry after the given number of seconds; for POST routes send the same `Idempotency-Key` again.
 
     Signing in: `POST /api/v1/auth/login` returns a 15-minute access token. Send it as
     `Authorization: Bearer <token>`. Get a new one with `POST /api/v1/auth/refresh`.
@@ -313,6 +316,20 @@ components:
         realizedPnl: { $ref: '#/components/schemas/Money' }
         asOf: { type: string, format: date-time }
 
+    ServiceControl:
+      type: object
+      properties:
+        serviceCode: { type: string, enum: [ORDER_SUBMISSION, SIMULATED_TRANSFERS, AI, COMMUNITY_POSTING, UPLOADS, MARKET_DATA] }
+        enabled: { type: boolean }
+        lastChange:
+          type: [object, 'null']
+          description: The newest switch event, or null when the service was never switched.
+          properties:
+            action: { type: string, enum: [ENABLE, DISABLE] }
+            effectiveAt: { type: string, format: date-time }
+            expiresAt: { type: [string, 'null'], format: date-time }
+            reason: { type: string }
+
   responses:
     Conflict:
       description: A business rule refused the action (see error.code). Stored for the Idempotency-Key, so a retry gives the same answer.
@@ -331,6 +348,13 @@ components:
       content: { application/json: { schema: { $ref: '#/components/schemas/Error' } } }
     TooManyRequests:
       description: Too many attempts. See the Retry-After header.
+      content: { application/json: { schema: { $ref: '#/components/schemas/Error' } } }
+    ServiceUnavailable:
+      description: |
+        Try again later (see error.code). DATABASE_BUSY = all database connections are in use;
+        SERVICE_UNAVAILABLE = the database cannot be reached. Other codes are listed on the route.
+      headers:
+        Retry-After: { description: Seconds to wait before retrying (2 for DATABASE_BUSY, 10 for SERVICE_UNAVAILABLE)., schema: { type: integer } }
       content: { application/json: { schema: { $ref: '#/components/schemas/Error' } } }
 
 security:
@@ -571,14 +595,47 @@ paths:
                 type: object
                 properties:
                   environment: { type: string }
-                  data:
-                    type: array
-                    items:
-                      type: object
-                      properties:
-                        serviceCode: { type: string }
-                        enabled: { type: boolean }
-                        lastChange: { type: [object, 'null'] }
+                  data: { type: array, items: { $ref: '#/components/schemas/ServiceControl' } }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+
+  /api/v1/staff/ops/service-controls/{serviceCode}:
+    put:
+      tags: [Staff]
+      summary: Switch a service on or off
+      description: |
+        Needs an active SECURITY_OPS or ADMIN grant. Always writes a service-control event and an
+        audit record (action SERVICE_CONTROL_CHANGED) in one transaction; the audit record's
+        correlation id is this request's X-Request-Id. Setting the same state again is allowed and
+        simply records the new reason. `expiresAt` is only for DISABLE and must be in the future:
+        the service switches itself back on at that time.
+      parameters:
+        - { name: serviceCode, in: path, required: true, schema: { type: string, enum: [ORDER_SUBMISSION, SIMULATED_TRANSFERS, AI, COMMUNITY_POSTING, UPLOADS, MARKET_DATA] } }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [action, reason]
+              properties:
+                action: { type: string, enum: [ENABLE, DISABLE] }
+                reason: { type: string, minLength: 10, maxLength: 400 }
+                expiresAt: { type: string, format: date-time, description: Only for DISABLE; must be in the future. }
+            example: { action: DISABLE, reason: 'Incident 12: quote feed is stale', expiresAt: '2026-12-03T05:00:00Z' }
+      responses:
+        '200':
+          description: The new state of the switch.
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/ServiceControl'
+                  - type: object
+                    properties:
+                      environment: { type: string }
+        '400': { description: VALIDATION_FAILED (unknown service, short reason, ONLY_FOR_DISABLE or NOT_IN_FUTURE in details) }
         '401': { $ref: '#/components/responses/Unauthorized' }
         '403': { $ref: '#/components/responses/Forbidden' }
 
@@ -709,7 +766,10 @@ paths:
         INVALID_PRICE_STEP or PRICE_OUTSIDE_LIMIT); BUY needs buying power for value + estimated fees
         (409 INSUFFICIENT_BUYING_POWER); SELL needs settled shares not held by other orders (409 INSUFFICIENT_SHARES).
         During trading hours the order is PENDING_ACK; outside them it is QUEUED for the next trading day.
-        Paused with 503 SERVICE_PAUSED when ORDER_SUBMISSION is off.
+        Paused with 503 SERVICE_PAUSED when ORDER_SUBMISSION is off. Refused with 503 SETTLEMENT_CALENDAR_MISSING
+        when the calendar does not reach the order's settlement day (no date is ever guessed).
+        Fees can have a minimum and a cap per fill, so a partly filled order may pay more in total
+        than the estimate; every fill checks the cash again.
       parameters: [{ $ref: '#/components/parameters/IdempotencyKey' }]
       requestBody:
         required: true
@@ -744,7 +804,7 @@ paths:
         '400': { $ref: '#/components/responses/BadRequest' }
         '404': { description: ACCOUNT_NOT_FOUND, PAPER_RUN_NOT_FOUND or INSTRUMENT_NOT_FOUND }
         '409': { $ref: '#/components/responses/Conflict' }
-        '503': { description: SERVICE_PAUSED, CALENDAR_NOT_AVAILABLE or MARKET_DATA_UNAVAILABLE }
+        '503': { $ref: '#/components/responses/ServiceUnavailable', description: SERVICE_PAUSED, CALENDAR_NOT_AVAILABLE, SETTLEMENT_CALENDAR_MISSING, MARKET_DATA_UNAVAILABLE, DATABASE_BUSY or SERVICE_UNAVAILABLE }
     get:
       tags: [Orders]
       summary: My orders in one run (newest first)

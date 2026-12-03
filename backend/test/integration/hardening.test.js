@@ -1,0 +1,493 @@
+/**
+ * Slice B3 against real Oracle: the hard cases of the acceptance matrix (developer guide 18.2).
+ *
+ *   TRADE-01  a buy and a withdrawal race for the same cash
+ *   TRADE-07  a cancel and a fill race (two transactions at the same time)
+ *   TRADE-08  a queued order that is no longer valid at the open is rejected
+ *   TRADE-12  fee minimum and cap under partial fills
+ *   TRADE-13  a missing calendar day blocks visibly (no guessed settlement date)
+ *   TRADE-14  an error in the middle of a fill rolls the whole fill back
+ *   TRADE-15  an UNKNOWN order is resolved from evidence; its hold is kept until then
+ *   LEDGER-02 posted journals cannot be edited; a reversal is the correction
+ *   OPS-01    service pause, stale quotes and a full connection pool
+ *   plus the audit records of reset, account lock and service-switch changes.
+ *
+ * Time: like worker.test.js, the API and the worker share a test clock on a December 2027
+ * trading day (worker.test.js uses January-November, so the two never meet), market dataset 2,
+ * and order jobs limited to one test account at a time. The schema must be a *_test schema.
+ */
+import request from 'supertest';
+import { returningId } from '../../src/db/oracle.js';
+import { ledgerRepository } from '../../src/modules/ledger/ledger.repository.js';
+import { outboxRepository } from '../../src/modules/ops/outbox.repository.js';
+import { simulatorRepository } from '../../src/modules/simulator/simulator.repository.js';
+import { createFixedClock } from '../../src/shared/clock.js';
+import { addSeconds, toDbTimestamp } from '../../src/shared/time.js';
+import { createWorkerJobs, runJobsOnce } from '../../src/workerJobs.js';
+import { apiClient, createOracleTestApp, demoPassword, describeOracle, newCustomer } from '../helpers/oracleTestApp.js';
+
+const BNSA = 1;
+const TLNK = 3;
+const SURY = 5;
+const DATASET = '2';
+const MIN_FEE_SCHEDULE = 'SIM-FEE-TEST-MINCAP';
+
+describeOracle('Slice B3 hard cases on Oracle', () => {
+  const clock = createFixedClock('2026-12-02T00:00:00.000Z');
+  let app;
+  let db;
+  let close;
+  let config;
+  let logger;
+  let day; // a December 2027 trading day with its phases
+  let nextDay;
+  let lastDayWithoutSettlement; // the last trading day of the calendar whose T+2 is missing
+
+  // ───────── helpers ─────────
+  const at = (iso) => clock.advance(new Date(iso).getTime() - clock.now().getTime());
+  const later = (seconds) => at(addSeconds(clock.now(), seconds).toISOString());
+  const phaseStart = (d, code) => d.phases.find((p) => p.phaseCode === code).startsAt;
+  const money = (minor) => `${minor / 100n}.${String(minor % 100n).padStart(2, '0')}`;
+  const sql = (text, binds = {}) => db.withConnection(async (c) => (await c.execute(text, binds)).rows);
+  const sqlCommit = (text, binds = {}) => db.withTransaction((c) => c.execute(text, binds));
+  const limitsFor = (instrumentId, sessionId) =>
+    db.withConnection((c) => simulatorRepository.findDailyBar(c, { instrumentId, datasetId: Number(DATASET), sessionId }));
+
+  /** Signs a user in at the current test clock time (access tokens live 15 minutes). */
+  async function as(user) {
+    const login = await request(app).post('/api/v1/auth/login').send({ username: user.username, password: user.password, clientType: 'MOBILE' }).expect(200);
+    return apiClient(app, login.body.accessToken);
+  }
+
+  /** A new customer with an open paper account. */
+  async function newTrader() {
+    const user = await newCustomer(app);
+    const api = apiClient(app, user.accessToken);
+    const opened = await api.post('/api/v1/accounts', {}).expect(201);
+    return { ...user, accountId: opened.body.accountId, runId: opened.body.activeRun.paperRunId };
+  }
+
+  const jobsFor = (accountId, repositories = {}) =>
+    createWorkerJobs({ config, db, clock, logger, onlyAccountId: accountId, repositories }).filter((job) => job.name !== 'outbox_dispatcher');
+  const tick = (jobs) => runJobsOnce(jobs, logger);
+
+  const orderBody = (trader, body) => ({ accountId: trader.accountId, paperRunId: trader.runId, orderType: 'LIMIT', timeInForce: 'DAY', ...body });
+  const getOrder = async (trader, id) => (await (await as(trader)).get(`/api/v1/orders/${id}`).expect(200)).body;
+  const cashOf = async (trader) => (await (await as(trader)).get(`/api/v1/accounts/${trader.accountId}/cash`).expect(200)).body;
+  const eventTypes = (order) => order.events.map((e) => e.eventType);
+
+  async function loadDay(connection, sessionDate) {
+    const s = await connection.execute(
+      `SELECT session_id FROM bns_trading_session WHERE venue_id = 1 AND session_date = TO_DATE(:sessionDate, 'YYYY-MM-DD')`,
+      { sessionDate },
+    );
+    const sessionId = Number(s.rows[0].SESSION_ID);
+    const p = await connection.execute(
+      `SELECT phase_code, TO_CHAR(starts_at, 'YYYY-MM-DD"T"HH24:MI:SS"Z"') AS starts_at FROM bns_session_phase WHERE session_id = :sessionId ORDER BY sequence_no`,
+      { sessionId },
+    );
+    return { sessionId, sessionDate, phases: p.rows.map((r) => ({ phaseCode: r.PHASE_CODE, startsAt: r.STARTS_AT })) };
+  }
+
+  beforeAll(async () => {
+    ({ app, db, close, config, logger } = await createOracleTestApp({
+      envOverrides: { MARKET_DATASET_ID: DATASET, LOGIN_RATE_LIMIT_PER_15_MIN: '1000' },
+      clock,
+    }));
+    ({ day, nextDay, lastDayWithoutSettlement } = await db.withConnection(async (connection) => {
+      const days = await connection.execute(
+        `SELECT TO_CHAR(session_date, 'YYYY-MM-DD') AS d FROM bns_trading_session
+          WHERE venue_id = 1 AND opens_at IS NOT NULL AND session_date BETWEEN DATE '2027-12-01' AND DATE '2027-12-17'
+          ORDER BY session_date`,
+      );
+      const chosen = days.rows[Math.floor(Math.random() * (days.rows.length - 1))].D;
+      const following = days.rows[days.rows.findIndex((r) => r.D === chosen) + 1].D;
+      // The last trading day: the calendar ends there, so its T+2 settlement day does not exist.
+      const last = await connection.execute(
+        `SELECT TO_CHAR(MAX(session_date), 'YYYY-MM-DD') AS d FROM bns_trading_session WHERE venue_id = 1 AND opens_at IS NOT NULL`,
+      );
+      return { day: await loadDay(connection, chosen), nextDay: await loadDay(connection, following), lastDayWithoutSettlement: await loadDay(connection, last.rows[0].D) };
+    }));
+    // A fee schedule with a minimum and a cap, used only by the TRADE-12 test order.
+    await sqlCommit(
+      `INSERT INTO bns_fee_schedule (name, version, currency, rules, effective_from)
+       SELECT :name, 1, 'IDR', :rules, TIMESTAMP '2025-01-01 00:00:00' FROM dual
+        WHERE NOT EXISTS (SELECT 1 FROM bns_fee_schedule WHERE name = :name AND version = 1)`,
+      {
+        name: MIN_FEE_SCHEDULE,
+        rules: JSON.stringify({
+          buy: { BROKER: { rate: 0.0012, min: 100000 }, EXCHANGE: { rate: 0.0003, max: 1 } },
+          sell: { BROKER: { rate: 0.0012, min: 100000 }, EXCHANGE: { rate: 0.0003, max: 1 }, TAX: 0.001 },
+          rounding: 'HALF_UP_2',
+        }),
+      },
+    );
+    await at(phaseStart(day, 'PRE_OPENING'));
+    await tick(jobsFor(-1)); // the feed opens the day: reference prices and daily limits
+  });
+
+  afterAll(async () => {
+    await close?.();
+  });
+
+  // ───────── before the open ─────────
+
+  test('a buy and a withdrawal at the same moment cannot spend the same cash (TRADE-01)', async () => {
+    const trader = await newTrader();
+    const api = await as(trader);
+    const bar = await limitsFor(BNSA, day.sessionId);
+    // Each request needs about 60% of the 100,000,000.00 starting cash, so only one can fit.
+    const quantity = Number((6_000_000_000n / bar.lowerMinor / 100n) * 100n);
+    const [buy, withdraw] = await Promise.all([
+      api.post('/api/v1/orders', orderBody(trader, { instrumentId: BNSA, side: 'BUY', quantity, limitPrice: money(bar.lowerMinor) })),
+      api.post(`/api/v1/accounts/${trader.accountId}/transfers`, { paperRunId: trader.runId, direction: 'WITHDRAW', amount: '60000000.00' }),
+    ]);
+    expect([buy.status, withdraw.status].sort()).toEqual([201, 409]);
+    const loser = buy.status === 409 ? buy : withdraw;
+    expect(['INSUFFICIENT_BUYING_POWER', 'INSUFFICIENT_FUNDS']).toContain(loser.body.error.code);
+    const cash = await cashOf(trader);
+    expect(Number(cash.buyingPower)).toBeGreaterThanOrEqual(0);
+    if (buy.status === 201) await api.post(`/api/v1/orders/${buy.body.orderId}/cancel`, {}).expect(200);
+  });
+
+  test('a posted journal cannot be changed; a linked reversal undoes it (LEDGER-02)', async () => {
+    const trader = await newTrader();
+    const [seed] = await sql(`SELECT journal_id FROM bns_ledger_journal WHERE paper_run_id = :runId AND event_type = 'SEED'`, { runId: trader.runId });
+    const journalId = Number(seed.JOURNAL_ID);
+    const errorNumber = (promise) => promise.then(() => null, (error) => error.errorNum);
+
+    expect(await errorNumber(sqlCommit(`UPDATE bns_ledger_journal SET effective_at = effective_at + INTERVAL '1' DAY WHERE journal_id = :journalId`, { journalId }))).toBe(20101);
+    expect(await errorNumber(sqlCommit('DELETE FROM bns_ledger_journal WHERE journal_id = :journalId', { journalId }))).toBe(20101);
+    expect(await errorNumber(sqlCommit('UPDATE bns_ledger_entry SET amount = amount + 1 WHERE journal_id = :journalId', { journalId }))).toBe(20103);
+    expect(await errorNumber(sqlCommit('DELETE FROM bns_ledger_entry WHERE journal_id = :journalId', { journalId }))).toBe(20103);
+
+    // An unbalanced journal can be written as DRAFT but never posted (ORA-20102).
+    const unbalanced = db.withTransaction(async (c) => {
+      const j = await c.execute(
+        `INSERT INTO bns_ledger_journal (paper_run_id, event_key, event_type, status, effective_at)
+         VALUES (:runId, 'test:unbalanced', 'TRANSFER', 'DRAFT', SYS_EXTRACT_UTC(SYSTIMESTAMP)) RETURNING journal_id INTO :id`,
+        { runId: trader.runId, id: returningId() },
+      );
+      const id = j.outBinds.id[0];
+      await c.execute(
+        `INSERT INTO bns_ledger_entry (journal_id, ledger_account_id, line_no, side, amount)
+         SELECT :id, ledger_account_id, 1, 'DEBIT', 10 FROM bns_ledger_account WHERE paper_run_id = :runId AND code = 'SETTLED_CASH'`,
+        { id, runId: trader.runId },
+      );
+      await c.execute(`UPDATE bns_ledger_journal SET status = 'POSTED', posted_at = SYS_EXTRACT_UTC(SYSTIMESTAMP) WHERE journal_id = :id`, { id });
+    });
+    expect(await errorNumber(unbalanced)).toBe(20102);
+
+    // The correction: a REVERSAL journal with swapped sides, linked to the original.
+    const before = await sql('SELECT side, amount FROM bns_ledger_entry WHERE journal_id = :journalId ORDER BY line_no', { journalId });
+    const reversalId = await db.withTransaction((c) => ledgerRepository.reverseJournal(c, { journalId, effectiveAt: toDbTimestamp(clock.now()) }));
+    const [reversal] = await sql('SELECT event_type, status, reversal_of_id FROM bns_ledger_journal WHERE journal_id = :reversalId', { reversalId });
+    expect(reversal).toEqual({ EVENT_TYPE: 'REVERSAL', STATUS: 'POSTED', REVERSAL_OF_ID: String(journalId) });
+    expect(await sql('SELECT side, amount FROM bns_ledger_entry WHERE journal_id = :journalId ORDER BY line_no', { journalId })).toEqual(before);
+    expect((await cashOf(trader)).settledCash).toBe('0.00');
+    // A journal can be reversed only once (unique event key "reversal:<id>").
+    expect(await errorNumber(db.withTransaction((c) => ledgerRepository.reverseJournal(c, { journalId, effectiveAt: toDbTimestamp(clock.now()) })))).toBe(1);
+    // A reversal is never reversed: post a new, correct journal instead.
+    await expect(db.withTransaction((c) => ledgerRepository.reverseJournal(c, { journalId: reversalId, effectiveAt: toDbTimestamp(clock.now()) }))).rejects.toThrow(`JOURNAL_IS_REVERSAL:${reversalId}`);
+  });
+
+  test('reset and account lock write audit records with the request id', async () => {
+    const trader = await newTrader();
+    const api = await as(trader);
+    const reset = await api.post(`/api/v1/accounts/${trader.accountId}/runs`, { currentPaperRunId: trader.runId }).expect(201);
+    const [audit] = await sql(
+      `SELECT actor_user_id, correlation_id, metadata_redacted FROM bns_audit_event WHERE action = 'PAPER_RUN_RESET' AND resource_key = :key`,
+      { key: String(trader.runId) },
+    );
+    expect(audit).toMatchObject({ ACTOR_USER_ID: String(trader.userId), CORRELATION_ID: reset.headers['x-request-id'] });
+    expect(JSON.parse(audit.METADATA_REDACTED)).toMatchObject({ previousPaperRunId: trader.runId, paperRunId: reset.body.paperRunId });
+
+    for (let attempt = 1; attempt <= config.auth.maxFailedLogins; attempt += 1) {
+      await request(app).post('/api/v1/auth/login').send({ username: trader.username, password: 'a-wrong-passphrase-123', clientType: 'MOBILE' }).expect(401);
+    }
+    const locks = await sql(`SELECT metadata_redacted FROM bns_audit_event WHERE action = 'ACCOUNT_LOCKED' AND resource_key = :key`, { key: String(trader.userId) });
+    expect(locks).toHaveLength(1);
+    expect(JSON.parse(locks[0].METADATA_REDACTED)).toMatchObject({ reason: 'TOO_MANY_FAILED_LOGINS' });
+    expect(locks[0].METADATA_REDACTED).not.toContain('a-wrong-passphrase');
+  });
+
+  // ───────── during session 1 ─────────
+
+  test('cancel and fill at the same moment: one wins, the books stay right (TRADE-07)', async () => {
+    await at(addSeconds(new Date(phaseStart(day, 'SESSION_1')), 1).toISOString());
+    const trader = await newTrader();
+    const jobs = jobsFor(trader.accountId);
+    const bar = await limitsFor(BNSA, day.sessionId);
+    const outcomes = [];
+    for (let round = 0; round < 3; round += 1) {
+      await later(6); // a new quote interval
+      const api = await as(trader);
+      const placed = await api.post('/api/v1/orders', orderBody(trader, { instrumentId: BNSA, side: 'BUY', quantity: 100, limitPrice: money(bar.upperMinor) })).expect(201);
+      // The tick acknowledges and fills; the cancel runs in another transaction at the same time.
+      const [, cancel] = await Promise.all([tick(jobs), api.post(`/api/v1/orders/${placed.body.orderId}/cancel`, {})]);
+      const order = await getOrder(trader, placed.body.orderId);
+      outcomes.push(order.status);
+      expect(order.reservation.status).toBe('RELEASED');
+      if (order.status === 'FILLED') {
+        expect(cancel.status).toBe(409);
+        expect(order.fills).toHaveLength(1);
+        expect(eventTypes(order).filter((t) => t === 'CANCEL_REJECTED')).toHaveLength(1);
+      } else {
+        expect(order.status).toBe('CANCELED');
+        expect(cancel.status).toBe(200);
+        expect(order.fills).toHaveLength(0);
+        expect(eventTypes(order)).not.toContain('FILL');
+      }
+    }
+    expect(outcomes.every((s) => ['FILLED', 'CANCELED'].includes(s))).toBe(true);
+    expect(Number((await cashOf(trader)).buyingPower)).toBeGreaterThanOrEqual(0);
+  });
+
+  test('an error after the fill row is written rolls the whole fill back (TRADE-14)', async () => {
+    const trader = await newTrader();
+    const bar = await limitsFor(BNSA, day.sessionId);
+    await later(6);
+    const placed = await (await as(trader)).post('/api/v1/orders', orderBody(trader, { instrumentId: BNSA, side: 'BUY', quantity: 100, limitPrice: money(bar.upperMinor) })).expect(201);
+    const orderId = placed.body.orderId;
+    // The outbox write is the last step of a fill. Make it fail on purpose.
+    const brokenOutbox = {
+      ...outboxRepository,
+      addEvent: async (connection, event) => {
+        if (event.eventType.startsWith('order.') && event.eventType.includes('fill')) throw new Error('TEST_OUTBOX_DOWN');
+        return outboxRepository.addEvent(connection, event);
+      },
+    };
+    const snapshot = () =>
+      sql(
+        `SELECT (SELECT COUNT(*) FROM bns_execution_fill WHERE order_id = :orderId) AS fills,
+                (SELECT COUNT(*) FROM bns_ledger_journal WHERE paper_run_id = :runId AND event_type = 'TRADE') AS journals,
+                (SELECT COUNT(*) FROM bns_position WHERE paper_run_id = :runId) AS positions,
+                (SELECT reserved_cash FROM bns_order_reservation WHERE order_id = :orderId) AS hold,
+                (SELECT COUNT(*) FROM bns_order_event WHERE order_id = :orderId AND event_type IN ('FILL', 'PARTIAL_FILL')) AS fill_events
+           FROM dual`,
+        { orderId, runId: trader.runId },
+      );
+    const results = await tick(jobsFor(trader.accountId, { outbox: brokenOutbox }));
+    expect(results.matching).toMatchObject({ fills: 0, failed: 1 });
+    expect(await snapshot()).toEqual([{ FILLS: '0', JOURNALS: '0', POSITIONS: '0', HOLD: expect.any(String), FILL_EVENTS: '0' }]);
+    expect((await getOrder(trader, orderId)).status).toBe('WORKING');
+
+    // With a working outbox, the same order fills normally on the next quote.
+    await later(6);
+    expect((await tick(jobsFor(trader.accountId))).matching.fills).toBe(1);
+    expect((await getOrder(trader, orderId)).status).toBe('FILLED');
+  });
+
+  let unknownTrader;
+  let unknownLaterId;
+  test('an UNKNOWN order keeps its hold and is resolved from the fill records (TRADE-15)', async () => {
+    unknownTrader = await newTrader();
+    const jobs = jobsFor(unknownTrader.accountId);
+    const bar = await limitsFor(BNSA, day.sessionId);
+    const api = await as(unknownTrader);
+    const place = async () =>
+      (await api.post('/api/v1/orders', orderBody(unknownTrader, { instrumentId: BNSA, side: 'BUY', quantity: 100, limitPrice: money(bar.lowerMinor) })).expect(201)).body.orderId;
+    const firstId = await place();
+    unknownLaterId = await place();
+    await tick(jobs); // both acknowledged; the low price does not fill
+    const markUnknown = (orderId) =>
+      sqlCommit(
+        `UPDATE bns_trade_order SET status = 'UNKNOWN', version = version + 1, uncertain_since = SYS_EXTRACT_UTC(SYSTIMESTAMP),
+                last_confirmed_status = 'WORKING', uncertainty_reason_code = 'ACK_TIMEOUT'
+          WHERE order_id = :orderId AND status = 'WORKING'`,
+        { orderId },
+      );
+    await markUnknown(firstId);
+    await markUnknown(unknownLaterId);
+
+    const uncertain = await getOrder(unknownTrader, firstId);
+    expect(uncertain).toMatchObject({ status: 'UNKNOWN', reservation: { status: 'ACTIVE' } });
+    const cancel = await (await as(unknownTrader)).post(`/api/v1/orders/${firstId}/cancel`, {}).expect(409);
+    expect(cancel.body.error.code).toBe('ORDER_STATUS_UNCERTAIN');
+    expect((await cashOf(unknownTrader)).reservedForBuyOrders).not.toBe('0.00');
+
+    // The session is still open and there are no fills: the evidence says WORKING.
+    await later(6);
+    await tick(jobs);
+    const resolved = await getOrder(unknownTrader, firstId);
+    expect(resolved).toMatchObject({ status: 'WORKING', reservation: { status: 'ACTIVE' } });
+    expect(eventTypes(resolved)).toContain('STATUS_RECONCILED');
+    // The second order stays UNKNOWN until the session is over (checked after the close below).
+    await markUnknown(unknownLaterId);
+  });
+
+  test('fee minimum and cap apply per fill; cost plus the rest of the hold always fits (TRADE-12)', async () => {
+    const trader = await newTrader();
+    const jobs = jobsFor(trader.accountId);
+    const bar = await limitsFor(SURY, day.sessionId);
+    const quantity = Math.min(30000, Number((5_000_000_000n / bar.upperMinor / 100n) * 100n));
+    const api = await as(trader);
+    const placed = await api.post('/api/v1/orders', orderBody(trader, { instrumentId: SURY, side: 'BUY', quantity, limitPrice: money(bar.upperMinor) })).expect(201);
+    const orderId = placed.body.orderId;
+    // Leave no free cash, then switch the order to the schedule with a large minimum fee.
+    const free = (await cashOf(trader)).buyingPower;
+    await api.post(`/api/v1/accounts/${trader.accountId}/transfers`, { paperRunId: trader.runId, direction: 'WITHDRAW', amount: free }).expect(201);
+    await sqlCommit(
+      `UPDATE bns_trade_order SET fee_schedule_id = (SELECT fee_schedule_id FROM bns_fee_schedule WHERE name = :name AND version = 1) WHERE order_id = :orderId`,
+      { name: MIN_FEE_SCHEDULE, orderId },
+    );
+
+    let blocked = 0;
+    for (let i = 0; i < 5; i += 1) {
+      await later(6);
+      const results = await tick(jobs);
+      blocked += results.matching.insufficientCash;
+      expect(Number((await cashOf(trader)).buyingPower)).toBeGreaterThanOrEqual(0);
+    }
+    const order = await getOrder(trader, orderId);
+    expect(order.status === 'FILLED' || blocked > 0 || order.fills.length > 0).toBe(true);
+    const charges = await sql(
+      `SELECT c.charge_code, c.amount, c.calculation_detail FROM bns_fill_charge c JOIN bns_execution_fill f ON f.fill_id = c.fill_id
+        WHERE f.order_id = :orderId ORDER BY c.fill_id, c.charge_code`,
+      { orderId },
+    );
+    for (const charge of charges) {
+      const detail = JSON.parse(charge.CALCULATION_DETAIL);
+      if (charge.CHARGE_CODE === 'BROKER') expect({ amount: charge.AMOUNT, applied: detail.applied }).toEqual({ amount: '100000', applied: 'MIN' });
+      if (charge.CHARGE_CODE === 'EXCHANGE') expect({ amount: charge.AMOUNT, applied: detail.applied }).toEqual({ amount: '1', applied: 'MAX' });
+    }
+    if (order.status !== 'FILLED') await (await as(trader)).post(`/api/v1/orders/${orderId}/cancel`, {}).expect(200);
+  });
+
+  test('pause, stale quotes and a full pool give controlled answers (OPS-01)', async () => {
+    const admin = await as({ username: 'sim.admin', password: demoPassword() });
+    const trader = await newTrader();
+    const jobs = jobsFor(trader.accountId);
+    const bar = await limitsFor(BNSA, day.sessionId);
+    const body = orderBody(trader, { instrumentId: BNSA, side: 'BUY', quantity: 100, limitPrice: money(bar.upperMinor) });
+
+    // 1. Pause new orders: placing is refused, cancelling still works.
+    await later(6);
+    const working = await (await as(trader)).post('/api/v1/orders', body).expect(201);
+    const paused = await admin.put('/api/v1/staff/ops/service-controls/ORDER_SUBMISSION', { action: 'DISABLE', reason: 'Test: incident drill' });
+    try {
+      expect(paused.status).toBe(200);
+      expect(paused.body).toMatchObject({ serviceCode: 'ORDER_SUBMISSION', enabled: false });
+      const refused = await (await as(trader)).post('/api/v1/orders', body).expect(503);
+      expect(refused.body.error.code).toBe('SERVICE_PAUSED');
+      await (await as(trader)).post(`/api/v1/orders/${working.body.orderId}/cancel`, {}).expect(200);
+    } finally {
+      await admin.put('/api/v1/staff/ops/service-controls/ORDER_SUBMISSION', { action: 'ENABLE', reason: 'Test: drill finished' }).expect(200);
+    }
+    const audits = await sql(
+      `SELECT correlation_id FROM bns_audit_event WHERE action = 'SERVICE_CONTROL_CHANGED' AND correlation_id = :id`,
+      { id: paused.headers['x-request-id'] },
+    );
+    expect(audits).toHaveLength(1);
+
+    // 2. Stop the quote feed: after 15 seconds no quote is fresh, so nothing fills.
+    const order = (await (await as(trader)).post('/api/v1/orders', body).expect(201)).body.orderId;
+    await admin.put('/api/v1/staff/ops/service-controls/MARKET_DATA', { action: 'DISABLE', reason: 'Test: feed outage' }).expect(200);
+    try {
+      await later(20);
+      const results = await tick(jobs);
+      expect(results.matching).toMatchObject({ fills: 0 });
+      expect(results.matching.noFreshQuote).toBeGreaterThanOrEqual(1);
+      expect((await getOrder(trader, order)).filledQuantity).toBe(0);
+    } finally {
+      await admin.put('/api/v1/staff/ops/service-controls/MARKET_DATA', { action: 'ENABLE', reason: 'Test: feed restored' }).expect(200);
+    }
+    await later(6);
+    expect((await tick(jobs)).matching.fills).toBe(1);
+
+    // 3. Every pooled connection busy: 503 DATABASE_BUSY with Retry-After, nothing else breaks.
+    const small = await createOracleTestApp({ envOverrides: { DB_POOL_MIN: '0', DB_POOL_MAX: '1', DB_QUEUE_TIMEOUT_MS: '300', LOGIN_RATE_LIMIT_PER_15_MIN: '1000' }, clock });
+    try {
+      const login = await request(small.app).post('/api/v1/auth/login').send({ username: trader.username, password: trader.password, clientType: 'MOBILE' }).expect(200);
+      let release;
+      const busy = small.db.withConnection(() => new Promise((resolve) => { release = resolve; }));
+      const res = await request(small.app).get('/api/v1/accounts').set('Authorization', `Bearer ${login.body.accessToken}`);
+      release();
+      await busy;
+      expect(res.status).toBe(503);
+      expect(res.body.error.code).toBe('DATABASE_BUSY');
+      expect(res.headers['retry-after']).toBe('2');
+      await request(small.app).get('/api/v1/accounts').set('Authorization', `Bearer ${login.body.accessToken}`).expect(200);
+    } finally {
+      await small.close();
+    }
+  });
+
+  // ───────── after the close ─────────
+
+  test('after the close, the evidence says EXPIRED and the hold is released (TRADE-15)', async () => {
+    await at(addSeconds(new Date(phaseStart(day, 'POST_TRADING')), 1).toISOString());
+    await tick(jobsFor(unknownTrader.accountId));
+    const order = await getOrder(unknownTrader, unknownLaterId);
+    expect(order).toMatchObject({ status: 'EXPIRED', reservation: { status: 'RELEASED' } });
+    expect(eventTypes(order)).toContain('STATUS_RECONCILED');
+  });
+
+  // ───────── the next trading day ─────────
+
+  test('a queued order whose instrument is suspended before the open is rejected and its hold released (TRADE-08)', async () => {
+    await at(addSeconds(new Date(phaseStart(nextDay, 'PRE_OPENING')), -3600).toISOString());
+    const trader = await newTrader();
+    // A price a little below the newest quote, on a whole Rp100 (a valid step at every price level).
+    const quote = await db.withConnection((c) => simulatorRepository.findLatestQuote(c, { instrumentId: TLNK, datasetId: Number(DATASET), now: toDbTimestamp(clock.now()) }));
+    const price = quote.lastMinor - (quote.lastMinor % 10000n) - 10000n;
+    const placed = await (await as(trader)).post('/api/v1/orders', orderBody(trader, { instrumentId: TLNK, side: 'BUY', quantity: 100, limitPrice: money(price) })).expect(201);
+    expect(placed.body.status).toBe('QUEUED');
+    const suspension = await db.withTransaction(async (c) => {
+      const r = await c.execute(
+        `INSERT INTO bns_instrument_suspension (instrument_id, starts_at, ends_at, scope, reason_code, source_reference, recorded_at)
+         VALUES (:instrumentId, TO_TIMESTAMP(:startsAt, 'YYYY-MM-DD"T"HH24:MI:SS.FF3"Z"'), TO_TIMESTAMP(:endsAt, 'YYYY-MM-DD"T"HH24:MI:SS.FF3"Z"'),
+                 'FULL', 'ANNOUNCEMENT', 'B3 test TRADE-08', SYS_EXTRACT_UTC(SYSTIMESTAMP))
+         RETURNING instrument_suspension_id INTO :id`,
+        { instrumentId: TLNK, startsAt: clock.now().toISOString(), endsAt: addSeconds(clock.now(), 86400).toISOString(), id: returningId() },
+      );
+      return r.outBinds.id[0];
+    });
+    try {
+      await at(addSeconds(new Date(phaseStart(nextDay, 'SESSION_1')), 1).toISOString());
+      await tick(jobsFor(trader.accountId));
+      const order = await getOrder(trader, placed.body.orderId);
+      expect(order).toMatchObject({ status: 'REJECTED', terminalReasonCode: 'INSTRUMENT_NOT_TRADABLE', reservation: { status: 'RELEASED' } });
+      expect((await cashOf(trader)).buyingPower).toBe('100000000.00');
+    } finally {
+      await sqlCommit('DELETE FROM bns_instrument_suspension WHERE instrument_suspension_id = :id', { id: suspension });
+    }
+  });
+
+  test('a fill whose settlement day is missing from the calendar waits visibly (TRADE-13)', async () => {
+    await later(6);
+    const trader = await newTrader();
+    const jobs = jobsFor(trader.accountId);
+    const bar = await limitsFor(BNSA, nextDay.sessionId);
+    const placed = await (await as(trader)).post('/api/v1/orders', orderBody(trader, { instrumentId: BNSA, side: 'BUY', quantity: 100, limitPrice: money(bar.upperMinor) })).expect(201);
+    // Remove every settlement day after this trading day for a moment (only in the test schema).
+    const removed = await sql(`SELECT session_id FROM bns_trading_session WHERE venue_id = 1 AND is_settlement_day = 1 AND session_date > TO_DATE(:d, 'YYYY-MM-DD')`, { d: nextDay.sessionDate });
+    const ids = removed.map((r) => Number(r.SESSION_ID));
+    const setFlag = (flag) => sqlCommit(`UPDATE bns_trading_session SET is_settlement_day = :flag WHERE session_id IN (${ids.join(',')})`, { flag });
+    await setFlag(0);
+    try {
+      await later(6);
+      const results = await tick(jobs);
+      expect(results.matching).toMatchObject({ fills: 0, calendarMissing: 1 });
+      expect((await getOrder(trader, placed.body.orderId)).filledQuantity).toBe(0);
+      const refused = await (await as(trader)).post('/api/v1/orders', orderBody(trader, { instrumentId: BNSA, side: 'BUY', quantity: 100, limitPrice: money(bar.upperMinor) })).expect(503);
+      expect(refused.body.error.code).toBe('SETTLEMENT_CALENDAR_MISSING');
+    } finally {
+      await setFlag(1);
+    }
+    // Calendar repaired: the same order fills and gets a real T+2 date.
+    await later(6);
+    expect((await tick(jobs)).matching.fills).toBe(1);
+  });
+
+  test('at the end of the calendar, new orders are refused instead of guessing T+2 (TRADE-13)', async () => {
+    await at(phaseStart(lastDayWithoutSettlement, 'PRE_OPENING'));
+    const trader = await newTrader();
+    const res = await (await as(trader)).post('/api/v1/orders', orderBody(trader, { instrumentId: BNSA, side: 'BUY', quantity: 100, limitPrice: '5400.00' })).expect(503);
+    expect(res.body.error.code).toBe('SETTLEMENT_CALENDAR_MISSING');
+  });
+
+  test('the validation view is clean after all of this (DATA-01)', async () => {
+    expect(await sql('SELECT aturan, kunci, detail FROM bns_cek_validasi')).toEqual([]);
+  });
+});

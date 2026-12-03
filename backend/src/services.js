@@ -14,6 +14,7 @@ import { createAccountsService } from './modules/accounts/accounts.service.js';
 import { ledgerRepository } from './modules/ledger/ledger.repository.js';
 import { marketRepository } from './modules/market/market.repository.js';
 import { createMarketService } from './modules/market/market.service.js';
+import { auditRepository } from './modules/ops/audit.repository.js';
 import { outboxRepository } from './modules/ops/outbox.repository.js';
 import { serviceControlsRepository } from './modules/ops/serviceControls.repository.js';
 import { createServiceControlsService } from './modules/ops/serviceControls.service.js';
@@ -32,6 +33,7 @@ export const oracleRepositories = Object.freeze({
   accounts: accountsRepository,
   ledger: ledgerRepository,
   market: marketRepository,
+  audit: auditRepository,
   outbox: outboxRepository,
   serviceControls: serviceControlsRepository,
   positions: positionsRepository,
@@ -58,7 +60,14 @@ export function createServices({ config, db, clock, logger, repositories = oracl
     accessTtlSeconds: config.auth.accessTokenTtlSeconds,
     clock,
   });
-  const serviceControls = createServiceControlsService({ db, repository: repos.serviceControls, clock, environment: config.bionsEnv });
+  const serviceControls = createServiceControlsService({
+    db,
+    repository: repos.serviceControls,
+    auditRepository: repos.audit,
+    clock,
+    environment: config.bionsEnv,
+    logger,
+  });
   const idempotency = createIdempotencyService({ db, repository: repos.idempotency, clock, logger });
 
   // Shared by the money services (accounts, transfers, trading).
@@ -67,6 +76,7 @@ export function createServices({ config, db, clock, logger, repositories = oracl
     accountsRepository: repos.accounts,
     ledgerRepository: repos.ledger,
     outboxRepository: repos.outbox,
+    auditRepository: repos.audit,
     idempotency,
     clock,
   };
@@ -76,7 +86,7 @@ export function createServices({ config, db, clock, logger, repositories = oracl
     tokens,
     serviceControls,
     idempotency,
-    auth: createAuthService({ db, repository: repos.auth, passwords, tokens, clock, authConfig: config.auth, logger }),
+    auth: createAuthService({ db, repository: repos.auth, auditRepository: repos.audit, passwords, tokens, clock, authConfig: config.auth, logger }),
     accounts: createAccountsService({ ...moneyDeps, repository: repos.accounts, marketConfig: config.market }),
     market: createMarketService({ db, repository: repos.market, clock, marketConfig: config.market }),
     transfers: createTransfersService({ ...moneyDeps, repository: repos.transfers, serviceControls }),
