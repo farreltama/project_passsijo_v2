@@ -468,6 +468,23 @@ describeOracle('Hard cases on Oracle (slices B3 and B4)', () => {
     expect(eventTypes(order)).toContain('STATUS_RECONCILED');
   });
 
+  test("after the close, the day's bars are final and readable through the API (slice B4)", async () => {
+    // The tick above (after the close) already finalized them; a second tick has nothing left to do.
+    expect((await tick(jobsFor(-1))).market_feed.finalizedBars).toBe(0);
+    const trader = await newTrader();
+    const bars = (await (await as(trader)).get(`/api/v1/instruments/${BNSA}/bars?from=${day.sessionDate}&to=${day.sessionDate}`).expect(200)).body;
+    expect(bars.data).toEqual([expect.objectContaining({ sessionDate: day.sessionDate, isFinal: true, revisionNo: 1 })]);
+    const bar = bars.data[0];
+    expect(Number(bar.low)).toBeLessThanOrEqual(Number(bar.close));
+    expect(Number(bar.close)).toBeLessThanOrEqual(Number(bar.high));
+    expect(bar.volume).toBeGreaterThan(0); // the fills of this test file traded BNSA today
+    const notFinal = await sql(
+      `SELECT COUNT(*) AS n FROM bns_market_daily_bar WHERE dataset_id = :ds AND session_id = :sessionId AND is_final = 0`,
+      { ds: Number(DATASET), sessionId: day.sessionId },
+    );
+    expect(notFinal).toEqual([{ N: '0' }]);
+  });
+
   // ───────── the next trading day ─────────
 
   test('a queued order whose instrument is suspended before the open is rejected and its hold released (TRADE-08)', async () => {

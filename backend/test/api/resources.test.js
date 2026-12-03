@@ -67,6 +67,33 @@ describe('market data', () => {
     expect(res.body).toMatchObject({ sessionDate: '2026-12-02', isTradingDay: true, currentPhase: 'SESSION_1' });
   });
 
+  test('daily bars: default is the last 30 days; ranges are checked', async () => {
+    const { app } = await buildTestApp(); // today is 2026-12-02 in Jakarta
+    const auth = await signIn(app, 'budi');
+    const res = await request(app).get('/api/v1/instruments/1/bars').set(auth).expect(200);
+    expect(res.body).toMatchObject({ symbol: 'BNSA', synthetic: true, from: '2026-11-03', to: '2026-12-02' });
+    expect(res.body.data.map((b) => [b.sessionDate, b.close, b.isFinal])).toEqual([['2026-12-01', '5025.00', true], ['2026-12-02', '5025.00', false]]);
+
+    const one = await request(app).get('/api/v1/instruments/1/bars?from=2026-12-01&to=2026-12-01').set(auth).expect(200);
+    expect(one.body.data).toHaveLength(1);
+    const backwards = await request(app).get('/api/v1/instruments/1/bars?from=2026-12-02&to=2026-12-01').set(auth).expect(400);
+    expect(backwards.body.error.details[0].issue).toBe('AFTER_TO');
+    const tooLong = await request(app).get('/api/v1/instruments/1/bars?from=2025-01-01&to=2026-12-01').set(auth).expect(400);
+    expect(tooLong.body.error.details[0].issue).toBe('RANGE_TOO_LONG');
+    await request(app).get('/api/v1/instruments/1/bars?from=12/01/2026').set(auth).expect(400);
+    expect((await request(app).get('/api/v1/instruments/77/bars').set(auth).expect(404)).body.error.code).toBe('INSTRUMENT_NOT_FOUND');
+  });
+
+  test('indices show their newest level and say when it is older than the stock prices', async () => {
+    const { app } = await buildTestApp();
+    const res = await request(app).get('/api/v1/market/indices').set(await signIn(app, 'budi')).expect(200);
+    expect(res.body).toMatchObject({ synthetic: true, newestMarketSessionDate: '2026-12-02' });
+    expect(res.body.data).toEqual([
+      expect.objectContaining({ code: 'SIMCOMP', close: '7231.8000', sessionDate: '2026-03-02', isStale: true }),
+      expect.objectContaining({ code: 'SIMNEW', close: null, isStale: true }),
+    ]);
+  });
+
   test('a day missing from the calendar is reported, not guessed', async () => {
     const { app, clock } = await buildTestApp();
     clock.advance(24 * 60 * 60 * 1000); // the fake calendar only has 2026-12-02

@@ -167,6 +167,24 @@ export const simulatorRepository = {
     );
   },
 
+  /**
+   * Marks the daily bars of every session that has closed as final (`is_final = 1`): their prices
+   * can no longer change. Catches up on older sessions too (for example after a weekend with the
+   * worker off). Returns how many bars changed.
+   */
+  async finalizeClosedBars(connection, { datasetId, now }) {
+    const result = await connection.execute(
+      `UPDATE bns_market_daily_bar b
+          SET b.is_final = 1
+        WHERE b.dataset_id = :datasetId
+          AND b.is_final = 0
+          AND EXISTS (SELECT 1 FROM bns_trading_session s
+                       WHERE s.session_id = b.session_id AND s.closes_at <= ${tsParam('now')})`,
+      { datasetId, now },
+    );
+    return result.rowsAffected ?? 0;
+  },
+
   /** Updates open / high / low / close of today's bar with a new last price. */
   async updateDailyBarPrice(connection, { dailyBarId, priceMinor }) {
     await connection.execute(

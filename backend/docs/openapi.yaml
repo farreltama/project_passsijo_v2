@@ -572,6 +572,93 @@ paths:
         '401': { $ref: '#/components/responses/Unauthorized' }
         '404': { description: INSTRUMENT_NOT_FOUND or QUOTE_NOT_FOUND }
 
+  /api/v1/instruments/{instrumentId}/bars:
+    get:
+      tags: [Market]
+      summary: Daily price bars between two dates
+      description: |
+        Jakarta calendar dates, both inclusive. Default: the 30 days up to today. At most 366 days
+        per request (400 RANGE_TOO_LONG); `from` after `to` gives 400 AFTER_TO. Only the newest
+        revision of each day is returned. `isFinal` is true once the day's session has closed;
+        today's bar keeps changing until then. Prices are null on a day without any price yet.
+      parameters:
+        - $ref: '#/components/parameters/InstrumentId'
+        - { name: from, in: query, schema: { type: string, format: date } }
+        - { name: to, in: query, schema: { type: string, format: date } }
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  instrumentId: { type: integer }
+                  symbol: { type: string }
+                  synthetic: { type: boolean }
+                  from: { type: string, format: date }
+                  to: { type: string, format: date }
+                  asOf: { type: string, format: date-time }
+                  data:
+                    type: array
+                    items:
+                      type: object
+                      properties:
+                        sessionDate: { type: string, format: date }
+                        open: { type: [string, 'null'] }
+                        high: { type: [string, 'null'] }
+                        low: { type: [string, 'null'] }
+                        close: { type: [string, 'null'] }
+                        previousClose: { type: [string, 'null'] }
+                        lowerLimit: { type: [string, 'null'] }
+                        upperLimit: { type: [string, 'null'] }
+                        volume: { type: integer }
+                        turnover: { $ref: '#/components/schemas/Money' }
+                        isFinal: { type: boolean }
+                        revisionNo: { type: integer }
+                        availableAt: { type: string, format: date-time }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '404': { description: INSTRUMENT_NOT_FOUND }
+
+  /api/v1/market/indices:
+    get:
+      tags: [Market]
+      summary: Newest level of each index
+      description: |
+        Levels have four decimals. Nothing calculates new index levels yet (there is no list of
+        member stocks), so `isStale` is true when a level is older than the newest day with stock
+        prices, or when an index has no level at all. Stale levels are shown as they are.
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  synthetic: { type: boolean }
+                  newestMarketSessionDate: { type: [string, 'null'], format: date }
+                  asOf: { type: string, format: date-time }
+                  data:
+                    type: array
+                    items:
+                      type: object
+                      properties:
+                        indexId: { type: integer }
+                        code: { type: string }
+                        name: { type: string }
+                        methodology: { type: string }
+                        sessionDate: { type: [string, 'null'], format: date }
+                        open: { type: [string, 'null'] }
+                        high: { type: [string, 'null'] }
+                        low: { type: [string, 'null'] }
+                        close: { type: [string, 'null'] }
+                        previousClose: { type: [string, 'null'] }
+                        availableAt: { type: [string, 'null'], format: date-time }
+                        isStale: { type: boolean }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+
   /api/v1/market/sessions/today:
     get:
       tags: [Market]
