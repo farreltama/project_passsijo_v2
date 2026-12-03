@@ -15,6 +15,8 @@ import { consentRepository } from './modules/consent/consent.repository.js';
 import { createConsentService } from './modules/consent/consent.service.js';
 import { notificationRepository } from './modules/notification/notification.repository.js';
 import { createNotificationService } from './modules/notification/notification.service.js';
+import { documentsRepository } from './modules/documents/documents.repository.js';
+import { createDocumentsService } from './modules/documents/documents.service.js';
 import { supportRepository } from './modules/support/support.repository.js';
 import { createSupportService } from './modules/support/support.service.js';
 import { accountsRepository } from './modules/accounts/accounts.repository.js';
@@ -39,6 +41,7 @@ import { tradingRepository } from './modules/trading/trading.repository.js';
 import { createTradingService } from './modules/trading/trading.service.js';
 import { transfersRepository } from './modules/transfers/transfers.repository.js';
 import { createTransfersService } from './modules/transfers/transfers.service.js';
+import { createFileStorage } from './shared/fileStorage.js';
 
 /** The Oracle repositories used in real runs. */
 export const oracleRepositories = Object.freeze({
@@ -46,6 +49,7 @@ export const oracleRepositories = Object.freeze({
   preferences: preferencesRepository,
   consent: consentRepository,
   notification: notificationRepository,
+  documents: documentsRepository,
   support: supportRepository,
   accounts: accountsRepository,
   ledger: ledgerRepository,
@@ -68,8 +72,9 @@ export const oracleRepositories = Object.freeze({
  * @param {object} deps.clock
  * @param {object} deps.logger
  * @param {object} [deps.repositories] defaults to the Oracle repositories
+ * @param {object} [deps.storage]      where generated documents are kept (default: FILE_STORAGE_DIR)
  */
-export function createServices({ config, db, clock, logger, repositories = oracleRepositories }) {
+export function createServices({ config, db, clock, logger, repositories = oracleRepositories, storage = createFileStorage({ root: config.storage.root }) }) {
   const repos = { ...oracleRepositories, ...repositories };
   const passwords = createPasswordService({ cost: config.auth.bcryptCost, minLength: config.auth.passwordMinLength });
   const tokens = createTokenService({
@@ -109,6 +114,7 @@ export function createServices({ config, db, clock, logger, repositories = oracl
     consent,
     preferences: createPreferencesService({ db, repository: repos.preferences, clock }),
     notifications: createNotificationService({ db, repository: repos.notification, consent, clock }),
+    documents: createDocumentsService({ db, repository: repos.documents, outboxRepository: repos.outbox, storage, clock, logger }),
     support: createSupportService({ db, repository: repos.support, outboxRepository: repos.outbox, auditRepository: repos.audit, clock }),
     auth: createAuthService({ db, repository: repos.auth, auditRepository: repos.audit, passwords, tokens, clock, authConfig: config.auth, logger }),
     accounts: createAccountsService({ ...moneyDeps, repository: repos.accounts, marketConfig: config.market, consent }),

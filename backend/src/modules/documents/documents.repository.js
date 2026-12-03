@@ -263,7 +263,11 @@ export const documentsRepository = {
     return { holder: row.USERNAME, accountLabel: row.LABEL, language: row.LANGUAGE_CODE };
   },
 
-  /** Everything a trade confirmation shows. Fills and fees are read up to the cutoff. */
+  /**
+   * Everything a trade confirmation shows. Fills and fees are read up to and including the cutoff:
+   * the confirmation is requested once the order is final, which can be the same moment as its last
+   * fill. (A statement's cutoff is the exclusive end of its month instead.)
+   */
   async confirmationData(connection, { orderId, cutoffAt }) {
     const order = await connection.execute(
       `SELECT o.order_id, o.account_id, o.paper_run_id, o.side, o.order_type, o.time_in_force, o.quantity, o.limit_price, o.status,
@@ -278,7 +282,7 @@ export const documentsRepository = {
       `SELECT f.fill_id, ${tsText('f.executed_at')} AS executed_at, f.quantity, f.price,
               (SELECT NVL(SUM(c.amount), 0) FROM bns_fill_charge c WHERE c.fill_id = f.fill_id) AS fee
          FROM bns_execution_fill f
-        WHERE f.order_id = :orderId AND f.executed_at < ${tsParam('cutoffAt')}
+        WHERE f.order_id = :orderId AND f.executed_at <= ${tsParam('cutoffAt')}
         ORDER BY f.executed_at, f.fill_id`,
       { orderId, cutoffAt },
     );
@@ -286,7 +290,7 @@ export const documentsRepository = {
       `SELECT c.charge_code, SUM(c.amount) AS total
          FROM bns_fill_charge c
          JOIN bns_execution_fill f ON f.fill_id = c.fill_id
-        WHERE f.order_id = :orderId AND f.executed_at < ${tsParam('cutoffAt')}
+        WHERE f.order_id = :orderId AND f.executed_at <= ${tsParam('cutoffAt')}
         GROUP BY c.charge_code
         ORDER BY CASE c.charge_code WHEN 'BROKER' THEN 1 WHEN 'EXCHANGE' THEN 2 WHEN 'TAX' THEN 3 ELSE 4 END`,
       { orderId, cutoffAt },

@@ -4,7 +4,6 @@
  * from the same data.
  */
 import { createHash } from 'node:crypto';
-import { inflateSync } from 'node:zlib';
 import { pdfText, renderConfirmation, renderStatement } from '../../src/modules/documents/documents.render.js';
 import {
   confirmationTotals,
@@ -15,26 +14,7 @@ import {
   statementPeriod,
   statementTotals,
 } from '../../src/modules/documents/documents.rules.js';
-
-/** The text of each page of a PDFKit file: inflate each content stream and join its TJ strings. */
-function pageTexts(pdf) {
-  const raw = pdf.toString('latin1');
-  const pages = [];
-  for (const match of raw.matchAll(/stream\r?\n([\s\S]*?)\r?\nendstream/g)) {
-    let content;
-    try {
-      content = inflateSync(Buffer.from(match[1], 'latin1')).toString('latin1');
-    } catch {
-      continue;
-    }
-    if (!/\bTJ\b/.test(content)) continue;
-    const lines = [...content.matchAll(/\[([^\]]*)\]\s*TJ/g)].map((op) =>
-      [...op[1].matchAll(/<([0-9a-fA-F]+)>/g)].map((hex) => Buffer.from(hex[1], 'hex').toString('latin1')).join(''),
-    );
-    pages.push(lines.join('\n'));
-  }
-  return pages;
-}
+import { pageTexts } from '../helpers/pdfText.js';
 
 const sen = (rupiah) => BigInt(Math.round(rupiah * 100));
 

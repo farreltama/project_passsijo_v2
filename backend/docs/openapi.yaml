@@ -32,6 +32,8 @@ tags:
   - name: Watchlists
   - name: Notifications
     description: In-app messages the worker creates from events (fills, expiry, settlement, account, support).
+  - name: Documents
+    description: Simulated trade confirmations and monthly statements (PDF), made by the worker.
   - name: Support
     description: Customer support cases. Staff routes need the SUPPORT or ADMIN role.
   - name: Transfers
@@ -67,6 +69,11 @@ components:
       schema: { type: integer, minimum: 1 }
     OrderId:
       name: orderId
+      in: path
+      required: true
+      schema: { type: integer, minimum: 1 }
+    DocumentId:
+      name: documentId
       in: path
       required: true
       schema: { type: integer, minimum: 1 }
@@ -402,13 +409,39 @@ components:
       type: object
       properties:
         notificationId: { type: integer }
-        type: { type: string, examples: [ORDER_FILLED], description: 'ORDER_FILLED, ORDER_EXPIRED, SETTLEMENT_COMPLETED, ACCOUNT_APPROVED, SUPPORT_REPLY, ...' }
+        type: { type: string, examples: [ORDER_FILLED], description: 'ORDER_FILLED, ORDER_EXPIRED, SETTLEMENT_COMPLETED, ACCOUNT_APPROVED, SUPPORT_REPLY, DOCUMENT_READY, ...' }
         category: { type: string, enum: [ACCOUNT, ORDER, CASH, COMMUNITY, RESEARCH, SECURITY, SUPPORT, MARKETING] }
         title: { type: string, description: In my language (preferences.languageCode) at the time it was created. }
         body: { type: string }
         deepLink: { type: [string, 'null'], examples: [/orders/1234] }
         readAt: { type: [string, 'null'], format: date-time }
         createdAt: { type: string, format: date-time }
+
+    Document:
+      type: object
+      description: A generated document. Every document is a simulation (`isSimulated` is always true).
+      properties:
+        documentId: { type: integer }
+        accountId: { type: integer }
+        paperRunId: { type: integer }
+        documentType: { type: string, enum: [TRADE_CONFIRMATION, MONTHLY_STATEMENT] }
+        orderId: { type: [integer, 'null'], description: For a TRADE_CONFIRMATION. }
+        period:
+          type: [object, 'null']
+          description: For a MONTHLY_STATEMENT (calendar month in Asia/Jakarta).
+          properties:
+            month: { type: string, examples: ['2026-11'] }
+            start: { type: string, format: date }
+            end: { type: string, format: date }
+        versionNo: { type: integer }
+        templateVersion: { type: string, examples: [SIM-DOC-1] }
+        dataCutoffAt: { type: string, format: date-time, description: The document shows data from before this moment only. }
+        status: { type: string, enum: [PENDING, GENERATED, FAILED] }
+        sha256: { type: [string, 'null'], description: SHA-256 of the PDF, once GENERATED. }
+        isSimulated: { type: boolean, const: true }
+        createdAt: { type: string, format: date-time }
+        generatedAt: { type: [string, 'null'], format: date-time }
+        downloadPath: { type: [string, 'null'], examples: [/api/v1/documents/7/download] }
 
     NotificationPreference:
       type: object
@@ -1680,3 +1713,96 @@ paths:
         '403': { $ref: '#/components/responses/Forbidden' }
         '404': { description: CASE_NOT_FOUND }
         '409': { description: CASE_NOT_ASSIGNED_TO_YOU }
+
+  /api/v1/accounts/{accountId}/documents:
+    get:
+      tags: [Documents]
+      summary: My trade confirmations and monthly statements (newest first)
+      parameters:
+        - $ref: '#/components/parameters/AccountId'
+        - { name: documentType, in: query, schema: { type: string, enum: [TRADE_CONFIRMATION, MONTHLY_STATEMENT] } }
+        - { name: paperRunId, in: query, description: Only the documents of this run. Default is every run., schema: { type: integer, minimum: 1 } }
+        - $ref: '#/components/parameters/Page'
+        - $ref: '#/components/parameters/PageSize'
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data: { type: array, items: { $ref: '#/components/schemas/Document' } }
+                  page: { type: integer }
+                  pageSize: { type: integer }
+                  total: { type: integer }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '404': { description: ACCOUNT_NOT_FOUND (also for another user's account) }
+
+  /api/v1/accounts/{accountId}/statements:
+    post:
+      tags: [Documents]
+      summary: Ask for the statement of a finished month
+      description: |
+        The month is a calendar month in Asia/Jakarta time; it can be asked for from 00:00 WIB on the
+        1st of the next month. The worker makes the PDF in the background, so a new statement is
+        PENDING at first: follow `Location` (or wait for the DOCUMENT_READY notification).
+        Asking again for the same run and month returns the existing statement with 200, so a retry
+        needs no Idempotency-Key.
+      parameters: [{ $ref: '#/components/parameters/AccountId' }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            example: { month: '2026-11' }
+            schema:
+              type: object
+              additionalProperties: false
+              required: [month]
+              properties:
+                month: { type: string, pattern: '^\d{4}-(0[1-9]|1[0-2])$', examples: ['2026-11'] }
+                paperRunId: { type: integer, minimum: 1, description: Default is the account's ACTIVE run. }
+      responses:
+        '200': { description: This statement already exists, content: { application/json: { schema: { $ref: '#/components/schemas/Document' } } } }
+        '202':
+          description: Queued; the worker makes it soon
+          headers:
+            Location: { description: The document (GET it to see its status)., schema: { type: string } }
+          content: { application/json: { schema: { $ref: '#/components/schemas/Document' } } }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '404': { description: ACCOUNT_NOT_FOUND or RUN_NOT_FOUND }
+        '409': { description: 'PERIOD_NOT_FINISHED (details.availableFrom) or PERIOD_OUTSIDE_RUN' }
+
+  /api/v1/documents/{documentId}:
+    get:
+      tags: [Documents]
+      summary: One of my documents
+      parameters: [{ $ref: '#/components/parameters/DocumentId' }]
+      responses:
+        '200': { description: OK, content: { application/json: { schema: { $ref: '#/components/schemas/Document' } } } }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '404': { description: DOCUMENT_NOT_FOUND (also for another user's document) }
+
+  /api/v1/documents/{documentId}/download:
+    get:
+      tags: [Documents]
+      summary: Download the PDF of one of my documents
+      description: |
+        Sent as an attachment and never cached (`Cache-Control: private, no-store`). Before sending,
+        the server checks that the stored file still has the SHA-256 saved for it; the same value is
+        in the `X-Document-SHA256` header. Every page says SIMULATED: these are not real securities
+        documents.
+      parameters: [{ $ref: '#/components/parameters/DocumentId' }]
+      responses:
+        '200':
+          description: The PDF
+          headers:
+            Content-Disposition: { schema: { type: string, examples: ['attachment; filename="BIONS-SIM-statement-2026-11-run12-v1.pdf"'] } }
+            X-Document-SHA256: { schema: { type: string } }
+          content: { application/pdf: { schema: { type: string, format: binary } } }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '404': { description: DOCUMENT_NOT_FOUND (also for another user's document) }
+        '409': { description: DOCUMENT_NOT_READY (status PENDING or FAILED) }
+        '503': { description: DOCUMENT_FILE_UNAVAILABLE (the file is missing or does not match its SHA-256) }
