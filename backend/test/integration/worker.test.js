@@ -13,6 +13,7 @@
  * the real time.
  * Acceptance cases: TRADE-03, 04, 05, 06, 08 (activation), 09 (expiry), 13 (weekend-safe due
  * date), JOB-01/03 (lease and fencing), JOB-02 (lost "done" update), LEDGER-01, DATA-01.
+ * Slice C1 adds: the loop's outbox events become in-app notifications, once each.
  */
 import { createFixedClock } from '../../src/shared/clock.js';
 import { outboxRepository } from '../../src/modules/ops/outbox.repository.js';
@@ -20,7 +21,7 @@ import { createOutboxDispatcherJob } from '../../src/modules/ops/outboxDispatche
 import { simulatorRepository } from '../../src/modules/simulator/simulator.repository.js';
 import { settlementDueAt } from '../../src/modules/simulator/simulator.rules.js';
 import { addSeconds, toDbTimestamp } from '../../src/shared/time.js';
-import { createWorkerJobs, runJobsOnce } from '../../src/workerJobs.js';
+import { createNotificationHandlers, createWorkerJobs, runJobsOnce } from '../../src/workerJobs.js';
 import request from 'supertest';
 import { apiClient, createOracleTestApp, describeOracle, newCustomer } from '../helpers/oracleTestApp.js';
 
@@ -247,6 +248,32 @@ describeOracle('Slice B2 worker on Oracle', () => {
       .expect(201);
     expect(all.body.status).toBe('COMPLETED');
     expect((await cash()).withdrawableCash).toBe('0.00');
+  });
+
+  test('the customer is told in the app about the account, fills, expiry and settlements (slice C1)', async () => {
+    // This test runs the jobs without the dispatcher, so the customer's events are still waiting.
+    // Hand each one to the same handlers the dispatcher uses, twice (delivery is "at least once").
+    const events = await db.withConnection((c) =>
+      c.execute(`SELECT event_type, dedupe_key, payload FROM bns_outbox_event WHERE JSON_VALUE(payload, '$.accountId') = :accountId ORDER BY outbox_event_id`, {
+        accountId: String(accountId),
+      }),
+    );
+    const handlers = createNotificationHandlers({ db, clock });
+    const deliverAll = async () => {
+      for (const row of events.rows) {
+        await handlers[row.EVENT_TYPE]?.({ eventType: row.EVENT_TYPE, dedupeKey: row.DEDUPE_KEY, payload: JSON.parse(row.PAYLOAD) });
+      }
+    };
+
+    await deliverAll();
+    const first = (await api.get('/api/v1/notifications?pageSize=100').expect(200)).body;
+    expect(new Set(first.data.map((n) => n.type))).toEqual(new Set(['ACCOUNT_APPROVED', 'ORDER_FILLED', 'ORDER_EXPIRED', 'SETTLEMENT_COMPLETED']));
+    expect(first.unreadCount).toBe(first.total);
+    expect(first.data.every((n) => /simulasi/i.test(`${n.title} ${n.body}`))).toBe(true);
+    expect(first.data.find((n) => n.type === 'ORDER_FILLED').deepLink).toMatch(/^\/orders\/\d+$/);
+
+    await deliverAll();
+    expect((await api.get('/api/v1/notifications?pageSize=100').expect(200)).body.total).toBe(first.total);
   });
 
   test('outbox: a claim whose lease ran out is taken over, and the old worker is fenced out (JOB-01, JOB-03)', async () => {

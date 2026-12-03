@@ -4,6 +4,7 @@
  *   - display preferences and consent / terms decisions (/me/preferences, /me/consents)
  *   - the terms gate: no paper account before the current terms are accepted
  *   - watchlists: ownership (AUTH-03), unique names and items, limits under concurrent requests
+ *   - in-app notifications: once per event (JOB-02 local effect), language, read state, switches
  *
  * Every test registers NEW customers, so earlier runs never change the expected results.
  * Run with: npm run test:integration (see oracleTestApp.js for the safety switch).
@@ -15,10 +16,11 @@ describeOracle('Slice C1 account experience on Oracle', () => {
   let app;
   let db;
   let close;
+  let services;
 
   beforeAll(async () => {
     // Many new customers sign up here; lift the per-IP sign-in limit (as hardening.test.js does).
-    ({ app, db, close } = await createOracleTestApp({ envOverrides: { LOGIN_RATE_LIMIT_PER_15_MIN: '1000' } }));
+    ({ app, db, close, services } = await createOracleTestApp({ envOverrides: { LOGIN_RATE_LIMIT_PER_15_MIN: '1000' } }));
   });
 
   afterAll(async () => {
@@ -189,6 +191,81 @@ describeOracle('Slice C1 account experience on Oracle', () => {
       const refused = results.filter((r) => r.status === 409);
       expect(refused).toHaveLength(3);
       expect(refused.every((r) => r.body.error.code === 'WATCHLIST_LIMIT_REACHED')).toBe(true);
+    });
+  });
+
+  describe('notifications', () => {
+    /** Opens an account and returns its account.opened outbox event, shaped like a claimed event. */
+    async function openAccountEvent(user) {
+      await acceptCurrentTerms(app, user.accessToken);
+      const opened = await user.api.post('/api/v1/accounts', { label: 'Latihan' }).expect(201);
+      const dedupeKey = `account.opened:${opened.body.accountId}`;
+      const row = await db.withConnection((c) => c.execute('SELECT event_type, payload FROM bns_outbox_event WHERE dedupe_key = :dedupeKey', { dedupeKey }));
+      return { accountId: opened.body.accountId, event: { eventType: row.rows[0].EVENT_TYPE, dedupeKey, payload: JSON.parse(row.rows[0].PAYLOAD) } };
+    }
+
+    test('an event becomes one notification in my language, even when delivered twice (JOB-02)', async () => {
+      const user = await customer();
+      await user.api.put('/api/v1/me/preferences', { languageCode: 'en' }).expect(200);
+      const { accountId, event } = await openAccountEvent(user);
+
+      expect(await services.notifications.notifyFromEvent(event)).toEqual({ notified: true });
+      expect(await services.notifications.notifyFromEvent(event)).toEqual({ notified: false, reason: 'DUPLICATE' });
+
+      const list = (await user.api.get('/api/v1/notifications').expect(200)).body;
+      expect(list).toEqual(expect.objectContaining({ total: 1, unreadCount: 1, page: 1 }));
+      expect(list.data[0]).toEqual(
+        expect.objectContaining({ type: 'ACCOUNT_APPROVED', category: 'ACCOUNT', title: 'Paper account ready', deepLink: `/accounts/${accountId}`, readAt: null }),
+      );
+      expect(list.data[0].body).toMatch(/simulated/);
+    });
+
+    test('read once keeps its time; read-all; unreadOnly; other users get 404', async () => {
+      const user = await customer();
+      const { event } = await openAccountEvent(user);
+      await services.notifications.notifyFromEvent(event);
+      const [item] = (await user.api.get('/api/v1/notifications').expect(200)).body.data;
+      expect(item.title).toBe('Akun simulasi siap'); // default language is Bahasa Indonesia
+
+      const read = await user.api.post(`/api/v1/notifications/${item.notificationId}/read`, {}).expect(200);
+      expect(read.body.readAt).toEqual(expect.any(String));
+      expect((await user.api.post(`/api/v1/notifications/${item.notificationId}/read`, {}).expect(200)).body.readAt).toBe(read.body.readAt);
+
+      const unread = (await user.api.get('/api/v1/notifications?unreadOnly=true').expect(200)).body;
+      expect(unread).toEqual(expect.objectContaining({ data: [], total: 0, unreadCount: 0 }));
+      expect((await user.api.post('/api/v1/notifications/read-all', {}).expect(200)).body).toEqual({ updated: 0 });
+
+      const other = await customer();
+      const res = await other.api.post(`/api/v1/notifications/${item.notificationId}/read`, {}).expect(404);
+      expect(res.body.error.code).toBe('NOTIFICATION_NOT_FOUND');
+      expect((await other.api.get('/api/v1/notifications').expect(200)).body.total).toBe(0);
+    });
+
+    test('switches: required notices stay on, marketing needs consent, optional ones can be turned off', async () => {
+      const { api } = await customer();
+      const rows = (await api.get('/api/v1/me/notification-preferences').expect(200)).body.data;
+      const row = (category, channel) => rows.find((r) => r.category === category && r.channel === channel);
+      expect(row('ORDER', 'IN_APP')).toEqual(expect.objectContaining({ enabled: true, locked: true, deliveryAvailable: true }));
+      expect(row('ORDER', 'PUSH')).toEqual(expect.objectContaining({ enabled: true, locked: false, deliveryAvailable: false }));
+      expect(row('MARKETING', 'EMAIL')).toEqual(expect.objectContaining({ enabled: false, requiresConsent: 'MARKETING_COMMUNICATIONS', consentGiven: false }));
+      expect(row('ORDER', 'EMAIL')).toBeUndefined();
+
+      const locked = await api.put('/api/v1/me/notification-preferences', { preferences: [{ category: 'ORDER', channel: 'IN_APP', enabled: false }] }).expect(409);
+      expect(locked.body.error.code).toBe('NOTIFICATION_REQUIRED');
+      const notOffered = await api.put('/api/v1/me/notification-preferences', { preferences: [{ category: 'ORDER', channel: 'EMAIL', enabled: true }] }).expect(400);
+      expect(notOffered.body.error.code).toBe('NOTIFICATION_CHANNEL_NOT_OFFERED');
+
+      const saved = await api
+        .put('/api/v1/me/notification-preferences', {
+          preferences: [
+            { category: 'RESEARCH', channel: 'IN_APP', enabled: false },
+            { category: 'MARKETING', channel: 'IN_APP', enabled: true },
+          ],
+        })
+        .expect(200);
+      const after = (category, channel) => saved.body.data.find((r) => r.category === category && r.channel === channel);
+      expect(after('RESEARCH', 'IN_APP').enabled).toBe(false);
+      expect(after('MARKETING', 'IN_APP')).toEqual(expect.objectContaining({ enabled: true, consentGiven: false }));
     });
   });
 });

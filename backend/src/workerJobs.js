@@ -6,11 +6,15 @@
  *   1. reconcile UNKNOWN orders   5. activate QUEUED orders (their session is open)
  *   2. expire ended DAY orders    6. acknowledge PENDING_ACK orders
  *   3. settle due trades          7. match WORKING orders against the quotes
- *   4. write new quotes           8. dispatch outbox events
+ *   4. write new quotes           8. dispatch outbox events (in-app notifications)
  * Settling before matching means shares and cash that settle this morning can already be used
  * by orders in the same tick.
  */
 import { accountsRepository } from './modules/accounts/accounts.repository.js';
+import { consentRepository } from './modules/consent/consent.repository.js';
+import { createConsentService } from './modules/consent/consent.service.js';
+import { notificationRepository } from './modules/notification/notification.repository.js';
+import { createNotificationService, NOTIFYING_EVENT_TYPES } from './modules/notification/notification.service.js';
 import { ledgerRepository } from './modules/ledger/ledger.repository.js';
 import { marketRepository } from './modules/market/market.repository.js';
 import { outboxRepository } from './modules/ops/outbox.repository.js';
@@ -52,6 +56,7 @@ export function createWorkerJobs({ config, db, clock, logger, onlyAccountId = nu
   };
   const serviceControls = createServiceControlsService({ db, repository: serviceControlsRepository, clock, environment: config.bionsEnv });
   const lifecycle = createOrderLifecycleJobs(shared);
+  const handlers = createNotificationHandlers({ db, clock, repositories });
 
   return [
     { name: 'reconcile_unknown', run: lifecycle.reconcileUnknown },
@@ -61,8 +66,19 @@ export function createWorkerJobs({ config, db, clock, logger, onlyAccountId = nu
     { name: 'activate_queued', run: lifecycle.activateQueued },
     { name: 'acknowledge', run: lifecycle.acknowledge },
     createMatchingJob(shared),
-    createOutboxDispatcherJob({ db, repository: outboxRepository, clock, logger, workerConfig: config.worker }),
+    createOutboxDispatcherJob({ db, repository: outboxRepository, clock, logger, workerConfig: config.worker, handlers }),
   ];
+}
+
+/**
+ * The outbox handlers: every event type that tells a customer something becomes an in-app
+ * notification (see notification.service.js). Exported so tests can deliver events the same way.
+ * @returns {Record<string, (event) => Promise<object>>} event type -> handler
+ */
+export function createNotificationHandlers({ db, clock, repositories = {} }) {
+  const consent = createConsentService({ db, repository: repositories.consent ?? consentRepository, clock });
+  const notifications = createNotificationService({ db, repository: repositories.notification ?? notificationRepository, consent, clock });
+  return Object.fromEntries(NOTIFYING_EVENT_TYPES.map((eventType) => [eventType, (event) => notifications.notifyFromEvent(event)]));
 }
 
 /** Runs every job once, in order. Used by the worker loop and by tests. Returns each job's result. */

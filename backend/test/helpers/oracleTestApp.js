@@ -53,7 +53,7 @@ export async function createOracleTestApp({ envOverrides = {}, clock = systemClo
   readiness.setReady(true);
   const services = createServices({ config, db, clock, logger });
   const app = createApp({ config, logger, db, readiness, services });
-  return { app, db, config, logger, close: () => db.close(0) };
+  return { app, db, config, logger, services, close: () => db.close(0) };
 }
 
 /** Small helpers for calling the API as one user. */

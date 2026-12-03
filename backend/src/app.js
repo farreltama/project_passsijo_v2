@@ -32,6 +32,7 @@ import { createAuthController } from './modules/identity/auth.controller.js';
 import { createAuthRouter } from './modules/identity/auth.routes.js';
 import { createPreferencesRouter } from './modules/identity/preferences.routes.js';
 import { createConsentRouter } from './modules/consent/consent.routes.js';
+import { createNotificationRouter } from './modules/notification/notification.routes.js';
 import { createMarketController } from './modules/market/market.controller.js';
 import { createMarketRouter } from './modules/market/market.routes.js';
 import { createWatchlistsRouter } from './modules/market/watchlists.routes.js';
@@ -83,6 +84,7 @@ export function createApp({ config, logger, db, readiness, services }) {
   api.use(createAuthRouter({ controller: createAuthController({ authService: services.auth, config }), authenticate, config }));
   api.use(createPreferencesRouter({ preferencesService: services.preferences, authenticate }));
   api.use(createConsentRouter({ consentService: services.consent, authenticate }));
+  api.use(createNotificationRouter({ notificationService: services.notifications, authenticate }));
   api.use(createAccountsRouter({ controller: createAccountsController({ accountsService: services.accounts }), authenticate }));
   api.use(createMarketRouter({ controller: createMarketController({ marketService: services.market }), authenticate }));
   api.use(createWatchlistsRouter({ watchlistsService: services.watchlists, authenticate }));
