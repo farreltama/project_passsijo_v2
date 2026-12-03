@@ -9,6 +9,7 @@
  * reads `process.env` directly. This keeps the code easy to test.
  */
 import { hostname } from 'node:os';
+import { resolve } from 'node:path';
 import { z } from 'zod';
 
 const ONE_DAY_SECONDS = 24 * 60 * 60;
@@ -68,6 +69,9 @@ const envSchema = z.object({
   OUTBOX_MAX_ATTEMPTS: int(1, 100, 10),
   // How often the worker runs the business data checks (bns_cek_validasi + the JS checks). 0 = off.
   DATA_CHECK_EVERY_MINUTES: int(0, 1440, 60),
+
+  // Private folder for generated documents (src/shared/fileStorage.js). Never served directly.
+  FILE_STORAGE_DIR: z.string().trim().min(1).default('var/files'),
 });
 
 /** Turns "a, b" into ["a", "b"] and drops empty items. */
@@ -173,6 +177,10 @@ export function loadConfig(env) {
       outboxLeaseSeconds: e.OUTBOX_LEASE_SECONDS,
       outboxMaxAttempts: e.OUTBOX_MAX_ATTEMPTS,
       dataCheckEveryMinutes: e.DATA_CHECK_EVERY_MINUTES,
+    }),
+    storage: Object.freeze({
+      // Relative paths are taken from the folder the process starts in (backend/).
+      root: resolve(e.FILE_STORAGE_DIR),
     }),
   });
 }

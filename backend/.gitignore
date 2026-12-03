@@ -5,6 +5,9 @@ node_modules/
 .env
 .env.test
 
+# Generated documents (FILE_STORAGE_DIR)
+var/
+
 # Test and tool output
 coverage/
 *.log
