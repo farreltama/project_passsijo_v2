@@ -166,6 +166,18 @@ def validate_seed():
                 if None in key: continue
                 if key in seen: errs.append(f'{table}: duplicate unique {u} {key}')
                 seen.add(key)
+    # D17: 02a-reference.sql must load on its own, so no reference row may point at a demo table.
+    reference = SD.REFERENCE_TABLES | {'trading_session'}
+    for name in SD.REFERENCE_TABLES - set(T): errs.append(f'REFERENCE_TABLES: unknown table {name}')
+    for table, cols, rows in SD.LATE:
+        if table in SD.REFERENCE_TABLES: errs.append(f'{table}: LATE rows are written to the demo file only')
+    for table, cols, rows in SD.SEED:
+        if table not in SD.REFERENCE_TABLES: continue
+        for c in T[table]['cols']:
+            if not c['fk'] or c['fk'] in reference or c['name'] not in cols: continue
+            for r in rows:
+                if r[cols.index(c['name'])] is not None:
+                    errs.append(f"{table}.{c['name']}: reference row {r[0]} points at demo table {c['fk']}")
     return errs
 
 CAL_DAYS = (SD.CAL_END - SD.CAL0).days + 1
@@ -236,10 +248,21 @@ CROSS JOIN (VALUES {vals}) AS p(phase_code, seq, mulai, selesai, jumat_mulai, ju
 WHERE s.venue_id = 1 AND s.opens_at IS NOT NULL
   AND NOT EXISTS (SELECT 1 FROM bns_session_phase x WHERE x.session_id = s.session_id);"""
 
-def seed(dialect):
+def seed(dialect, part=None):
+    """Seed INSERTs. part='reference' or 'demo' writes only that half (D17, see seed_v11.REFERENCE_TABLES); None writes both."""
+    wanted = lambda table: part is None or (table in SD.REFERENCE_TABLES) == (part == 'reference')
     L = []
-    if dialect == 'ora':
-        L += ['-- 02 Data contoh (Lab sesi 22) · BIONS ERD v1.1 · dibuat otomatis dari tools/seed_v11.py',
+    if dialect == 'ora' and part == 'reference':
+        L += ['-- 02a Data referensi · BIONS ERD v1.1 · dibuat otomatis dari tools/seed_v11.py (REFERENCE_TABLES)',
+              '-- Data yang dibutuhkan aplikasi untuk berjalan: peran, kalender bursa + fase sesi, saham dan aturannya,',
+              '-- data pasar simulasi (harga awal), kebijakan simulasi, jadwal biaya, kebijakan persetujuan, katalog.',
+              '-- TIDAK berisi pengguna, akun, order, atau postingan (panduan developer D17). Baris di sini tidak pernah',
+              '-- menunjuk tabel data demo (generator menolak bila ada), jadi file ini bisa dimuat sendiri lewat 00-run-reference.sql.',
+              '-- Pengguna staf pertama dibuat dengan `npm run staff:create` (backend), bukan dari file SQL.',
+              '-- Id eksplisit di bawah 1000 (identity mulai 1001). Waktu dalam UTC (WIB = UTC+7).', '']
+    if dialect == 'ora' and part == 'demo':
+        L += ['-- 02b Data contoh / demo (Lab sesi 22) · BIONS ERD v1.1 · dibuat otomatis dari tools/seed_v11.py',
+              '-- Hanya untuk DEV dan TEST: dimuat 00-run-all.sql SETELAH 02a-reference.sql; 00-run-reference.sql tidak memuatnya.',
               '-- Semua data simulasi: kode bertanda SIM, email example.com, password_hash NULL (password lokal diisi skrip seed backend dengan bcrypt).',
               '-- Id eksplisit di bawah 1000 (identity mulai 1001) supaya relasi mudah dibaca. Waktu dalam UTC (WIB = UTC+7).',
               '-- Cerita data:',
@@ -249,22 +272,22 @@ def seed(dialect):
               '--   Rina (user 2, akun 3): sudah top-up tetapi BELUM PERNAH ORDER -> data parent tanpa pasangan untuk laporan sesi 23.',
               '-- Integration (FUTURE): baris contoh sandbox saja; semua provider DISABLED, tidak ada koneksi nyata.', '']
     for table, cols, rows in SD.SEED:
+        if not wanted(table): continue
         if dialect == 'ora': L.append(f'-- {phys(table).upper()}')
-        if table == 'venue':
-            pass
         for r in rows:
             L.append(f"INSERT INTO {phys(table)} ({', '.join(cols)}) VALUES ({', '.join(lit(v) for v in r)});")
         if table == 'venue':
             L.append(''); L.append(calendar_sql(dialect)); L.append('')
         if table == 'session_phase':
             L.append(''); L.append(phases_sql(dialect)); L.append('')
-    L.append('')
-    L.append('-- Baris yang menunggu tabel lain (FK melingkar): keputusan banding moderasi setelah kasus banding dibuat')
-    for table, cols, rows in SD.LATE:
-        for r in rows:
-            L.append(f"INSERT INTO {phys(table)} ({', '.join(cols)}) VALUES ({', '.join(lit(v) for v in r)});")
-    L.append('-- Revisi aktif postingan (FK komposit community_post -> post_revision)')
-    for u in SD.UPDATES: L.append(u + ';')
+    if part != 'reference':  # LATE and UPDATES belong to demo tables (moderation, community posts)
+        L.append('')
+        L.append('-- Baris yang menunggu tabel lain (FK melingkar): keputusan banding moderasi setelah kasus banding dibuat')
+        for table, cols, rows in SD.LATE:
+            for r in rows:
+                L.append(f"INSERT INTO {phys(table)} ({', '.join(cols)}) VALUES ({', '.join(lit(v) for v in r)});")
+        L.append('-- Revisi aktif postingan (FK komposit community_post -> post_revision)')
+        for u in SD.UPDATES: L.append(u + ';')
     L.append('COMMIT;')
     return '\n'.join(L) + '\n'
 
@@ -650,7 +673,7 @@ def triggers_ora():
 -- jurnal pembalik (event_type 'REVERSAL', reversal_of_id menunjuk jurnal asal), lalu jurnal baru yang benar.
 -- Urutan menulis jurnal: INSERT jurnal berstatus DRAFT -> INSERT baris-barisnya -> UPDATE status menjadi POSTED.
 -- Saat berubah menjadi POSTED, trigger memeriksa jurnal punya minimal 2 baris dan debit = kredit.
--- Dijalankan 00-run-all.sql SETELAH 02-seed.sql (data contoh menulis jurnal POSTED langsung). 01-ddl.sql menghapusnya
+-- Dijalankan 00-run-all.sql SETELAH 02b-demo.sql (data contoh menulis jurnal POSTED langsung). 01-ddl.sql menghapusnya
 -- bersama tabelnya, jadi aman diulang. Kode error: -20101 jurnal POSTED diubah/dihapus, -20102 jurnal tidak seimbang,
 -- -20103 baris jurnal POSTED ditambah/diubah/dihapus.
 
@@ -702,22 +725,43 @@ END;
 SELECT trigger_name, status FROM user_triggers WHERE trigger_name LIKE 'BNS_TRG_%' ORDER BY trigger_name;
 """
 
+def row_counts():
+    return '\nUNION ALL '.join(f"SELECT '{phys(n).upper()}' AS tabel, COUNT(*) AS jumlah FROM {phys(n)}" for n in [t['name'] for t in S['tables']])
+
 def run_all():
-    counts = '\nUNION ALL '.join(f"SELECT '{phys(n).upper()}' AS tabel, COUNT(*) AS jumlah FROM {phys(n)}" for n in [t['name'] for t in S['tables']])
     return f"""-- 00 Bangun ulang database group dari nol · BIONS ERD v1.1 (awalan BNS_, {S['stats']['tables']} tabel)
 -- Buka file ini di VS Code, pasang koneksi PASSSIJO_DEV @ FREEPDB1, tekan F5 (Run Script).
 -- Harus aman dijalankan berkali-kali: 01-ddl.sql menghapus objek lama dulu.
 -- 03-test-invalid.sql dan 06-transaksi.sql tidak dipanggil di sini (sengaja memicu error); jalankan terpisah.
+-- Hanya untuk DEV dan TEST (memuat data demo). Tanpa data demo: 00-run-reference.sql.
 
 @@01-ddl.sql
-@@02-seed.sql
+@@02a-reference.sql
+@@02b-demo.sql
 @@04-test-data.sql
 @@05-laporan.sql
 @@07-index.sql
 @@08-trigger.sql
 
 -- Ringkasan jumlah baris tiap tabel BNS_ (urut domain ERD)
-{counts};
+{row_counts()};
+"""
+
+def run_reference():
+    return f"""-- 00 Bangun database TANPA data demo · BIONS ERD v1.1 (awalan BNS_, {S['stats']['tables']} tabel)
+-- Panduan developer D17: hanya data referensi (peran, kalender, saham, kebijakan, katalog). Tidak ada pengguna,
+-- akun, order, postingan, atau data uji 04. Pengguna staf pertama dibuat sesudahnya dengan `npm run staff:create`.
+-- Seperti 00-run-all.sql, file ini MENGHAPUS semua objek BNS_ lama dulu (01-ddl.sql), jadi semua data hilang.
+-- Dari backend: npm run db:build -- --yes --reference (DEV) atau npm run db:build:test -- --reference (TEST).
+
+@@01-ddl.sql
+@@02a-reference.sql
+@@05-laporan.sql
+@@07-index.sql
+@@08-trigger.sql
+
+-- Ringkasan jumlah baris tiap tabel BNS_ (urut domain ERD)
+{row_counts()};
 """
 
 if __name__ == '__main__':
@@ -725,7 +769,9 @@ if __name__ == '__main__':
     print('seed validation errors:', len(errs)); [print(' ', e) for e in errs[:60]]
     if errs: sys.exit(1)
     open(f'{OUT}/01-ddl.sql', 'w').write(ddl('ora'))
-    open(f'{OUT}/02-seed.sql', 'w').write(seed('ora'))
+    if os.path.exists(f'{OUT}/02-seed.sql'): os.remove(f'{OUT}/02-seed.sql')  # replaced by 02a + 02b (D17)
+    open(f'{OUT}/02a-reference.sql', 'w').write(seed('ora', 'reference'))
+    open(f'{OUT}/02b-demo.sql', 'w').write(seed('ora', 'demo'))
     open(f'{OUT}/03-test-invalid.sql', 'w').write(invalid_ora())
     open(f'{OUT}/04-test-data.sql', 'w').write(testdata('ora'))
     open(f'{OUT}/05-laporan.sql', 'w').write(views_ora())
@@ -733,6 +779,7 @@ if __name__ == '__main__':
     open(f'{OUT}/07-index.sql', 'w').write(index_ora())
     open(f'{OUT}/08-trigger.sql', 'w').write(triggers_ora())
     open(f'{OUT}/00-run-all.sql', 'w').write(run_all())
+    open(f'{OUT}/00-run-reference.sql', 'w').write(run_reference())
     # PostgreSQL twin
     open(f'{PGOUT}/01-ddl.sql', 'w').write(ddl('pg'))
     open(f'{PGOUT}/02-seed.sql', 'w').write(seed('pg'))

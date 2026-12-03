@@ -136,10 +136,10 @@ export const ledgerRepository = {
   },
 
   /**
-   * The numbers behind the cash view of a run, in sen.
-   * Call inside `withReadOnlySnapshot` (or under the run lock) so all parts match one moment.
+   * Net balance (posted debits minus posted credits, in sen) of every ledger account of a run,
+   * keyed by code. Accounts without posted lines are 0n. Only POSTED journals count.
    */
-  async readCashParts(connection, { paperRunId, cashAccountId }) {
+  async readRunBalances(connection, paperRunId) {
     const balances = await connection.execute(
       `SELECT la.code, SUM(CASE WHEN e.side = 'DEBIT' THEN e.amount ELSE -e.amount END) AS net
          FROM bns_ledger_entry e
@@ -149,7 +149,17 @@ export const ledgerRepository = {
         GROUP BY la.code`,
       { paperRunId },
     );
-    const net = Object.fromEntries(balances.rows.map((row) => [row.CODE, dbToMinor(row.NET)]));
+    const net = Object.fromEntries(RUN_LEDGER_ACCOUNTS.map(({ code }) => [code, 0n]));
+    for (const row of balances.rows) net[row.CODE] = dbToMinor(row.NET);
+    return net;
+  },
+
+  /**
+   * The numbers behind the cash view of a run, in sen.
+   * Call inside `withReadOnlySnapshot` (or under the run lock) so all parts match one moment.
+   */
+  async readCashParts(connection, { paperRunId, cashAccountId }) {
+    const net = await this.readRunBalances(connection, paperRunId);
 
     const reserved = await connection.execute(
       `SELECT NVL(SUM(r.reserved_cash), 0) AS total

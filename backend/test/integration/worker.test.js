@@ -12,10 +12,11 @@
  * order and settlement jobs to the test's own account (`onlyAccountId`). The outbox test uses
  * the real time.
  * Acceptance cases: TRADE-03, 04, 05, 06, 08 (activation), 09 (expiry), 13 (weekend-safe due
- * date), JOB-01/03 (lease and fencing), LEDGER-01, DATA-01.
+ * date), JOB-01/03 (lease and fencing), JOB-02 (lost "done" update), LEDGER-01, DATA-01.
  */
 import { createFixedClock } from '../../src/shared/clock.js';
 import { outboxRepository } from '../../src/modules/ops/outbox.repository.js';
+import { createOutboxDispatcherJob } from '../../src/modules/ops/outboxDispatcher.job.js';
 import { simulatorRepository } from '../../src/modules/simulator/simulator.repository.js';
 import { settlementDueAt } from '../../src/modules/simulator/simulator.rules.js';
 import { addSeconds, toDbTimestamp } from '../../src/shared/time.js';
@@ -271,6 +272,41 @@ describeOracle('Slice B2 worker on Oracle', () => {
     const staleWrite = await db.withTransaction((c) => outboxRepository.markPublished(c, { outboxEventId: mineA.outboxEventId, claimVersion: mineA.claimVersion, now: toDbTimestamp(new Date()) }));
     expect(staleWrite).toBe(false);
     expect(await publishAll(byB)).toContain(true);
+  });
+
+  test('outbox: delivery worked but the "done" update was lost; the local effect happens once (JOB-02)', async () => {
+    const realNow = new Date();
+    const dedupeKey = `test.delivery:${accountId}:${Date.now()}`;
+    const eventId = await db.withTransaction(async (c) => {
+      await outboxRepository.addEvent(c, { aggregateType: 'test', aggregateKey: accountId, eventType: 'test.delivery', dedupeKey, payload: { n: 1 }, availableAt: toDbTimestamp(addSeconds(realNow, -1)) });
+      const row = await c.execute('SELECT outbox_event_id FROM bns_outbox_event WHERE dedupe_key = :dedupeKey', { dedupeKey });
+      return Number(row.rows[0].OUTBOX_EVENT_ID);
+    });
+    // The handler does two things: a local effect keyed on the event's dedupe key (like inserting a
+    // notification row with a unique key), and a call to an outside service that ignores keys.
+    const localEffects = new Map();
+    const outsideCalls = [];
+    const handlers = {
+      'test.delivery': async (event) => {
+        if (!localEffects.has(event.dedupeKey)) localEffects.set(event.dedupeKey, event.payload);
+        outsideCalls.push(event.dedupeKey);
+      },
+    };
+    // Worker 1 handles the event, then "crashes" before its PUBLISHED update reaches the database.
+    const lostUpdate = { ...outboxRepository, markPublished: async (c, args) => (args.outboxEventId === eventId ? true : outboxRepository.markPublished(c, args)) };
+    const dispatcher = (repository, now) =>
+      createOutboxDispatcherJob({ db, repository, clock: createFixedClock(now.toISOString()), logger, handlers, workerConfig: { ...config.worker, batchSize: 500 } });
+
+    await dispatcher(lostUpdate, realNow).run();
+    const stuck = await db.withConnection((c) => c.execute('SELECT status, attempt_count FROM bns_outbox_event WHERE outbox_event_id = :eventId', { eventId }));
+    expect(stuck.rows[0]).toEqual({ STATUS: 'PROCESSING', ATTEMPT_COUNT: '1' });
+
+    // Worker 2 takes the event over once the lease has run out, and delivers it again.
+    await dispatcher(outboxRepository, addSeconds(realNow, config.worker.outboxLeaseSeconds + 1)).run();
+    const done = await db.withConnection((c) => c.execute('SELECT status, attempt_count FROM bns_outbox_event WHERE outbox_event_id = :eventId', { eventId }));
+    expect(done.rows[0]).toEqual({ STATUS: 'PUBLISHED', ATTEMPT_COUNT: '2' });
+    expect([...localEffects.keys()]).toEqual([dedupeKey]); // the local effect happened once
+    expect(outsideCalls).toEqual([dedupeKey, dedupeKey]); // the caveat: an outside service without keys sees it twice
   });
 
   test('every journal balances and the validation view is clean (LEDGER-01, DATA-01)', async () => {

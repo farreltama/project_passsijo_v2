@@ -7,6 +7,10 @@
  *   2. copy database_template/db into the container
  *   3. run 00-run-all.sql with SQL*Plus (NLS_LANG set, so text such as "—" is stored correctly)
  *
+ * Add `--reference` to run 00-run-reference.sql instead: only the reference data (roles, calendar,
+ * instruments, policies), no demo users or orders (developer guide D17). Then create the first
+ * operator with `npm run staff:create`.
+ *
  * Safety:
  * - Only for BIONS_ENV=DEV or TEST, never production. Rebuilding DELETES all data in the schema.
  * - For DEV you must add `--yes` (your own test orders are lost). The TEST schema is meant to be rebuilt.
@@ -40,26 +44,33 @@ function main() {
   }
   const container = process.env.ORACLE_CONTAINER || 'oracle-alp';
   const { user, password, connectString } = config.db;
+  const referenceOnly = process.argv.includes('--reference');
+  const runFile = referenceOnly ? '00-run-reference.sql' : '00-run-all.sql';
 
-  console.log(`Rebuilding schema ${user} in container ${container} ...`);
+  console.log(`Rebuilding schema ${user} in container ${container} with ${runFile} ...`);
   docker(['exec', '-u', 'root', container, 'rm', '-rf', IN_CONTAINER], { step: 'Remove the old SQL copy' });
   docker(['cp', SQL_DIR, `${container}:${IN_CONTAINER}`], { step: 'Copy the SQL files' });
   // The connect string is passed on stdin (CONNECT), not as an argument, so it never shows in a process list.
-  const script = `CONNECT ${user}/"${password}"@${connectString}\n@00-run-all.sql\nEXIT\n`;
+  const script = `CONNECT ${user}/"${password}"@${connectString}\n@${runFile}\nEXIT\n`;
   const output = docker(
     ['exec', '-i', '-w', IN_CONTAINER, '-e', 'NLS_LANG=AMERICAN_AMERICA.AL32UTF8', container, 'sqlplus', '-s', '/nolog'],
-    { input: script, step: 'Run 00-run-all.sql' },
+    { input: script, step: `Run ${runFile}` },
   );
   const lines = output.split('\n');
   const errors = lines.filter((line) => /\b(ORA|SP2)-\d+/.test(line));
   if (errors.length) {
     throw new Error(`The build printed ${errors.length} error line(s), first: ${errors[0].trim()}`);
   }
-  // 00-run-all.sql ends with one "BNS_<TABLE>   <rows>" line per table.
+  // Both run files end with one "BNS_<TABLE>   <rows>" line per table.
   const counts = lines.map((line) => line.match(/^(BNS_\w+)\s+(\d+)\s*$/)).filter(Boolean);
   const rows = counts.reduce((sum, match) => sum + Number(match[2]), 0);
   console.log(`Done: ${user} rebuilt without ORA-/SP2- errors: ${counts.length} tables, ${rows.toLocaleString('en-US')} rows.`);
-  console.log(config.bionsEnv === 'TEST' ? 'Next: npm run seed:test' : 'Next: npm run seed:dev');
+  if (referenceOnly) {
+    const npmScript = config.bionsEnv === 'TEST' ? 'staff:create:test' : 'staff:create';
+    console.log(`Reference data only, no users. Next: npm run ${npmScript} -- --username <name> --role ADMIN --reason "<why>"`);
+  } else {
+    console.log(config.bionsEnv === 'TEST' ? 'Next: npm run seed:test' : 'Next: npm run seed:dev');
+  }
 }
 
 try {

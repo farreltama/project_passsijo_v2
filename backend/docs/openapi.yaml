@@ -1,7 +1,7 @@
 openapi: 3.1.0
 info:
   title: BIONS API
-  version: 0.4.0
+  version: 0.5.0
   description: |
     Paper-trading API for BIONS. All money and prices are simulated.
 
@@ -572,6 +572,93 @@ paths:
         '401': { $ref: '#/components/responses/Unauthorized' }
         '404': { description: INSTRUMENT_NOT_FOUND or QUOTE_NOT_FOUND }
 
+  /api/v1/instruments/{instrumentId}/bars:
+    get:
+      tags: [Market]
+      summary: Daily price bars between two dates
+      description: |
+        Jakarta calendar dates, both inclusive. Default: the 30 days up to today. At most 366 days
+        per request (400 RANGE_TOO_LONG); `from` after `to` gives 400 AFTER_TO. Only the newest
+        revision of each day is returned. `isFinal` is true once the day's session has closed;
+        today's bar keeps changing until then. Prices are null on a day without any price yet.
+      parameters:
+        - $ref: '#/components/parameters/InstrumentId'
+        - { name: from, in: query, schema: { type: string, format: date } }
+        - { name: to, in: query, schema: { type: string, format: date } }
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  instrumentId: { type: integer }
+                  symbol: { type: string }
+                  synthetic: { type: boolean }
+                  from: { type: string, format: date }
+                  to: { type: string, format: date }
+                  asOf: { type: string, format: date-time }
+                  data:
+                    type: array
+                    items:
+                      type: object
+                      properties:
+                        sessionDate: { type: string, format: date }
+                        open: { type: [string, 'null'] }
+                        high: { type: [string, 'null'] }
+                        low: { type: [string, 'null'] }
+                        close: { type: [string, 'null'] }
+                        previousClose: { type: [string, 'null'] }
+                        lowerLimit: { type: [string, 'null'] }
+                        upperLimit: { type: [string, 'null'] }
+                        volume: { type: integer }
+                        turnover: { $ref: '#/components/schemas/Money' }
+                        isFinal: { type: boolean }
+                        revisionNo: { type: integer }
+                        availableAt: { type: string, format: date-time }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '404': { description: INSTRUMENT_NOT_FOUND }
+
+  /api/v1/market/indices:
+    get:
+      tags: [Market]
+      summary: Newest level of each index
+      description: |
+        Levels have four decimals. Nothing calculates new index levels yet (there is no list of
+        member stocks), so `isStale` is true when a level is older than the newest day with stock
+        prices, or when an index has no level at all. Stale levels are shown as they are.
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  synthetic: { type: boolean }
+                  newestMarketSessionDate: { type: [string, 'null'], format: date }
+                  asOf: { type: string, format: date-time }
+                  data:
+                    type: array
+                    items:
+                      type: object
+                      properties:
+                        indexId: { type: integer }
+                        code: { type: string }
+                        name: { type: string }
+                        methodology: { type: string }
+                        sessionDate: { type: [string, 'null'], format: date }
+                        open: { type: [string, 'null'] }
+                        high: { type: [string, 'null'] }
+                        low: { type: [string, 'null'] }
+                        close: { type: [string, 'null'] }
+                        previousClose: { type: [string, 'null'] }
+                        availableAt: { type: [string, 'null'], format: date-time }
+                        isStale: { type: boolean }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+
   /api/v1/market/sessions/today:
     get:
       tags: [Market]
@@ -596,6 +683,58 @@ paths:
                 properties:
                   environment: { type: string }
                   data: { type: array, items: { $ref: '#/components/schemas/ServiceControl' } }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+
+  /api/v1/staff/ops/status:
+    get:
+      tags: [Staff]
+      summary: Backlogs, data check and pool usage
+      description: |
+        Needs an active TRADING_OPS, SECURITY_OPS or ADMIN grant. Read-only; no customer data.
+        `attention` lists what needs a person now: OUTBOX_DEAD, OUTBOX_BACKLOG (waiting longer than
+        `attentionAfterSeconds`), OUTBOX_EXPIRED_CLAIMS, SETTLEMENT_OVERDUE, UNKNOWN_ORDERS,
+        DATA_VIOLATIONS (rows in bns_cek_validasi) and POOL_FULL. The worker's own liveness is on its
+        health port (`/health/ready`, default port 3101), not here.
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  environment: { type: string }
+                  asOf: { type: string, format: date-time }
+                  attention: { type: array, items: { type: string } }
+                  attentionAfterSeconds: { type: integer }
+                  outbox:
+                    type: object
+                    properties:
+                      due: { type: integer }
+                      oldestDueAt: { type: [string, 'null'], format: date-time }
+                      oldestDueAgeSeconds: { type: [integer, 'null'] }
+                      expiredClaims: { type: integer }
+                      dead: { type: integer }
+                  settlements:
+                    type: object
+                    properties:
+                      overdue: { type: integer }
+                      oldestDueAt: { type: [string, 'null'], format: date-time }
+                      oldestDueAgeSeconds: { type: [integer, 'null'] }
+                  unknownOrders:
+                    type: object
+                    properties:
+                      count: { type: integer }
+                      oldestSince: { type: [string, 'null'], format: date-time }
+                      oldestAgeSeconds: { type: [integer, 'null'] }
+                  market:
+                    type: object
+                    properties:
+                      newestQuoteAt: { type: [string, 'null'], format: date-time }
+                      newestQuoteAgeSeconds: { type: [integer, 'null'] }
+                  validation: { type: object, properties: { violations: { type: integer } } }
+                  databasePool: { type: object, properties: { open: { type: integer }, inUse: { type: integer }, max: { type: integer } } }
         '401': { $ref: '#/components/responses/Unauthorized' }
         '403': { $ref: '#/components/responses/Forbidden' }
 
@@ -755,6 +894,68 @@ paths:
                   accountId: { type: integer }
                   paperRunId: { type: integer }
                   data: { type: array, items: { $ref: '#/components/schemas/Position' } }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '404': { description: ACCOUNT_NOT_FOUND or PAPER_RUN_NOT_FOUND }
+
+  /api/v1/accounts/{accountId}/performance:
+    get:
+      tags: [Portfolio]
+      summary: Equity and profit/loss of a run
+      description: |
+        Read from one database snapshot (developer guide 9.9):
+        - `totalEquity = settledCash + unsettledSellReceivables - unsettledBuyPayables + marketValue`;
+          holds for open buy orders and pending withdrawals are NOT subtracted.
+        - `netContributions` = starting cash + top-ups - withdrawals; it is never profit.
+        - `netProfitLoss = totalEquity - netContributions = realizedProfitLoss + unrealizedProfitLoss`.
+        - Each holding is valued at the newest synthetic last price, with its time and a stale flag.
+          A holding without any price makes `valuationComplete` false and the value fields null
+          (never zero).
+        - `returnPercent` is always null until a method for money paid in and out is approved.
+      parameters: [{ $ref: '#/components/parameters/AccountId' }, { $ref: '#/components/parameters/PaperRunQuery' }]
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  accountId: { type: integer }
+                  paperRunId: { type: integer }
+                  currency: { type: string, const: IDR }
+                  asOf: { type: string, format: date-time }
+                  method: { type: string, examples: [VAL-1.0] }
+                  valuationComplete: { type: boolean }
+                  valuationStale: { type: boolean, description: At least one price is older than the simulator's maximum quote age. }
+                  missingPriceInstrumentIds: { type: array, items: { type: integer } }
+                  settledCash: { $ref: '#/components/schemas/Money' }
+                  unsettledSellReceivables: { $ref: '#/components/schemas/Money' }
+                  unsettledBuyPayables: { $ref: '#/components/schemas/Money' }
+                  marketValue: { type: [string, 'null'] }
+                  totalEquity: { type: [string, 'null'] }
+                  netContributions: { $ref: '#/components/schemas/Money' }
+                  netProfitLoss: { type: [string, 'null'] }
+                  realizedProfitLoss: { $ref: '#/components/schemas/Money' }
+                  unrealizedProfitLoss: { type: [string, 'null'] }
+                  carryingCost: { $ref: '#/components/schemas/Money' }
+                  returnPercent: { type: 'null' }
+                  holdings:
+                    type: array
+                    items:
+                      type: object
+                      properties:
+                        instrumentId: { type: integer }
+                        symbol: { type: string }
+                        totalQuantity: { type: integer }
+                        settledQuantity: { type: integer }
+                        price: { type: [string, 'null'] }
+                        priceAsOf: { type: [string, 'null'], format: date-time }
+                        isStale: { type: boolean }
+                        marketValue: { type: [string, 'null'] }
+                        carryingCost: { $ref: '#/components/schemas/Money' }
+                        unrealizedProfitLoss: { type: [string, 'null'] }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '404': { description: ACCOUNT_NOT_FOUND or PAPER_RUN_NOT_FOUND }
 
   /api/v1/orders:
     post:

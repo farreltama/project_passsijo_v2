@@ -310,9 +310,13 @@ export function createTradingService({
       });
     },
 
-    /** GET /orders?accountId=&paperRunId=&status= */
+    /**
+     * GET /orders?accountId=&paperRunId=&status=
+     * The count and the page are read in one snapshot, so `total` always matches the pages.
+     * Two queries per page, whatever the page size (filled quantity is summed inside the list query).
+     */
     async listOrders({ userId, accountId, paperRunId, status, page }) {
-      return db.withConnection(async (connection) => {
+      return db.withReadOnlySnapshot(async (connection) => {
         const run = await findOwnedRun(connection, accountsRepository, { userId, accountId, paperRunId });
         const filter = { accountId, paperRunId: run.paperRunId, status };
         const total = await repository.countOrders(connection, filter);

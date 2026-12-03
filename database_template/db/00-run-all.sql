@@ -2,9 +2,11 @@
 -- Buka file ini di VS Code, pasang koneksi PASSSIJO_DEV @ FREEPDB1, tekan F5 (Run Script).
 -- Harus aman dijalankan berkali-kali: 01-ddl.sql menghapus objek lama dulu.
 -- 03-test-invalid.sql dan 06-transaksi.sql tidak dipanggil di sini (sengaja memicu error); jalankan terpisah.
+-- Hanya untuk DEV dan TEST (memuat data demo). Tanpa data demo: 00-run-reference.sql.
 
 @@01-ddl.sql
-@@02-seed.sql
+@@02a-reference.sql
+@@02b-demo.sql
 @@04-test-data.sql
 @@05-laporan.sql
 @@07-index.sql

@@ -10,6 +10,8 @@
  *    with ask = last price and bid = one price step lower. The random draws come from stable ids
  *    (dataset, instrument, date, sequence), so the same day can be replayed.
  *
+ * 3. After a session closes, its bars are marked final (also for older sessions it missed).
+ *
  * Stops writing quotes while operations has switched MARKET_DATA off.
  * All users see the same prices: there is one market, not one per user.
  */
@@ -55,6 +57,9 @@ export function createMarketFeedJob({ db, repository, marketRepository, serviceC
     async run() {
       const now = clock.now();
       const nowText = toDbTimestamp(now);
+      // Bars of closed sessions become final, even on days without trading.
+      const finalizedBars = await db.withTransaction((connection) => repository.finalizeClosedBars(connection, { datasetId, now: nowText }));
+      if (finalizedBars > 0) logger.info({ event: 'daily_bars_finalized', count: finalizedBars });
       const setup = await db.withConnection(async (connection) => {
         const day = await loadMarketDay(connection, { marketRepository, venueId, now });
         if (!day || !dayHasStarted(day, now)) return null;
@@ -65,7 +70,7 @@ export function createMarketFeedJob({ db, repository, marketRepository, serviceC
           feedOn: await serviceControls.isEnabled(connection, 'MARKET_DATA'),
         };
       });
-      if (!setup?.policy) return { quotes: 0 };
+      if (!setup?.policy) return { quotes: 0, finalizedBars };
       const { day, policy, instruments, feedOn } = setup;
       const writeQuotes = feedOn && Boolean(day.phase?.allowsMatching);
 
@@ -109,7 +114,7 @@ export function createMarketFeedJob({ db, repository, marketRepository, serviceC
           logger.error({ event: 'market_feed_failed', symbol: instrument.symbol, code: error.code ?? error.message });
         }
       }
-      return { quotes };
+      return { quotes, finalizedBars };
     },
   };
 }

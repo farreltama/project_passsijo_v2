@@ -90,6 +90,90 @@ export const marketRepository = {
     };
   },
 
+  /**
+   * Daily bars of one instrument between two Jakarta dates (inclusive), oldest first. When a bar
+   * was revised, only its newest revision is returned. Prices are exact strings (null when the
+   * day has no trades yet).
+   */
+  async listDailyBars(connection, { instrumentId, datasetId, from, to }) {
+    const result = await connection.execute(
+      `SELECT TO_CHAR(s.session_date, 'YYYY-MM-DD') AS session_date, b.open_price, b.high_price, b.low_price, b.close_price,
+              b.previous_close, b.volume, b.turnover, b.lower_limit, b.upper_limit, b.is_final, b.revision_no,
+              ${tsText('b.available_at')} AS available_at
+         FROM bns_market_daily_bar b
+         JOIN bns_trading_session s ON s.session_id = b.session_id
+        WHERE b.instrument_id = :instrumentId AND b.dataset_id = :datasetId
+          AND s.session_date BETWEEN TO_DATE(:fromDate, 'YYYY-MM-DD') AND TO_DATE(:toDate, 'YYYY-MM-DD')
+          AND b.revision_no = (SELECT MAX(b2.revision_no) FROM bns_market_daily_bar b2
+                                WHERE b2.instrument_id = b.instrument_id AND b2.dataset_id = b.dataset_id AND b2.session_id = b.session_id)
+        ORDER BY s.session_date`,
+      { instrumentId, datasetId, fromDate: from, toDate: to },
+    );
+    const price = (value) => (value === null ? null : normalizeDecimal(value));
+    return result.rows.map((row) => ({
+      sessionDate: row.SESSION_DATE,
+      open: price(row.OPEN_PRICE),
+      high: price(row.HIGH_PRICE),
+      low: price(row.LOW_PRICE),
+      close: price(row.CLOSE_PRICE),
+      previousClose: price(row.PREVIOUS_CLOSE),
+      lowerLimit: price(row.LOWER_LIMIT),
+      upperLimit: price(row.UPPER_LIMIT),
+      volume: row.VOLUME === null ? 0 : toCount(row.VOLUME),
+      turnover: price(row.TURNOVER) ?? '0.00',
+      isFinal: toBoolean(row.IS_FINAL),
+      revisionNo: toCount(row.REVISION_NO),
+      availableAt: row.AVAILABLE_AT,
+    }));
+  },
+
+  /**
+   * Every index with its newest daily level in the dataset (null levels when it has none), plus
+   * the newest session date that has an instrument bar, so the caller can tell a stale index.
+   */
+  async listIndexLevels(connection, { datasetId }) {
+    const result = await connection.execute(
+      `SELECT x.index_id, x.code, x.name, x.methodology_reference,
+              TO_CHAR(s.session_date, 'YYYY-MM-DD') AS session_date, b.open_level, b.high_level, b.low_level,
+              b.close_level, b.previous_close, ${tsText('b.available_at')} AS available_at
+         FROM bns_market_index x
+         LEFT JOIN bns_index_daily_bar b
+           ON b.index_id = x.index_id AND b.dataset_id = :datasetId
+          AND (b.session_id, b.revision_no) = (
+                SELECT b2.session_id, b2.revision_no FROM bns_index_daily_bar b2
+                  JOIN bns_trading_session s2 ON s2.session_id = b2.session_id
+                 WHERE b2.index_id = x.index_id AND b2.dataset_id = :datasetId
+                 ORDER BY s2.session_date DESC, b2.revision_no DESC
+                 FETCH FIRST 1 ROWS ONLY)
+         LEFT JOIN bns_trading_session s ON s.session_id = b.session_id
+        ORDER BY x.code`,
+      { datasetId },
+    );
+    const newest = await connection.execute(
+      `SELECT TO_CHAR(MAX(s.session_date), 'YYYY-MM-DD') AS session_date
+         FROM bns_market_daily_bar b JOIN bns_trading_session s ON s.session_id = b.session_id
+        WHERE b.dataset_id = :datasetId`,
+      { datasetId },
+    );
+    const level = (value) => (value === null ? null : normalizeDecimal(value, 4));
+    return {
+      newestMarketSessionDate: newest.rows[0].SESSION_DATE,
+      indices: result.rows.map((row) => ({
+        indexId: toId(row.INDEX_ID),
+        code: row.CODE,
+        name: row.NAME,
+        methodology: row.METHODOLOGY_REFERENCE,
+        sessionDate: row.SESSION_DATE,
+        open: level(row.OPEN_LEVEL),
+        high: level(row.HIGH_LEVEL),
+        low: level(row.LOW_LEVEL),
+        close: level(row.CLOSE_LEVEL),
+        previousClose: level(row.PREVIOUS_CLOSE),
+        availableAt: row.AVAILABLE_AT,
+      })),
+    };
+  },
+
   /** The ACTIVE simulator rules (BNS_SIMULATION_POLICY), or null if none is active. */
   async findActiveSimulationPolicy(connection) {
     const result = await connection.execute(

@@ -36,6 +36,14 @@ export function createStore() {
         { instrumentId: 1, quoteId: 9, observedAt: '2026-12-02T03:00:00.000Z', lastPrice: '5025.00', bidPrice: '5020.00', askPrice: '5025.00', tradingStatus: 'TRADING', sourceSequence: 7, dataMode: 'SYNTHETIC', datasetName: 'SIM' },
       ],
       policy: { versionCode: 'SIM-RULES-1.2', maxQuoteAgeSeconds: 15 },
+      dailyBars: [
+        { instrumentId: 1, sessionDate: '2026-12-01', open: '5000.00', high: '5050.00', low: '4975.00', close: '5025.00', previousClose: '5000.00', lowerLimit: '4000.00', upperLimit: '6250.00', volume: 1200, turnover: '6030000.00', isFinal: true, revisionNo: 1, availableAt: '2026-12-01T01:45:00.000Z' },
+        { instrumentId: 1, sessionDate: '2026-12-02', open: '5025.00', high: '5025.00', low: '5025.00', close: '5025.00', previousClose: '5025.00', lowerLimit: '4025.00', upperLimit: '6275.00', volume: 0, turnover: '0.00', isFinal: false, revisionNo: 1, availableAt: '2026-12-02T01:45:00.000Z' },
+      ],
+      indexLevels: [
+        { indexId: 1, code: 'SIMCOMP', name: 'Composite (SIM)', methodology: 'SIM index methodology v1', sessionDate: '2026-03-02', open: '7200.0000', high: '7250.0000', low: '7190.0000', close: '7231.8000', previousClose: '7200.0000', availableAt: '2026-03-02T09:30:00.000Z' },
+        { indexId: 2, code: 'SIMNEW', name: 'No data yet (SIM)', methodology: 'SIM index methodology v1', sessionDate: null, open: null, high: null, low: null, close: null, previousClose: null, availableAt: null },
+      ],
       tradingDays: [
         {
           sessionId: 700, venueCode: 'SIM-IDX', timeZone: 'Asia/Jakarta', sessionDate: '2026-12-02', isSettlementDay: true,
@@ -48,6 +56,13 @@ export function createStore() {
       ],
       serviceEvents: [],
       auditEvents: [],
+      opsBacklogs: {
+        outbox: { due: 0, oldestDueAt: null, expiredClaims: 0, dead: 0 },
+        settlements: { overdue: 0, oldestDueAt: null },
+        unknownOrders: { count: 0, oldestSince: null },
+        market: { newestQuoteAt: '2026-12-02T03:00:00.000Z' },
+      },
+      validationViolations: 0,
     },
   };
 }
@@ -182,6 +197,13 @@ export function createFakeRepositories(store) {
       return rest;
     },
     findActiveSimulationPolicy: async () => d().policy,
+    async listDailyBars(_c, { instrumentId, from, to }) {
+      return d().dailyBars.filter((b) => b.instrumentId === instrumentId && b.sessionDate >= from && b.sessionDate <= to).map(({ instrumentId: _i, ...bar }) => bar);
+    },
+    async listIndexLevels() {
+      const dates = d().dailyBars.map((b) => b.sessionDate).sort();
+      return { newestMarketSessionDate: dates.at(-1) ?? null, indices: d().indexLevels };
+    },
     async findSession(_c, { sessionDate }) {
       const day = d().tradingDays.find((t) => t.sessionDate === sessionDate);
       if (!day) return null;
@@ -217,5 +239,10 @@ export function createFakeRepositories(store) {
     },
   };
 
-  return { auth, accounts, market, serviceControls, audit };
+  const opsStatus = {
+    readBacklogs: async () => structuredClone(d().opsBacklogs),
+    countValidationViolations: async () => d().validationViolations,
+  };
+
+  return { auth, accounts, market, serviceControls, audit, opsStatus };
 }

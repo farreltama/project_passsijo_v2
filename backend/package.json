@@ -1,7 +1,7 @@
 {
   "name": "bions-backend",
-  "version": "0.4.0",
-  "description": "BIONS paper-trading API (Express 5 + Oracle). Slices A, B1-B3: startup, sign-in, accounts, cash, transfers, orders, positions, simulator and hardening.",
+  "version": "0.5.0",
+  "description": "BIONS paper-trading API (Express 5 + Oracle). Slices A, B1-B4: startup, sign-in, accounts, cash, transfers, orders, positions, simulator, hardening, valuation and operations.",
   "private": true,
   "type": "module",
   "engines": {
@@ -15,8 +15,12 @@
     "db:check": "node --env-file=.env scripts/db-check.js",
     "db:build": "node --env-file=.env scripts/db-build.js",
     "db:build:test": "node --env-file=.env.test scripts/db-build.js",
-    "seed:dev": "node --env-file=.env scripts/seed-dev.js",
+    "db:upgrade": "node --env-file=.env scripts/db-upgrade.js",
+    "db:upgrade:test": "node --env-file=.env.test scripts/db-upgrade.js",
+    "seed:dev":"node --env-file=.env scripts/seed-dev.js",
     "seed:test": "node --env-file=.env.test scripts/seed-dev.js",
+    "staff:create": "node --env-file=.env scripts/staff-create.js",
+    "staff:create:test": "node --env-file=.env.test scripts/staff-create.js",
     "check:data": "node --env-file=.env scripts/check-data.js",
     "check:data:test": "node --env-file=.env.test scripts/check-data.js",
     "check:openapi": "node scripts/check-openapi.js",

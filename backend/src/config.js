@@ -62,6 +62,8 @@ const envSchema = z.object({
   WORKER_ID: z.string().trim().min(1).max(100).optional(),
   WORKER_TICK_MS: int(200, 60000, 1000),
   WORKER_BATCH_SIZE: int(1, 1000, 50),
+  // The worker's own health endpoints (/health/live, /health/ready, /health/worker). 0 = off.
+  WORKER_HEALTH_PORT: int(0, 65535, 3101),
   OUTBOX_LEASE_SECONDS: int(5, 3600, 30),
   OUTBOX_MAX_ATTEMPTS: int(1, 100, 10),
 });
@@ -165,6 +167,7 @@ export function loadConfig(env) {
       workerId: e.WORKER_ID ?? `${hostname()}-${process.pid}`,
       tickMs: e.WORKER_TICK_MS,
       batchSize: e.WORKER_BATCH_SIZE,
+      healthPort: e.WORKER_HEALTH_PORT,
       outboxLeaseSeconds: e.OUTBOX_LEASE_SECONDS,
       outboxMaxAttempts: e.OUTBOX_MAX_ATTEMPTS,
     }),

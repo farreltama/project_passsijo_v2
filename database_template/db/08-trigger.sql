@@ -3,7 +3,7 @@
 -- jurnal pembalik (event_type 'REVERSAL', reversal_of_id menunjuk jurnal asal), lalu jurnal baru yang benar.
 -- Urutan menulis jurnal: INSERT jurnal berstatus DRAFT -> INSERT baris-barisnya -> UPDATE status menjadi POSTED.
 -- Saat berubah menjadi POSTED, trigger memeriksa jurnal punya minimal 2 baris dan debit = kredit.
--- Dijalankan 00-run-all.sql SETELAH 02-seed.sql (data contoh menulis jurnal POSTED langsung). 01-ddl.sql menghapusnya
+-- Dijalankan 00-run-all.sql SETELAH 02b-demo.sql (data contoh menulis jurnal POSTED langsung). 01-ddl.sql menghapusnya
 -- bersama tabelnya, jadi aman diulang. Kode error: -20101 jurnal POSTED diubah/dihapus, -20102 jurnal tidak seimbang,
 -- -20103 baris jurnal POSTED ditambah/diubah/dihapus.
 
