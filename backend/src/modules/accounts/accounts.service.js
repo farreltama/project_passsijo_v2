@@ -8,6 +8,10 @@
  *   the active simulator rules: Rp100,000,000 in SIM-RULES-1.2). It is idempotent, so a retried
  *   request never gives a second starting balance.
  * - One open account per customer.
+ * - Terms first (guide 12.1): the customer's newest decision on the CURRENT terms
+ *   (TERMS_ACCEPTANCE) must be ACCEPT, checked inside the same transaction. Otherwise
+ *   403 TERMS_NOT_ACCEPTED. A 403 is not stored for the Idempotency-Key, so after accepting the
+ *   terms the same request can simply be sent again.
  * - Reset starts a fresh run with fresh starting cash. It is refused while the old run still has
  *   open orders, reservations, unsettled trades or pending transfers. The old run is archived,
  *   never deleted.
@@ -26,7 +30,7 @@ const DEFAULT_LABEL = 'Akun Simulasi';
 /** Turns every BigInt of the cash view into a money string. */
 const cashViewToResponse = (view) => Object.fromEntries(Object.entries(view).map(([key, value]) => [key, minorToMoney(value)]));
 
-export function createAccountsService({ db, repository, ledgerRepository, outboxRepository, auditRepository, idempotency, clock, marketConfig }) {
+export function createAccountsService({ db, repository, ledgerRepository, outboxRepository, auditRepository, idempotency, clock, marketConfig, consent }) {
   /**
    * Starts a run inside the caller's transaction: run + cash account + ledger accounts + starting cash.
    * @returns {Promise<{ paperRunId: number, cashAccountId: number, startedAt: string }>}
@@ -86,6 +90,9 @@ export function createAccountsService({ db, repository, ledgerRepository, outbox
         work: async (connection) => {
           const now = clock.now();
           await repository.lockUser(connection, userId);
+          if (!(await consent.isPermitted(connection, { userId, purposeCode: 'TERMS_ACCEPTANCE' }))) {
+            throw forbidden('TERMS_NOT_ACCEPTED', 'Please accept the current terms before opening a paper account.');
+          }
           if ((await repository.countOpenAccounts(connection, userId)) > 0) {
             throw conflict('ACCOUNT_ALREADY_EXISTS', 'You already have a paper account.');
           }

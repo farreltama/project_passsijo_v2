@@ -530,6 +530,8 @@ paths:
       description: |
         Customers only, one open account each. Creates the account, its first simulation run and the
         starting cash from the active simulator rules (Rp100,000,000 in SIM-RULES-1.2), all at once.
+        The customer must first accept the current terms (`POST /me/consents` with TERMS_ACCEPTANCE);
+        otherwise 403 TERMS_NOT_ACCEPTED. That refusal is not stored, so the same key works after accepting.
       parameters: [{ $ref: '#/components/parameters/IdempotencyKey' }]
       requestBody:
         content:
@@ -544,7 +546,7 @@ paths:
       responses:
         '201': { description: Opened, content: { application/json: { schema: { $ref: '#/components/schemas/Account' } } } }
         '400': { $ref: '#/components/responses/BadRequest' }
-        '403': { description: CUSTOMERS_ONLY }
+        '403': { description: CUSTOMERS_ONLY or TERMS_NOT_ACCEPTED }
         '409': { description: ACCOUNT_ALREADY_EXISTS or IDEMPOTENCY_KEY_REUSED }
 
   /api/v1/accounts/{accountId}:

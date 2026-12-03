@@ -2,11 +2,13 @@
  * Slice C1 against real Oracle: the account experience around trading.
  *
  *   - display preferences and consent / terms decisions (/me/preferences, /me/consents)
+ *   - the terms gate: no paper account before the current terms are accepted
  *
  * Every test registers NEW customers, so earlier runs never change the expected results.
  * Run with: npm run test:integration (see oracleTestApp.js for the safety switch).
  */
-import { apiClient, createOracleTestApp, describeOracle, newCustomer } from '../helpers/oracleTestApp.js';
+import { randomUUID } from 'node:crypto';
+import { acceptCurrentTerms, apiClient, createOracleTestApp, describeOracle, newCustomer } from '../helpers/oracleTestApp.js';
 
 describeOracle('Slice C1 account experience on Oracle', () => {
   let app;
@@ -105,6 +107,24 @@ describeOracle('Slice C1 account experience on Oracle', () => {
       const numbers = rows.rows.map((r) => Number(r.SEQUENCE_NO));
       expect(numbers).toEqual(numbers.map((_n, i) => i + 1)); // 1, 2, 3, ... with no gaps or repeats
       expect(numbers.length).toBeGreaterThanOrEqual(2);
+    });
+  });
+
+  describe('terms gate on account opening', () => {
+    test('no account before the current terms are accepted; the same key works after accepting', async () => {
+      const { api, accessToken } = await customer();
+      const key = randomUUID();
+      const refused = await api.post('/api/v1/accounts', {}, key).expect(403);
+      expect(refused.body.error.code).toBe('TERMS_NOT_ACCEPTED');
+
+      // Declining is a decision too, but it does not open the gate.
+      const terms = (await api.get('/api/v1/me/consents').expect(200)).body.data.find((c) => c.purposeCode === 'TERMS_ACCEPTANCE');
+      await api.post('/api/v1/me/consents', { purposeCode: 'TERMS_ACCEPTANCE', version: terms.version, action: 'DECLINE' }).expect(201);
+      expect((await api.post('/api/v1/accounts', {}, key).expect(403)).body.error.code).toBe('TERMS_NOT_ACCEPTED');
+
+      await acceptCurrentTerms(app, accessToken);
+      const opened = await api.post('/api/v1/accounts', {}, key).expect(201);
+      expect(opened.body).toEqual(expect.objectContaining({ mode: 'PAPER', status: 'ACTIVE' }));
     });
   });
 });

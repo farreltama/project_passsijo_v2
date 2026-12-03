@@ -100,7 +100,7 @@ export function createServices({ config, db, clock, logger, repositories = oracl
     consent,
     preferences: createPreferencesService({ db, repository: repos.preferences, clock }),
     auth: createAuthService({ db, repository: repos.auth, auditRepository: repos.audit, passwords, tokens, clock, authConfig: config.auth, logger }),
-    accounts: createAccountsService({ ...moneyDeps, repository: repos.accounts, marketConfig: config.market }),
+    accounts: createAccountsService({ ...moneyDeps, repository: repos.accounts, marketConfig: config.market, consent }),
     market: createMarketService({ db, repository: repos.market, clock, marketConfig: config.market }),
     transfers: createTransfersService({ ...moneyDeps, repository: repos.transfers, serviceControls }),
     trading: createTradingService({
