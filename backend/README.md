@@ -535,7 +535,7 @@ The response is `application/pdf` as an attachment with a name like `BIONS-SIM-c
 docker run -d --name bions-mailpit -p 127.0.0.1:1025:1025 -p 127.0.0.1:8025:8025 axllent/mailpit:v1.34.0
 ```
 
-Then set `EMAIL_ENABLED=true` in `.env`, restart the worker, and open http://localhost:8025. The demo users `sim.budi`, `sim.rina` and `sim.sari` have verified `@example.com` addresses.
+Then set `EMAIL_ENABLED=true` in `.env`, restart the worker, and open http://localhost:8025. The demo users `sim.budi`, `sim.rina` and `sim.sari` have verified `@example.com` addresses, so asking for a statement as `sim.budi` (for example `{ "month": "2026-11" }`) shows a `DOCUMENT_READY` e-mail in the inbox within a few seconds. Stop Mailpit with `docker stop bions-mailpit`.
 
 ## 7. Endpoints
 

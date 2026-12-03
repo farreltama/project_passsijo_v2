@@ -34,6 +34,10 @@ describe('rules', () => {
     const en = renderEmail({ title: 'Ready', body: 'Body', deepLink: null, language: 'en' });
     expect(en.text).toContain('SIMULATED e-mail');
     expect(en.text).not.toContain('Open in the BIONS app');
+    expect(en.subject).toBe('[SIMULATED] Ready');
+    // SIMULATED is said once, at the front.
+    expect(renderEmail({ title: 'Laporan bulanan siap (SIMULASI)', body: 'x', deepLink: null, language: 'id' }).subject).toBe('[SIMULASI] Laporan bulanan siap');
+    expect(renderEmail({ title: 'Trade settled (SIMULATED)', body: 'x', deepLink: null, language: 'en' }).subject).toBe('[SIMULATED] Trade settled');
   });
 
   test('the switch list says which channels are really delivered', () => {

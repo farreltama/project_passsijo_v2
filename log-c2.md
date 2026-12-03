@@ -147,6 +147,7 @@ Push notifications were left for slice E on purpose: `bns_device` has no push-to
 | `npm audit --omit=dev` | 0 vulnerabilities in runtime dependencies |
 | `PASSSIJO_DEV` rebuild (`db:build`, `seed:dev`, `check:data`) | 116 tables, 57,849 rows, no ORA/SP2 errors, data check passed |
 | API and worker on `PASSSIJO_DEV` | restarted after the rebuild; the worker lists `document_generation` and passes its data check |
+| E-mail on `PASSSIJO_DEV` with Mailpit `v1.34.0` | `EMAIL_ENABLED=true`; the worker started with `email_delivery`. As `sim.budi`, `POST /accounts/1/statements` for 2026-11 and 2026-10 gave 202; each document was `GENERATED` within 2 seconds and downloaded as a PDF; each sent one e-mail to `budi.sim@example.com` (plain text, no attachment, SIMULATED footer, path `/documents/<id>`). The delivery rows are `SENT` with `<bions-notification-<id>@bions.example>`; the worker log shows `document_generated` then `email_sent`, without the address |
 | Secret scan | every commit scanned; one finding in commit 6 was reviewed: the fixed passphrase of throwaway test customers, already in the repository (see section 5) |
 
 ## 5. Problems met and how they were fixed
@@ -162,11 +163,11 @@ Push notifications were left for slice E on purpose: `bns_device` has no push-to
 | A confirmation showed no fills | The fill and the request happen at the same clock moment, and the query kept only fills before the cutoff | Confirmations include fills at the cutoff (`<=`); statements keep their exclusive month end |
 | The documents test failed now and then | On 29 December 2027 a buy has no T+2 day in the calendar (31 December is no settlement day, the calendar ends in 2027): `503 SETTLEMENT_CALENDAR_MISSING` | The test picks 20–28 December |
 | A C1 test failed | It compared the handler result exactly, which now has two more fields | Expectation updated |
+| The first Mailpit e-mail had the subject "[SIMULASI] Laporan bulanan siap (SIMULASI)" | Some in-app titles already end with "(SIMULASI)" | The subject drops that ending and starts with `[SIMULASI]` (or `[SIMULATED]` in English); the second e-mail showed "[SIMULASI] Laporan bulanan siap" |
 | A commit went in while the secret scan reported a finding | The scan's output was piped into `tail`, which hid its exit code | The finding was reviewed (not a secret: the passphrase of throwaway test customers, the same text as in `oracleTestApp.js`), moved to one shared constant, and every later commit ran the scan directly before `git commit` |
 
 ## 6. Still to do by hand
 
-- **Try e-mail against a real Mailpit in DEV.** The code is tested with a fake mail server only. It needs the `axllent/mailpit:v1.34.0` image (a download), then `EMAIL_ENABLED=true` in `.env` and a worker restart (see backend README 6g).
 - **Change the DEV secrets** (from B3, still open): the `PASSSIJO_DEV` password, `JWT_SECRET_HEX` and `DEV_DEMO_PASSWORD`.
 - **Dev-tool advisories.** `npm audit` now reports advisories in tools used only for development (`cross-spawn` under ESLint, `glob` under Jest). Runtime dependencies have none. Update those tools in a separate change.
 - **Open the C2 pull request** after review.

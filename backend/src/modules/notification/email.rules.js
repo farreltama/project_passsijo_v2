@@ -48,6 +48,7 @@ const FOOTER = {
   ],
 };
 const OPEN_IN_APP = { id: 'Buka di aplikasi BIONS:', en: 'Open in the BIONS app:' };
+const SUBJECT_PREFIX = { id: '[SIMULASI]', en: '[SIMULATED]' };
 
 /**
  * The e-mail for one notification, as plain text (no HTML, no tracking, no links to other sites).
@@ -59,7 +60,11 @@ export function renderEmail({ title, body, deepLink, language }) {
   const lines = [body, ''];
   if (deepLink) lines.push(`${OPEN_IN_APP[lang]} ${deepLink}`, '');
   lines.push('--', ...FOOTER[lang]);
-  // A subject is one line: drop any line breaks a title might contain.
-  const subject = `[SIMULASI] ${String(title).replace(/[\r\n]+/g, ' ')}`;
+  // A subject is one line (no line breaks) and says SIMULATED once, at the front: a title that
+  // already ends with "(SIMULASI)" or "(SIMULATED)" loses that ending.
+  const oneLine = String(title)
+    .replace(/[\r\n]+/g, ' ')
+    .replace(/\s*\((SIMULASI|SIMULATED)\)\s*$/i, '');
+  const subject = `${SUBJECT_PREFIX[lang]} ${oneLine}`;
   return { subject, text: lines.join('\n') };
 }
