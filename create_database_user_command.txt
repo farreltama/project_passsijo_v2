@@ -1,9 +1,13 @@
+Creates the PASSSIJO_DEV database user. Run once in PowerShell, after the oracle-alp container is healthy.
+Replace <DEV_PASSWORD> with your own password. Never commit a real password: keep it only in backend/.env.
+Full setup guide: README.md (step 3).
+
 @'
-CREATE USER passsijo_dev IDENTIFIED BY "PasswordPasssijo123"
+ALTER SESSION SET CONTAINER = FREEPDB1;
+CREATE USER passsijo_dev IDENTIFIED BY "<DEV_PASSWORD>"
   DEFAULT TABLESPACE users
   TEMPORARY TABLESPACE temp
   QUOTA UNLIMITED ON users;
-
 GRANT CONNECT, RESOURCE TO passsijo_dev;
 EXIT;
-'@ | docker exec -i oracle-alp sqlplus -s sys/ISI_PASSWORD_ADMIN@localhost:1521/FREEPDB1 as sysdba
+'@ | docker exec -i oracle-alp sqlplus -s / as sysdba

@@ -83,6 +83,8 @@ Integrasi disimulasikan di database group dengan data `SIM`, tanpa API atau data
 
 1. Pastikan container `oracle-alp` jalan (`docker ps` menunjukkan `(healthy)`). Perlu Oracle Database **23ai**: skrip memakai `DROP ... IF EXISTS` dan nama constraint lebih dari 30 karakter.
 2. Buka `db/00-run-all.sql` di VS Code, pasang koneksi `PASSSIJO_DEV @ FREEPDB1` (skema yang dipakai backend), tekan **F5**.
+   - Belum punya container atau user `PASSSIJO_DEV`, atau ingin lewat command line tanpa VS Code? Ikuti langkah 2–4 di [`README.md`](../README.md) di folder utama (sudah diuji dari nol).
+   - Lewat SQL\*Plus, selalu pakai `NLS_LANG=AMERICAN_AMERICA.AL32UTF8`. Tanpa itu skrip tetap jalan tanpa error, tetapi teks seperti `—` tersimpan rusak (`���`).
 3. Hasil akhir: 116 tabel BNS_ dengan total **57.848 baris**. Angka ini sudah dicocokkan di Oracle (2 Desember 2026, lihat [Bukti cek](#bukti-cek)). Ringkasan:
    - `BNS_TRADE_ORDER`: 50.009 baris (9 SIM + 50.000 UJI).
    - `BNS_APP_USERS`: 509; `BNS_INVESTMENT_ACCOUNT`: 503; `BNS_PAPER_RUN`: 504.
