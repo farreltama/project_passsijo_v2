@@ -94,6 +94,32 @@ Integrasi disimulasikan di database group dengan data `SIM`, tanpa API atau data
 4. Test aturan data: `db/03-test-invalid.sql`, **F5**. Semua 15 perintah harus ditolak (13 oleh constraint, 2 oleh trigger jurnal `ORA-20101` dan `ORA-20103`).
 5. Test transaksi: `db/06-transaksi.sql`, **F5**. Skenario A di-COMMIT, skenario B ditolak `ORA-02290` lalu di-ROLLBACK. Skenario A menambah 3 baris (order, event, reservasi), jadi total menjadi 57.851 baris. Skrip ini juga bisa dijalankan dengan SQL\*Plus.
 
+### Data referensi dan data demo (panduan developer D17)
+
+Data contoh sekarang dibagi menjadi dua file:
+
+| File | Isi | Dimuat oleh |
+| --- | --- | --- |
+| `02a-reference.sql` | Data yang dibutuhkan aplikasi untuk berjalan: peran, kalender bursa + fase sesi, saham dan aturannya, data pasar simulasi (harga awal), kebijakan simulasi, jadwal biaya, kebijakan persetujuan, katalog | `00-run-all.sql` dan `00-run-reference.sql` |
+| `02b-demo.sql` | Cerita demo: pengguna `sim.*`, akun, order, jurnal, postingan, percakapan AI, kasus support, dan seterusnya | Hanya `00-run-all.sql` (DEV dan TEST) |
+
+- Daftar tabel referensi ada di `tools/seed_v11.py` (`REFERENCE_TABLES`). Tabel lain otomatis masuk data demo.
+- Generator menolak membuat file bila ada baris referensi yang menunjuk tabel demo, jadi `02a-reference.sql` selalu bisa dimuat sendiri.
+- `00-run-all.sql` memuat kedua file, jadi hasilnya sama seperti dulu: 116 tabel, **57.848 baris**, pernyataan INSERT yang sama persis.
+- `00-run-reference.sql` hanya memuat data referensi (tanpa `02b` dan tanpa data uji `04`): **5.892 baris**, tanpa pengguna, akun atau order. Pengguna staf pertama dibuat dari backend dengan `npm run staff:create` (bukan dari file SQL). Dari backend: `npm run db:build -- --yes --reference`.
+
+### Upgrade tanpa menghapus data
+
+Perubahan yang hanya menyentuh view (`05-laporan.sql`) atau trigger (`08-trigger.sql`) tidak perlu build ulang. Hentikan API dan worker, lalu dari folder `backend` jalankan `npm run db:upgrade`. Perintah ini:
+
+1. menolak perintah apa pun selain `CREATE OR REPLACE VIEW/TRIGGER`, sebelum menjalankan apa pun;
+2. menghitung baris setiap tabel `BNS_` sebelum dan sesudah; jumlahnya harus sama;
+3. memastikan setiap view dan trigger VALID dan trigger ENABLED;
+4. memastikan kolom yang dibutuhkan kode ada (kalau tidak, skema terlalu lama dan perlu build ulang);
+5. menjalankan cek data (sama dengan `npm run check:data`).
+
+Tabel atau kolom baru tetap perlu build ulang penuh (`00-run-all.sql`), yang menghapus semua data.
+
 <details><summary>Jumlah baris per tabel (hasil yang diharapkan)</summary>
 
 | Tabel | Jumlah |
@@ -424,6 +450,16 @@ Dijalankan di skema `PASSSIJO_TEST` (dibangun ulang dengan `npm run db:build:tes
 - **`bns_cek_validasi`:** 0 baris di `PASSSIJO_TEST` dan di `PASSSIJO_DEV` (lima aturan baru dicoba dulu di data DEV, semuanya 0 baris).
 - **Uji integrasi backend** (`npm run test:integration`): UPDATE/DELETE jurnal POSTED ditolak `ORA-20101`/`ORA-20103`, POST jurnal tidak seimbang ditolak `ORA-20102`, jurnal pembalik mengembalikan kas.
 
+### Verifikasi pemisahan seed dan upgrade (3 Desember 2026)
+
+Dijalankan di skema `PASSSIJO_TEST`:
+
+- **`02a-reference.sql` + `02b-demo.sql`:** berisi pernyataan yang sama persis dengan `02-seed.sql` lama (dibandingkan baris per baris).
+- **`00-run-reference.sql`** (`npm run db:build:test -- --reference`): tanpa error ORA/SP2, 116 tabel, 5.892 baris. 0 pengguna, 0 akun, 0 order, 9 peran, 1.095 hari kalender, `bns_cek_validasi` = 0, kedua trigger ENABLED.
+- **`npm run staff:create:test`** di skema itu: satu pengguna STAFF dengan hash bcrypt, dua grant peran dan satu catatan audit `STAFF_USER_CREATED` (tanpa password). Nama yang sudah dipakai, peran yang tidak dikenal dan password terlalu pendek ditolak tanpa meninggalkan baris. Pengguna staf itu bisa login dan membuka `GET /staff/ops/status`.
+- **`00-run-all.sql`** sesudahnya: tanpa error, 116 tabel, **57.848 baris** (sama seperti sebelum pemisahan). `03-test-invalid.sql`: 15 dari 15 ditolak.
+- **`npm run db:upgrade:test`:** 4 view dan 2 trigger diganti, jumlah baris semua tabel tidak berubah, semua objek VALID, cek data lolos. Uji integrasi MIG-01 menghapus kedua trigger dan mengganti view validasi dengan versi lama, menjalankan upgrade, lalu memastikan trigger kembali menolak perubahan jurnal POSTED (`ORA-20101`) dan tidak ada satu baris pun yang berubah.
+
 Skor cek resmi di bawah masih harus diisi setelah menjalankan cek resmi di Oracle:
 
 | Cek | Skor |
@@ -468,9 +504,9 @@ Jangan mengedit `db/*.sql` atau `docs/data-dictionary.md` secara manual. Ubah de
 | --- | --- |
 | `v10.json` | Kamus data ERD v1.0 (diekstrak dari PDF v1.0) |
 | `changes_v11.py` | Setiap perubahan v1.1 sebagai patch dan tabel baru |
-| `seed_v11.py` | Data contoh SIM |
+| `seed_v11.py` | Data contoh SIM, dan `REFERENCE_TABLES` (tabel mana yang masuk `02a-reference.sql`) |
 | `build_schema.py` | Menggabungkan keduanya menjadi `schema_v11.json` dan memvalidasi FK, PK, nama, kata cadangan |
-| `gen_sql.py` | `db/00`–`07` (Oracle) dan salinan PostgreSQL di `tools/pg` |
+| `gen_sql.py` | `db/00`–`08` (Oracle, termasuk `00-run-reference.sql`, `02a-reference.sql` dan `02b-demo.sql`) dan salinan PostgreSQL di `tools/pg` (seed tetap satu file `02-seed.sql`) |
 | `gen_diagrams.py` | Diagram SVG per domain dan `docs/erd.drawio.png` (bisa diedit di draw.io) |
 | `gen_docs.py` | `docs/data-dictionary.md`, `schema.dbml`, `relationships.csv` dan PDF ERD v1.1 |
 | `verify_pg.py` | Menjalankan salinan PostgreSQL dan memeriksa ekspektasi lab (butuh PostgreSQL 16 di `/tmp:5433`) |

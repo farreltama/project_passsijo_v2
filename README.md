@@ -6,7 +6,7 @@ BIONS is a paper-trading app (all money and trades are simulated) built on **Ora
 | --- | --- | --- |
 | `database_template/` | The database: 116 `BNS_` tables, sample data, reports, tests (SQL), and the generator that writes them | [`database_template/README.md`](database_template/README.md) (Indonesian) |
 | `backend/` | The API and the background worker (prices, matching, settlement) | [`backend/README.md`](backend/README.md) |
-| `log*.md` | What was built in each backend slice, commit by commit | `log.md`, `log-b1.md`, `log-b2.md`, `log-b3.md` |
+| `log*.md` | What was built in each backend slice, commit by commit | `log.md`, `log-b1.md`, `log-b2.md`, `log-b3.md`, `log-b4.md` |
 
 This page takes you from an empty computer to a running app in about 30 minutes; most of that is the first Oracle download. Steps 3–7 were tested from zero in a brand-new schema on Windows 11 with PowerShell 7 (3 December 2026). The `docker run` command in step 2 uses the same image and settings as the tested container.
 
@@ -83,6 +83,14 @@ npm run db:build -- --yes
 
 **Optional checks** (they belong to the database course, see `database_template/README.md`): run `03-test-invalid.sql` (all 15 statements must be rejected) and `06-transaksi.sql` (scenario A commits, scenario B is rejected and rolled back) the same way as `00-run-all.sql`.
 
+**Later: upgrade without losing your data.** After pulling changes that only touch the views or the ledger triggers, stop the API and the worker, then run this in `backend` (it keeps every row and checks that):
+
+```powershell
+npm run db:upgrade
+```
+
+Changes to tables or columns still need a full rebuild (option A, B or C). For a database **without** the demo users and orders, build with `npm run db:build -- --yes --reference` and create the first staff user with `npm run staff:create` (see `backend/README.md`, section 6e).
+
 ## 5. Set up the backend
 
 ```powershell
@@ -130,6 +138,7 @@ npm run worker:dev
 ```
 
 - The API runs on http://localhost:3000. Try it in the browser at **http://localhost:3000/docs** (Swagger).
+- The worker reports its own health at http://localhost:3101/health/ready (and `/health/worker` for the last tick).
 - The worker writes prices and fills orders during IDX trading hours (Mon–Thu 09:00–12:00 and 13:30–15:50 WIB; Friday 09:00–11:30 and 14:00–15:50). Outside those hours new orders wait as `QUEUED`.
 - To try a buy in Swagger: register, log in, click **Authorize** and paste the `accessToken`, then `POST /api/v1/accounts` and `POST /api/v1/orders`. Opening an account, transfers, orders, cancel and reset need a new `Idempotency-Key` each time (create one with `[guid]::NewGuid()`). The endpoints and the worker are explained in `backend/README.md`.
 
@@ -143,7 +152,7 @@ npm run lint
 npm test
 ```
 
-`npm test` needs no database. Expected: 97 unit and 55 API tests pass.
+`npm test` needs no database. Expected: 115 unit and 59 API tests pass.
 
 **Oracle tests** run in their own schema, `PASSSIJO_TEST`, never in `PASSSIJO_DEV`: they add users and orders and change shared data such as the calendar and the fee schedule. Create that schema once, with a different password from the DEV one:
 
@@ -173,7 +182,7 @@ npm run seed:test
 npm run test:integration
 ```
 
-Expected: 47 integration tests pass. Run `db:build:test` and `seed:test` again whenever you want clean test data.
+Expected: 53 integration tests pass. Run `db:build:test` and `seed:test` again whenever you want clean test data.
 
 **Checks** (read-only):
 

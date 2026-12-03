@@ -38,6 +38,13 @@ What is built so far:
 - A full connection pool answers `503 DATABASE_BUSY` with `Retry-After`, not a generic 500.
 - A separate test schema (`PASSSIJO_TEST`), `db:build`, `check:data` and `check:openapi`.
 
+**Slice B4: valuation, market history and operations**
+- Portfolio performance (`GET /accounts/{id}/performance`): equity, money paid in, realized and unrealized profit, all from the ledger. A missing price gives `null`, never 0.
+- Daily price bars per stock and index levels. The worker marks a day's bars final after the close.
+- The worker has its own health port (`/health/live`, `/health/ready`, `/health/worker`). Staff get one status page for backlogs, data checks and the connection pool.
+- The seed is split into reference data and demo data. `npm run staff:create` makes the first operator on a database without demo users.
+- `npm run db:upgrade` replaces the views and triggers of an existing schema and proves that no row changed.
+
 ---
 
 ## 1. What you need
@@ -90,6 +97,9 @@ Open http://localhost:3000/docs to try the API in the browser.
 | `npm run seed:test` | The same for the test schema (reads `.env.test`). |
 | `npm run db:build -- --yes` | Rebuild `PASSSIJO_DEV` from `database_template/db` (deletes its data). |
 | `npm run db:build:test` | Rebuild the test schema (reads `.env.test`). |
+| `npm run db:build -- --yes --reference` | Rebuild with reference data only: roles, calendar, stocks, policies. No users or orders. |
+| `npm run db:upgrade` | Replace the views and triggers of the existing schema without losing data, then check row counts and data. Stop the API and the worker first. `db:upgrade:test` for the test schema. |
+| `npm run staff:create -- --username <name> --role <ROLE> --reason "<why>"` | Create a staff user with roles and an audit record. The password comes from `STAFF_PASSWORD` or a hidden prompt. DEV/TEST only. `staff:create:test` for the test schema. |
 | `npm run check:data` | Read-only data check: the `bns_cek_validasi` view plus four JavaScript checks. `check:data:test` for the test schema. |
 | `npm run check:openapi` | Check `docs/openapi.yaml` and that it lists exactly the app's routes. No database needed. |
 | `npm run lint` | Check code style with ESLint. |
@@ -110,27 +120,34 @@ backend/
     workerJobs.js        creates the worker's jobs, in tick order, and runs them once per tick
     config.js            reads and checks environment variables once
     db/
-      oracle.js          connection pool, withConnection, withTransaction
+      oracle.js          connection pool, withConnection, withTransaction, withReadOnlySnapshot
       schemaCheck.js     refuses to start on an old database schema
       oracleErrors.js    recognises Oracle errors (unique constraint, database down)
+      dataChecks.js      the data checks behind check:data and db:upgrade
+      sqlScript.js       splits a .sql file into statements (";" for SQL, "/" for PL/SQL)
+      upgrade.js         db:upgrade: replace views and triggers, prove that no row changed
     middleware/          request id, logging, JSON-only bodies, validation, authentication,
                          staff roles, origin check, rate limit, 404, error handler
     modules/
       health/            /health/live, /health/ready
-      identity/          register, login, refresh, logout, /me, passwords, tokens
+      identity/          register, login, refresh, logout, /me, passwords, tokens;
+                         staffProvisioning.js (used by staff:create)
       accounts/          open account, cash view, run reset; runContext.js locks a run
       ledger/            double-entry rules (ledger.rules.js) and journal / balance SQL
       transfers/         virtual top-up and withdrawal
       trading/           order rules (trading.rules.js), place / list / view / cancel orders
-      portfolio/         positions (owned, settled, sellable shares)
+      portfolio/         positions (owned, settled, sellable shares); valuation.rules.js and
+                         performance (equity, money paid in, profit)
       requests/          Idempotency-Key receipts and GET /requests/{key}
-      market/            instruments, quotes, trading calendar
+      market/            instruments, quotes, daily bars, index levels, trading calendar
       simulator/         worker jobs: price feed, order life cycle, matching, settlement;
                          simulator.rules.js holds the pure price, fill and settlement maths
-      ops/               service switches (and their check), outbox events and their dispatcher
+      ops/               service switches (and their check), outbox events and their dispatcher,
+                         audit records, the staff status page, the worker health port
     shared/              small helpers: errors, logger, clock, time, money, ids, pagination
   docs/openapi.yaml      the API contract (served at /docs)
-  scripts/               db-check.js, seed-dev.js
+  scripts/               db-check.js, db-build.js, db-upgrade.js, seed-dev.js, staff-create.js,
+                         check-data.js, check-openapi.js
   test/
     unit/                pure functions
     api/                 the real app with in-memory fake repositories
@@ -300,7 +317,91 @@ The reason needs 10–400 characters. `expiresAt` is only for DISABLE and must b
 
 **Database busy.** When every pool connection is in use (`NJS-040`, `NJS-076`) the API answers `503 DATABASE_BUSY` with `Retry-After: 2`. When the database cannot be reached it answers `503 SERVICE_UNAVAILABLE` with `Retry-After: 10`. Clients retry after that many seconds, with the same `Idempotency-Key` for POST routes.
 
-**Upgrading an existing `PASSSIJO_DEV` without losing data.** The B3 code works without the triggers, but to get them and the five new validation rules, run only these two files (as in README step 4, option A, but with `@05-laporan.sql`, then `@08-trigger.sql` instead of `@00-run-all.sql`). Then `npm run check:data` must pass.
+**Upgrading an existing `PASSSIJO_DEV` without losing data.** Use `npm run db:upgrade` (section 6e).
+
+## 6e. Valuation, market history and operations (slice B4)
+
+**Performance (guide 9.9, VALUE-01).** `GET /api/v1/accounts/{accountId}/performance` values the active run (or the one given by `?paperRunId=`) in one read-only snapshot:
+
+| Field | Meaning |
+| --- | --- |
+| `settledCash` | Spendable cash in the ledger. Holds are NOT subtracted: a hold is not money spent. |
+| `unsettledSellReceivables`, `unsettledBuyPayables` | Sale money and purchase money still waiting for T+2. |
+| `marketValue` | Shares × newest quote. |
+| `totalEquity` | Settled cash + receivables − payables + market value. |
+| `netContributions` | Starting cash + top-ups − withdrawals. Money paid in is never profit. |
+| `realizedProfitLoss`, `unrealizedProfitLoss`, `netProfitLoss` | Net = realized + unrealized = equity − contributions, exactly. |
+
+If a held stock has no quote:
+- `valuationComplete` is false;
+- the value fields are `null` (never 0);
+- `missingPriceInstrumentIds` names the stock.
+
+A quote older than the policy's `maxQuoteAgeSeconds` still counts, but sets `valuationStale`. `returnPercent` stays `null` until a return method is approved (guide D19). `method` is `VAL-1.0`. The rules are in `portfolio/valuation.rules.js`, and the guide's worked example is a unit test.
+
+**Market history.**
+- `GET /instruments/{id}/bars?from=&to=` returns daily bars: the newest revision per day, the last 30 days by default, at most 366 days.
+- Each bar has `isFinal`. The market feed marks every bar of a closed session final on its next tick.
+- `GET /market/indices` returns each index's newest level. `isStale` is true when that level is older than the newest market day.
+- The index levels are the seeded examples: the worker does not calculate indices yet.
+
+**Worker health.** The worker listens on `WORKER_HEALTH_PORT` (default 3101; `0` turns it off), on the same `HOST` as the API:
+
+| Path | Answer |
+| --- | --- |
+| `/health/live` | 200 while the process runs. |
+| `/health/ready` | 200 when a tick finished in the last `max(3 × tick, 30 s)` and the database answers. Otherwise 503 `NO_RECENT_TICK` or `DATABASE_UNAVAILABLE`. |
+| `/health/worker` | The tick count, the last tick's start, end and duration, and each job's last success and last error. |
+
+**Staff status page.** `GET /api/v1/staff/ops/status` (TRADING_OPS, SECURITY_OPS or ADMIN) shows:
+- the outbox backlog: due, oldest, expired claims, dead;
+- overdue settlements and `UNKNOWN` orders;
+- the newest quote's age;
+- the number of `bns_cek_validasi` rows;
+- the connection pool.
+
+`attention` lists what needs a person now:
+- `OUTBOX_DEAD`;
+- `OUTBOX_BACKLOG`, `OUTBOX_EXPIRED_CLAIMS`, `SETTLEMENT_OVERDUE` and `UNKNOWN_ORDERS` (backlogs older than 5 minutes);
+- `DATA_VIOLATIONS`;
+- `POOL_FULL`.
+
+**Outbox handlers are safe to repeat (JOB-02).** A claimed event carries `dedupeKey`. A handler keys its local effect on it and passes it to an outside service as the idempotency key. If the worker dies after delivery but before it marks the event done, the next try delivers again, but the local effect happens only once.
+
+**Orders list (API-02).** `GET /orders`:
+- reads the total and the page in one snapshot;
+- sorts by `submittedAt`, then `orderId` (both newest first);
+- runs two SQL statements per page, whatever the page size.
+
+**Seed split (guide D17).** The generator now writes the seed as two files:
+
+| File | Holds | Loaded by |
+| --- | --- | --- |
+| `02a-reference.sql` | Roles, the calendar and session phases, stocks and their rules, simulated market data, policies, fee schedules, catalogues. | `00-run-all.sql` and `00-run-reference.sql` |
+| `02b-demo.sql` | The demo users (`sim.*`), accounts, orders, posts, AI chats and so on. | `00-run-all.sql` only (DEV and TEST) |
+
+The generator refuses to write the files if a reference row points at demo data. A full build is unchanged: 116 tables, 57,848 rows. A reference-only build (`npm run db:build -- --yes --reference`) has 5,892 rows and no users. Create the first operator with:
+
+```text
+npm run staff:create -- --username ops.ani --role TRADING_OPS --role ADMIN --reason "First operator" [--email ...] [--approval <ticket>]
+```
+
+The script:
+- asks for the password twice without showing it (or reads `STAFF_PASSWORD`);
+- checks the password rules;
+- writes the user, one role grant per role and a `STAFF_USER_CREATED` audit record, in one transaction.
+
+It refuses a username that is already taken, an unknown role, `CUSTOMER`, and `PAPER_PROD`.
+
+**Upgrade in place (MIG-01).** `npm run db:upgrade` re-runs `05-laporan.sql` (views) and `08-trigger.sql` (triggers) through the Oracle driver:
+
+1. It refuses any statement other than `CREATE OR REPLACE VIEW/TRIGGER`, before it runs anything.
+2. It counts the rows of every `BNS_` table before and after; the counts must match. Stop the API and the worker first.
+3. Every view and trigger must be `VALID`, and the triggers `ENABLED`.
+4. The columns the code needs must exist. If they do not, the schema is older than the code and needs `db:build`.
+5. The data checks must pass.
+
+New tables or columns still need a full rebuild: there is no migration tool (the generator is the source of truth).
 
 ## 7. Endpoints
 
@@ -335,6 +436,12 @@ The reason needs 10–400 characters. `expiresAt` is only for DISABLE and must b
 | `GET /api/v1/requests/{key}?operation=` | owner | Outcome of an earlier request |
 | **Slice B3** | | |
 | `PUT /api/v1/staff/ops/service-controls/{serviceCode}` | staff: SECURITY_OPS or ADMIN | Switch a service off or on, with a reason (audited) |
+| **Slice B4** | | |
+| `GET /api/v1/accounts/{accountId}/performance` | owner | Equity, money paid in, realized and unrealized profit |
+| `GET /api/v1/instruments/{instrumentId}/bars?from=&to=` | signed in | Daily bars (at most 366 days) |
+| `GET /api/v1/market/indices` | signed in | Newest index levels with a stale flag |
+| `GET /api/v1/staff/ops/status` | staff: TRADING_OPS, SECURITY_OPS or ADMIN | Backlogs, data checks, pool, and what needs attention |
+| `GET /health/live`, `/health/ready`, `/health/worker` (port 3101) | the worker process | Worker liveness, readiness and last tick |
 
 The full contract, with request and response shapes, is in `docs/openapi.yaml`.
 
@@ -343,11 +450,13 @@ The full contract, with request and response shapes, is in `docs/openapi.yaml`.
 - **Unit** (`test/unit`):
   - money, ids, time, config, passwords, tokens, log redaction;
   - (B1) price steps, price limits, fees, holds, choosing the order's session, journal balance, the cash formula and request fingerprints;
-  - (B2) repeatable random draws, the price walk and its limits, bid/ask, liquidity, fill accounting (the guide's 9.3 example and a loss), average cost, settlement journals and `due_at`, retry waits.
+  - (B2) repeatable random draws, the price walk and its limits, bid/ask, liquidity, fill accounting (the guide's 9.3 example and a loss), average cost, settlement journals and `due_at`, retry waits;
+  - (B4) valuation (the guide's example, a loss, a top-up, a missing price, a stale price, two stocks), the worker health tracker, the SQL file splitter, and the upgrade plan on the real files.
 - **API** (`test/api`): the real Express app and real services, with in-memory fake repositories and a fixed clock. Covers:
   - the error format, body rules, CORS, docs;
   - every sign-in flow, ownership, market data and staff checks;
-  - (B1) the `Idempotency-Key` header and the money body rules.
+  - (B1) the `Idempotency-Key` header and the money body rules;
+  - (B4) bars (defaults and range checks), indices (stale flag), and the staff status page (calm, busy, customer refused).
 - **Integration** (`test/integration`): the same flows against real Oracle, plus rollback and database constraint checks. For B1:
   - open account, cash, transfers and limits;
   - order rules, holds, cancel, reset and replays;
@@ -370,7 +479,15 @@ The full contract, with request and response shapes, is in `docs/openapi.yaml`.
   - TRADE-14: a failure in the middle of a fill rolls back everything, then the next tick fills normally;
   - TRADE-15: an order stuck in `UNKNOWN` keeps its hold, cannot be canceled, and is reconciled;
   - OPS-01: pause through the staff route, stale quotes, and `503 DATABASE_BUSY` from a pool of one connection;
-  - audit rows for reset and lock-out, and an empty `bns_cek_validasi` view at the end.
+  - audit rows for reset and lock-out, and an empty `bns_cek_validasi` view at the end;
+  - (B4) VALUE-01: performance with an open hold, a top-up and a withdrawal;
+  - (B4) the day's bars are final after the close;
+  - (B4) API-02: paging through orders with fills is stable and complete, with two statements per page.
+
+  More B4 tests:
+  - JOB-02 in `worker.test.js`: the "done" update is lost, but the local effect still happens once;
+  - MIG-01 in `upgrade.test.js`: drop the triggers and swap the view, upgrade, and every row count stays the same;
+  - staff provisioning in `oracle.test.js`, which also passes on a reference-only build.
 
   They only run when `.env.test` exists, `INTEGRATION_DB_CONFIRM` equals `DB_USER`, and `DB_USER` ends with `_test`, so they never hit the DEV schema by accident.
 
@@ -387,4 +504,8 @@ The full contract, with request and response shapes, is in `docs/openapi.yaml`.
 - Daily price limits use the session's daily bar when there is one; otherwise the newest quote. The worker writes the bar from pre-opening; an order placed earlier in the day (or with the worker off) is checked against the newest quote.
 - Integration tests leave their test customers (`it.*`) and orders in `PASSSIJO_TEST`. Rebuild it with `npm run db:build:test` and `npm run seed:test` for clean data.
 - The PostgreSQL twin of the database has the validation view but not the ledger triggers.
-- Not built yet: separate seed files for DEV and TEST, a worker heartbeat and metrics, the staff OTP step, Bruno contract tests, Docker images and CI.
+- `returnPercent` is always `null`: a return method (time-weighted or money-weighted) needs approval first (guide D19).
+- Index levels are the seeded examples. The worker does not calculate indices, so they show as stale.
+- `db:upgrade` only replaces views and triggers. New tables or columns still need `db:build`, which deletes all data; there is no migration tool.
+- The worker health port has no sign-in: keep it on localhost or a private network.
+- Not built yet: metrics export, the staff OTP step, Bruno contract tests, Docker images and CI.
