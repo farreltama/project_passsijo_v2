@@ -6,7 +6,7 @@ BIONS is a paper-trading app (all money and trades are simulated) built on **Ora
 | --- | --- | --- |
 | `database_template/` | The database: 116 `BNS_` tables, sample data, reports, tests (SQL), and the generator that writes them | [`database_template/README.md`](database_template/README.md) (Indonesian) |
 | `backend/` | The API and the background worker (prices, matching, settlement) | [`backend/README.md`](backend/README.md) |
-| `log*.md` | What was built in each backend slice, commit by commit | `log.md`, `log-b1.md`, `log-b2.md` |
+| `log*.md` | What was built in each backend slice, commit by commit | `log.md`, `log-b1.md`, `log-b2.md`, `log-b3.md` |
 
 This page takes you from an empty computer to a running app in about 30 minutes; most of that is the first Oracle download. Steps 3–7 were tested from zero in a brand-new schema on Windows 11 with PowerShell 7 (3 December 2026). The `docker run` command in step 2 uses the same image and settings as the tested container.
 
@@ -53,7 +53,7 @@ Expected output: `Session altered.`, `User created.`, `Grant succeeded.`. `CONNE
 
 ## 4. Build the database
 
-This creates all 116 tables, the sample data and the reports. It is safe to run again at any time: it drops and rebuilds everything in the schema (your own test data is lost).
+This creates all 116 tables, the sample data, the reports and the ledger triggers (a posted journal can never be changed). It is safe to run again at any time: it drops and rebuilds everything in the schema (your own test data is lost).
 
 **Option A: command line** (no extra tools). From the project folder:
 
@@ -75,7 +75,13 @@ docker cp database_template/db oracle-alp:/tmp/bns_db
 
 **Option B: VS Code.** Open `database_template/db/00-run-all.sql`, connect as `PASSSIJO_DEV @ localhost:1521/FREEPDB1`, press **F5**.
 
-**Optional checks** (they belong to the database course, see `database_template/README.md`): run `03-test-invalid.sql` (all 13 statements must be rejected) and `06-transaksi.sql` (scenario A commits, scenario B is rejected and rolled back) the same way as `00-run-all.sql`.
+**Option C: npm** (once step 5 is done and `backend/.env` exists). It runs the three commands of option A with the user and password from `.env` and stops on any `ORA-` or `SP2-` error. It needs `--yes` because it deletes the data in the schema:
+
+```powershell
+npm run db:build -- --yes
+```
+
+**Optional checks** (they belong to the database course, see `database_template/README.md`): run `03-test-invalid.sql` (all 15 statements must be rejected) and `06-transaksi.sql` (scenario A commits, scenario B is rejected and rolled back) the same way as `00-run-all.sql`.
 
 ## 5. Set up the backend
 
@@ -137,13 +143,50 @@ npm run lint
 npm test
 ```
 
-`npm test` needs no database. For the Oracle tests, copy `.env.test.example` to `.env.test`, fill it in like `.env`, and set `INTEGRATION_DB_CONFIRM` to the same value as `DB_USER` (a safety switch). Then:
+`npm test` needs no database. Expected: 97 unit and 55 API tests pass.
+
+**Oracle tests** run in their own schema, `PASSSIJO_TEST`, never in `PASSSIJO_DEV`: they add users and orders and change shared data such as the calendar and the fee schedule. Create that schema once, with a different password from the DEV one:
+
+```powershell
+@'
+ALTER SESSION SET CONTAINER = FREEPDB1;
+CREATE USER passsijo_test IDENTIFIED BY "<TEST_PASSWORD>"
+  DEFAULT TABLESPACE users
+  TEMPORARY TABLESPACE temp
+  QUOTA UNLIMITED ON users;
+GRANT CONNECT, RESOURCE TO passsijo_test;
+EXIT;
+'@ | docker exec -i oracle-alp sqlplus -s / as sysdba
+```
+
+Copy `.env.test.example` to `.env.test` and fill in `DB_PASSWORD` (the `<TEST_PASSWORD>`), a new `JWT_SECRET_HEX` and `DEV_DEMO_PASSWORD`. Keep `INTEGRATION_DB_CONFIRM` equal to `DB_USER`; the tests also refuse any schema whose name does not end with `_test`. Then build, seed and test:
+
+```powershell
+npm run db:build:test
+```
+
+```powershell
+npm run seed:test
+```
 
 ```powershell
 npm run test:integration
 ```
 
-Expected: 91 unit, 51 API and 34 integration tests pass. The integration tests add test users (`it.*`) and orders to the schema; rebuild it (step 4) whenever you want clean data.
+Expected: 47 integration tests pass. Run `db:build:test` and `seed:test` again whenever you want clean test data.
+
+**Checks** (read-only):
+
+```powershell
+npm run check:data
+```
+
+```powershell
+npm run check:openapi
+```
+
+- `check:data` (`check:data:test` for the test schema) runs the 22 rules of the `bns_cek_validasi` view plus four independent checks written in JavaScript: every posted journal balances, no journal is left as DRAFT, reversals are valid, and every open order has a hold (and every hold an open order). It must end with `Data check passed`.
+- `check:openapi` needs no database. It checks `docs/openapi.yaml` (version, `$ref` links, path parameters) and that it lists exactly the routes the app has. It must end with `OpenAPI check passed`.
 
 ---
 
@@ -158,6 +201,9 @@ Expected: 91 unit, 51 API and 34 integration tests pass. The integration tests a
 | Register gives 400 `TOO_SHORT` | Passwords need at least 15 characters |
 | Text such as `—` shows as `���` | The database was built without `NLS_LANG`: rebuild with the command in step 4 |
 | `db:check` finds fewer than 116 tables | Build the database (step 4) |
+| `503 DATABASE_BUSY` | Every database connection is in use. Clients wait the `Retry-After` seconds and retry. If it happens often, raise `DB_POOL_MAX` in `.env` |
+| `503 SETTLEMENT_CALENDAR_MISSING` when ordering | The calendar has no settlement day for the order's trade date (the sample calendar ends in December 2027) |
+| `ORA-20101`, `ORA-20102` or `ORA-20103` | A ledger trigger refused to change a posted journal. Fix a mistake with a reversal journal, never with UPDATE or DELETE |
 
 ## Keep secrets out of git
 

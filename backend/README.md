@@ -28,6 +28,16 @@ What is built so far:
 - T+2 settlement at 08:00 WIB on the due day: bought shares become sellable, sale money becomes spendable.
 - An outbox dispatcher with leases and claim versions, and catch-up after a crash or restart.
 
+**Slice B3: hardening**
+- Posted journals can never change: database triggers refuse UPDATE and DELETE, and refuse posting an unbalanced journal. Mistakes are fixed with a reversal journal.
+- Journals are written as DRAFT, then posted once all lines are in.
+- An audit record, in the same transaction, for account lock-outs, simulation resets and service-switch changes.
+- Staff can switch a service off and on (`PUT /staff/ops/service-controls/{serviceCode}`) with a reason and an optional end time.
+- Fee minimum and cap per fill.
+- No order without a known settlement day (`503 SETTLEMENT_CALENDAR_MISSING`).
+- A full connection pool answers `503 DATABASE_BUSY` with `Retry-After`, not a generic 500.
+- A separate test schema (`PASSSIJO_TEST`), `db:build`, `check:data` and `check:openapi`.
+
 ---
 
 ## 1. What you need
@@ -76,7 +86,12 @@ Open http://localhost:3000/docs to try the API in the browser.
 | `npm run worker:dev` | Start the background worker and restart it when a file changes. Reads `.env`. |
 | `npm run worker` | Start the background worker (production style). |
 | `npm run db:check` | Check the database connection and schema version, then exit. |
-| `npm run seed:dev` | Set the demo users' password. Only runs when `BIONS_ENV=DEV`. |
+| `npm run seed:dev` | Set the demo users' password. Only runs when `BIONS_ENV=DEV` or `TEST`. |
+| `npm run seed:test` | The same for the test schema (reads `.env.test`). |
+| `npm run db:build -- --yes` | Rebuild `PASSSIJO_DEV` from `database_template/db` (deletes its data). |
+| `npm run db:build:test` | Rebuild the test schema (reads `.env.test`). |
+| `npm run check:data` | Read-only data check: the `bns_cek_validasi` view plus four JavaScript checks. `check:data:test` for the test schema. |
+| `npm run check:openapi` | Check `docs/openapi.yaml` and that it lists exactly the app's routes. No database needed. |
 | `npm run lint` | Check code style with ESLint. |
 | `npm test` | Run unit tests and API tests (no database needed). |
 | `npm run test:unit` | Run only the unit tests. |
@@ -250,6 +265,43 @@ Each fill also writes its fee lines, updates the position (average cost), lowers
 
 > **Running the worker on `PASSSIJO_DEV` changes the seed data.** On its first tick it expires the seeded March 2026 orders, settles the seeded pending settlement, decides `sim.budi`'s `UNKNOWN` order and publishes the waiting outbox events. Rebuild the database (`00-run-all.sql`, then `npm run seed:dev`) to get the original seed back.
 
+## 6d. Hardening (slice B3)
+
+**Posted journals are locked by the database.** `08-trigger.sql` adds two triggers, so even a bug or a manual SQL session cannot rewrite history:
+
+| Error | When |
+| --- | --- |
+| `ORA-20101` | UPDATE or DELETE of a POSTED journal |
+| `ORA-20102` | Posting a journal with fewer than 2 lines, or debit ≠ credit |
+| `ORA-20103` | Adding, changing or deleting a line of a POSTED journal |
+
+`postJournal` therefore writes the journal as `DRAFT`, adds the lines, then sets it to `POSTED`, all in one transaction. To undo a journal, `reverseJournal` posts a new `REVERSAL` journal with debit and credit swapped and `reversal_of_id` pointing at the original. A journal can be reversed only once (a unique key), and a reversal itself is never reversed (`JOURNAL_IS_REVERSAL`); post a new, correct journal instead.
+
+**Audit records.** `bns_audit_event` gets a row in the same transaction as the action, with `correlation_id` = the request's `X-Request-Id`. Passwords and tokens are never written.
+
+| Action | Written when | Actor |
+| --- | --- | --- |
+| `ACCOUNT_LOCKED` | the failed login that locks the account | none (the user was not signed in) |
+| `PAPER_RUN_RESET` | a simulation reset | the customer |
+| `SERVICE_CONTROL_CHANGED` | `PUT /staff/ops/service-controls/{serviceCode}` | the staff user; metadata has the state before, the action, the reason and the end time |
+
+**Service switches.** `SECURITY_OPS` or `ADMIN` can switch `ORDER_SUBMISSION`, `SIMULATED_TRANSFERS`, `MARKET_DATA`, `AI`, `COMMUNITY_POSTING` or `UPLOADS`:
+
+```json
+PUT /api/v1/staff/ops/service-controls/ORDER_SUBMISSION
+{ "action": "DISABLE", "reason": "Incident 12: quote feed is stale", "expiresAt": "2026-12-03T05:00:00Z" }
+```
+
+The reason needs 10–400 characters. `expiresAt` is only for DISABLE and must be in the future; the service then switches itself back on.
+
+**Fee minimum and cap.** A fee rule in the fee schedule is either a plain rate (`"BROKER": 0.0012`) or `{ "rate": 0.0012, "min": 10000, "max": 500000 }` in rupiah. The minimum and cap apply **per fill**, so an order that fills in two parts can pay the minimum twice. That is why each fill checks the cash again instead of trusting the estimate made at placement. Each fill's charge row says which limit applied (`MIN`, `MAX` or none).
+
+**Settlement calendar.** Placing an order needs the settlement day (T+2 trading days) to be in the calendar. If it is not, the order is refused with `503 SETTLEMENT_CALENDAR_MISSING`; a date is never guessed. If the calendar changes after an order was placed, the matching job skips that order (`calendarMissing` in the job result) instead of filling it.
+
+**Database busy.** When every pool connection is in use (`NJS-040`, `NJS-076`) the API answers `503 DATABASE_BUSY` with `Retry-After: 2`. When the database cannot be reached it answers `503 SERVICE_UNAVAILABLE` with `Retry-After: 10`. Clients retry after that many seconds, with the same `Idempotency-Key` for POST routes.
+
+**Upgrading an existing `PASSSIJO_DEV` without losing data.** The B3 code works without the triggers, but to get them and the five new validation rules, run only these two files (as in README step 4, option A, but with `@05-laporan.sql`, then `@08-trigger.sql` instead of `@00-run-all.sql`). Then `npm run check:data` must pass.
+
 ## 7. Endpoints
 
 | Method and path | Who | Purpose |
@@ -281,6 +333,8 @@ Each fill also writes its fee lines, updates the position (average cost), lowers
 | `GET /api/v1/orders/{orderId}` | owner | Order with events, hold and fills |
 | `POST /api/v1/orders/{orderId}/cancel` | owner, `Idempotency-Key` | Cancel the open part |
 | `GET /api/v1/requests/{key}?operation=` | owner | Outcome of an earlier request |
+| **Slice B3** | | |
+| `PUT /api/v1/staff/ops/service-controls/{serviceCode}` | staff: SECURITY_OPS or ADMIN | Switch a service off or on, with a reason (audited) |
 
 The full contract, with request and response shapes, is in `docs/openapi.yaml`.
 
@@ -306,7 +360,19 @@ The full contract, with request and response shapes, is in `docs/openapi.yaml`.
   - T+2 settlement (not before `due_at`, never twice); sale money not spendable before settlement;
   - outbox lease takeover and claim-version fencing; balanced journals.
 
-  They only run when `.env.test` exists and `INTEGRATION_DB_CONFIRM` equals `DB_USER`, so they never hit the wrong schema by accident.
+  For B3 (`hardening.test.js`), on a random December 2027 trading day:
+  - TRADE-01: an order and a withdrawal at the same moment, each wanting 60% of the cash: one wins, one gets 409;
+  - LEDGER-02: the triggers refuse changes to posted journals and unbalanced posting; a reversal brings the cash back and cannot be repeated;
+  - TRADE-07: cancel and fill racing each other three times, with no double spending;
+  - TRADE-08: an order for a suspended stock is rejected when its session opens;
+  - TRADE-12: fee minimum and cap on a real fill;
+  - TRADE-13: no settlement day → 503 at placement, and the worker skips the order;
+  - TRADE-14: a failure in the middle of a fill rolls back everything, then the next tick fills normally;
+  - TRADE-15: an order stuck in `UNKNOWN` keeps its hold, cannot be canceled, and is reconciled;
+  - OPS-01: pause through the staff route, stale quotes, and `503 DATABASE_BUSY` from a pool of one connection;
+  - audit rows for reset and lock-out, and an empty `bns_cek_validasi` view at the end.
+
+  They only run when `.env.test` exists, `INTEGRATION_DB_CONFIRM` equals `DB_USER`, and `DB_USER` ends with `_test`, so they never hit the DEV schema by accident.
 
 ## 9. Known limits
 
@@ -319,4 +385,6 @@ The full contract, with request and response shapes, is in `docs/openapi.yaml`.
 - Price history: the feed only writes new quotes while the worker runs. Days the worker missed have no quotes; it does not back-fill them.
 - Opening an account does not yet ask for terms acceptance or a risk profile (onboarding and consents come later).
 - Daily price limits use the session's daily bar when there is one; otherwise the newest quote. The worker writes the bar from pre-opening; an order placed earlier in the day (or with the worker off) is checked against the newest quote.
-- There is no separate test schema yet. Integration tests run against `PASSSIJO_DEV`. Each run registers a new test customer (username `it.*`) and leaves its account and history behind. `sim.budi` gets one canceled sell order per run. A dedicated schema such as `PASSSIJO_TEST` is recommended.
+- Integration tests leave their test customers (`it.*`) and orders in `PASSSIJO_TEST`. Rebuild it with `npm run db:build:test` and `npm run seed:test` for clean data.
+- The PostgreSQL twin of the database has the validation view but not the ledger triggers.
+- Not built yet: separate seed files for DEV and TEST, a worker heartbeat and metrics, the staff OTP step, Bruno contract tests, Docker images and CI.
