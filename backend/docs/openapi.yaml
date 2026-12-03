@@ -25,6 +25,8 @@ servers:
 tags:
   - name: Health
   - name: Auth
+  - name: Me
+    description: My display preferences and my consent and terms decisions.
   - name: Accounts
   - name: Market
   - name: Transfers
@@ -329,6 +331,40 @@ components:
             effectiveAt: { type: string, format: date-time }
             expiresAt: { type: [string, 'null'], format: date-time }
             reason: { type: string }
+
+    Preferences:
+      type: object
+      properties:
+        languageCode: { type: string, enum: [id, en], default: id }
+        hideBalances: { type: boolean, default: false, description: A display hint for the app. The API still returns balances to their owner. }
+        textScale: { type: number, minimum: 0.85, maximum: 1.5, default: 1, description: At most two decimals. }
+        theme: { type: string, enum: [SYSTEM, LIGHT, DARK], default: SYSTEM }
+        updatedAt: { type: [string, 'null'], format: date-time, description: null until the user saves for the first time. }
+
+    Consent:
+      type: object
+      description: The current version of one policy and my standing for it.
+      properties:
+        purposeCode: { type: string, enum: [PORTFOLIO_AI, ACCOUNT_LINK, OPTIONAL_ANALYTICS, WONDR_IDENTITY_SHARE, WONDR_PORTFOLIO_DISPLAY, TERMS_ACCEPTANCE, MARKETING_COMMUNICATIONS] }
+        policyKind: { type: string, enum: [CONSENT, TERMS, NOTICE] }
+        policyId: { type: integer }
+        version: { type: integer }
+        textUri: { type: string, description: Where the policy text is (simulated). }
+        textSha256: { type: string, description: Fingerprint of the exact text the user agrees to. }
+        publishedAt: { type: string, format: date-time }
+        allowedActions: { type: array, items: { type: string, enum: [GRANT, REVOKE, ACCEPT, DECLINE] } }
+        status:
+          type: string
+          enum: [NO_DECISION, OUTDATED, GRANTED, REVOKED, ACCEPTED, DECLINED]
+          description: OUTDATED = my newest decision was on an older version; I must decide again.
+        permitted: { type: boolean, description: True only for GRANT or ACCEPT on the current version. }
+        lastDecision:
+          type: [object, 'null']
+          properties:
+            consentEventId: { type: integer }
+            action: { type: string, enum: [GRANT, REVOKE, ACCEPT, DECLINE] }
+            version: { type: integer }
+            decidedAt: { type: string, format: date-time }
 
   responses:
     Conflict:
@@ -1089,3 +1125,76 @@ paths:
                   resourceKey: { type: [string, 'null'] }
                   completedAt: { type: string, format: date-time }
         '404': { description: REQUEST_NOT_FOUND }
+
+  /api/v1/me/preferences:
+    get:
+      tags: [Me]
+      summary: My display preferences (defaults when never saved)
+      responses:
+        '200': { description: OK, content: { application/json: { schema: { $ref: '#/components/schemas/Preferences' } } } }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+    put:
+      tags: [Me]
+      summary: Change my display preferences
+      description: Send only the fields to change; the others keep their value. At least one field is needed.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            example: { languageCode: en, textScale: 1.25 }
+            schema:
+              type: object
+              additionalProperties: false
+              minProperties: 1
+              properties:
+                languageCode: { type: string, enum: [id, en] }
+                hideBalances: { type: boolean }
+                textScale: { type: number, minimum: 0.85, maximum: 1.5 }
+                theme: { type: string, enum: [SYSTEM, LIGHT, DARK] }
+      responses:
+        '200': { description: Saved, content: { application/json: { schema: { $ref: '#/components/schemas/Preferences' } } } }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+
+  /api/v1/me/consents:
+    get:
+      tags: [Me]
+      summary: Every current policy with my standing
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data: { type: array, items: { $ref: '#/components/schemas/Consent' } }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+    post:
+      tags: [Me]
+      summary: Record my decision on the current version of a policy
+      description: |
+        Decisions are append-only; the newest one counts. TERMS take ACCEPT or DECLINE, CONSENT takes GRANT
+        or REVOKE, a NOTICE takes ACCEPT. `version` must be the version shown to the user: when a newer one
+        was published meanwhile the answer is 409 POLICY_VERSION_OUTDATED. Sending my current decision again
+        adds nothing and answers 200.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            example: { purposeCode: TERMS_ACCEPTANCE, version: 1, action: ACCEPT }
+            schema:
+              type: object
+              additionalProperties: false
+              required: [purposeCode, version, action]
+              properties:
+                purposeCode: { type: string, enum: [PORTFOLIO_AI, ACCOUNT_LINK, OPTIONAL_ANALYTICS, WONDR_IDENTITY_SHARE, WONDR_PORTFOLIO_DISPLAY, TERMS_ACCEPTANCE, MARKETING_COMMUNICATIONS] }
+                version: { type: integer, minimum: 1 }
+                action: { type: string, enum: [GRANT, REVOKE, ACCEPT, DECLINE] }
+      responses:
+        '201': { description: Decision added, content: { application/json: { schema: { $ref: '#/components/schemas/Consent' } } } }
+        '200': { description: Already my decision; nothing added, content: { application/json: { schema: { $ref: '#/components/schemas/Consent' } } } }
+        '400': { description: VALIDATION_FAILED or CONSENT_ACTION_NOT_ALLOWED (wrong action for this kind of policy) }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '404': { description: POLICY_NOT_FOUND }
+        '409': { description: POLICY_VERSION_OUTDATED (details.currentVersion) }

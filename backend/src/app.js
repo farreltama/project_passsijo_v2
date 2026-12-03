@@ -30,6 +30,8 @@ import { createAccountsRouter } from './modules/accounts/accounts.routes.js';
 import { createHealthRouter } from './modules/health/health.routes.js';
 import { createAuthController } from './modules/identity/auth.controller.js';
 import { createAuthRouter } from './modules/identity/auth.routes.js';
+import { createPreferencesRouter } from './modules/identity/preferences.routes.js';
+import { createConsentRouter } from './modules/consent/consent.routes.js';
 import { createMarketController } from './modules/market/market.controller.js';
 import { createMarketRouter } from './modules/market/market.routes.js';
 import { createOpsStatusRouter } from './modules/ops/opsStatus.routes.js';
@@ -78,6 +80,8 @@ export function createApp({ config, logger, db, readiness, services }) {
   const authenticate = createAuthenticate({ tokens: services.tokens, authService: services.auth });
   const api = express.Router();
   api.use(createAuthRouter({ controller: createAuthController({ authService: services.auth, config }), authenticate, config }));
+  api.use(createPreferencesRouter({ preferencesService: services.preferences, authenticate }));
+  api.use(createConsentRouter({ consentService: services.consent, authenticate }));
   api.use(createAccountsRouter({ controller: createAccountsController({ accountsService: services.accounts }), authenticate }));
   api.use(createMarketRouter({ controller: createMarketController({ marketService: services.market }), authenticate }));
   api.use(createTransfersRouter({ transfersService: services.transfers, authenticate }));
