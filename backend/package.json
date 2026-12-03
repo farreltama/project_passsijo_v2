@@ -17,6 +17,8 @@
     "db:build:test": "node --env-file=.env.test scripts/db-build.js",
     "seed:dev": "node --env-file=.env scripts/seed-dev.js",
     "seed:test": "node --env-file=.env.test scripts/seed-dev.js",
+    "staff:create": "node --env-file=.env scripts/staff-create.js",
+    "staff:create:test": "node --env-file=.env.test scripts/staff-create.js",
     "check:data": "node --env-file=.env scripts/check-data.js",
     "check:data:test": "node --env-file=.env.test scripts/check-data.js",
     "check:openapi": "node scripts/check-openapi.js",

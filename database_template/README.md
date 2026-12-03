@@ -229,11 +229,12 @@ config:
 flowchart TB
   run["00-run-all.sql · F5"]
   run -->|1| f01["01-ddl.sql<br/>116 tabel + constraint · sesi 22"]
-  run -->|2| f02["02-seed.sql<br/>data contoh SIM · sesi 22"]
-  run -->|3| f04["04-test-data.sql<br/>50.000 order UJI · sesi 23"]
-  run -->|4| f05["05-laporan.sql<br/>4 view · sesi 23"]
-  run -->|5| f07["07-index.sql<br/>index + plan · sesi 23"]
-  run -->|6| f08["08-trigger.sql<br/>kunci jurnal POSTED"]
+  run -->|2| f02["02a-reference.sql<br/>data referensi: peran, kalender, saham · sesi 22"]
+  run -->|3| f02b["02b-demo.sql<br/>data contoh SIM (pengguna, order) · sesi 22"]
+  run -->|4| f04["04-test-data.sql<br/>50.000 order UJI · sesi 23"]
+  run -->|5| f05["05-laporan.sql<br/>4 view · sesi 23"]
+  run -->|6| f07["07-index.sql<br/>index + plan · sesi 23"]
+  run -->|7| f08["08-trigger.sql<br/>kunci jurnal POSTED"]
   subgraph sendiri["Dijalankan sendiri, tidak lewat 00-run-all.sql"]
     f03["03-test-invalid.sql<br/>15 perintah harus ditolak · sesi 22"]
     f06["06-transaksi.sql<br/>COMMIT dan ROLLBACK · sesi 23"]
@@ -243,6 +244,7 @@ flowchart TB
   style run fill:#1C4587,color:#fff,stroke:#1C4587
   style f01 fill:#1C4587,color:#fff,stroke:#1C4587
   style f02 fill:#1C4587,color:#fff,stroke:#1C4587
+  style f02b fill:#1C4587,color:#fff,stroke:#1C4587
   style f04 fill:#F06634,color:#fff,stroke:#F06634
   style f05 fill:#F06634,color:#fff,stroke:#F06634
   style f07 fill:#F06634,color:#fff,stroke:#F06634

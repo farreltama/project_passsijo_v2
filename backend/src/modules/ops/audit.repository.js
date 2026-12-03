@@ -12,6 +12,7 @@
  *   ACCOUNT_LOCKED           too many wrong passwords; the sign-in is locked for a while
  *   PAPER_RUN_RESET          a customer archived a simulation run and started a new one
  *   SERVICE_CONTROL_CHANGED  staff switched a service (for example ORDER_SUBMISSION) on or off
+ *   STAFF_USER_CREATED       `npm run staff:create` made a staff user and granted its roles
  */
 import { returningId } from '../../db/oracle.js';
 import { toId } from '../../shared/ids.js';

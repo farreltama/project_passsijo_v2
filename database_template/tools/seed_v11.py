@@ -21,7 +21,7 @@ def h(s): return hashlib.sha256(s.encode()).hexdigest()
 CAL0 = date(2025, 1, 1)
 CAL_END = date(2027, 12, 31)
 HOLIDAYS = {'2025-12-25', '2025-12-31', '2026-01-01', '2026-12-25', '2026-12-31', '2027-01-01', '2027-12-31'}
-def sid(day):                 # trading_session id for a date (calendar generated in 02-seed)
+def sid(day):                 # trading_session id for a date (calendar generated in 02a-reference)
     y, m, dd = map(int, day.split('-')); return (date(y, m, dd) - CAL0).days + 1
 def is_trading(dt): return dt.weekday() < 5 and dt.isoformat() not in HOLIDAYS
 def next_trading(day, n=1):
@@ -34,6 +34,25 @@ def next_trading(day, n=1):
 SEED = []      # (table, [cols], [rows])
 LATE = []      # rows inserted after all tables (FK cycles)
 UPDATES = []   # SQL updates after inserts
+
+# Developer guide D17 (seed and authority separation). The seed is written to two files:
+#   02a-reference.sql — what the app needs to run at all: roles, the market calendar, instruments and
+#                       their rules, simulated market data, policies, fee schedules and catalogues.
+#                       No user, account, order or post. 00-run-reference.sql loads only this.
+#   02b-demo.sql      — the demo story: users, accounts, orders, posts, AI chats, support cases, ...
+#                       Only for DEV and TEST (00-run-all.sql loads both files).
+# Every table not listed here is demo data. gen_sql.py refuses to run when a reference row points
+# at a demo table, so the reference file always loads on its own.
+REFERENCE_TABLES = {
+    'role', 'venue', 'session_phase',
+    'instrument', 'instrument_rule', 'instrument_suspension',
+    'sector', 'instrument_sector_assignment', 'listing_board', 'instrument_board_assignment',
+    'special_notation', 'instrument_notation_assignment',
+    'market_dataset', 'market_quote', 'market_daily_bar', 'market_index', 'index_daily_bar',
+    'order_book_snapshot', 'order_book_level', 'dividend_event', 'financial_metric_definition',
+    'simulation_policy', 'fee_schedule', 'consent_policy', 'community_topic',
+    'ai_capability', 'ai_model_release', 'notification_type', 'integration_provider',
+}
 def S(table, cols, rows): SEED.append((table, cols.split(), rows))
 
 J = '{"sim": true}'
@@ -153,7 +172,7 @@ S('venue', 'venue_id code name time_zone calendar_version', [
     (2, 'SIM-REPLAY', 'Replay data historis (SIM)', 'Asia/Jakarta', 'DEMO-2026.12'),
     (3, 'SIM-SANDBOX', 'Venue uji integrasi (SIM)', 'Asia/Jakarta', 'DEMO-2026.12'),
 ])
-# trading_session is generated for venue 1 (2025-01-01 … 2027-12-31) in 02-seed.sql; phases for the other trading days are generated there too.
+# trading_session is generated for venue 1 (2025-01-01 … 2027-12-31) in 02a-reference.sql; phases for the other trading days are generated there too.
 S1 = sid('2026-03-02')
 S('session_phase', 'session_phase_id session_id phase_code sequence_no starts_at ends_at accepts_orders allows_matching', [
     (1, S1, 'PRE_OPENING', 1, ts('2026-03-02 01:45:00'), ts('2026-03-02 02:00:00'), 1, 0),

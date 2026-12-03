@@ -14,18 +14,23 @@
  * The tests create sign-in sessions and refresh tokens (they end revoked). Use a schema you can
  * rebuild at any time with database_template/db/00-run-all.sql.
  */
+import { randomBytes } from 'node:crypto';
 import request from 'supertest';
 import { checkSchema } from '../../src/db/schemaCheck.js';
+import { createPasswordService } from '../../src/modules/identity/passwords.js';
+import { provisionStaffUser } from '../../src/modules/identity/staffProvisioning.js';
+import { toDbTimestamp } from '../../src/shared/time.js';
 import { createOracleTestApp, demoPassword, describeOracle } from '../helpers/oracleTestApp.js';
 
 describeOracle('Oracle integration', () => {
   let db;
   let app;
   let close;
+  let config;
   const password = demoPassword();
 
   beforeAll(async () => {
-    ({ app, db, close } = await createOracleTestApp());
+    ({ app, db, close, config } = await createOracleTestApp());
   });
 
   afterAll(async () => {
@@ -112,5 +117,38 @@ describeOracle('Oracle integration', () => {
     const today = await request(app).get('/api/v1/market/sessions/today').set(auth).expect(200);
     expect(today.body.timeZone).toBe('Asia/Jakarta');
     await request(app).post('/api/v1/auth/logout').set(auth).expect(204);
+  });
+
+  // Developer guide D17. This test needs no demo data, so it also passes on a build made with
+  // 00-run-reference.sql: npm run test:integration -- oracle -t "staff provisioning"
+  test('staff provisioning: one transaction makes the user, its roles and an audit record (D17)', async () => {
+    const username = `it.staff.${Date.now().toString(36)}`;
+    const staffPassword = randomBytes(15).toString('base64url');
+    const passwordHash = await createPasswordService({ cost: 4, minLength: 8 }).hash(staffPassword);
+    const base = { username, passwordHash, reason: 'Integration test operator', now: toDbTimestamp(new Date()), correlationId: `it-${username}`, operator: 'jest' };
+    const countUsers = async () =>
+      (await db.withConnection((c) => c.execute('SELECT COUNT(*) AS n FROM bns_app_users WHERE username = :username', { username }))).rows[0].N;
+
+    // A bad role stops everything: no user is left behind.
+    await expect(db.withTransaction((c) => provisionStaffUser(c, { ...base, roleCodes: ['TRADING_OPS', 'BOSS'] }))).rejects.toMatchObject({ code: 'VALIDATION_FAILED' });
+    await expect(db.withTransaction((c) => provisionStaffUser(c, { ...base, roleCodes: ['CUSTOMER'] }))).rejects.toMatchObject({ code: 'VALIDATION_FAILED' });
+    expect(await countUsers()).toBe('0');
+
+    const created = await db.withTransaction((c) => provisionStaffUser(c, { ...base, roleCodes: ['trading_ops', 'ADMIN'], approvalReference: 'IT-1' }));
+    expect(created.roles).toEqual(['ADMIN', 'TRADING_OPS']);
+    await expect(db.withTransaction((c) => provisionStaffUser(c, { ...base, roleCodes: ['ADMIN'] }))).rejects.toMatchObject({ code: 'USERNAME_TAKEN' });
+    expect(await countUsers()).toBe('1');
+
+    const audit = await db.withConnection((c) =>
+      c.execute('SELECT action, resource_key, metadata_redacted FROM bns_audit_event WHERE audit_event_id = :id', { id: created.auditEventId }),
+    );
+    expect(audit.rows[0]).toMatchObject({ ACTION: 'STAFF_USER_CREATED', RESOURCE_KEY: String(created.userId) });
+    expect(audit.rows[0].METADATA_REDACTED).not.toContain(staffPassword);
+    expect(audit.rows[0].METADATA_REDACTED).not.toContain(passwordHash);
+
+    // The new operator signs in and, with MFA off in TEST, reaches a staff route.
+    const login = await request(app).post('/api/v1/auth/login').send({ username, password: staffPassword, clientType: 'WEB' }).expect(200);
+    const status = await request(app).get('/api/v1/staff/ops/status').set('Authorization', `Bearer ${login.body.accessToken}`);
+    expect(status.status).toBe(config.auth.staffMfaRequired ? 403 : 200);
   });
 });
