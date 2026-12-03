@@ -29,6 +29,7 @@ tags:
     description: My display preferences and my consent and terms decisions.
   - name: Accounts
   - name: Market
+  - name: Watchlists
   - name: Transfers
   - name: Portfolio
   - name: Orders
@@ -365,6 +366,33 @@ components:
             action: { type: string, enum: [GRANT, REVOKE, ACCEPT, DECLINE] }
             version: { type: integer }
             decidedAt: { type: string, format: date-time }
+
+    WatchlistItem:
+      type: object
+      properties:
+        instrumentId: { type: integer }
+        symbol: { type: string }
+        name: { type: string }
+        status: { type: string, description: Instrument status, for example ACTIVE or SUSPENDED. }
+        sortOrder: { type: integer }
+        addedAt: { type: string, format: date-time }
+        quote:
+          type: [object, 'null']
+          description: Newest quote (null when none). For looking only; never used to execute an order.
+          properties:
+            lastPrice: { type: [string, 'null'] }
+            observedAt: { type: string, format: date-time }
+            tradingStatus: { type: string }
+            ageSeconds: { type: integer }
+            isStale: { type: boolean }
+
+    Watchlist:
+      type: object
+      properties:
+        watchlistId: { type: integer }
+        name: { type: string }
+        createdAt: { type: string, format: date-time }
+        items: { type: array, items: { $ref: '#/components/schemas/WatchlistItem' } }
 
   responses:
     Conflict:
@@ -1200,3 +1228,88 @@ paths:
         '401': { $ref: '#/components/responses/Unauthorized' }
         '404': { description: POLICY_NOT_FOUND }
         '409': { description: POLICY_VERSION_OUTDATED (details.currentVersion) }
+
+  /api/v1/watchlists:
+    get:
+      tags: [Watchlists]
+      summary: My watchlists with their instruments and newest quotes
+      responses:
+        '200':
+          description: OK (oldest list first; items in their sort order)
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data: { type: array, items: { $ref: '#/components/schemas/Watchlist' } }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+    post:
+      tags: [Watchlists]
+      summary: Create a watchlist
+      description: At most 10 lists per user; names are unique per user.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            example: { name: Bank favorit }
+            schema:
+              type: object
+              additionalProperties: false
+              required: [name]
+              properties:
+                name: { type: string, minLength: 1, maxLength: 80 }
+      responses:
+        '201': { description: Created, content: { application/json: { schema: { $ref: '#/components/schemas/Watchlist' } } } }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '409': { description: WATCHLIST_NAME_TAKEN or WATCHLIST_LIMIT_REACHED }
+
+  /api/v1/watchlists/{watchlistId}:
+    delete:
+      tags: [Watchlists]
+      summary: Delete one of my watchlists and its items
+      parameters:
+        - { name: watchlistId, in: path, required: true, schema: { type: integer, minimum: 1 } }
+      responses:
+        '204': { description: Deleted }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '404': { description: WATCHLIST_NOT_FOUND (also for another user's list) }
+
+  /api/v1/watchlists/{watchlistId}/items:
+    post:
+      tags: [Watchlists]
+      summary: Add an instrument to my watchlist
+      description: At most 50 instruments per list. Adding one that is already there changes nothing and answers 200.
+      parameters:
+        - { name: watchlistId, in: path, required: true, schema: { type: integer, minimum: 1 } }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            example: { instrumentId: 1 }
+            schema:
+              type: object
+              additionalProperties: false
+              required: [instrumentId]
+              properties:
+                instrumentId: { type: integer, minimum: 1 }
+      responses:
+        '201': { description: Added, content: { application/json: { schema: { $ref: '#/components/schemas/WatchlistItem' } } } }
+        '200': { description: Already in the list, content: { application/json: { schema: { $ref: '#/components/schemas/WatchlistItem' } } } }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '404': { description: WATCHLIST_NOT_FOUND or INSTRUMENT_NOT_FOUND }
+        '409': { description: WATCHLIST_FULL }
+
+  /api/v1/watchlists/{watchlistId}/items/{instrumentId}:
+    delete:
+      tags: [Watchlists]
+      summary: Remove an instrument from my watchlist
+      description: Also 204 when the instrument was not in the list.
+      parameters:
+        - { name: watchlistId, in: path, required: true, schema: { type: integer, minimum: 1 } }
+        - $ref: '#/components/parameters/InstrumentId'
+      responses:
+        '204': { description: Removed }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '404': { description: WATCHLIST_NOT_FOUND }

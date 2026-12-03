@@ -18,6 +18,8 @@ import { createAccountsService } from './modules/accounts/accounts.service.js';
 import { ledgerRepository } from './modules/ledger/ledger.repository.js';
 import { marketRepository } from './modules/market/market.repository.js';
 import { createMarketService } from './modules/market/market.service.js';
+import { watchlistsRepository } from './modules/market/watchlists.repository.js';
+import { createWatchlistsService } from './modules/market/watchlists.service.js';
 import { auditRepository } from './modules/ops/audit.repository.js';
 import { outboxRepository } from './modules/ops/outbox.repository.js';
 import { serviceControlsRepository } from './modules/ops/serviceControls.repository.js';
@@ -42,6 +44,7 @@ export const oracleRepositories = Object.freeze({
   accounts: accountsRepository,
   ledger: ledgerRepository,
   market: marketRepository,
+  watchlists: watchlistsRepository,
   audit: auditRepository,
   outbox: outboxRepository,
   serviceControls: serviceControlsRepository,
@@ -102,6 +105,7 @@ export function createServices({ config, db, clock, logger, repositories = oracl
     auth: createAuthService({ db, repository: repos.auth, auditRepository: repos.audit, passwords, tokens, clock, authConfig: config.auth, logger }),
     accounts: createAccountsService({ ...moneyDeps, repository: repos.accounts, marketConfig: config.market, consent }),
     market: createMarketService({ db, repository: repos.market, clock, marketConfig: config.market }),
+    watchlists: createWatchlistsService({ db, repository: repos.watchlists, marketRepository: repos.market, clock, marketConfig: config.market }),
     transfers: createTransfersService({ ...moneyDeps, repository: repos.transfers, serviceControls }),
     trading: createTradingService({
       ...moneyDeps,

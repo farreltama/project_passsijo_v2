@@ -3,6 +3,7 @@
  *
  *   - display preferences and consent / terms decisions (/me/preferences, /me/consents)
  *   - the terms gate: no paper account before the current terms are accepted
+ *   - watchlists: ownership (AUTH-03), unique names and items, limits under concurrent requests
  *
  * Every test registers NEW customers, so earlier runs never change the expected results.
  * Run with: npm run test:integration (see oracleTestApp.js for the safety switch).
@@ -16,7 +17,8 @@ describeOracle('Slice C1 account experience on Oracle', () => {
   let close;
 
   beforeAll(async () => {
-    ({ app, db, close } = await createOracleTestApp());
+    // Many new customers sign up here; lift the per-IP sign-in limit (as hardening.test.js does).
+    ({ app, db, close } = await createOracleTestApp({ envOverrides: { LOGIN_RATE_LIMIT_PER_15_MIN: '1000' } }));
   });
 
   afterAll(async () => {
@@ -125,6 +127,68 @@ describeOracle('Slice C1 account experience on Oracle', () => {
       await acceptCurrentTerms(app, accessToken);
       const opened = await api.post('/api/v1/accounts', {}, key).expect(201);
       expect(opened.body).toEqual(expect.objectContaining({ mode: 'PAPER', status: 'ACTIVE' }));
+    });
+  });
+
+  describe('watchlists', () => {
+    const BNSA = 1;
+    const BMDK = 2;
+
+    test('create, add (twice), list with quotes, remove, delete', async () => {
+      const { api } = await customer();
+      const list = await api.post('/api/v1/watchlists', { name: '  Bank favorit ' }).expect(201);
+      expect(list.body).toEqual(expect.objectContaining({ name: 'Bank favorit', items: [] }));
+      expect((await api.post('/api/v1/watchlists', { name: 'Bank favorit' }).expect(409)).body.error.code).toBe('WATCHLIST_NAME_TAKEN');
+
+      const base = `/api/v1/watchlists/${list.body.watchlistId}/items`;
+      const added = await api.post(base, { instrumentId: BNSA }).expect(201);
+      expect(added.body).toEqual(expect.objectContaining({ instrumentId: BNSA, symbol: 'BNSA', sortOrder: 1 }));
+      await api.post(base, { instrumentId: BNSA }).expect(200);
+      await api.post(base, { instrumentId: BMDK }).expect(201);
+      expect((await api.post(base, { instrumentId: 999999 }).expect(404)).body.error.code).toBe('INSTRUMENT_NOT_FOUND');
+
+      const all = (await api.get('/api/v1/watchlists').expect(200)).body.data;
+      expect(all).toHaveLength(1);
+      expect(all[0].items.map((i) => [i.instrumentId, i.sortOrder])).toEqual([[BNSA, 1], [BMDK, 2]]);
+      for (const item of all[0].items) {
+        if (item.quote) expect(item.quote).toEqual(expect.objectContaining({ lastPrice: expect.stringMatching(/^\d+\.\d{2}$/), isStale: expect.any(Boolean) }));
+      }
+
+      await api.delete(`${base}/${BNSA}`).expect(204);
+      await api.delete(`${base}/${BNSA}`).expect(204); // already gone: still fine
+      expect((await api.get('/api/v1/watchlists').expect(200)).body.data[0].items.map((i) => i.instrumentId)).toEqual([BMDK]);
+
+      await api.delete(`/api/v1/watchlists/${list.body.watchlistId}`).expect(204);
+      expect((await api.get('/api/v1/watchlists').expect(200)).body.data).toEqual([]);
+    });
+
+    test("someone else's watchlist looks exactly like a missing one (AUTH-03)", async () => {
+      const owner = await customer();
+      const other = await customer();
+      const list = await owner.api.post('/api/v1/watchlists', { name: 'Private' }).expect(201);
+      const id = list.body.watchlistId;
+
+      expect((await other.api.get('/api/v1/watchlists').expect(200)).body.data).toEqual([]);
+      for (const res of [
+        await other.api.post(`/api/v1/watchlists/${id}/items`, { instrumentId: BNSA }),
+        await other.api.delete(`/api/v1/watchlists/${id}/items/${BNSA}`),
+        await other.api.delete(`/api/v1/watchlists/${id}`),
+        await other.api.delete('/api/v1/watchlists/999999999'),
+      ]) {
+        expect(res.status).toBe(404);
+        expect(res.body.error.code).toBe('WATCHLIST_NOT_FOUND');
+      }
+      // still the owner's, unchanged
+      expect((await owner.api.get('/api/v1/watchlists').expect(200)).body.data).toHaveLength(1);
+    });
+
+    test('the list limit holds when many requests arrive at once', async () => {
+      const { api } = await customer();
+      const results = await Promise.all(Array.from({ length: 13 }, (_v, i) => api.post('/api/v1/watchlists', { name: `List ${i}` })));
+      expect(results.filter((r) => r.status === 201)).toHaveLength(10);
+      const refused = results.filter((r) => r.status === 409);
+      expect(refused).toHaveLength(3);
+      expect(refused.every((r) => r.body.error.code === 'WATCHLIST_LIMIT_REACHED')).toBe(true);
     });
   });
 });

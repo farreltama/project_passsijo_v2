@@ -34,6 +34,7 @@ import { createPreferencesRouter } from './modules/identity/preferences.routes.j
 import { createConsentRouter } from './modules/consent/consent.routes.js';
 import { createMarketController } from './modules/market/market.controller.js';
 import { createMarketRouter } from './modules/market/market.routes.js';
+import { createWatchlistsRouter } from './modules/market/watchlists.routes.js';
 import { createOpsStatusRouter } from './modules/ops/opsStatus.routes.js';
 import { createServiceControlsRouter } from './modules/ops/serviceControls.routes.js';
 import { createPositionsRouter } from './modules/portfolio/positions.routes.js';
@@ -84,6 +85,7 @@ export function createApp({ config, logger, db, readiness, services }) {
   api.use(createConsentRouter({ consentService: services.consent, authenticate }));
   api.use(createAccountsRouter({ controller: createAccountsController({ accountsService: services.accounts }), authenticate }));
   api.use(createMarketRouter({ controller: createMarketController({ marketService: services.market }), authenticate }));
+  api.use(createWatchlistsRouter({ watchlistsService: services.watchlists, authenticate }));
   api.use(createTransfersRouter({ transfersService: services.transfers, authenticate }));
   api.use(createPositionsRouter({ positionsService: services.positions, performanceService: services.performance, authenticate }));
   api.use(createTradingRouter({ tradingService: services.trading, authenticate }));
