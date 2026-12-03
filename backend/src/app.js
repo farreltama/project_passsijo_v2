@@ -33,6 +33,7 @@ import { createAuthRouter } from './modules/identity/auth.routes.js';
 import { createPreferencesRouter } from './modules/identity/preferences.routes.js';
 import { createConsentRouter } from './modules/consent/consent.routes.js';
 import { createNotificationRouter } from './modules/notification/notification.routes.js';
+import { createDocumentsRouter } from './modules/documents/documents.routes.js';
 import { createSupportRouter } from './modules/support/support.routes.js';
 import { createMarketController } from './modules/market/market.controller.js';
 import { createMarketRouter } from './modules/market/market.routes.js';
@@ -65,7 +66,7 @@ export function createApp({ config, logger, db, readiness, services }) {
 
   // 3. Security headers and CORS (preflight OPTIONS requests are answered here without a token)
   app.use(helmet());
-  app.use(cors({ origin: config.http.corsOrigins, credentials: true, exposedHeaders: ['X-Request-Id', 'Retry-After', 'Location', 'Idempotency-Replayed'], allowedHeaders: ['Authorization', 'Content-Type', 'Idempotency-Key'] }));
+  app.use(cors({ origin: config.http.corsOrigins, credentials: true, exposedHeaders: ['X-Request-Id', 'Retry-After', 'Location', 'Idempotency-Replayed', 'Content-Disposition', 'X-Document-SHA256'], allowedHeaders: ['Authorization', 'Content-Type', 'Idempotency-Key'] }));
 
   // 4. Body parsing
   app.use(requireJson());
@@ -91,6 +92,7 @@ export function createApp({ config, logger, db, readiness, services }) {
   api.use(createWatchlistsRouter({ watchlistsService: services.watchlists, authenticate }));
   api.use(createTransfersRouter({ transfersService: services.transfers, authenticate }));
   api.use(createPositionsRouter({ positionsService: services.positions, performanceService: services.performance, authenticate }));
+  api.use(createDocumentsRouter({ documentsService: services.documents, authenticate }));
   api.use(createTradingRouter({ tradingService: services.trading, authenticate }));
   api.use(createRequestsRouter({ idempotencyService: services.idempotency, authenticate }));
   api.use(

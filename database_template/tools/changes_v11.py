@@ -131,7 +131,8 @@ PATCHES = {
              C('trading_status', V(16), check=['TRADING', 'HALTED', 'SUSPENDED', 'CLOSED'], desc='Instrument trading status at observation time.'),
              C('source_sequence', BIG, null=True, desc='Provider/generator sequence for ordering.')],
         checks=[('prices', 'last_price >= 0 AND (bid_price IS NULL OR bid_price >= 0) AND (ask_price IS NULL OR ask_price >= 0)')],
-        why='Session phase, trading status and sequencing on quotes (addendum §3).',
+        indexes=[('newest', ['instrument_id', 'dataset_id', 'observed_at'])],
+        why='Session phase, trading status and sequencing on quotes (addendum §3); an index for the newest quote of a stock (backend slice C2).',
     ),
     'investment_account': dict(
         rename_cols={'mode': 'account_mode'},
@@ -687,6 +688,8 @@ NEW = [
          checks=[('confirm', "document_type <> 'TRADE_CONFIRMATION' OR order_id IS NOT NULL"),
                  ('statement', "document_type <> 'MONTHLY_STATEMENT' OR (period_start IS NOT NULL AND period_end IS NOT NULL AND paper_run_id IS NOT NULL AND period_end >= period_start)"),
                  ('stored', "status <> 'GENERATED' OR (storage_key IS NOT NULL AND sha256 IS NOT NULL)")],
+         partial_uniques=[('confirmation', ['order_id', 'version_no'], "document_type = 'TRADE_CONFIRMATION'"),
+                          ('statement', ['paper_run_id', 'period_start', 'period_end', 'version_no'], "document_type = 'MONTHLY_STATEMENT'")],
          integrity='Ownership and account/run scope agree. Statements take trade fees from fill_charge by execution date and reconcile to journals; regeneration never silently replaces an issued version.', why='Confirmations and statements (addendum §8, correction 10).'),
     dict(name='document_generation_event', stage='MVP', desc='Append-only generation and retry history of a generated document.',
          cols=[C('generated_document_id', 'NUMBER', fk='generated_document', desc='Document.'), C('attempt_no', INT, desc='Attempt.'),

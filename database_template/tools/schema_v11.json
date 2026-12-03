@@ -174,6 +174,7 @@
    "uniques": [],
    "checks": [],
    "partial_uniques": [],
+   "indexes": [],
    "integrity": "Financial and audit records survive account closure under the approved retention schedule. Public profiles expose no private account identifiers. role decides which surface a user may sign in to; it never grants staff duties by itself. password_hash may only hold a bcrypt hash (enforced by CHECK); plaintext passwords, OTPs and tokens are never stored. Sign-in sessions live in auth_session and refresh tokens in refresh_token.",
    "origin": "v1.0 (changed)",
    "changes": [
@@ -195,7 +196,8 @@
    "pk_name": "pk_bns_app_users",
    "unique_constraints": [],
    "table_checks": [],
-   "partial_unique_indexes": []
+   "partial_unique_indexes": [],
+   "plain_indexes": []
   },
   {
    "name": "auth_identity",
@@ -285,6 +287,7 @@
    ],
    "checks": [],
    "partial_uniques": [],
+   "indexes": [],
    "integrity": "UNIQUE(issuer, subject). Store no plaintext password, access token, or refresh token.",
    "origin": "v1.0",
    "changes": [],
@@ -303,7 +306,8 @@
     }
    ],
    "table_checks": [],
-   "partial_unique_indexes": []
+   "partial_unique_indexes": [],
+   "plain_indexes": []
   },
   {
    "name": "role",
@@ -375,6 +379,7 @@
    "uniques": [],
    "checks": [],
    "partial_uniques": [],
+   "indexes": [],
    "integrity": "Standard PK/FK and access checks apply.",
    "origin": "v1.0 (changed)",
    "changes": [
@@ -388,7 +393,8 @@
    "pk_name": "pk_bns_role",
    "unique_constraints": [],
    "table_checks": [],
-   "partial_unique_indexes": []
+   "partial_unique_indexes": [],
+   "plain_indexes": []
   },
   {
    "name": "user_role",
@@ -543,6 +549,7 @@
      "revoked_at IS NULL"
     ]
    ],
+   "indexes": [],
    "integrity": "Effective access requires valid_from <= now < expires_at (or no expiry) and no revocation; expiry is checked during authorization, not by a cleanup job. Only one unrevoked grant per user and role. Role permissions live in versioned policy; a grant never bypasses ownership checks.",
    "origin": "v1.0 (changed)",
    "changes": [
@@ -579,7 +586,8 @@
      ],
      "where": "revoked_at IS NULL"
     }
-   ]
+   ],
+   "plain_indexes": []
   },
   {
    "name": "device",
@@ -675,6 +683,7 @@
    ],
    "checks": [],
    "partial_uniques": [],
+   "indexes": [],
    "integrity": "UNIQUE(user_id, device_key_hash). Device trust is not a substitute for authentication.",
    "origin": "v1.0 (changed)",
    "changes": [
@@ -696,7 +705,8 @@
     }
    ],
    "table_checks": [],
-   "partial_unique_indexes": []
+   "partial_unique_indexes": [],
+   "plain_indexes": []
   },
   {
    "name": "device_verification",
@@ -871,6 +881,7 @@
     ]
    ],
    "partial_uniques": [],
+   "indexes": [],
    "integrity": "Device and user ownership must match. Single-use challenge, expiry and attempt limits enforced; no plaintext OTP storage. A challenge verified after expires_at is rejected.",
    "origin": "v1.1 (new)",
    "changes": [
@@ -889,7 +900,8 @@
      "expr": "(status = 'VERIFIED' AND verified_at IS NOT NULL AND verified_at <= expires_at) OR (status <> 'VERIFIED' AND verified_at IS NULL)"
     }
    ],
-   "partial_unique_indexes": []
+   "partial_unique_indexes": [],
+   "plain_indexes": []
   },
   {
    "name": "user_preference",
@@ -1017,6 +1029,7 @@
    "uniques": [],
    "checks": [],
    "partial_uniques": [],
+   "indexes": [],
    "integrity": "One row per user. Supported languages and text-scale bounds validated.",
    "origin": "v1.1 (new)",
    "changes": [
@@ -1030,7 +1043,8 @@
    "pk_name": "pk_bns_user_preference",
    "unique_constraints": [],
    "table_checks": [],
-   "partial_unique_indexes": []
+   "partial_unique_indexes": [],
+   "plain_indexes": []
   },
   {
    "name": "auth_session",
@@ -1253,6 +1267,7 @@
     ]
    ],
    "partial_uniques": [],
+   "indexes": [],
    "integrity": "Every protected request checks status = ACTIVE and expires_at > now, not only the JWT signature. Logout revokes the session and all its refresh tokens in one transaction. auth_identity and device must belong to user_id. No token values are stored.",
    "origin": "v1.1 (new)",
    "changes": [
@@ -1279,7 +1294,8 @@
      "expr": "(auth_method = 'IDENTITY_PROVIDER' AND auth_identity_id IS NOT NULL) OR (auth_method = 'PASSWORD' AND auth_identity_id IS NULL)"
     }
    ],
-   "partial_unique_indexes": []
+   "partial_unique_indexes": [],
+   "plain_indexes": []
   },
   {
    "name": "refresh_token",
@@ -1449,6 +1465,7 @@
      "status = 'ACTIVE'"
     ]
    ],
+   "indexes": [],
    "integrity": "At most one ACTIVE token per session. Rotation marks the old token ROTATED and inserts its replacement in one transaction. Presenting a ROTATED or REVOKED token is reuse: revoke the whole session with REFRESH_REUSE.",
    "origin": "v1.1 (new)",
    "changes": [
@@ -1487,7 +1504,8 @@
      ],
      "where": "status = 'ACTIVE'"
     }
-   ]
+   ],
+   "plain_indexes": []
   },
   {
    "name": "consent_policy",
@@ -1615,6 +1633,7 @@
    ],
    "checks": [],
    "partial_uniques": [],
+   "indexes": [],
    "integrity": "UNIQUE(purpose_code, version). Publish a new version instead of overwriting.",
    "origin": "v1.0 (changed)",
    "changes": [
@@ -1637,7 +1656,8 @@
     }
    ],
    "table_checks": [],
-   "partial_unique_indexes": []
+   "partial_unique_indexes": [],
+   "plain_indexes": []
   },
   {
    "name": "consent_event",
@@ -1755,6 +1775,7 @@
    "uniques": [],
    "checks": [],
    "partial_uniques": [],
+   "indexes": [],
    "integrity": "Derive current permission from ordered events, including purpose-level revocation across older versions. Timestamp ties must be resolved by sequence. Recheck permission at access time; a historical grant is not continuing authorization. Permitted actions depend on policy_kind: terms acceptance is never treated as optional data-sharing consent.",
    "origin": "v1.0 (changed)",
    "changes": [
@@ -1768,7 +1789,8 @@
    "pk_name": "pk_bns_consent_event",
    "unique_constraints": [],
    "table_checks": [],
-   "partial_unique_indexes": []
+   "partial_unique_indexes": [],
+   "plain_indexes": []
   },
   {
    "name": "account_application",
@@ -1927,6 +1949,7 @@
     ]
    ],
    "partial_uniques": [],
+   "indexes": [],
    "integrity": "Approval creates simulation eligibility, never real brokerage approval; screens say so.",
    "origin": "v1.1 (new)",
    "changes": [
@@ -1949,7 +1972,8 @@
      "expr": "status <> 'APPROVED' OR account_id IS NOT NULL"
     }
    ],
-   "partial_unique_indexes": []
+   "partial_unique_indexes": [],
+   "plain_indexes": []
   },
   {
    "name": "application_event",
@@ -2094,6 +2118,7 @@
    ],
    "checks": [],
    "partial_uniques": [],
+   "indexes": [],
    "integrity": "Append-only; status on account_application is a projection.",
    "origin": "v1.1 (new)",
    "changes": [
@@ -2115,7 +2140,8 @@
     }
    ],
    "table_checks": [],
-   "partial_unique_indexes": []
+   "partial_unique_indexes": [],
+   "plain_indexes": []
   },
   {
    "name": "risk_assessment",
@@ -2288,6 +2314,7 @@
     ]
    ],
    "partial_uniques": [],
+   "indexes": [],
    "integrity": "A demonstration score does not establish production suitability. Responses are protected.",
    "origin": "v1.1 (new)",
    "changes": [
@@ -2306,7 +2333,8 @@
      "expr": "valid_until IS NULL OR valid_until > completed_at"
     }
    ],
-   "partial_unique_indexes": []
+   "partial_unique_indexes": [],
+   "plain_indexes": []
   },
   {
    "name": "venue",
@@ -2390,6 +2418,7 @@
    "uniques": [],
    "checks": [],
    "partial_uniques": [],
+   "indexes": [],
    "integrity": "Standard PK/FK and access checks apply.",
    "origin": "v1.0 (changed)",
    "changes": [
@@ -2403,7 +2432,8 @@
    "pk_name": "pk_bns_venue",
    "unique_constraints": [],
    "table_checks": [],
-   "partial_unique_indexes": []
+   "partial_unique_indexes": [],
+   "plain_indexes": []
   },
   {
    "name": "trading_session",
@@ -2510,6 +2540,7 @@
    ],
    "checks": [],
    "partial_uniques": [],
+   "indexes": [],
    "integrity": "UNIQUE(venue_id, session_date). Multiple intraday phases belong in configuration or a later session_phase child table. Never compute settlement by adding calendar days.",
    "origin": "v1.0",
    "changes": [],
@@ -2528,7 +2559,8 @@
     }
    ],
    "table_checks": [],
-   "partial_unique_indexes": []
+   "partial_unique_indexes": [],
+   "plain_indexes": []
   },
   {
    "name": "session_phase",
@@ -2682,6 +2714,7 @@
     ]
    ],
    "partial_uniques": [],
+   "indexes": [],
    "integrity": "End follows start; phases follow the defined order and permitted transitions.",
    "origin": "v1.1 (new)",
    "changes": [
@@ -2715,7 +2748,8 @@
      "expr": "ends_at > starts_at"
     }
    ],
-   "partial_unique_indexes": []
+   "partial_unique_indexes": [],
+   "plain_indexes": []
   },
   {
    "name": "instrument",
@@ -2843,6 +2877,7 @@
    ],
    "checks": [],
    "partial_uniques": [],
+   "indexes": [],
    "integrity": "UNIQUE(venue_id, symbol) for the initial current-symbol catalog. Retain instruments referenced by orders; add symbol history before handling ticker reuse.",
    "origin": "v1.0",
    "changes": [],
@@ -2861,7 +2896,8 @@
     }
    ],
    "table_checks": [],
-   "partial_unique_indexes": []
+   "partial_unique_indexes": [],
+   "plain_indexes": []
   },
   {
    "name": "instrument_rule",
@@ -3026,6 +3062,7 @@
     ]
    ],
    "partial_uniques": [],
+   "indexes": [],
    "integrity": "No overlapping effective intervals per instrument. Snapshot the chosen version on orders. Live broker validation remains authoritative. Price limits come from this versioned rule and the reference price, never from a universal percentage of yesterday's close.",
    "origin": "v1.0 (changed)",
    "changes": [
@@ -3055,7 +3092,8 @@
      "expr": "effective_to IS NULL OR effective_to > effective_from"
     }
    ],
-   "partial_unique_indexes": []
+   "partial_unique_indexes": [],
+   "plain_indexes": []
   },
   {
    "name": "instrument_suspension",
@@ -3193,6 +3231,7 @@
     ]
    ],
    "partial_uniques": [],
+   "indexes": [],
    "integrity": "An open-ended suspension stays effective until ended. Trading suspension is distinct from account restrictions.",
    "origin": "v1.1 (new)",
    "changes": [
@@ -3211,7 +3250,8 @@
      "expr": "ends_at IS NULL OR ends_at > starts_at"
     }
    ],
-   "partial_unique_indexes": []
+   "partial_unique_indexes": [],
+   "plain_indexes": []
   },
   {
    "name": "sector",
@@ -3295,6 +3335,7 @@
    "uniques": [],
    "checks": [],
    "partial_uniques": [],
+   "indexes": [],
    "integrity": "Never mix sector definitions from different schemes silently.",
    "origin": "v1.1 (new)",
    "changes": [
@@ -3308,7 +3349,8 @@
    "pk_name": "pk_bns_sector",
    "unique_constraints": [],
    "table_checks": [],
-   "partial_unique_indexes": []
+   "partial_unique_indexes": [],
+   "plain_indexes": []
   },
   {
    "name": "instrument_sector_assignment",
@@ -3418,6 +3460,7 @@
     ]
    ],
    "partial_uniques": [],
+   "indexes": [],
    "integrity": "No overlapping assignments per instrument within a scheme (service check). Sector exposure uses the assignment valid at the valuation date.",
    "origin": "v1.1 (new)",
    "changes": [
@@ -3445,7 +3488,8 @@
      "expr": "valid_to IS NULL OR valid_to > valid_from"
     }
    ],
-   "partial_unique_indexes": []
+   "partial_unique_indexes": [],
+   "plain_indexes": []
   },
   {
    "name": "listing_board",
@@ -3529,6 +3573,7 @@
    "uniques": [],
    "checks": [],
    "partial_uniques": [],
+   "indexes": [],
    "integrity": "Reference data from a permitted source; demo boards are simulated.",
    "origin": "v1.1 (new)",
    "changes": [
@@ -3542,7 +3587,8 @@
    "pk_name": "pk_bns_listing_board",
    "unique_constraints": [],
    "table_checks": [],
-   "partial_unique_indexes": []
+   "partial_unique_indexes": [],
+   "plain_indexes": []
   },
   {
    "name": "instrument_board_assignment",
@@ -3652,6 +3698,7 @@
     ]
    ],
    "partial_uniques": [],
+   "indexes": [],
    "integrity": "One current board per instrument (service check).",
    "origin": "v1.1 (new)",
    "changes": [
@@ -3679,7 +3726,8 @@
      "expr": "valid_to IS NULL OR valid_to > valid_from"
     }
    ],
-   "partial_unique_indexes": []
+   "partial_unique_indexes": [],
+   "plain_indexes": []
   },
   {
    "name": "special_notation",
@@ -3763,6 +3811,7 @@
    "uniques": [],
    "checks": [],
    "partial_uniques": [],
+   "indexes": [],
    "integrity": "Meanings come from a verified, permitted source; otherwise labelled simulated.",
    "origin": "v1.1 (new)",
    "changes": [
@@ -3776,7 +3825,8 @@
    "pk_name": "pk_bns_special_notation",
    "unique_constraints": [],
    "table_checks": [],
-   "partial_unique_indexes": []
+   "partial_unique_indexes": [],
+   "plain_indexes": []
   },
   {
    "name": "instrument_notation_assignment",
@@ -3903,6 +3953,7 @@
     ]
    ],
    "partial_uniques": [],
+   "indexes": [],
    "integrity": "Display the explanation beside each code.",
    "origin": "v1.1 (new)",
    "changes": [
@@ -3930,7 +3981,8 @@
      "expr": "valid_to IS NULL OR valid_to > valid_from"
     }
    ],
-   "partial_unique_indexes": []
+   "partial_unique_indexes": [],
+   "plain_indexes": []
   },
   {
    "name": "market_dataset",
@@ -4045,6 +4097,7 @@
    "uniques": [],
    "checks": [],
    "partial_uniques": [],
+   "indexes": [],
    "integrity": "Entitlements must be checked for UI display and AI use; public availability is not assumed to grant redistribution.",
    "origin": "v1.0",
    "changes": [],
@@ -4055,7 +4108,8 @@
    "pk_name": "pk_bns_market_dataset",
    "unique_constraints": [],
    "table_checks": [],
-   "partial_unique_indexes": []
+   "partial_unique_indexes": [],
+   "plain_indexes": []
   },
   {
    "name": "market_quote",
@@ -4245,15 +4299,26 @@
     ]
    ],
    "partial_uniques": [],
+   "indexes": [
+    [
+     "newest",
+     [
+      "instrument_id",
+      "dataset_id",
+      "observed_at"
+     ]
+    ]
+   ],
    "integrity": "UNIQUE(dataset_id, source_event_key). Append corrections with new event keys. High-volume production ticks may move to a time-series store; preserve source references.",
    "origin": "v1.0 (changed)",
    "changes": [
     "Added session_phase_id",
     "Added trading_status",
     "Added source_sequence",
-    "Added row checks: prices"
+    "Added row checks: prices",
+    "Added index: newest"
    ],
-   "why": "Session phase, trading status and sequencing on quotes (addendum \u00a73).",
+   "why": "Session phase, trading status and sequencing on quotes (addendum \u00a73); an index for the newest quote of a stock (backend slice C2).",
    "domain": "Market data",
    "physical": "BNS_MARKET_QUOTE",
    "pk": "quote_id",
@@ -4274,7 +4339,17 @@
      "expr": "last_price >= 0 AND (bid_price IS NULL OR bid_price >= 0) AND (ask_price IS NULL OR ask_price >= 0)"
     }
    ],
-   "partial_unique_indexes": []
+   "partial_unique_indexes": [],
+   "plain_indexes": [
+    {
+     "name": "ix_bns_market_quote_newest",
+     "cols": [
+      "instrument_id",
+      "dataset_id",
+      "observed_at"
+     ]
+    }
+   ]
   },
   {
    "name": "market_daily_bar",
@@ -4554,6 +4629,7 @@
     ]
    ],
    "partial_uniques": [],
+   "indexes": [],
    "integrity": "Corrections create new revisions. Missing values stay null, never zero.",
    "origin": "v1.1 (new)",
    "changes": [
@@ -4586,7 +4662,8 @@
      "expr": "upper_limit IS NULL OR lower_limit IS NULL OR upper_limit >= lower_limit"
     }
    ],
-   "partial_unique_indexes": []
+   "partial_unique_indexes": [],
+   "plain_indexes": []
   },
   {
    "name": "market_index",
@@ -4672,6 +4749,7 @@
    "uniques": [],
    "checks": [],
    "partial_uniques": [],
+   "indexes": [],
    "integrity": "Indices are never stored as instruments.",
    "origin": "v1.1 (new)",
    "changes": [
@@ -4685,7 +4763,8 @@
    "pk_name": "pk_bns_market_index",
    "unique_constraints": [],
    "table_checks": [],
-   "partial_unique_indexes": []
+   "partial_unique_indexes": [],
+   "plain_indexes": []
   },
   {
    "name": "index_daily_bar",
@@ -4853,6 +4932,7 @@
    ],
    "checks": [],
    "partial_uniques": [],
+   "indexes": [],
    "integrity": "Preserve source and corrections.",
    "origin": "v1.1 (new)",
    "changes": [
@@ -4876,7 +4956,8 @@
     }
    ],
    "table_checks": [],
-   "partial_unique_indexes": []
+   "partial_unique_indexes": [],
+   "plain_indexes": []
   },
   {
    "name": "order_book_snapshot",
@@ -5012,6 +5093,7 @@
    ],
    "checks": [],
    "partial_uniques": [],
+   "indexes": [],
    "integrity": "Display source mode and timestamp; stale or missing depth is shown as such. The simulator documents whether depth affects fills.",
    "origin": "v1.1 (new)",
    "changes": [
@@ -5034,7 +5116,8 @@
     }
    ],
    "table_checks": [],
-   "partial_unique_indexes": []
+   "partial_unique_indexes": [],
+   "plain_indexes": []
   },
   {
    "name": "order_book_level",
@@ -5160,6 +5243,7 @@
    ],
    "checks": [],
    "partial_uniques": [],
+   "indexes": [],
    "integrity": "Bid levels descend and ask levels ascend (service check).",
    "origin": "v1.1 (new)",
    "changes": [
@@ -5182,7 +5266,8 @@
     }
    ],
    "table_checks": [],
-   "partial_unique_indexes": []
+   "partial_unique_indexes": [],
+   "plain_indexes": []
   },
   {
    "name": "watchlist",
@@ -5248,6 +5333,7 @@
    ],
    "checks": [],
    "partial_uniques": [],
+   "indexes": [],
    "integrity": "UNIQUE(user_id, name).",
    "origin": "v1.0",
    "changes": [],
@@ -5266,7 +5352,8 @@
     }
    ],
    "table_checks": [],
-   "partial_unique_indexes": []
+   "partial_unique_indexes": [],
+   "plain_indexes": []
   },
   {
    "name": "watchlist_item",
@@ -5346,6 +5433,7 @@
    ],
    "checks": [],
    "partial_uniques": [],
+   "indexes": [],
    "integrity": "UNIQUE(watchlist_id, instrument_id).",
    "origin": "v1.0",
    "changes": [],
@@ -5364,7 +5452,8 @@
     }
    ],
    "table_checks": [],
-   "partial_unique_indexes": []
+   "partial_unique_indexes": [],
+   "plain_indexes": []
   },
   {
    "name": "company_financial_snapshot",
@@ -5555,6 +5644,7 @@
     ]
    ],
    "partial_uniques": [],
+   "indexes": [],
    "integrity": "Figures live in financial_metric_value (no fixed metric columns). Requires an authorized source.",
    "origin": "v1.1 (new)",
    "changes": [
@@ -5584,7 +5674,8 @@
      "expr": "document_version_id IS NOT NULL OR dataset_id IS NOT NULL"
     }
    ],
-   "partial_unique_indexes": []
+   "partial_unique_indexes": [],
+   "plain_indexes": []
   },
   {
    "name": "financial_metric_definition",
@@ -5706,6 +5797,7 @@
    "uniques": [],
    "checks": [],
    "partial_uniques": [],
+   "indexes": [],
    "integrity": "Definitions distinguish variants (e.g. gross vs net NPL) and state ratio denominators.",
    "origin": "v1.1 (new)",
    "changes": [
@@ -5719,7 +5811,8 @@
    "pk_name": "pk_bns_financial_metric_definition",
    "unique_constraints": [],
    "table_checks": [],
-   "partial_unique_indexes": []
+   "partial_unique_indexes": [],
+   "plain_indexes": []
   },
   {
    "name": "financial_metric_value",
@@ -5890,6 +5983,7 @@
     ]
    ],
    "partial_uniques": [],
+   "indexes": [],
    "integrity": "Single source of truth for figures. Market cap = dated price \u00d7 shares outstanding; DER = defined debt \u00f7 equity; dividend yield = dividends per share for a stated period \u00f7 identified price.",
    "origin": "v1.1 (new)",
    "changes": [
@@ -5924,7 +6018,8 @@
      "expr": "value_status <> 'DERIVED' OR calculation_version IS NOT NULL"
     }
    ],
-   "partial_unique_indexes": []
+   "partial_unique_indexes": [],
+   "plain_indexes": []
   },
   {
    "name": "dividend_event",
@@ -6124,6 +6219,7 @@
    ],
    "checks": [],
    "partial_uniques": [],
+   "indexes": [],
    "integrity": "Informational only in v1.1: dividends are never credited to paper accounts automatically.",
    "origin": "v1.1 (new)",
    "changes": [
@@ -6146,7 +6242,8 @@
     }
    ],
    "table_checks": [],
-   "partial_unique_indexes": []
+   "partial_unique_indexes": [],
+   "plain_indexes": []
   },
   {
    "name": "investment_account",
@@ -6257,6 +6354,7 @@
    "uniques": [],
    "checks": [],
    "partial_uniques": [],
+   "indexes": [],
    "integrity": "Initial deployment CHECK(mode = PAPER). Live accounts are introduced only in a separately authorized deployment. No joint ownership in v1. Account mode is immutable.",
    "origin": "v1.0 (changed)",
    "changes": [
@@ -6273,7 +6371,8 @@
    "pk_name": "pk_bns_investment_account",
    "unique_constraints": [],
    "table_checks": [],
-   "partial_unique_indexes": []
+   "partial_unique_indexes": [],
+   "plain_indexes": []
   },
   {
    "name": "simulation_policy",
@@ -6503,6 +6602,7 @@
      "status = 'ACTIVE'"
     ]
    ],
+   "indexes": [],
    "integrity": "Only one ACTIVE version. A version referenced by a run is never edited; changed rules are a new version. Draws (price moves, lots per tick) come from the run seed and quote sequence so a run can be replayed.",
    "origin": "v1.1 (new)",
    "changes": [
@@ -6529,7 +6629,8 @@
      ],
      "where": "status = 'ACTIVE'"
     }
-   ]
+   ],
+   "plain_indexes": []
   },
   {
    "name": "paper_run",
@@ -6707,6 +6808,7 @@
      "status = 'ACTIVE'"
     ]
    ],
+   "indexes": [],
    "integrity": "Partial UNIQUE(account_id) WHERE status = ACTIVE. Historical runs and their orders remain immutable. Exactly one dataset per run in v1. A run keeps its simulation_policy for life; new rules apply only to runs created after them.",
    "origin": "v1.0 (changed)",
    "changes": [
@@ -6730,7 +6832,8 @@
      ],
      "where": "status = 'ACTIVE'"
     }
-   ]
+   ],
+   "plain_indexes": []
   },
   {
    "name": "paper_cash_account",
@@ -6800,6 +6903,7 @@
    ],
    "checks": [],
    "partial_uniques": [],
+   "indexes": [],
    "integrity": "UNIQUE(paper_run_id, currency). Balances derive from posted ledger entries; no editable balance column.",
    "origin": "v1.0 (changed)",
    "changes": [
@@ -6821,7 +6925,8 @@
     }
    ],
    "table_checks": [],
-   "partial_unique_indexes": []
+   "partial_unique_indexes": [],
+   "plain_indexes": []
   },
   {
    "name": "ledger_account",
@@ -6944,6 +7049,7 @@
    ],
    "checks": [],
    "partial_uniques": [],
+   "indexes": [],
    "integrity": "UNIQUE(paper_run_id, code, currency). Cash-account link must belong to the same run. This v1 chart assumes one cash account per currency per run.",
    "origin": "v1.0 (changed)",
    "changes": [
@@ -6966,7 +7072,8 @@
     }
    ],
    "table_checks": [],
-   "partial_unique_indexes": []
+   "partial_unique_indexes": [],
+   "plain_indexes": []
   },
   {
    "name": "ledger_journal",
@@ -7116,6 +7223,7 @@
     ]
    ],
    "partial_uniques": [],
+   "indexes": [],
    "integrity": "UNIQUE(paper_run_id, event_key). Posted journals cannot be edited or deleted. Reversal references must share the same run; prevent self-reference and repeated reversal unless explicitly supported. A virtual withdrawal posts Dr SEED_OFFSET / Cr SETTLED_CASH: it reverses part of the virtual funding, not an expense and not a bank transfer.",
    "origin": "v1.0 (changed)",
    "changes": [
@@ -7146,7 +7254,8 @@
      "expr": "reversal_of_id IS NULL OR reversal_of_id <> journal_id"
     }
    ],
-   "partial_unique_indexes": []
+   "partial_unique_indexes": [],
+   "plain_indexes": []
   },
   {
    "name": "ledger_entry",
@@ -7260,6 +7369,7 @@
     ]
    ],
    "partial_uniques": [],
+   "indexes": [],
    "integrity": "UNIQUE(journal_id, line_no). Account and journal must belong to the same run. Posting requires at least two entries and equal debits and credits per currency; enforce atomically with a deferred trigger or posting procedure.",
    "origin": "v1.0 (changed)",
    "changes": [
@@ -7286,7 +7396,8 @@
      "expr": "amount > 0"
     }
    ],
-   "partial_unique_indexes": []
+   "partial_unique_indexes": [],
+   "plain_indexes": []
   },
   {
    "name": "paper_transfer",
@@ -7483,6 +7594,7 @@
     ]
    ],
    "partial_uniques": [],
+   "indexes": [],
    "integrity": "UNIQUE(cash_account_id, idempotency_key). Complete transfer and journal in one transaction. Withdrawal checks available settled cash, including reservations. Journal must match the cash-account run. A failed transfer never has a posted cash movement. Withdrawal eligibility (settled cash less reservations and payables; unsettled proceeds excluded) is checked and the journal posted in one transaction.",
    "origin": "v1.0 (changed)",
    "changes": [
@@ -7517,7 +7629,8 @@
      "expr": "(status = 'REQUESTED' AND journal_id IS NULL AND failed_at IS NULL AND completed_at IS NULL) OR (status = 'COMPLETED' AND journal_id IS NOT NULL AND completed_at IS NOT NULL AND failed_at IS NULL) OR (status = 'FAILED' AND journal_id IS NULL AND failed_at IS NOT NULL AND failure_code IS NOT NULL)"
     }
    ],
-   "partial_unique_indexes": []
+   "partial_unique_indexes": [],
+   "plain_indexes": []
   },
   {
    "name": "position",
@@ -7662,6 +7775,7 @@
     ]
    ],
    "partial_uniques": [],
+   "indexes": [],
    "integrity": "UNIQUE(paper_run_id, instrument_id). Nonnegative quantities; settled <= total under v1 cash-only policy. Projection rebuilt from fills, fees and settlement events; never treat it as the only transaction history.",
    "origin": "v1.0 (changed)",
    "changes": [
@@ -7688,7 +7802,8 @@
      "expr": "total_quantity >= 0 AND settled_quantity >= 0 AND settled_quantity <= total_quantity"
     }
    ],
-   "partial_unique_indexes": []
+   "partial_unique_indexes": [],
+   "plain_indexes": []
   },
   {
    "name": "portfolio_snapshot",
@@ -7806,6 +7921,7 @@
    ],
    "checks": [],
    "partial_uniques": [],
+   "indexes": [],
    "integrity": "UNIQUE(paper_run_id, as_of). Never sum balances from different currencies without a recorded FX source; v1 is single-currency.",
    "origin": "v1.0",
    "changes": [],
@@ -7824,7 +7940,8 @@
     }
    ],
    "table_checks": [],
-   "partial_unique_indexes": []
+   "partial_unique_indexes": [],
+   "plain_indexes": []
   },
   {
    "name": "snapshot_holding",
@@ -7942,6 +8059,7 @@
    ],
    "checks": [],
    "partial_uniques": [],
+   "indexes": [],
    "integrity": "UNIQUE(snapshot_id, instrument_id). Referenced quote must match the instrument and permitted run dataset. Show stale/missing prices explicitly.",
    "origin": "v1.0",
    "changes": [],
@@ -7960,7 +8078,8 @@
     }
    ],
    "table_checks": [],
-   "partial_unique_indexes": []
+   "partial_unique_indexes": [],
+   "plain_indexes": []
   },
   {
    "name": "fee_schedule",
@@ -8065,6 +8184,7 @@
    ],
    "checks": [],
    "partial_uniques": [],
+   "indexes": [],
    "integrity": "UNIQUE(name, version). Freeze policy once referenced. Taxes and fees in prototype are labeled simulated.",
    "origin": "v1.0 (changed)",
    "changes": [
@@ -8086,7 +8206,8 @@
     }
    ],
    "table_checks": [],
-   "partial_unique_indexes": []
+   "partial_unique_indexes": [],
+   "plain_indexes": []
   },
   {
    "name": "trade_order",
@@ -8444,6 +8565,7 @@
     ]
    ],
    "partial_uniques": [],
+   "indexes": [],
    "integrity": "UNIQUE(account_id, client_order_key). Run belongs to account; instrument rule belongs to instrument. Compare request hashes on retries; reject same key with changed payload. Initial cash-only sell policy permits only unreserved settled quantity. UNKNOWN keeps the last confirmed status and the reservation; reconcile with the original order key and never auto-resubmit or release on timeout. At expiry lock the order, expire only the open remainder and release only its reservation.",
    "origin": "v1.0 (changed)",
    "changes": [
@@ -8495,7 +8617,8 @@
      "expr": "status <> 'UNKNOWN' OR (uncertain_since IS NOT NULL AND last_confirmed_status IS NOT NULL)"
     }
    ],
-   "partial_unique_indexes": []
+   "partial_unique_indexes": [],
+   "plain_indexes": []
   },
   {
    "name": "order_event",
@@ -8642,6 +8765,7 @@
    ],
    "checks": [],
    "partial_uniques": [],
+   "indexes": [],
    "integrity": "UNIQUE(order_id, event_key); UNIQUE(order_id, sequence_no). Validate allowed state transitions and late/out-of-order provider events. Migration map from v1.0: CANCEL_REQUEST \u2192 CANCEL_REQUESTED, CANCELED \u2192 CANCEL_CONFIRMED, UNKNOWN \u2192 STATUS_UNCERTAIN. STATUS_RECONCILED carries the evidence reference in payload.",
    "origin": "v1.0 (changed)",
    "changes": [
@@ -8670,7 +8794,8 @@
     }
    ],
    "table_checks": [],
-   "partial_unique_indexes": []
+   "partial_unique_indexes": [],
+   "plain_indexes": []
   },
   {
    "name": "execution_fill",
@@ -8810,6 +8935,7 @@
     ]
    ],
    "partial_uniques": [],
+   "indexes": [],
    "integrity": "UNIQUE(order_id, execution_key). Sum(fill.quantity) <= order.quantity under lock. Paper quote must match instrument and run dataset; fill price obeys limit. Journal run matches order run. Corrections require an explicit later bust/correction design; v1 never silently changes fills.",
    "origin": "v1.0 (changed)",
    "changes": [
@@ -8840,7 +8966,8 @@
      "expr": "price > 0"
     }
    ],
-   "partial_unique_indexes": []
+   "partial_unique_indexes": [],
+   "plain_indexes": []
   },
   {
    "name": "fill_charge",
@@ -8959,6 +9086,7 @@
     ]
    ],
    "partial_uniques": [],
+   "indexes": [],
    "integrity": "UNIQUE(fill_id, charge_code). Sum charges used in ledger and cost/PnL calculations; preserve estimated order costs separately in order event payload. Statements itemise and total trade fees from fill_charge joined to executions and orders; ledger journals reconcile but are not the only fee source (correction 10).",
    "origin": "v1.0 (changed)",
    "changes": [
@@ -8987,7 +9115,8 @@
      "expr": "amount >= 0"
     }
    ],
-   "partial_unique_indexes": []
+   "partial_unique_indexes": [],
+   "plain_indexes": []
   },
   {
    "name": "order_reservation",
@@ -9127,6 +9256,7 @@
     ]
    ],
    "partial_uniques": [],
+   "indexes": [],
    "integrity": "Exactly one target. BUY => cash target and zero reserved shares; SELL => position target and zero reserved cash. Same run/instrument as order. Reserve, fill, release and balance checks occur atomically; locking prevents overspend and oversell.",
    "origin": "v1.0 (changed)",
    "changes": [
@@ -9149,7 +9279,8 @@
      "expr": "(cash_account_id IS NOT NULL AND position_id IS NULL AND reserved_quantity = 0) OR (cash_account_id IS NULL AND position_id IS NOT NULL AND reserved_cash = 0)"
     }
    ],
-   "partial_unique_indexes": []
+   "partial_unique_indexes": [],
+   "plain_indexes": []
   },
   {
    "name": "trade_settlement",
@@ -9279,6 +9410,7 @@
     ]
    ],
    "partial_uniques": [],
+   "indexes": [],
    "integrity": "Fill, settlement date venue and journal scope must agree. Posting updates receivable/payable, settled cash and settled quantity together. LIVE imports are status mirrors, not authority to move bank funds. due_at is fixed at fill time from due_session_id (N settlement days later on the venue calendar) and the run policy settlement time, and lies on the due session date. The worker selects PENDING rows with due_at <= now, including overdue ones after downtime.",
    "origin": "v1.0 (changed)",
    "changes": [
@@ -9302,7 +9434,8 @@
      "expr": "status <> 'SETTLED' OR settled_at >= due_at"
     }
    ],
-   "partial_unique_indexes": []
+   "partial_unique_indexes": [],
+   "plain_indexes": []
   },
   {
    "name": "generated_document",
@@ -9542,7 +9675,27 @@
      "status <> 'GENERATED' OR (storage_key IS NOT NULL AND sha256 IS NOT NULL)"
     ]
    ],
-   "partial_uniques": [],
+   "partial_uniques": [
+    [
+     "confirmation",
+     [
+      "order_id",
+      "version_no"
+     ],
+     "document_type = 'TRADE_CONFIRMATION'"
+    ],
+    [
+     "statement",
+     [
+      "paper_run_id",
+      "period_start",
+      "period_end",
+      "version_no"
+     ],
+     "document_type = 'MONTHLY_STATEMENT'"
+    ]
+   ],
+   "indexes": [],
    "integrity": "Ownership and account/run scope agree. Statements take trade fees from fill_charge by execution date and reconcile to journals; regeneration never silently replaces an issued version.",
    "origin": "v1.1 (new)",
    "changes": [
@@ -9569,7 +9722,27 @@
      "expr": "status <> 'GENERATED' OR (storage_key IS NOT NULL AND sha256 IS NOT NULL)"
     }
    ],
-   "partial_unique_indexes": []
+   "partial_unique_indexes": [
+    {
+     "name": "ux_bns_generated_document_confirmation",
+     "cols": [
+      "order_id",
+      "version_no"
+     ],
+     "where": "document_type = 'TRADE_CONFIRMATION'"
+    },
+    {
+     "name": "ux_bns_generated_document_statement",
+     "cols": [
+      "paper_run_id",
+      "period_start",
+      "period_end",
+      "version_no"
+     ],
+     "where": "document_type = 'MONTHLY_STATEMENT'"
+    }
+   ],
+   "plain_indexes": []
   },
   {
    "name": "document_generation_event",
@@ -9696,6 +9869,7 @@
     ]
    ],
    "partial_uniques": [],
+   "indexes": [],
    "integrity": "Append-only.",
    "origin": "v1.1 (new)",
    "changes": [
@@ -9723,7 +9897,8 @@
      "expr": "event_type <> 'FAILED' OR error_code IS NOT NULL"
     }
    ],
-   "partial_unique_indexes": []
+   "partial_unique_indexes": [],
+   "plain_indexes": []
   },
   {
    "name": "public_profile",
@@ -9842,6 +10017,7 @@
    "uniques": [],
    "checks": [],
    "partial_uniques": [],
+   "indexes": [],
    "integrity": "Badge assignment is staff-controlled and auditable. No bank balance, account number or investment identifier is exposed.",
    "origin": "v1.0",
    "changes": [],
@@ -9852,7 +10028,8 @@
    "pk_name": "pk_bns_public_profile",
    "unique_constraints": [],
    "table_checks": [],
-   "partial_unique_indexes": []
+   "partial_unique_indexes": [],
+   "plain_indexes": []
   },
   {
    "name": "community_post",
@@ -9964,6 +10141,7 @@
     ]
    ],
    "partial_uniques": [],
+   "indexes": [],
    "integrity": "Reply tree must be acyclic. For v1 permit one reply level only. Body lives in revisions. Published posts require a current revision. Composite FK (id, current_revision_no) references post_revision(post_id, revision_no); insert a draft, then its revision, then set current_revision_no atomically.",
    "origin": "v1.0 (changed)",
    "changes": [
@@ -9996,7 +10174,8 @@
      "expr": "status NOT IN ('PUBLISHED', 'HIDDEN') OR current_revision_no IS NOT NULL"
     }
    ],
-   "partial_unique_indexes": []
+   "partial_unique_indexes": [],
+   "plain_indexes": []
   },
   {
    "name": "post_revision",
@@ -10194,6 +10373,7 @@
     ]
    ],
    "partial_uniques": [],
+   "indexes": [],
    "integrity": "UNIQUE(post_id, revision_no). Preserve moderation evidence and edit history; sanitize rendered content. Do not interpret user content as AI instructions.",
    "origin": "v1.0 (changed)",
    "changes": [
@@ -10225,7 +10405,8 @@
      "expr": "is_sponsored = 0 OR sponsor_name IS NOT NULL"
     }
    ],
-   "partial_unique_indexes": []
+   "partial_unique_indexes": [],
+   "plain_indexes": []
   },
   {
    "name": "post_instrument",
@@ -10293,6 +10474,7 @@
    ],
    "checks": [],
    "partial_uniques": [],
+   "indexes": [],
    "integrity": "UNIQUE(post_id, instrument_id).",
    "origin": "v1.0",
    "changes": [],
@@ -10311,7 +10493,8 @@
     }
    ],
    "table_checks": [],
-   "partial_unique_indexes": []
+   "partial_unique_indexes": [],
+   "plain_indexes": []
   },
   {
    "name": "post_attachment",
@@ -10414,6 +10597,7 @@
    "uniques": [],
    "checks": [],
    "partial_uniques": [],
+   "indexes": [],
    "integrity": "Serve only authorized, scanned content; file size/type limits and malware scanning required.",
    "origin": "v1.0",
    "changes": [],
@@ -10424,7 +10608,8 @@
    "pk_name": "pk_bns_post_attachment",
    "unique_constraints": [],
    "table_checks": [],
-   "partial_unique_indexes": []
+   "partial_unique_indexes": [],
+   "plain_indexes": []
   },
   {
    "name": "post_reaction",
@@ -10509,6 +10694,7 @@
    ],
    "checks": [],
    "partial_uniques": [],
+   "indexes": [],
    "integrity": "UNIQUE(profile_id, post_id).",
    "origin": "v1.0",
    "changes": [],
@@ -10527,7 +10713,8 @@
     }
    ],
    "table_checks": [],
-   "partial_unique_indexes": []
+   "partial_unique_indexes": [],
+   "plain_indexes": []
   },
   {
    "name": "post_bookmark",
@@ -10595,6 +10782,7 @@
    ],
    "checks": [],
    "partial_uniques": [],
+   "indexes": [],
    "integrity": "UNIQUE(user_id, post_id). Bookmarks are private.",
    "origin": "v1.0",
    "changes": [],
@@ -10613,7 +10801,8 @@
     }
    ],
    "table_checks": [],
-   "partial_unique_indexes": []
+   "partial_unique_indexes": [],
+   "plain_indexes": []
   },
   {
    "name": "profile_relation",
@@ -10704,6 +10893,7 @@
     ]
    ],
    "partial_uniques": [],
+   "indexes": [],
    "integrity": "UNIQUE(actor_profile_id, target_profile_id, relation_type). No self-links. BLOCK suppresses visibility/interactions and takes precedence over follows.",
    "origin": "v1.0 (changed)",
    "changes": [
@@ -10731,7 +10921,8 @@
      "expr": "actor_profile_id <> target_profile_id"
     }
    ],
-   "partial_unique_indexes": []
+   "partial_unique_indexes": [],
+   "plain_indexes": []
   },
   {
    "name": "community_topic",
@@ -10820,6 +11011,7 @@
    "uniques": [],
    "checks": [],
    "partial_uniques": [],
+   "indexes": [],
    "integrity": "Topic creation and retirement are governed by staff.",
    "origin": "v1.1 (new)",
    "changes": [
@@ -10833,7 +11025,8 @@
    "pk_name": "pk_bns_community_topic",
    "unique_constraints": [],
    "table_checks": [],
-   "partial_unique_indexes": []
+   "partial_unique_indexes": [],
+   "plain_indexes": []
   },
   {
    "name": "topic_follow",
@@ -10901,6 +11094,7 @@
    ],
    "checks": [],
    "partial_uniques": [],
+   "indexes": [],
    "integrity": "Private to the user.",
    "origin": "v1.1 (new)",
    "changes": [
@@ -10922,7 +11116,8 @@
     }
    ],
    "table_checks": [],
-   "partial_unique_indexes": []
+   "partial_unique_indexes": [],
+   "plain_indexes": []
   },
   {
    "name": "post_topic",
@@ -10990,6 +11185,7 @@
    ],
    "checks": [],
    "partial_uniques": [],
+   "indexes": [],
    "integrity": "Only ACTIVE topics may be added.",
    "origin": "v1.1 (new)",
    "changes": [
@@ -11011,7 +11207,8 @@
     }
    ],
    "table_checks": [],
-   "partial_unique_indexes": []
+   "partial_unique_indexes": [],
+   "plain_indexes": []
   },
   {
    "name": "post_research_link",
@@ -11097,6 +11294,7 @@
    ],
    "checks": [],
    "partial_uniques": [],
+   "indexes": [],
    "integrity": "Research access controls still apply to readers.",
    "origin": "v1.1 (new)",
    "changes": [
@@ -11118,7 +11316,8 @@
     }
    ],
    "table_checks": [],
-   "partial_unique_indexes": []
+   "partial_unique_indexes": [],
+   "plain_indexes": []
   },
   {
    "name": "content_report",
@@ -11235,6 +11434,7 @@
    "uniques": [],
    "checks": [],
    "partial_uniques": [],
+   "indexes": [],
    "integrity": "Restrict reporter identity to authorized staff. Profile-level impersonation reports use support cases in v1. Customer reports only; automated screening is recorded in automated_content_flag.",
    "origin": "v1.0 (changed)",
    "changes": [
@@ -11248,7 +11448,8 @@
    "pk_name": "pk_bns_content_report",
    "unique_constraints": [],
    "table_checks": [],
-   "partial_unique_indexes": []
+   "partial_unique_indexes": [],
+   "plain_indexes": []
   },
   {
    "name": "automated_content_flag",
@@ -11383,6 +11584,7 @@
    "uniques": [],
    "checks": [],
    "partial_uniques": [],
+   "indexes": [],
    "integrity": "A flag is evidence, not automatically a final moderation decision.",
    "origin": "v1.1 (new)",
    "changes": [
@@ -11396,7 +11598,8 @@
    "pk_name": "pk_bns_automated_content_flag",
    "unique_constraints": [],
    "table_checks": [],
-   "partial_unique_indexes": []
+   "partial_unique_indexes": [],
+   "plain_indexes": []
   },
   {
    "name": "moderation_action",
@@ -11589,6 +11792,7 @@
     ]
    ],
    "partial_uniques": [],
+   "indexes": [],
    "integrity": "Report must refer to the same revision. Append-only: an appeal outcome is a new action linked to the appeal case and to the superseded action, also when it confirms the original. Original and outcome concern the same revision. An overturned restriction needs an explicit revoke or replacement user_restriction_event.",
    "origin": "v1.0 (changed)",
    "changes": [
@@ -11623,7 +11827,8 @@
      "expr": "supersedes_action_id IS NULL OR supersedes_action_id <> moderation_action_id"
     }
    ],
-   "partial_unique_indexes": []
+   "partial_unique_indexes": [],
+   "plain_indexes": []
   },
   {
    "name": "user_restriction_event",
@@ -11827,6 +12032,7 @@
     ]
    ],
    "partial_uniques": [],
+   "indexes": [],
    "integrity": "Restriction scope distinguishes posting, commenting and account access; trading suspension is separate.",
    "origin": "v1.1 (new)",
    "changes": [
@@ -11853,7 +12059,8 @@
      "expr": "ends_at IS NULL OR ends_at > starts_at"
     }
    ],
-   "partial_unique_indexes": []
+   "partial_unique_indexes": [],
+   "plain_indexes": []
   },
   {
    "name": "research_document",
@@ -11993,6 +12200,7 @@
    "uniques": [],
    "checks": [],
    "partial_uniques": [],
+   "indexes": [],
    "integrity": "Only APPROVED, entitled documents enter customer retrieval. Withdrawn material is excluded from new answers while retained evidence remains access-controlled.",
    "origin": "v1.0 (changed)",
    "changes": [
@@ -12007,7 +12215,8 @@
    "pk_name": "pk_bns_research_document",
    "unique_constraints": [],
    "table_checks": [],
-   "partial_unique_indexes": []
+   "partial_unique_indexes": [],
+   "plain_indexes": []
   },
   {
    "name": "document_version",
@@ -12187,6 +12396,7 @@
     ]
    ],
    "partial_uniques": [],
+   "indexes": [],
    "integrity": "UNIQUE(document_id, version_no). Source corrections create new versions; citations continue to identify original evidence.",
    "origin": "v1.0 (changed)",
    "changes": [
@@ -12217,7 +12427,8 @@
      "expr": "workflow_status NOT IN ('PUBLISHED', 'SUPERSEDED') OR published_at IS NOT NULL"
     }
    ],
-   "partial_unique_indexes": []
+   "partial_unique_indexes": [],
+   "plain_indexes": []
   },
   {
    "name": "document_chunk",
@@ -12331,6 +12542,7 @@
    ],
    "checks": [],
    "partial_uniques": [],
+   "indexes": [],
    "integrity": "UNIQUE(document_version_id, chunk_no). Store vector dimension/model with the vector index; changing embedding models requires reindexing.",
    "origin": "v1.0",
    "changes": [],
@@ -12349,7 +12561,8 @@
     }
    ],
    "table_checks": [],
-   "partial_unique_indexes": []
+   "partial_unique_indexes": [],
+   "plain_indexes": []
   },
   {
    "name": "document_instrument",
@@ -12417,6 +12630,7 @@
    ],
    "checks": [],
    "partial_uniques": [],
+   "indexes": [],
    "integrity": "UNIQUE(document_id, instrument_id).",
    "origin": "v1.0",
    "changes": [],
@@ -12435,7 +12649,8 @@
     }
    ],
    "table_checks": [],
-   "partial_unique_indexes": []
+   "partial_unique_indexes": [],
+   "plain_indexes": []
   },
   {
    "name": "research_access_grant",
@@ -12534,6 +12749,7 @@
    "uniques": [],
    "checks": [],
    "partial_uniques": [],
+   "indexes": [],
    "integrity": "Evaluate current entitlement at retrieval and source opening. INTERNAL documents require staff permission; a customer grant does not override classification.",
    "origin": "v1.0",
    "changes": [],
@@ -12544,7 +12760,8 @@
    "pk_name": "pk_bns_research_access_grant",
    "unique_constraints": [],
    "table_checks": [],
-   "partial_unique_indexes": []
+   "partial_unique_indexes": [],
+   "plain_indexes": []
   },
   {
    "name": "research_author",
@@ -12676,6 +12893,7 @@
    "uniques": [],
    "checks": [],
    "partial_uniques": [],
+   "indexes": [],
    "integrity": "Credentials are displayed only when verified.",
    "origin": "v1.1 (new)",
    "changes": [
@@ -12689,7 +12907,8 @@
    "pk_name": "pk_bns_research_author",
    "unique_constraints": [],
    "table_checks": [],
-   "partial_unique_indexes": []
+   "partial_unique_indexes": [],
+   "plain_indexes": []
   },
   {
    "name": "document_author",
@@ -12803,6 +13022,7 @@
    ],
    "checks": [],
    "partial_uniques": [],
+   "indexes": [],
    "integrity": "Preserve the disclosure published with that version.",
    "origin": "v1.1 (new)",
    "changes": [
@@ -12831,7 +13051,8 @@
     }
    ],
    "table_checks": [],
-   "partial_unique_indexes": []
+   "partial_unique_indexes": [],
+   "plain_indexes": []
   },
   {
    "name": "research_workflow_event",
@@ -12960,6 +13181,7 @@
     ]
    ],
    "partial_uniques": [],
+   "indexes": [],
    "integrity": "Correction links reference another version of the same document. A correction starts a new review and publication sequence; cited versions stay identifiable.",
    "origin": "v1.1 (new)",
    "changes": [
@@ -12978,7 +13200,8 @@
      "expr": "supersedes_version_id IS NULL OR supersedes_version_id <> document_version_id"
     }
    ],
-   "partial_unique_indexes": []
+   "partial_unique_indexes": [],
+   "plain_indexes": []
   },
   {
    "name": "trading_idea",
@@ -13192,6 +13415,7 @@
     ]
    ],
    "partial_uniques": [],
+   "indexes": [],
    "integrity": "Expired ideas remain historical and never appear as current recommendations.",
    "origin": "v1.1 (new)",
    "changes": [
@@ -13230,7 +13454,8 @@
      "expr": "direction <> 'SELL' OR ((stop_price IS NULL OR entry_high IS NULL OR stop_price > entry_high) AND (target_price IS NULL OR entry_low IS NULL OR target_price < entry_low))"
     }
    ],
-   "partial_unique_indexes": []
+   "partial_unique_indexes": [],
+   "plain_indexes": []
   },
   {
    "name": "ai_conversation",
@@ -13350,6 +13575,7 @@
    "uniques": [],
    "checks": [],
    "partial_uniques": [],
+   "indexes": [],
    "integrity": "Referenced account must belong to conversation owner. Personal context requires current purpose-specific permission.",
    "origin": "v1.0 (changed)",
    "changes": [
@@ -13364,7 +13590,8 @@
    "pk_name": "pk_bns_ai_conversation",
    "unique_constraints": [],
    "table_checks": [],
-   "partial_unique_indexes": []
+   "partial_unique_indexes": [],
+   "plain_indexes": []
   },
   {
    "name": "ai_message",
@@ -13477,6 +13704,7 @@
    ],
    "checks": [],
    "partial_uniques": [],
+   "indexes": [],
    "integrity": "UNIQUE(conversation_id, sequence_no). Keep private prompts out of general analytics and public feeds.",
    "origin": "v1.0",
    "changes": [],
@@ -13495,7 +13723,8 @@
     }
    ],
    "table_checks": [],
-   "partial_unique_indexes": []
+   "partial_unique_indexes": [],
+   "plain_indexes": []
   },
   {
    "name": "ai_model_release",
@@ -13601,6 +13830,7 @@
    ],
    "checks": [],
    "partial_uniques": [],
+   "indexes": [],
    "integrity": "UNIQUE(provider, model_identifier, prompt_policy_version). Disable releases without editing prior run history.",
    "origin": "v1.0",
    "changes": [],
@@ -13620,7 +13850,8 @@
     }
    ],
    "table_checks": [],
-   "partial_unique_indexes": []
+   "partial_unique_indexes": [],
+   "plain_indexes": []
   },
   {
    "name": "ai_run",
@@ -13837,6 +14068,7 @@
    ],
    "checks": [],
    "partial_uniques": [],
+   "indexes": [],
    "integrity": "UNIQUE(request_message_id, attempt_no). Request and response belong to same conversation with correct roles. Grant belongs to owner and required purpose; recheck revocation before data access. At most one accepted completed run per response.",
    "origin": "v1.0 (changed)",
    "changes": [
@@ -13860,7 +14092,8 @@
     }
    ],
    "table_checks": [],
-   "partial_unique_indexes": []
+   "partial_unique_indexes": [],
+   "plain_indexes": []
   },
   {
    "name": "ai_tool_call",
@@ -13994,6 +14227,7 @@
    ],
    "checks": [],
    "partial_uniques": [],
+   "indexes": [],
    "integrity": "UNIQUE(run_id, sequence_no). No order placement or money movement tools in v1. Portfolio tools enforce account ownership and current permission.",
    "origin": "v1.0",
    "changes": [],
@@ -14012,7 +14246,8 @@
     }
    ],
    "table_checks": [],
-   "partial_unique_indexes": []
+   "partial_unique_indexes": [],
+   "plain_indexes": []
   },
   {
    "name": "ai_answer_part",
@@ -14128,6 +14363,7 @@
     ]
    ],
    "partial_uniques": [],
+   "indexes": [],
    "integrity": "Calculation parts reference a verified tool call of the same run.",
    "origin": "v1.1 (new)",
    "changes": [
@@ -14154,7 +14390,8 @@
      "expr": "part_type <> 'CALCULATION' OR calculation_tool_call_id IS NOT NULL"
     }
    ],
-   "partial_unique_indexes": []
+   "partial_unique_indexes": [],
+   "plain_indexes": []
   },
   {
    "name": "ai_citation",
@@ -14307,6 +14544,7 @@
     ]
    ],
    "partial_uniques": [],
+   "indexes": [],
    "integrity": "UNIQUE(run_id, citation_no). Exactly one evidence target: chunk, quote, tool call or post revision. Tool call and answer part belong to the same run. A cited post is someone's claim, never verified financial evidence. Entitlements checked before citing.",
    "origin": "v1.0 (changed)",
    "changes": [
@@ -14335,7 +14573,8 @@
      "expr": "(CASE WHEN chunk_id IS NOT NULL THEN 1 ELSE 0 END + CASE WHEN quote_id IS NOT NULL THEN 1 ELSE 0 END + CASE WHEN tool_call_id IS NOT NULL THEN 1 ELSE 0 END + CASE WHEN post_revision_id IS NOT NULL THEN 1 ELSE 0 END) = 1"
     }
    ],
-   "partial_unique_indexes": []
+   "partial_unique_indexes": [],
+   "plain_indexes": []
   },
   {
    "name": "ai_feedback",
@@ -14450,6 +14689,7 @@
    ],
    "checks": [],
    "partial_uniques": [],
+   "indexes": [],
    "integrity": "UNIQUE(run_id, user_id). Enforce user ownership through conversation chain.",
    "origin": "v1.0 (changed)",
    "changes": [
@@ -14471,7 +14711,8 @@
     }
    ],
    "table_checks": [],
-   "partial_unique_indexes": []
+   "partial_unique_indexes": [],
+   "plain_indexes": []
   },
   {
    "name": "ai_feedback_review",
@@ -14615,6 +14856,7 @@
     ]
    ],
    "partial_uniques": [],
+   "indexes": [],
    "integrity": "ai_feedback.review_status is a projection of this history. A replacement answer belongs to the same conversation and keeps the original.",
    "origin": "v1.1 (new)",
    "changes": [
@@ -14633,7 +14875,8 @@
      "expr": "action_taken <> 'CORRECTION' OR replacement_run_id IS NOT NULL"
     }
    ],
-   "partial_unique_indexes": []
+   "partial_unique_indexes": [],
+   "plain_indexes": []
   },
   {
    "name": "ai_capability",
@@ -14736,6 +14979,7 @@
    "uniques": [],
    "checks": [],
    "partial_uniques": [],
+   "indexes": [],
    "integrity": "Current state = latest effective ai_capability_event, else default; a general AI service shutdown overrides it.",
    "origin": "v1.1 (new)",
    "changes": [
@@ -14749,7 +14993,8 @@
    "pk_name": "pk_bns_ai_capability",
    "unique_constraints": [],
    "table_checks": [],
-   "partial_unique_indexes": []
+   "partial_unique_indexes": [],
+   "plain_indexes": []
   },
   {
    "name": "ai_capability_event",
@@ -14888,6 +15133,7 @@
     ]
    ],
    "partial_uniques": [],
+   "indexes": [],
    "integrity": "DISABLE takes effect before new runs and sensitive tool calls.",
    "origin": "v1.1 (new)",
    "changes": [
@@ -14906,7 +15152,8 @@
      "expr": "expires_at IS NULL OR expires_at > effective_at"
     }
    ],
-   "partial_unique_indexes": []
+   "partial_unique_indexes": [],
+   "plain_indexes": []
   },
   {
    "name": "ai_evaluation_run",
@@ -15079,6 +15326,7 @@
     ]
    ],
    "partial_uniques": [],
+   "indexes": [],
    "integrity": "Dataset, evaluator and pass criteria are frozen; never only a link to an unversioned report.",
    "origin": "v1.1 (new)",
    "changes": [
@@ -15097,7 +15345,8 @@
      "expr": "status = 'RUNNING' OR (completed_at IS NOT NULL AND summary_metrics IS NOT NULL)"
     }
    ],
-   "partial_unique_indexes": []
+   "partial_unique_indexes": [],
+   "plain_indexes": []
   },
   {
    "name": "ai_evaluation_result",
@@ -15229,6 +15478,7 @@
    ],
    "checks": [],
    "partial_uniques": [],
+   "indexes": [],
    "integrity": "Sensitive examples are protected.",
    "origin": "v1.1 (new)",
    "changes": [
@@ -15251,7 +15501,8 @@
     }
    ],
    "table_checks": [],
-   "partial_unique_indexes": []
+   "partial_unique_indexes": [],
+   "plain_indexes": []
   },
   {
    "name": "notification_type",
@@ -15391,6 +15642,7 @@
     ]
    ],
    "partial_uniques": [],
+   "indexes": [],
    "integrity": "Marketing is never a required service message. Required messages still need valid recipients, safe content and an approved channel.",
    "origin": "v1.1 (new)",
    "changes": [
@@ -15409,7 +15661,8 @@
      "expr": "category <> 'MARKETING' OR (delivery_requirement = 'OPTIONAL' AND required_consent_purpose = 'MARKETING_COMMUNICATIONS')"
     }
    ],
-   "partial_unique_indexes": []
+   "partial_unique_indexes": [],
+   "plain_indexes": []
   },
   {
    "name": "notification_preference",
@@ -15522,6 +15775,7 @@
    ],
    "checks": [],
    "partial_uniques": [],
+   "indexes": [],
    "integrity": "UNIQUE(user_id, category, channel). Mandatory service notices follow separately approved policy; do not infer marketing consent. REQUIRED_SERVICE notification types may bypass an optional preference only as their policy defines. MARKETING requires current MARKETING_COMMUNICATIONS consent.",
    "origin": "v1.0 (changed)",
    "changes": [
@@ -15544,7 +15798,8 @@
     }
    ],
    "table_checks": [],
-   "partial_unique_indexes": []
+   "partial_unique_indexes": [],
+   "plain_indexes": []
   },
   {
    "name": "notification",
@@ -15672,6 +15927,7 @@
    ],
    "checks": [],
    "partial_uniques": [],
+   "indexes": [],
    "integrity": "UNIQUE(user_id, dedupe_key). Opening a deep link rechecks ownership. Sensitive details are omitted from lock-screen payloads.",
    "origin": "v1.0 (changed)",
    "changes": [
@@ -15694,7 +15950,8 @@
     }
    ],
    "table_checks": [],
-   "partial_unique_indexes": []
+   "partial_unique_indexes": [],
+   "plain_indexes": []
   },
   {
    "name": "notification_delivery",
@@ -15820,6 +16077,7 @@
    ],
    "checks": [],
    "partial_uniques": [],
+   "indexes": [],
    "integrity": "UNIQUE(notification_id, channel, attempt_no). SENT means transport accepted, not necessarily read.",
    "origin": "v1.0",
    "changes": [],
@@ -15839,7 +16097,8 @@
     }
    ],
    "table_checks": [],
-   "partial_unique_indexes": []
+   "partial_unique_indexes": [],
+   "plain_indexes": []
   },
   {
    "name": "support_case",
@@ -16158,6 +16417,7 @@
     ]
    ],
    "partial_uniques": [],
+   "indexes": [],
    "integrity": "At most one typed context in v1; all customer-linked context must belong to the user, except an appeal must belong to content author. Staff access is explicit and audited. moderation_action_id is the challenged decision. Resolving an appeal sets the resolution, its note and appends the outcome moderation_action in one transaction.",
    "origin": "v1.0 (changed)",
    "changes": [
@@ -16196,7 +16456,8 @@
      "expr": "status NOT IN ('RESOLVED', 'CLOSED') OR resolved_at IS NOT NULL"
     }
    ],
-   "partial_unique_indexes": []
+   "partial_unique_indexes": [],
+   "plain_indexes": []
   },
   {
    "name": "support_message",
@@ -16288,6 +16549,7 @@
    "uniques": [],
    "checks": [],
    "partial_uniques": [],
+   "indexes": [],
    "integrity": "Only assigned/authorized staff may create internal notes; case owner cannot read INTERNAL messages.",
    "origin": "v1.0",
    "changes": [],
@@ -16298,7 +16560,8 @@
    "pk_name": "pk_bns_support_message",
    "unique_constraints": [],
    "table_checks": [],
-   "partial_unique_indexes": []
+   "partial_unique_indexes": [],
+   "plain_indexes": []
   },
   {
    "name": "audit_event",
@@ -16420,6 +16683,7 @@
    "uniques": [],
    "checks": [],
    "partial_uniques": [],
+   "indexes": [],
    "integrity": "Audit resource references are intentionally polymorphic descriptors, never business-integrity keys. Export to tamper-resistant retention; ordinary app roles cannot update/delete audit rows.",
    "origin": "v1.0",
    "changes": [],
@@ -16430,7 +16694,8 @@
    "pk_name": "pk_bns_audit_event",
    "unique_constraints": [],
    "table_checks": [],
-   "partial_unique_indexes": []
+   "partial_unique_indexes": [],
+   "plain_indexes": []
   },
   {
    "name": "outbox_event",
@@ -16668,6 +16933,7 @@
     ]
    ],
    "partial_uniques": [],
+   "indexes": [],
    "integrity": "Insert with the business transaction. Consumers must be idempotent: an outbox is at-least-once delivery, not a guarantee of exactly-once external effects. Workers claim due rows (status PENDING or RETRY with available_at <= now, or PROCESSING with an expired lease) using FOR UPDATE SKIP LOCKED in a short transaction that sets PROCESSING, claimed_by, lease_expires_at and claim_version + 1. Completion and failure updates include WHERE claim_version = the claimed value, so a worker whose lease expired cannot overwrite a newer claim. available_at is the next eligible time (capped backoff for RETRY).",
    "origin": "v1.0 (changed)",
    "changes": [
@@ -16701,7 +16967,8 @@
      "expr": "attempt_count >= 0"
     }
    ],
-   "partial_unique_indexes": []
+   "partial_unique_indexes": [],
+   "plain_indexes": []
   },
   {
    "name": "api_idempotency",
@@ -16916,6 +17183,7 @@
     ]
    ],
    "partial_uniques": [],
+   "indexes": [],
    "integrity": "Inserted in the same transaction as the business action: insert the receipt, set a savepoint, run the action; on a known rejection roll back to the savepoint and store the rejection. There is no PENDING row, so a crash leaves nothing stranded. The same key with a different request_hash returns 409 IDEMPOTENCY_KEY_REUSED. Unexpected errors are never stored. Keep rows as long as the financial records they protect.",
    "origin": "v1.1 (new)",
    "changes": [
@@ -16943,7 +17211,8 @@
      "expr": "(outcome = 'COMPLETED' AND http_status < 400) OR (outcome = 'REJECTED' AND http_status >= 400)"
     }
    ],
-   "partial_unique_indexes": []
+   "partial_unique_indexes": [],
+   "plain_indexes": []
   },
   {
    "name": "service_control_event",
@@ -17103,6 +17372,7 @@
     ]
    ],
    "partial_uniques": [],
+   "indexes": [],
    "integrity": "Disabling community posting never disables order viewing or settlement. The AI service switch overrides capability switches.",
    "origin": "v1.1 (new)",
    "changes": [
@@ -17121,7 +17391,8 @@
      "expr": "expires_at IS NULL OR expires_at > effective_at"
     }
    ],
-   "partial_unique_indexes": []
+   "partial_unique_indexes": [],
+   "plain_indexes": []
   },
   {
    "name": "incident",
@@ -17284,6 +17555,7 @@
    "uniques": [],
    "checks": [],
    "partial_uniques": [],
+   "indexes": [],
    "integrity": "Sensitive evidence is never exposed publicly.",
    "origin": "v1.1 (new)",
    "changes": [
@@ -17297,7 +17569,8 @@
    "pk_name": "pk_bns_incident",
    "unique_constraints": [],
    "table_checks": [],
-   "partial_unique_indexes": []
+   "partial_unique_indexes": [],
+   "plain_indexes": []
   },
   {
    "name": "incident_event",
@@ -17428,6 +17701,7 @@
     ]
    ],
    "partial_uniques": [],
+   "indexes": [],
    "integrity": "Append-only.",
    "origin": "v1.1 (new)",
    "changes": [
@@ -17446,7 +17720,8 @@
      "expr": "actor_type <> 'HUMAN' OR actor_user_id IS NOT NULL"
     }
    ],
-   "partial_unique_indexes": []
+   "partial_unique_indexes": [],
+   "plain_indexes": []
   },
   {
    "name": "analytics_bucket",
@@ -17631,6 +17906,7 @@
     ]
    ],
    "partial_uniques": [],
+   "indexes": [],
    "integrity": "Never store user IDs, consent-event IDs, subject or session keys, IP addresses or device identifiers. Not claimed to be anonymous merely because identifiers are removed.",
    "origin": "v1.1 (new)",
    "changes": [
@@ -17660,7 +17936,8 @@
      "expr": "bucket_end > bucket_start"
     }
    ],
-   "partial_unique_indexes": []
+   "partial_unique_indexes": [],
+   "plain_indexes": []
   },
   {
    "name": "integration_provider",
@@ -17775,6 +18052,7 @@
    ],
    "checks": [],
    "partial_uniques": [],
+   "indexes": [],
    "integrity": "UNIQUE(code, environment). Initially no enabled LIVE provider and no production credentials.",
    "origin": "v1.0",
    "changes": [],
@@ -17793,7 +18071,8 @@
     }
    ],
    "table_checks": [],
-   "partial_unique_indexes": []
+   "partial_unique_indexes": [],
+   "plain_indexes": []
   },
   {
    "name": "external_account_link",
@@ -17949,6 +18228,7 @@
    ],
    "checks": [],
    "partial_uniques": [],
+   "indexes": [],
    "integrity": "UNIQUE(provider_id, external_id_token). Account and grant belong to user; provider environment matches investment account mode. No PAPER account may be linked to a LIVE provider. Check current consent, not only stored grant.",
    "origin": "v1.0",
    "changes": [],
@@ -17967,7 +18247,8 @@
     }
    ],
    "table_checks": [],
-   "partial_unique_indexes": []
+   "partial_unique_indexes": [],
+   "plain_indexes": []
   },
   {
    "name": "external_order_map",
@@ -18048,6 +18329,7 @@
    ],
    "checks": [],
    "partial_uniques": [],
+   "indexes": [],
    "integrity": "UNIQUE(brokerage_link_id, external_order_id). Link account must equal order account. No paper order may acquire a live broker mapping.",
    "origin": "v1.0",
    "changes": [],
@@ -18066,7 +18348,8 @@
     }
    ],
    "table_checks": [],
-   "partial_unique_indexes": []
+   "partial_unique_indexes": [],
+   "plain_indexes": []
   },
   {
    "name": "external_balance_snapshot",
@@ -18208,6 +18491,7 @@
    ],
    "checks": [],
    "partial_uniques": [],
+   "indexes": [],
    "integrity": "UNIQUE(account_link_id, source_event_key). Null means not supplied, not zero. Display provider authority and freshness; never recompute live withdrawal eligibility from paper formulas.",
    "origin": "v1.0",
    "changes": [],
@@ -18226,7 +18510,8 @@
     }
    ],
    "table_checks": [],
-   "partial_unique_indexes": []
+   "partial_unique_indexes": [],
+   "plain_indexes": []
   },
   {
    "name": "integration_inbox",
@@ -18364,6 +18649,7 @@
    ],
    "checks": [],
    "partial_uniques": [],
+   "indexes": [],
    "integrity": "UNIQUE(provider_id, external_event_id). Verify authenticity before applying. Duplicate key with a different hash creates an exception; does not overwrite history.",
    "origin": "v1.0",
    "changes": [],
@@ -18382,7 +18668,8 @@
     }
    ],
    "table_checks": [],
-   "partial_unique_indexes": []
+   "partial_unique_indexes": [],
+   "plain_indexes": []
   },
   {
    "name": "reconciliation_issue",
@@ -18534,6 +18821,7 @@
    "uniques": [],
    "checks": [],
    "partial_uniques": [],
+   "indexes": [],
    "integrity": "Order must belong to linked account. Resolution uses controlled correction events; never silently overwrites financial history. Full live transfer, KYC and corporate-action schemas are a separate integration design.",
    "origin": "v1.0",
    "changes": [],
@@ -18544,7 +18832,8 @@
    "pk_name": "pk_bns_reconciliation_issue",
    "unique_constraints": [],
    "table_checks": [],
-   "partial_unique_indexes": []
+   "partial_unique_indexes": [],
+   "plain_indexes": []
   }
  ],
  "changelog": [
@@ -18635,9 +18924,10 @@
     "Added session_phase_id",
     "Added trading_status",
     "Added source_sequence",
-    "Added row checks: prices"
+    "Added row checks: prices",
+    "Added index: newest"
    ],
-   "why": "Session phase, trading status and sequencing on quotes (addendum \u00a73)."
+   "why": "Session phase, trading status and sequencing on quotes (addendum \u00a73); an index for the newest quote of a stock (backend slice C2)."
   },
   {
    "table": "investment_account",

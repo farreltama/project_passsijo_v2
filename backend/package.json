@@ -1,6 +1,6 @@
 {
   "name": "bions-backend",
-  "version": "0.6.0",
+  "version": "0.7.0",
   "description": "BIONS paper-trading API (Express 5 + Oracle). Slices A, B1-B4, C1: startup, sign-in, accounts, cash, transfers, orders, positions, simulator, hardening, valuation, operations, consents, preferences, watchlists, notifications and support.",
   "private": true,
   "type": "module",
@@ -17,7 +17,7 @@
     "db:build:test": "node --env-file=.env.test scripts/db-build.js",
     "db:upgrade": "node --env-file=.env scripts/db-upgrade.js",
     "db:upgrade:test": "node --env-file=.env.test scripts/db-upgrade.js",
-    "seed:dev":"node --env-file=.env scripts/seed-dev.js",
+    "seed:dev": "node --env-file=.env scripts/seed-dev.js",
     "seed:test": "node --env-file=.env.test scripts/seed-dev.js",
     "staff:create": "node --env-file=.env scripts/staff-create.js",
     "staff:create:test": "node --env-file=.env.test scripts/staff-create.js",
@@ -37,7 +37,9 @@
     "express-rate-limit": "8.7.4",
     "helmet": "8.3.0",
     "jsonwebtoken": "9.0.3",
+    "nodemailer": "10.6.0",
     "oracledb": "26.0.0",
+    "pdfkit": "0.20.2",
     "swagger-ui-express": "5.0.1",
     "yaml": "2.9.1",
     "zod": "4.6.7"

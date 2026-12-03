@@ -3313,3 +3313,8 @@ CREATE UNIQUE INDEX ux_bns_user_role_active ON bns_user_role (user_id, role_id) 
 CREATE UNIQUE INDEX ux_bns_refresh_token_active ON bns_refresh_token (auth_session_id) WHERE status = 'ACTIVE';
 CREATE UNIQUE INDEX ux_bns_simulation_policy_active ON bns_simulation_policy (status) WHERE status = 'ACTIVE';
 CREATE UNIQUE INDEX ux_bns_paper_run_active ON bns_paper_run (account_id) WHERE status = 'ACTIVE';
+CREATE UNIQUE INDEX ux_bns_generated_document_confirmation ON bns_generated_document (order_id, version_no) WHERE document_type = 'TRADE_CONFIRMATION';
+CREATE UNIQUE INDEX ux_bns_generated_document_statement ON bns_generated_document (paper_run_id, period_start, period_end, version_no) WHERE document_type = 'MONTHLY_STATEMENT';
+
+-- 5. Index biasa untuk pencarian yang sering dipakai (misalnya harga terbaru satu saham)
+CREATE INDEX ix_bns_market_quote_newest ON bns_market_quote (instrument_id, dataset_id, observed_at);

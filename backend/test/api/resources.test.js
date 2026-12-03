@@ -1,5 +1,5 @@
 /**
- * Accounts, market data and the staff route. Matches acceptance case AUTH-03 (a customer cannot
+ * Accounts, market data, document input checks and the staff route. Matches acceptance case AUTH-03 (a customer cannot
  * read another customer's data) and the staff permission rules.
  */
 import request from 'supertest';
@@ -100,6 +100,27 @@ describe('market data', () => {
     const auth = await signIn(app, 'budi');
     const res = await request(app).get('/api/v1/market/sessions/today').set(auth).expect(503);
     expect(res.body.error.code).toBe('CALENDAR_NOT_AVAILABLE');
+  });
+});
+
+describe('documents (input checks; the Oracle test covers the rest)', () => {
+  test('every document route needs a signed-in user', async () => {
+    const { app } = await buildTestApp();
+    await request(app).get('/api/v1/accounts/11/documents').expect(401);
+    await request(app).post('/api/v1/accounts/11/statements').send({ month: '2026-11' }).expect(401);
+    await request(app).get('/api/v1/documents/1').expect(401);
+    await request(app).get('/api/v1/documents/1/download').expect(401);
+  });
+
+  test('bad months, filters and ids are refused before any data is read', async () => {
+    const { app } = await buildTestApp();
+    const auth = await signIn(app, 'budi');
+    for (const body of [{ month: '2026-13' }, { month: '2026-1' }, {}, { month: '2026-11', paperRunId: '101' }, { month: '2026-11', extra: true }]) {
+      const res = await request(app).post('/api/v1/accounts/11/statements').set(auth).send(body).expect(400);
+      expect(res.body.error.code).toBe('VALIDATION_FAILED');
+    }
+    await request(app).get('/api/v1/accounts/11/documents?documentType=INVOICE').set(auth).expect(400);
+    await request(app).get('/api/v1/documents/abc/download').set(auth).expect(400);
   });
 });
 

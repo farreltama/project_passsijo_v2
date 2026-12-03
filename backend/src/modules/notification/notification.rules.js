@@ -8,7 +8,8 @@
  *   switch it is on, except MARKETING, which is off until the user turns it on.
  * - A type that names a consent purpose (marketing needs MARKETING_COMMUNICATIONS) is only
  *   delivered while that consent is GRANTED, whatever the switch says.
- * - Slice C1 delivers IN_APP only. PUSH and EMAIL switches are stored for later slices.
+ * - IN_APP is always delivered. EMAIL is delivered when EMAIL_ENABLED is on (slice C2, see
+ *   email.rules.js). PUSH switches are stored for slice E.
  *
  * Templates (version TEMPLATE_VERSION) exist in Bahasa Indonesia (default) and English, and always
  * say the activity is simulated. They never contain balances, tokens or support message text,
@@ -40,8 +41,9 @@ export function shouldDeliver(type, saved, consentGiven, channel = 'IN_APP') {
  * @param {object[]} types           every notification type
  * @param {Map<string, boolean>} saved  "CATEGORY:CHANNEL" -> saved switch
  * @param {Map<string, boolean>} consents  purpose code -> currently permitted
+ * @param {string[]} [deliveredChannels]   channels this installation really delivers
  */
-export function preferenceMatrix(types, saved, consents) {
+export function preferenceMatrix(types, saved, consents, deliveredChannels = ['IN_APP']) {
   const byCategory = new Map();
   for (const type of types) {
     const entry = byCategory.get(type.category) ?? { channels: new Set(), required: false, purpose: null };
@@ -64,8 +66,8 @@ export function preferenceMatrix(types, saved, consents) {
         locked,
         requiresConsent: entry.purpose,
         consentGiven: entry.purpose ? Boolean(consents.get(entry.purpose)) : null,
-        // Only in-app delivery exists in this slice; other switches are kept for later.
-        deliveryAvailable: channel === 'IN_APP',
+        // A switch for a channel that is not delivered yet (PUSH) is kept for later.
+        deliveryAvailable: deliveredChannels.includes(channel),
       });
     }
   }
@@ -136,6 +138,17 @@ const TEMPLATES = {
       f.resolved
         ? { title: 'Support case resolved', body: `Case ${f.caseNumber} was resolved. Open the app for the details.` }
         : { title: 'Reply from support', body: `There is a new reply on case ${f.caseNumber}. Open the app to read it.` },
+  },
+  // Slice C2. Only says that the document exists: no balances in the text (guide 15.3).
+  DOCUMENT_READY: {
+    id: (f) =>
+      f.documentType === 'MONTHLY_STATEMENT'
+        ? { title: 'Laporan bulanan siap (SIMULASI)', body: `Laporan bulanan ${f.month} untuk akun simulasi #${f.accountId} sudah bisa diunduh.` }
+        : { title: 'Konfirmasi transaksi siap (SIMULASI)', body: `Konfirmasi transaksi untuk order #${f.orderId} sudah bisa diunduh.` },
+    en: (f) =>
+      f.documentType === 'MONTHLY_STATEMENT'
+        ? { title: 'Monthly statement ready (SIMULATED)', body: `The ${f.month} statement of paper account #${f.accountId} is ready to download.` }
+        : { title: 'Trade confirmation ready (SIMULATED)', body: `The trade confirmation for order #${f.orderId} is ready to download.` },
   },
 };
 

@@ -1,0 +1,140 @@
+/**
+ * Private file storage on the local disk (developer guide 15.1).
+ *
+ * Generated documents (PDF confirmations and statements) are kept here. The interface is small on
+ * purpose, so a hosted object store can replace this file later without changing its callers:
+ *
+ *   newKey(folder, extension)   a fresh, server-made key such as "documents/2026/12/3f2a….pdf"
+ *   put(key, data)              write a whole file; returns { size, sha256 }
+ *   openReadStream(key)         read a file as a stream (for downloads)
+ *   read(key)                   read a whole file into a Buffer (small files, tests)
+ *   head(key)                   { size } or null when the file does not exist
+ *   delete(key)                 remove a file; removing a missing file is not an error
+ *
+ * Safety rules:
+ * - Keys are always made by the server (`newKey`), never taken from a request. Every key is still
+ *   checked against a strict pattern, and the resolved path must stay inside the storage root, so
+ *   "..", absolute paths and backslashes can never reach another folder.
+ * - Symbolic links are refused: a link inside the root could point outside it.
+ * - `put` writes to a temporary file first and links it into place when the write is complete,
+ *   so a reader never sees half a file, an existing file is never replaced, and a crash leaves
+ *   only a temporary file behind.
+ * - The storage folder is never served by `express.static`. Downloads go through a route that
+ *   checks ownership first (see the documents module).
+ * - Authorization is the caller's job and happens before the storage is touched.
+ */
+import { createHash, randomUUID } from 'node:crypto';
+import { createReadStream } from 'node:fs';
+import { link, lstat, mkdir, readFile, rm, unlink, writeFile } from 'node:fs/promises';
+import { dirname, join, resolve, sep } from 'node:path';
+
+// Lowercase folders and one file name with an extension: "documents/2026/12/<uuid>.pdf".
+const KEY_PATTERN = /^[a-z0-9][a-z0-9_-]*(\/[a-z0-9][a-z0-9_-]*)*\.[a-z0-9]{1,8}$/;
+const MAX_KEY_LENGTH = 400; // bns_generated_document.storage_key is VARCHAR2(500)
+const TEMP_FOLDER = '.tmp';
+
+/** Error for a key that is not allowed. It means a bug in the caller, never a user mistake. */
+function badKey(key) {
+  const error = new Error(`Storage key is not allowed: ${JSON.stringify(String(key).slice(0, 80))}`);
+  error.code = 'STORAGE_KEY_INVALID';
+  return error;
+}
+
+/**
+ * Creates the storage for one root folder.
+ * @param {{ root: string }} options `root` is created when missing
+ */
+export function createFileStorage({ root }) {
+  const rootPath = resolve(root);
+
+  /** Checks a key and returns its absolute path inside the root. */
+  function pathOf(key) {
+    if (typeof key !== 'string' || key.length > MAX_KEY_LENGTH || !KEY_PATTERN.test(key)) throw badKey(key);
+    const full = resolve(rootPath, ...key.split('/'));
+    if (!full.startsWith(rootPath + sep)) throw badKey(key);
+    return full;
+  }
+
+  /** Refuses a path when it, or a folder on the way to it, is a symbolic link. */
+  async function refuseLinks(full) {
+    let current = full;
+    while (current.startsWith(rootPath + sep)) {
+      try {
+        if ((await lstat(current)).isSymbolicLink()) {
+          const error = new Error('Storage path contains a symbolic link');
+          error.code = 'STORAGE_LINK_REFUSED';
+          throw error;
+        }
+      } catch (error) {
+        if (error.code !== 'ENOENT') throw error;
+      }
+      current = dirname(current);
+    }
+  }
+
+  return {
+    root: rootPath,
+
+    newKey(folder, extension) {
+      const now = new Date();
+      const month = String(now.getUTCMonth() + 1).padStart(2, '0');
+      const key = `${folder}/${now.getUTCFullYear()}/${month}/${randomUUID()}.${extension}`;
+      pathOf(key); // the folder and extension must make a valid key
+      return key;
+    },
+
+    async put(key, data) {
+      const full = pathOf(key);
+      await refuseLinks(full);
+      const buffer = Buffer.isBuffer(data) ? data : Buffer.from(data);
+      const tempFolder = join(rootPath, TEMP_FOLDER);
+      await mkdir(tempFolder, { recursive: true });
+      await mkdir(dirname(full), { recursive: true });
+      const temp = join(tempFolder, `${randomUUID()}.part`);
+      try {
+        await writeFile(temp, buffer, { flag: 'wx' });
+        // A hard link makes the complete file appear under its key in one step, and, unlike a
+        // rename, fails with EEXIST instead of replacing a file: a key is used for one file only.
+        await link(temp, full);
+      } finally {
+        await rm(temp, { force: true });
+      }
+      return { size: buffer.length, sha256: createHash('sha256').update(buffer).digest('hex') };
+    },
+
+    async openReadStream(key) {
+      const full = pathOf(key);
+      await refuseLinks(full);
+      await lstat(full); // throws ENOENT before the response has started
+      return createReadStream(full);
+    },
+
+    async read(key) {
+      const full = pathOf(key);
+      await refuseLinks(full);
+      return readFile(full);
+    },
+
+    async head(key) {
+      const full = pathOf(key);
+      await refuseLinks(full);
+      try {
+        const info = await lstat(full);
+        return info.isFile() ? { size: info.size } : null;
+      } catch (error) {
+        if (error.code === 'ENOENT') return null;
+        throw error;
+      }
+    },
+
+    async delete(key) {
+      const full = pathOf(key);
+      await refuseLinks(full);
+      try {
+        await unlink(full);
+      } catch (error) {
+        if (error.code !== 'ENOENT') throw error;
+      }
+    },
+  };
+}

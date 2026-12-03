@@ -97,7 +97,7 @@ describeOracle('Slice B2 worker on Oracle', () => {
     const opened = await api.post('/api/v1/accounts', {}).expect(201);
     accountId = opened.body.accountId;
     runId = opened.body.activeRun.paperRunId;
-    jobs = createWorkerJobs({ config, db, clock, logger, onlyAccountId: accountId }).filter((job) => !['outbox_dispatcher', 'data_check'].includes(job.name));
+    jobs = createWorkerJobs({ config, db, clock, logger, onlyAccountId: accountId }).filter((job) => !['outbox_dispatcher', 'document_generation', 'data_check'].includes(job.name));
   });
 
   afterAll(async () => {

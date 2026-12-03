@@ -36,6 +36,9 @@ if (oracleEnabled && !/_test$/i.test(process.env.DB_USER)) {
 /** `describe` when enabled, `describe.skip` otherwise. */
 export const describeOracle = oracleEnabled ? describe : describe.skip;
 
+/** The password of the throwaway customers the tests register (not a secret: test schema only). */
+export const TEST_CUSTOMER_PASSWORD = 'integration-test-passphrase';
+
 /** The demo password set by `npm run seed:dev`. */
 export const demoPassword = () => process.env.DEV_DEMO_PASSWORD;
 
@@ -75,7 +78,7 @@ export function apiClient(app, accessToken) {
  */
 export async function newCustomer(app, { acceptTerms = true } = {}) {
   const username = `it.${Date.now().toString(36)}.${Math.floor(Math.random() * 1e6)}`;
-  const password = 'integration-test-passphrase';
+  const password = TEST_CUSTOMER_PASSWORD;
   await request(app).post('/api/v1/auth/register').send({ username, password }).expect(201);
   const login = await request(app).post('/api/v1/auth/login').send({ username, password, clientType: 'MOBILE' }).expect(200);
   const accessToken = login.body.accessToken;

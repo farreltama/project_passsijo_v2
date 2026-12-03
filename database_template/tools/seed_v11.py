@@ -622,9 +622,16 @@ S('ai_feedback_review', 'ai_feedback_review_id feedback_id reviewer_user_id deci
 NT = [(1, 'ORDER_FILLED', 'ORDER', 'REQUIRED_SERVICE', None), (2, 'ORDER_EXPIRED', 'ORDER', 'REQUIRED_SERVICE', None),
       (3, 'DEVICE_VERIFICATION_REQUIRED', 'SECURITY', 'REQUIRED_SERVICE', None), (4, 'SUPPORT_REPLY', 'SUPPORT', 'REQUIRED_SERVICE', None),
       (5, 'SETTLEMENT_COMPLETED', 'CASH', 'REQUIRED_SERVICE', None), (6, 'RESEARCH_PUBLISHED', 'RESEARCH', 'OPTIONAL', None),
-      (7, 'PROMO_WEBINAR', 'MARKETING', 'OPTIONAL', 'MARKETING_COMMUNICATIONS'), (8, 'ACCOUNT_APPROVED', 'ACCOUNT', 'REQUIRED_SERVICE', None)]
+      (7, 'PROMO_WEBINAR', 'MARKETING', 'OPTIONAL', 'MARKETING_COMMUNICATIONS'), (8, 'ACCOUNT_APPROVED', 'ACCOUNT', 'REQUIRED_SERVICE', None),
+      (9, 'DOCUMENT_READY', 'ACCOUNT', 'REQUIRED_SERVICE', None)]
+# Channels per type. SIM-NOTIF-2 (backend slice C2): e-mail for account notices, support replies and ready documents;
+# order and cash notices stay in-app and push only. A type that changed in SIM-NOTIF-2 carries that version.
+NT_CHANNELS = {'PROMO_WEBINAR': ('["IN_APP", "EMAIL"]', 'SIM-NOTIF-1'),
+               'ACCOUNT_APPROVED': ('["IN_APP", "PUSH", "EMAIL"]', 'SIM-NOTIF-2'),
+               'SUPPORT_REPLY': ('["IN_APP", "PUSH", "EMAIL"]', 'SIM-NOTIF-2'),
+               'DOCUMENT_READY': ('["IN_APP", "EMAIL"]', 'SIM-NOTIF-2')}
 S('notification_type', 'notification_type_id code category delivery_requirement required_consent_purpose allowed_channels policy_version',
-  [(i, c, cat, dr, rc, '["IN_APP", "PUSH"]' if cat != 'MARKETING' else '["IN_APP", "EMAIL"]', 'SIM-NOTIF-1') for i, c, cat, dr, rc in NT])
+  [(i, c, cat, dr, rc, *NT_CHANNELS.get(c, ('["IN_APP", "PUSH"]', 'SIM-NOTIF-1'))) for i, c, cat, dr, rc in NT])
 S('notification_preference', 'notification_preference_id user_id category channel enabled', [
     (1, 1, 'ORDER', 'PUSH', 1), (2, 1, 'MARKETING', 'EMAIL', 0), (3, 2, 'RESEARCH', 'IN_APP', 1), (4, 3, 'COMMUNITY', 'PUSH', 0)])
 S('notification', 'notification_id user_id dedupe_key title body deep_link read_at notification_type_id', [

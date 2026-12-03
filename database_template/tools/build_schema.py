@@ -70,7 +70,7 @@ def from_v10(tname, t):
     for u in re.finditer(r'(?<!Partial )UNIQUE\(([^)]*)\)', t['integrity']):
         cols_u = [x.strip() for x in u.group(1).split(',')]
         uniques.append(cols_u)
-    return dict(name=tname, stage=t['stage'], desc=t['desc'], cols=cols, uniques=uniques, checks=[], partial_uniques=[],
+    return dict(name=tname, stage=t['stage'], desc=t['desc'], cols=cols, uniques=uniques, checks=[], partial_uniques=[], indexes=[],
                 integrity=t['integrity'], origin='v1.0', changes=[])
 
 
@@ -111,6 +111,8 @@ def build():
                 T['checks'] += P['checks']; ch.append('Added row checks: ' + ', '.join(n for n, _ in P['checks']))
             if P.get('partial_uniques'):
                 T['partial_uniques'] += P['partial_uniques']; ch.append('Added partial unique index')
+            if P.get('indexes'):
+                T['indexes'] += P['indexes']; ch.append('Added index: ' + ', '.join(n for n, _ in P['indexes']))
             if 'stage' in P:
                 ch.append(f"Stage {T['stage']} → {P['stage']}"); T['stage'] = P['stage']
             if 'integrity_set' in P: T['integrity'] = P['integrity_set']
@@ -121,7 +123,7 @@ def build():
         tables[T['name']] = T
     for N in NEW:
         T = dict(name=N['name'], stage=N['stage'], desc=N['desc'], cols=copy.deepcopy(N['cols']), uniques=N.get('uniques', []),
-                 checks=N.get('checks', []), partial_uniques=N.get('partial_uniques', []), integrity=N['integrity'], origin='v1.1 (new)',
+                 checks=N.get('checks', []), partial_uniques=N.get('partial_uniques', []), indexes=N.get('indexes', []), integrity=N['integrity'], origin='v1.1 (new)',
                  changes=['New table'], why=N['why'])
         tables[T['name']] = T
         changelog.append(dict(table=T['name'], kind='NEW', changes=['New table'], why=N['why']))
@@ -177,6 +179,8 @@ def build():
         t['unique_constraints'] = [dict(name=f'uq_bns_{tl}_' + '_'.join(u), cols=u) for u in t['uniques']]
         t['table_checks'] = [dict(name=f'ck_bns_{tl}_{n}', expr=e) for n, e in t['checks']]
         t['partial_unique_indexes'] = [dict(name=f'ux_bns_{tl}_{n}', cols=cols, where=w) for n, cols, w in t['partial_uniques']]
+        # Plain (non-unique) indexes for frequent lookups, e.g. the newest quote of a stock.
+        t['plain_indexes'] = [dict(name=f'ix_bns_{tl}_{n}', cols=cols) for n, cols in t['indexes']]
 
     ordered = [tables[n] for n in order]
     return ordered, changelog
@@ -225,6 +229,11 @@ def validate(tables):
         for p in t['partial_unique_indexes']:
             for col in p['cols']:
                 if col not in colnames: errs.append(f"{t['name']}: partial unique on missing {col}")
+        for ix in t['plain_indexes']:
+            for col in ix['cols']:
+                if col not in colnames: errs.append(f"{t['name']}: index on missing {col}")
+            if ix['name'] in names: errs.append(f"duplicate {ix['name']}")
+            names.add(ix['name'])
         for cf in t['composite_fks']:
             fks += 1
             if cf['ref'] not in by: errs.append('composite FK to missing table')

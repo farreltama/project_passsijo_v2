@@ -8,15 +8,18 @@
  *   settlement.completed                    -> SETTLEMENT_COMPLETED
  *   account.opened                          -> ACCOUNT_APPROVED
  *   support.replied / support.resolved      -> SUPPORT_REPLY
+ *   document.ready                          -> DOCUMENT_READY (slice C2)
  * The notification is keyed on the event's dedupe key, so a repeated delivery (the outbox is
  * "at least once", acceptance case JOB-02) never adds a second row. Preferences and consent are
- * checked right before writing, as guide 15.3 asks.
+ * checked right before writing, as guide 15.3 asks. With EMAIL_ENABLED, an e-mail copy is queued
+ * as well (see email.service.js for how it is sent).
  *
  * API side: list, mark as read, and the user's switches (GET/PUT /me/notification-preferences).
  */
 import { badRequest, conflict, notFound } from '../../shared/errors.js';
 import { toOffset } from '../../shared/pagination.js';
 import { toDbTimestamp } from '../../shared/time.js';
+import { emailBlocker } from './email.service.js';
 import { preferenceChangeProblem, preferenceMatrix, renderNotification, shouldDeliver } from './notification.rules.js';
 
 /** Event types this service turns into notifications. The dispatcher marks all others done. */
@@ -29,9 +32,16 @@ export const NOTIFYING_EVENT_TYPES = Object.freeze([
   'account.opened',
   'support.replied',
   'support.resolved',
+  'document.ready',
 ]);
 
-export function createNotificationService({ db, repository, consent, clock }) {
+/**
+ * @param {object} deps
+ * @param {boolean} [deps.emailEnabled] EMAIL_ENABLED: also queue an e-mail for types that allow it
+ */
+export function createNotificationService({ db, repository, consent, clock, emailEnabled = false }) {
+  const deliveredChannels = emailEnabled ? ['IN_APP', 'EMAIL'] : ['IN_APP'];
+
   /**
    * Works out who gets what for one event: { userId, typeCode, facts, deepLink }, or null when the
    * event needs no notification (for example an order reconciled back to WORKING).
@@ -82,6 +92,10 @@ export function createNotificationService({ db, repository, consent, clock }) {
           }
         );
       }
+      case 'document.ready': {
+        const document = await repository.documentFacts(connection, p.documentId);
+        return document && { userId: document.userId, typeCode: 'DOCUMENT_READY', facts: document, deepLink: `/documents/${p.documentId}` };
+      }
       default:
         return null;
     }
@@ -93,13 +107,14 @@ export function createNotificationService({ db, repository, consent, clock }) {
     const purposes = [...new Set(types.map((t) => t.requiredConsentPurpose).filter(Boolean))];
     const consents = new Map();
     for (const purposeCode of purposes) consents.set(purposeCode, await consent.isPermitted(connection, { userId, purposeCode }));
-    return preferenceMatrix(types, saved, consents);
+    return preferenceMatrix(types, saved, consents, deliveredChannels);
   }
 
   return {
     /**
      * Outbox handler. Returns what happened (for logs and tests):
-     * { notified: true } | { notified: false, reason: 'NOT_APPLICABLE' | 'DUPLICATE' | 'SWITCHED_OFF' }
+     * { notified: true, notificationId, emailQueued }
+     * | { notified: false, reason: 'NOT_APPLICABLE' | 'DUPLICATE' | 'SWITCHED_OFF' }
      */
     async notifyFromEvent(event) {
       return db.withTransaction(async (connection) => {
@@ -116,7 +131,7 @@ export function createNotificationService({ db, repository, consent, clock }) {
 
         const language = await repository.findLanguage(connection, plan.userId);
         const { title, body } = renderNotification(plan.typeCode, plan.facts, language);
-        const created = await repository.insertOnce(connection, {
+        const notificationId = await repository.insertOnce(connection, {
           userId: plan.userId,
           dedupeKey: event.dedupeKey,
           typeId: type.typeId,
@@ -124,7 +139,16 @@ export function createNotificationService({ db, repository, consent, clock }) {
           body,
           deepLink: plan.deepLink,
         });
-        return created ? { notified: true } : { notified: false, reason: 'DUPLICATE' };
+        if (!notificationId) return { notified: false, reason: 'DUPLICATE' };
+
+        // The e-mail copy is queued in the same transaction, so it exists exactly when the
+        // notification does. email.service.js checks the rules again right before sending.
+        let emailQueued = false;
+        if (emailEnabled && !(await emailBlocker(connection, { repository, consent, userId: plan.userId, type }))) {
+          await repository.queueDelivery(connection, { notificationId, channel: 'EMAIL', attemptNo: 1, createdAt: toDbTimestamp(clock.now()) });
+          emailQueued = true;
+        }
+        return { notified: true, notificationId, emailQueued };
       });
     },
 

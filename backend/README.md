@@ -53,6 +53,12 @@ What is built so far:
 - Support cases: customers open and follow cases; support staff take, answer and resolve them.
 - Proof that five refreshes at the same moment never give two sessions (AUTH-04), and an hourly data check in the worker.
 
+**Slice C2: documents and e-mail**
+- Trade confirmations: when an order ends with fills, the worker makes a PDF confirmation with the saved fills and fee lines.
+- Monthly statements on request, once the month is over: balances, cash movements, trades with fees, and holdings.
+- Every page says SIMULATED, is numbered "page X of Y", and the same data always gives the same file. Files are kept in private storage and downloaded only by their owner, checked against their SHA-256.
+- E-mail copies of account, support and document notices through SMTP (Mailpit in DEV), only to verified addresses, with retries and a check of the user's switch right before sending.
+
 ---
 
 ## 1. What you need
@@ -142,7 +148,10 @@ backend/
                          staffProvisioning.js (used by staff:create); display preferences
       consent/           terms and consent decisions (consent.rules.js), isPermitted() for other modules
       notification/      in-app notifications from outbox events; templates and switches in
-                         notification.rules.js
+                         notification.rules.js; e-mail copies (email.rules.js, email.service.js,
+                         email.job.js)
+      documents/         trade confirmations and monthly statements: rules (periods, totals),
+                         PDF rendering (documents.render.js), SQL, routes and the worker job
       support/           customer and staff support cases; SLA and access rules in support.rules.js
       accounts/          open account, cash view, run reset; runContext.js locks a run
       ledger/            double-entry rules (ledger.rules.js) and journal / balance SQL
@@ -157,7 +166,8 @@ backend/
       ops/               service switches (and their check), outbox events and their dispatcher,
                          audit records, the staff status page, the worker health port,
                          the scheduled data check (dataCheck.job.js)
-    shared/              small helpers: errors, logger, clock, time, money, ids, pagination
+    shared/              small helpers: errors, logger, clock, time, money, ids, pagination;
+                         fileStorage.js (private files), mailer.js (SMTP with Nodemailer)
   docs/openapi.yaml      the API contract (served at /docs)
   scripts/               db-check.js, db-build.js, db-upgrade.js, seed-dev.js, staff-create.js,
                          check-data.js, check-openapi.js
@@ -165,7 +175,8 @@ backend/
     unit/                pure functions
     api/                 the real app with in-memory fake repositories
     integration/         real Oracle
-    helpers/             fake database, fake repositories, test config
+    helpers/             fake database, fake repositories, test config, pdfText.js (reads PDF text)
+  var/files/             generated documents (FILE_STORAGE_DIR); git-ignored, never served directly
 ```
 
 ### How a request flows through the layers
@@ -268,8 +279,10 @@ It uses the same `.env`, code and database as the API. Every `WORKER_TICK_MS` (1
 | 5 | `activate_queued` | A `QUEUED` order whose session has opened goes to `PENDING_ACK`, or is `REJECTED` (suspended stock, price outside today's limits) and its hold released. |
 | 6 | `acknowledge` | `PENDING_ACK` becomes `WORKING`. |
 | 7 | `matching` | `WORKING` / `PARTIALLY_FILLED` orders are compared with the newest quote (no older than 15 s). |
-| 8 | `outbox_dispatcher` | Publishes outbox events. Since C1, events that tell a customer something become in-app notifications first (see 6f); other events are simply marked `PUBLISHED`. |
-| 9 | `data_check` | Runs the data checks of `check:data` on the first tick, then every `DATA_CHECK_EVERY_MINUTES` (60; `0` = off). Problems are logged and shown on `/health/worker`. |
+| 8 | `outbox_dispatcher` | Publishes outbox events. Since C1, events that tell a customer something become in-app notifications first (see 6f); since C2, an order that ended with fills also gets a trade-confirmation request (see 6g). Other events are simply marked `PUBLISHED`. |
+| 9 | `document_generation` | (C2) Makes up to 5 due PDF documents: render, store, mark `GENERATED` (see 6g). |
+| 10 | `email_delivery` | (C2) Only when `EMAIL_ENABLED=true`: sends up to 5 due e-mails (see 6g). |
+| 11 | `data_check` | Runs the data checks of `check:data` on the first tick, then every `DATA_CHECK_EVERY_MINUTES` (60; `0` = off). Problems are logged and shown on `/health/worker`. |
 
 **Prices.** All users see the same synthetic market. The price moves in a small random walk on valid price steps and never leaves the daily limits. Ask = last price, bid = one step lower. The random numbers come from a hash of stable ids (`draw()` in `simulator.rules.js`), not `Math.random`, so a day can be replayed.
 
@@ -444,7 +457,7 @@ C1 uses tables that were already in the schema; it adds no table or column.
 - Adding a stock that is already there answers 200; deleting a stock or list that is gone answers 204. Another user's list is `404 WATCHLIST_NOT_FOUND`.
 
 **In-app notifications** (`modules/notification`).
-- The worker's outbox dispatcher passes these events to the notification service: `order.filled`, `order.partially_filled`, `order.expired`, `order.reconciled`, `settlement.completed`, `account.opened`, `support.replied`, `support.resolved`.
+- The worker's outbox dispatcher passes these events to the notification service: `order.filled`, `order.partially_filled`, `order.expired`, `order.reconciled`, `settlement.completed`, `account.opened`, `support.replied`, `support.resolved`, and (C2) `document.ready`.
 - The text is made from a template (`SIM-NOTIF-TPL-1`) in the user's language, with numbers written the Indonesian or English way.
 - Each notification is stored once per `(user, dedupe_key)`, so delivering an event twice (outbox delivery is at least once) still gives one notification.
 - `GET /notifications?unreadOnly=true` is paged and includes `unreadCount`. `POST /notifications/{id}/read` and `POST /notifications/read-all` keep the first read time.
@@ -453,7 +466,7 @@ C1 uses tables that were already in the schema; it adds no table or column.
   - `MARKETING` is off by default and needs the marketing consent;
   - a channel a category does not offer is refused (`NOTIFICATION_CHANNEL_NOT_OFFERED`);
   - a `PUT` saves all rows or none.
-- Only `IN_APP` is delivered today. The `PUSH` and `EMAIL` switches are stored for later (`deliveryAvailable: false`).
+- `IN_APP` is always delivered. Since C2, `EMAIL` is delivered too when `EMAIL_ENABLED=true` (see 6g). `PUSH` switches are stored for slice E. `deliveryAvailable` says which channels this server really delivers.
 
 **Support cases** (`modules/support`).
 - Customers: `POST /support/cases` with `subject`, `category` (`ACCOUNT`, `TRADING`, `FUNDING`, `TECHNICAL`, `AI`, `COMMUNITY`, `OTHER`), `message` and an optional `orderId` or `paperTransferId` of their own (`404 ORDER_NOT_FOUND` / `TRANSFER_NOT_FOUND` otherwise).
@@ -469,7 +482,60 @@ C1 uses tables that were already in the schema; it adds no table or column.
   - The first `CUSTOMER` reply sets `first_response_at` and sends a `support.replied` notification. Resolving needs a note and sends `support.resolved`.
   - Assign and resolve write an audit record (`SUPPORT_CASE_ASSIGNED`, `SUPPORT_CASE_RESOLVED`).
 
-**Scheduled data check.** Job 9 of the worker (see 6c) runs the same checks as `npm run check:data`. Every run logs `data_check_passed` or `data_check_problems` (with rule and key, never customer data). `/health/worker` shows `dataCheck`: `everyMinutes`, `lastRunAt`, `lastDurationMs`, `problems` and up to 10 `examples`.
+**Scheduled data check.** Job 11 of the worker (see 6c) runs the same checks as `npm run check:data`. Every run logs `data_check_passed` or `data_check_problems` (with rule and key, never customer data). `/health/worker` shows `dataCheck`: `everyMinutes`, `lastRunAt`, `lastDurationMs`, `problems` and up to 10 `examples`.
+
+## 6g. Documents and e-mail (slice C2)
+
+C2 adds no table. It needs one generator change (two unique keys on `bns_generated_document` and an index for the newest quote) and one reference change (the `DOCUMENT_READY` notification type, and `EMAIL` for three types). Both are described in the database README.
+
+**Private file storage** (`shared/fileStorage.js`).
+- Files live under `FILE_STORAGE_DIR` (default `var/files`, git-ignored). Keys are made by the server (`documents/2026/12/<uuid>.pdf`), checked against a strict pattern, and must stay inside the folder. Symbolic links and junctions are refused.
+- A file is written to a temporary file first, then linked into place. A reader never sees half a file, and an existing file is never replaced.
+- The folder is never served directly. Downloads go through a route that checks the owner first.
+
+**Trade confirmations.** When an order ends (`FILLED`, `CANCELED`, `EXPIRED`, or reconciled) with at least one fill, the outbox handler asks for its confirmation. The unique key `(order_id, version_no)` means a repeated event finds the existing document instead of adding one. Its data cutoff is the moment of the request; fills at that exact moment are included.
+
+**Monthly statements.**
+- `POST /accounts/{accountId}/statements` with `{ "month": "2026-11" }` (and optionally `paperRunId`; the default is the active run).
+- A month is a calendar month in Asia/Jakarta time. It can be asked for from 00:00 WIB on the 1st of the next month (`409 PERIOD_NOT_FINISHED` with `availableFrom`), and only when the run was active in that month (`409 PERIOD_OUTSIDE_RUN`).
+- A new statement answers `202` with a `Location` header; asking again answers `200` with the same document.
+- It shows: opening and closing settled cash, receivables and payables (from posted journals); starting cash, top-ups and withdrawals; every trade with its saved fees; and the holdings at the end of the month.
+
+**Making the PDF** (worker job `document_generation`). In one transaction the job:
+1. locks one due `PENDING` row (`SKIP LOCKED`) and writes a `STARTED` event;
+2. reads the data up to the cutoff and renders the PDF with PDFKit (template `SIM-DOC-1`);
+3. stores the file, marks the row `GENERATED` with its storage key and SHA-256, and writes `SUCCEEDED`;
+4. adds a `document.ready` outbox event, which becomes a `DOCUMENT_READY` notification.
+
+Rules for the content:
+- Every page has the banner `SIMULASI - BUKAN DOKUMEN EFEK RESMI` (or the English text, by the user's language), the account and run, and `Halaman X dari Y` / `Page X of Y`. A long table repeats its header row on the next page.
+- The same data always gives a byte-identical file.
+- Every number comes from saved rows (fills, `bns_fill_charge`, posted journals). Fees are never recalculated from today's fee schedule (DOC-01). Money is whole sen (BigInt).
+
+If anything fails, the stored file is deleted and a `STARTED` + `FAILED` event pair is written. The row stays `PENDING` and is tried again after 1, 2, 4 … minutes (at most 1 hour). After 5 attempts it becomes `FAILED`. A partial PDF is never marked `GENERATED`.
+
+**Downloads.** `GET /documents/{documentId}/download`:
+- is for the owner only (another user's document is `404 DOCUMENT_NOT_FOUND`);
+- answers `409 DOCUMENT_NOT_READY` while the document is `PENDING` or `FAILED`;
+- checks the stored file against the saved SHA-256 first (`503 DOCUMENT_FILE_UNAVAILABLE` when it is missing or changed).
+
+The response is `application/pdf` as an attachment with a name like `BIONS-SIM-confirmation-order42-v1.pdf`, `Cache-Control: private, no-store`, `nosniff`, and the SHA-256 in `X-Document-SHA256`.
+
+**E-mail** (`notification/email.*`, `shared/mailer.js`).
+- Off by default. Settings: `EMAIL_ENABLED`, `SMTP_HOST`, `SMTP_PORT`, `SMTP_SECURE`, `MAIL_FROM` (see `.env.example`).
+- Only types whose channels include `EMAIL` are sent: `ACCOUNT_APPROVED`, `SUPPORT_REPLY` and `DOCUMENT_READY` (policy `SIM-NOTIF-2`), and marketing with its consent. Order and cash notices stay in the app.
+- The e-mail is queued in the same transaction as the in-app notification. That happens only for an `ACTIVE` user with a verified address (`email_verified_at`) whose `EMAIL` switch, and consent if needed, allow it. Job `email_delivery` checks all of this again right before sending. If a check fails, the attempt ends `FAILED` without sending, and the log says why.
+- The e-mail is plain text: the same safe title and body as the in-app notification, the path to open in the app, and a SIMULATED footer. The subject starts with `[SIMULASI]`. The address is never logged.
+- `bns_notification_delivery` has one row per attempt (`QUEUED`, `SENT`, `FAILED`). After an SMTP 4xx or a connection error, the next attempt follows after 1, 2, 4 … minutes, at most 5 attempts. After a 5xx or a refused address, it stops.
+- JOB-02 caveat: the SMTP server cannot take part in the database transaction. If the worker dies after the server accepted an e-mail, the e-mail is sent again later. Both copies carry the same `Message-ID` (`<bions-notification-<id>@bions.example>`), so mail programs can tell they are one message.
+
+**Try e-mail in DEV with Mailpit**, a local test inbox (nothing leaves your machine):
+
+```bash
+docker run -d --name bions-mailpit -p 127.0.0.1:1025:1025 -p 127.0.0.1:8025:8025 axllent/mailpit:v1.34.0
+```
+
+Then set `EMAIL_ENABLED=true` in `.env`, restart the worker, and open http://localhost:8025. The demo users `sim.budi`, `sim.rina` and `sim.sari` have verified `@example.com` addresses, so asking for a statement as `sim.budi` (for example `{ "month": "2026-11" }`) shows a `DOCUMENT_READY` e-mail in the inbox within a few seconds. Stop Mailpit with `docker stop bions-mailpit`.
 
 ## 7. Endpoints
 
@@ -534,6 +600,11 @@ C1 uses tables that were already in the schema; it adds no table or column.
 | `POST /api/v1/staff/support/cases/{caseId}/assign` | staff: SUPPORT or ADMIN | Take an open case (audited) |
 | `POST /api/v1/staff/support/cases/{caseId}/messages` | assigned agent | Reply or add an internal note |
 | `POST /api/v1/staff/support/cases/{caseId}/resolve` | assigned agent | Resolve with a note (audited) |
+| **Slice C2** | | |
+| `GET /api/v1/accounts/{accountId}/documents?documentType=&paperRunId=` | owner | My confirmations and statements, paged, newest first |
+| `POST /api/v1/accounts/{accountId}/statements` | owner | Ask for the statement of a finished month (202 new, 200 existing) |
+| `GET /api/v1/documents/{documentId}` | owner | One document: status, period, SHA-256 |
+| `GET /api/v1/documents/{documentId}/download` | owner | The PDF, once it is `GENERATED` |
 
 The full contract, with request and response shapes, is in `docs/openapi.yaml`.
 
@@ -544,12 +615,14 @@ The full contract, with request and response shapes, is in `docs/openapi.yaml`.
   - (B1) price steps, price limits, fees, holds, choosing the order's session, journal balance, the cash formula and request fingerprints;
   - (B2) repeatable random draws, the price walk and its limits, bid/ask, liquidity, fill accounting (the guide's 9.3 example and a loss), average cost, settlement journals and `due_at`, retry waits;
   - (B4) valuation (the guide's example, a loss, a top-up, a missing price, a stale price, two stocks), the worker health tracker, the SQL file splitter, and the upgrade plan on the real files;
-  - (C1) consent standing and allowed actions, notification switches, templates and number formats, support SLA deadlines, case numbers and staff access, and the data-check schedule.
+  - (C1) consent standing and allowed actions, notification switches, templates and number formats, support SLA deadlines, case numbers and staff access, and the data-check schedule;
+  - (C2) statement periods in WIB, exact confirmation and statement totals, retry waits, file names, text the PDF fonts cannot show; a 150-trade statement (banner and "page X of Y" on every page, header repeated, identical bytes twice) and an English confirmation; the file storage (no overwrite, no temporary file left, bad keys and junctions refused); e-mail error kinds, retries, the e-mail text, and the send step with a fake mailer.
 - **API** (`test/api`): the real Express app and real services, with in-memory fake repositories and a fixed clock. Covers:
   - the error format, body rules, CORS, docs;
   - every sign-in flow, ownership, market data and staff checks;
   - (B1) the `Idempotency-Key` header and the money body rules;
-  - (B4) bars (defaults and range checks), indices (stale flag), and the staff status page (calm, busy, customer refused).
+  - (B4) bars (defaults and range checks), indices (stale flag), and the staff status page (calm, busy, customer refused);
+  - (C2) the document routes need a signed-in user and refuse bad months, filters and ids.
 - **Integration** (`test/integration`): the same flows against real Oracle, plus rollback and database constraint checks. For B1:
   - open account, cash, transfers and limits;
   - order rules, holds, cancel, reset and replays;
@@ -587,6 +660,10 @@ The full contract, with request and response shapes, is in `docs/openapi.yaml`.
   - `worker.test.js`: the customer's events delivered twice through the handlers give each notification once;
   - AUTH-04 in `oracle.test.js`: five refreshes with the same token at once give one 200 and four `REFRESH_TOKEN_REUSED`; the session ends revoked with one child token.
 
+  For C2:
+  - `documents.test.js`, on a trading day from 20 to 28 December 2027: a filled buy gets one confirmation however often its event is delivered; the downloaded PDF shows the fee total equal to the sum of the saved fee lines (DOC-01) with the right headers and SHA-256; one `DOCUMENT_READY` notification; another customer gets 404 for the document, the download, the list and the statement request (AUTH-03); the statement month rules, 202 then 200, and the statement PDF;
+  - `email.test.js`, with a fake mail server: one queued e-mail however often the event is delivered; none for an unverified address; switching e-mail off after it was queued stops it; a temporary error waits exactly its retry time; and the JOB-02 caveat (a lost update sends the e-mail twice, with the same Message-ID, and the in-app notification stays single).
+
   They only run when `.env.test` exists, `INTEGRATION_DB_CONFIRM` equals `DB_USER`, and `DB_USER` ends with `_test`, so they never hit the DEV schema by accident.
 
 ## 9. Known limits
@@ -595,12 +672,16 @@ The full contract, with request and response shapes, is in `docs/openapi.yaml`.
 - The OTP / new-device step is not built yet (`device_verification` exists in the schema).
 - Sign-in through an external identity provider (`BNS_AUTH_IDENTITY`) is not built yet.
 - Without `npm run worker:dev` running, orders stay `PENDING_ACK` / `QUEUED` and quotes go stale.
-- Notifications are in-app only. There is no e-mail, push or websocket delivery yet; the `PUSH` and `EMAIL` switches are stored for later.
+- Notifications are delivered in the app and (C2, when switched on) by e-mail. Push and websocket delivery are not built yet (push is planned for slice E).
+- There is no e-mail verification flow yet: e-mail only goes to addresses that already have `email_verified_at` (the demo users are seeded verified; new users are not).
+- Statements are made on request only; there is no automatic month-end run. A confirmation is version 1 only; there is no route to issue a corrected version.
+- If the worker dies after storing a PDF but before its transaction commits, the file stays on disk without a row pointing to it. It is never served, but no cleanup job removes it yet.
+- Documents are kept on the local disk of one machine. Several API or worker machines need shared storage (an object store can replace `fileStorage.js`).
 - Only LIMIT DAY orders. The market is simulated per instrument; users never trade with each other.
 - Price history: the feed only writes new quotes while the worker runs. Days the worker missed have no quotes; it does not back-fill them.
 - Opening an account asks for accepted terms, but not yet for a risk profile.
 - Support cases: every case starts as `NORMAL`; staff cannot change the priority, reopen or close a case yet (`CLOSED` is not used), and customers cannot file an `APPEAL`.
-- The newest-quote lookups (watchlists, quotes, valuation) have no dedicated index on `bns_market_quote`. That is fine for the simulated data, but a large quote table needs one (a generator change).
+- The newest-quote index (`ix_bns_market_quote_newest`, C2) exists, but on the small seed table Oracle still reads the whole table; it pays off once the worker has written many quotes.
 - Daily price limits use the session's daily bar when there is one; otherwise the newest quote. The worker writes the bar from pre-opening; an order placed earlier in the day (or with the worker off) is checked against the newest quote.
 - Integration tests leave their test customers (`it.*`) and orders in `PASSSIJO_TEST`. Rebuild it with `npm run db:build:test` and `npm run seed:test` for clean data.
 - The PostgreSQL twin of the database has the validation view but not the ledger triggers.
