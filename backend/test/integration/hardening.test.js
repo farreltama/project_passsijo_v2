@@ -72,7 +72,7 @@ describeOracle('Hard cases on Oracle (slices B3 and B4)', () => {
   }
 
   const jobsFor = (accountId, repositories = {}) =>
-    createWorkerJobs({ config, db, clock, logger, onlyAccountId: accountId, repositories }).filter((job) => !['outbox_dispatcher', 'data_check'].includes(job.name));
+    createWorkerJobs({ config, db, clock, logger, onlyAccountId: accountId, repositories }).filter((job) => !['outbox_dispatcher', 'document_generation', 'data_check'].includes(job.name));
   const tick = (jobs) => runJobsOnce(jobs, logger);
 
   const orderBody = (trader, body) => ({ accountId: trader.accountId, paperRunId: trader.runId, orderType: 'LIMIT', timeInForce: 'DAY', ...body });

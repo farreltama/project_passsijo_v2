@@ -199,4 +199,24 @@ export const notificationRepository = {
     const row = result.rows[0];
     return row ? { userId: toId(row.USER_ID), caseNumber: row.CASE_NUMBER } : null;
   },
+
+  /** Owner and kind of a generated document (slice C2). */
+  async documentFacts(connection, documentId) {
+    const result = await connection.execute(
+      `SELECT a.user_id, d.account_id, d.document_type, d.order_id, TO_CHAR(d.period_start, 'YYYY-MM') AS month
+         FROM bns_generated_document d
+         JOIN bns_investment_account a ON a.account_id = d.account_id
+        WHERE d.generated_document_id = :documentId`,
+      { documentId },
+    );
+    const row = result.rows[0];
+    if (!row) return null;
+    return {
+      userId: toId(row.USER_ID),
+      accountId: toId(row.ACCOUNT_ID),
+      documentType: row.DOCUMENT_TYPE,
+      orderId: row.ORDER_ID === null ? null : toId(row.ORDER_ID),
+      month: row.MONTH,
+    };
+  },
 };

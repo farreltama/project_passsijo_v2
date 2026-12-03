@@ -137,6 +137,17 @@ const TEMPLATES = {
         ? { title: 'Support case resolved', body: `Case ${f.caseNumber} was resolved. Open the app for the details.` }
         : { title: 'Reply from support', body: `There is a new reply on case ${f.caseNumber}. Open the app to read it.` },
   },
+  // Slice C2. Only says that the document exists: no balances in the text (guide 15.3).
+  DOCUMENT_READY: {
+    id: (f) =>
+      f.documentType === 'MONTHLY_STATEMENT'
+        ? { title: 'Laporan bulanan siap (SIMULASI)', body: `Laporan bulanan ${f.month} untuk akun simulasi #${f.accountId} sudah bisa diunduh.` }
+        : { title: 'Konfirmasi transaksi siap (SIMULASI)', body: `Konfirmasi transaksi untuk order #${f.orderId} sudah bisa diunduh.` },
+    en: (f) =>
+      f.documentType === 'MONTHLY_STATEMENT'
+        ? { title: 'Monthly statement ready (SIMULATED)', body: `The ${f.month} statement of paper account #${f.accountId} is ready to download.` }
+        : { title: 'Trade confirmation ready (SIMULATED)', body: `The trade confirmation for order #${f.orderId} is ready to download.` },
+  },
 };
 
 /** Title and body of a notification. `language` is "id" or "en" (anything else falls back to "id"). */

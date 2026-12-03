@@ -8,6 +8,7 @@
  *   settlement.completed                    -> SETTLEMENT_COMPLETED
  *   account.opened                          -> ACCOUNT_APPROVED
  *   support.replied / support.resolved      -> SUPPORT_REPLY
+ *   document.ready                          -> DOCUMENT_READY (slice C2)
  * The notification is keyed on the event's dedupe key, so a repeated delivery (the outbox is
  * "at least once", acceptance case JOB-02) never adds a second row. Preferences and consent are
  * checked right before writing, as guide 15.3 asks.
@@ -29,6 +30,7 @@ export const NOTIFYING_EVENT_TYPES = Object.freeze([
   'account.opened',
   'support.replied',
   'support.resolved',
+  'document.ready',
 ]);
 
 export function createNotificationService({ db, repository, consent, clock }) {
@@ -81,6 +83,10 @@ export function createNotificationService({ db, repository, consent, clock }) {
             deepLink: `/support/cases/${p.caseId}`,
           }
         );
+      }
+      case 'document.ready': {
+        const document = await repository.documentFacts(connection, p.documentId);
+        return document && { userId: document.userId, typeCode: 'DOCUMENT_READY', facts: document, deepLink: `/documents/${p.documentId}` };
       }
       default:
         return null;
