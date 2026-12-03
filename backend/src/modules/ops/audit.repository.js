@@ -13,6 +13,8 @@
  *   PAPER_RUN_RESET          a customer archived a simulation run and started a new one
  *   SERVICE_CONTROL_CHANGED  staff switched a service (for example ORDER_SUBMISSION) on or off
  *   STAFF_USER_CREATED       `npm run staff:create` made a staff user and granted its roles
+ *   SUPPORT_CASE_ASSIGNED    a support agent took a case from the queue
+ *   SUPPORT_CASE_RESOLVED    the assigned agent resolved a case (the note itself is not copied here)
  */
 import { returningId } from '../../db/oracle.js';
 import { toId } from '../../shared/ids.js';

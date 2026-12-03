@@ -14,8 +14,9 @@
  * An outside service that ignores such a key can still receive the same message twice
  * (acceptance case JOB-02 shows both).
  *
- * Handlers: no outside delivery exists yet (notifications arrive in slice C), so every event type
- * without a handler is simply marked PUBLISHED. Add handlers to `handlers` as features arrive.
+ * Handlers: workerJobs.js passes one per event type that becomes an in-app notification (slice C1,
+ * notification.service.js, keyed on the event's dedupe key). An event type without a handler is
+ * simply marked PUBLISHED.
  */
 import { addSeconds, toDbTimestamp } from '../../shared/time.js';
 import { draw, retryDelaySeconds } from '../simulator/simulator.rules.js';

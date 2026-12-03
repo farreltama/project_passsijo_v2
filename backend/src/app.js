@@ -30,8 +30,13 @@ import { createAccountsRouter } from './modules/accounts/accounts.routes.js';
 import { createHealthRouter } from './modules/health/health.routes.js';
 import { createAuthController } from './modules/identity/auth.controller.js';
 import { createAuthRouter } from './modules/identity/auth.routes.js';
+import { createPreferencesRouter } from './modules/identity/preferences.routes.js';
+import { createConsentRouter } from './modules/consent/consent.routes.js';
+import { createNotificationRouter } from './modules/notification/notification.routes.js';
+import { createSupportRouter } from './modules/support/support.routes.js';
 import { createMarketController } from './modules/market/market.controller.js';
 import { createMarketRouter } from './modules/market/market.routes.js';
+import { createWatchlistsRouter } from './modules/market/watchlists.routes.js';
 import { createOpsStatusRouter } from './modules/ops/opsStatus.routes.js';
 import { createServiceControlsRouter } from './modules/ops/serviceControls.routes.js';
 import { createPositionsRouter } from './modules/portfolio/positions.routes.js';
@@ -78,8 +83,12 @@ export function createApp({ config, logger, db, readiness, services }) {
   const authenticate = createAuthenticate({ tokens: services.tokens, authService: services.auth });
   const api = express.Router();
   api.use(createAuthRouter({ controller: createAuthController({ authService: services.auth, config }), authenticate, config }));
+  api.use(createPreferencesRouter({ preferencesService: services.preferences, authenticate }));
+  api.use(createConsentRouter({ consentService: services.consent, authenticate }));
+  api.use(createNotificationRouter({ notificationService: services.notifications, authenticate }));
   api.use(createAccountsRouter({ controller: createAccountsController({ accountsService: services.accounts }), authenticate }));
   api.use(createMarketRouter({ controller: createMarketController({ marketService: services.market }), authenticate }));
+  api.use(createWatchlistsRouter({ watchlistsService: services.watchlists, authenticate }));
   api.use(createTransfersRouter({ transfersService: services.transfers, authenticate }));
   api.use(createPositionsRouter({ positionsService: services.positions, performanceService: services.performance, authenticate }));
   api.use(createTradingRouter({ tradingService: services.trading, authenticate }));
@@ -92,6 +101,7 @@ export function createApp({ config, logger, db, readiness, services }) {
       config,
     }),
   );
+  api.use(createSupportRouter({ supportService: services.support, authService: services.auth, authenticate, config }));
   api.use(createOpsStatusRouter({ opsStatusService: services.opsStatus, authService: services.auth, authenticate, config }));
   app.use('/api/v1', api);
 

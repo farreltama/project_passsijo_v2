@@ -1,7 +1,7 @@
 openapi: 3.1.0
 info:
   title: BIONS API
-  version: 0.5.0
+  version: 0.6.0
   description: |
     Paper-trading API for BIONS. All money and prices are simulated.
 
@@ -25,8 +25,15 @@ servers:
 tags:
   - name: Health
   - name: Auth
+  - name: Me
+    description: My display preferences and my consent and terms decisions.
   - name: Accounts
   - name: Market
+  - name: Watchlists
+  - name: Notifications
+    description: In-app messages the worker creates from events (fills, expiry, settlement, account, support).
+  - name: Support
+    description: Customer support cases. Staff routes need the SUPPORT or ADMIN role.
   - name: Transfers
   - name: Portfolio
   - name: Orders
@@ -330,6 +337,138 @@ components:
             expiresAt: { type: [string, 'null'], format: date-time }
             reason: { type: string }
 
+    Preferences:
+      type: object
+      properties:
+        languageCode: { type: string, enum: [id, en], default: id }
+        hideBalances: { type: boolean, default: false, description: A display hint for the app. The API still returns balances to their owner. }
+        textScale: { type: number, minimum: 0.85, maximum: 1.5, default: 1, description: At most two decimals. }
+        theme: { type: string, enum: [SYSTEM, LIGHT, DARK], default: SYSTEM }
+        updatedAt: { type: [string, 'null'], format: date-time, description: null until the user saves for the first time. }
+
+    Consent:
+      type: object
+      description: The current version of one policy and my standing for it.
+      properties:
+        purposeCode: { type: string, enum: [PORTFOLIO_AI, ACCOUNT_LINK, OPTIONAL_ANALYTICS, WONDR_IDENTITY_SHARE, WONDR_PORTFOLIO_DISPLAY, TERMS_ACCEPTANCE, MARKETING_COMMUNICATIONS] }
+        policyKind: { type: string, enum: [CONSENT, TERMS, NOTICE] }
+        policyId: { type: integer }
+        version: { type: integer }
+        textUri: { type: string, description: Where the policy text is (simulated). }
+        textSha256: { type: string, description: Fingerprint of the exact text the user agrees to. }
+        publishedAt: { type: string, format: date-time }
+        allowedActions: { type: array, items: { type: string, enum: [GRANT, REVOKE, ACCEPT, DECLINE] } }
+        status:
+          type: string
+          enum: [NO_DECISION, OUTDATED, GRANTED, REVOKED, ACCEPTED, DECLINED]
+          description: OUTDATED = my newest decision was on an older version; I must decide again.
+        permitted: { type: boolean, description: True only for GRANT or ACCEPT on the current version. }
+        lastDecision:
+          type: [object, 'null']
+          properties:
+            consentEventId: { type: integer }
+            action: { type: string, enum: [GRANT, REVOKE, ACCEPT, DECLINE] }
+            version: { type: integer }
+            decidedAt: { type: string, format: date-time }
+
+    WatchlistItem:
+      type: object
+      properties:
+        instrumentId: { type: integer }
+        symbol: { type: string }
+        name: { type: string }
+        status: { type: string, description: Instrument status, for example ACTIVE or SUSPENDED. }
+        sortOrder: { type: integer }
+        addedAt: { type: string, format: date-time }
+        quote:
+          type: [object, 'null']
+          description: Newest quote (null when none). For looking only; never used to execute an order.
+          properties:
+            lastPrice: { type: [string, 'null'] }
+            observedAt: { type: string, format: date-time }
+            tradingStatus: { type: string }
+            ageSeconds: { type: integer }
+            isStale: { type: boolean }
+
+    Watchlist:
+      type: object
+      properties:
+        watchlistId: { type: integer }
+        name: { type: string }
+        createdAt: { type: string, format: date-time }
+        items: { type: array, items: { $ref: '#/components/schemas/WatchlistItem' } }
+
+    Notification:
+      type: object
+      properties:
+        notificationId: { type: integer }
+        type: { type: string, examples: [ORDER_FILLED], description: 'ORDER_FILLED, ORDER_EXPIRED, SETTLEMENT_COMPLETED, ACCOUNT_APPROVED, SUPPORT_REPLY, ...' }
+        category: { type: string, enum: [ACCOUNT, ORDER, CASH, COMMUNITY, RESEARCH, SECURITY, SUPPORT, MARKETING] }
+        title: { type: string, description: In my language (preferences.languageCode) at the time it was created. }
+        body: { type: string }
+        deepLink: { type: [string, 'null'], examples: [/orders/1234] }
+        readAt: { type: [string, 'null'], format: date-time }
+        createdAt: { type: string, format: date-time }
+
+    NotificationPreference:
+      type: object
+      properties:
+        category: { type: string, enum: [ACCOUNT, ORDER, CASH, COMMUNITY, RESEARCH, SECURITY, SUPPORT, MARKETING] }
+        channel: { type: string, enum: [IN_APP, PUSH, EMAIL] }
+        enabled: { type: boolean }
+        locked: { type: boolean, description: True for required notices in the app; they cannot be switched off. }
+        requiresConsent: { type: [string, 'null'], description: Consent purpose that must be GRANTED as well (marketing). }
+        consentGiven: { type: [boolean, 'null'] }
+        deliveryAvailable: { type: boolean, description: Only IN_APP is delivered so far; other switches are kept for later. }
+
+    SupportCase:
+      type: object
+      description: A case as the customer sees it (no staff names, no INTERNAL notes).
+      properties:
+        caseId: { type: integer }
+        caseNumber: { type: string, examples: [SUP-20261203-7KQ2MX] }
+        subject: { type: string }
+        category: { type: string, enum: [ACCOUNT, TRADING, FUNDING, TECHNICAL, AI, COMMUNITY, APPEAL, OTHER] }
+        priority: { type: string, enum: [LOW, NORMAL, HIGH, URGENT] }
+        status: { type: string, enum: [OPEN, ASSIGNED, RESOLVED, CLOSED] }
+        orderId: { type: [integer, 'null'] }
+        paperTransferId: { type: [integer, 'null'] }
+        openedAt: { type: string, format: date-time }
+        firstResponseDueAt: { type: [string, 'null'], format: date-time }
+        firstRespondedAt: { type: [string, 'null'], format: date-time }
+        resolvedAt: { type: [string, 'null'], format: date-time }
+        messages:
+          type: array
+          description: Only on single-case responses, oldest first.
+          items:
+            type: object
+            properties:
+              messageId: { type: integer }
+              authorType: { type: string, enum: [CUSTOMER, STAFF] }
+              body: { type: string }
+              createdAt: { type: string, format: date-time }
+
+    StaffSupportCase:
+      allOf:
+        - $ref: '#/components/schemas/SupportCase'
+        - type: object
+          properties:
+            customer: { type: object, properties: { userId: { type: integer }, username: { type: string } } }
+            assignedTo: { type: [object, 'null'], properties: { userId: { type: integer }, username: { type: string } } }
+            resolutionDueAt: { type: [string, 'null'], format: date-time }
+            slaPolicyVersion: { type: [string, 'null'] }
+            messages:
+              type: array
+              items:
+                type: object
+                properties:
+                  messageId: { type: integer }
+                  authorType: { type: string, enum: [CUSTOMER, STAFF] }
+                  authorUsername: { type: string }
+                  visibility: { type: string, enum: [CUSTOMER, INTERNAL] }
+                  body: { type: string }
+                  createdAt: { type: string, format: date-time }
+
   responses:
     Conflict:
       description: A business rule refused the action (see error.code). Stored for the Idempotency-Key, so a retry gives the same answer.
@@ -494,6 +633,8 @@ paths:
       description: |
         Customers only, one open account each. Creates the account, its first simulation run and the
         starting cash from the active simulator rules (Rp100,000,000 in SIM-RULES-1.2), all at once.
+        The customer must first accept the current terms (`POST /me/consents` with TERMS_ACCEPTANCE);
+        otherwise 403 TERMS_NOT_ACCEPTED. That refusal is not stored, so the same key works after accepting.
       parameters: [{ $ref: '#/components/parameters/IdempotencyKey' }]
       requestBody:
         content:
@@ -508,7 +649,7 @@ paths:
       responses:
         '201': { description: Opened, content: { application/json: { schema: { $ref: '#/components/schemas/Account' } } } }
         '400': { $ref: '#/components/responses/BadRequest' }
-        '403': { description: CUSTOMERS_ONLY }
+        '403': { description: CUSTOMERS_ONLY or TERMS_NOT_ACCEPTED }
         '409': { description: ACCOUNT_ALREADY_EXISTS or IDEMPOTENCY_KEY_REUSED }
 
   /api/v1/accounts/{accountId}:
@@ -1089,3 +1230,453 @@ paths:
                   resourceKey: { type: [string, 'null'] }
                   completedAt: { type: string, format: date-time }
         '404': { description: REQUEST_NOT_FOUND }
+
+  /api/v1/me/preferences:
+    get:
+      tags: [Me]
+      summary: My display preferences (defaults when never saved)
+      responses:
+        '200': { description: OK, content: { application/json: { schema: { $ref: '#/components/schemas/Preferences' } } } }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+    put:
+      tags: [Me]
+      summary: Change my display preferences
+      description: Send only the fields to change; the others keep their value. At least one field is needed.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            example: { languageCode: en, textScale: 1.25 }
+            schema:
+              type: object
+              additionalProperties: false
+              minProperties: 1
+              properties:
+                languageCode: { type: string, enum: [id, en] }
+                hideBalances: { type: boolean }
+                textScale: { type: number, minimum: 0.85, maximum: 1.5 }
+                theme: { type: string, enum: [SYSTEM, LIGHT, DARK] }
+      responses:
+        '200': { description: Saved, content: { application/json: { schema: { $ref: '#/components/schemas/Preferences' } } } }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+
+  /api/v1/me/consents:
+    get:
+      tags: [Me]
+      summary: Every current policy with my standing
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data: { type: array, items: { $ref: '#/components/schemas/Consent' } }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+    post:
+      tags: [Me]
+      summary: Record my decision on the current version of a policy
+      description: |
+        Decisions are append-only; the newest one counts. TERMS take ACCEPT or DECLINE, CONSENT takes GRANT
+        or REVOKE, a NOTICE takes ACCEPT. `version` must be the version shown to the user: when a newer one
+        was published meanwhile the answer is 409 POLICY_VERSION_OUTDATED. Sending my current decision again
+        adds nothing and answers 200.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            example: { purposeCode: TERMS_ACCEPTANCE, version: 1, action: ACCEPT }
+            schema:
+              type: object
+              additionalProperties: false
+              required: [purposeCode, version, action]
+              properties:
+                purposeCode: { type: string, enum: [PORTFOLIO_AI, ACCOUNT_LINK, OPTIONAL_ANALYTICS, WONDR_IDENTITY_SHARE, WONDR_PORTFOLIO_DISPLAY, TERMS_ACCEPTANCE, MARKETING_COMMUNICATIONS] }
+                version: { type: integer, minimum: 1 }
+                action: { type: string, enum: [GRANT, REVOKE, ACCEPT, DECLINE] }
+      responses:
+        '201': { description: Decision added, content: { application/json: { schema: { $ref: '#/components/schemas/Consent' } } } }
+        '200': { description: Already my decision; nothing added, content: { application/json: { schema: { $ref: '#/components/schemas/Consent' } } } }
+        '400': { description: VALIDATION_FAILED or CONSENT_ACTION_NOT_ALLOWED (wrong action for this kind of policy) }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '404': { description: POLICY_NOT_FOUND }
+        '409': { description: POLICY_VERSION_OUTDATED (details.currentVersion) }
+
+  /api/v1/watchlists:
+    get:
+      tags: [Watchlists]
+      summary: My watchlists with their instruments and newest quotes
+      responses:
+        '200':
+          description: OK (oldest list first; items in their sort order)
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data: { type: array, items: { $ref: '#/components/schemas/Watchlist' } }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+    post:
+      tags: [Watchlists]
+      summary: Create a watchlist
+      description: At most 10 lists per user; names are unique per user.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            example: { name: Bank favorit }
+            schema:
+              type: object
+              additionalProperties: false
+              required: [name]
+              properties:
+                name: { type: string, minLength: 1, maxLength: 80 }
+      responses:
+        '201': { description: Created, content: { application/json: { schema: { $ref: '#/components/schemas/Watchlist' } } } }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '409': { description: WATCHLIST_NAME_TAKEN or WATCHLIST_LIMIT_REACHED }
+
+  /api/v1/watchlists/{watchlistId}:
+    delete:
+      tags: [Watchlists]
+      summary: Delete one of my watchlists and its items
+      parameters:
+        - { name: watchlistId, in: path, required: true, schema: { type: integer, minimum: 1 } }
+      responses:
+        '204': { description: Deleted }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '404': { description: WATCHLIST_NOT_FOUND (also for another user's list) }
+
+  /api/v1/watchlists/{watchlistId}/items:
+    post:
+      tags: [Watchlists]
+      summary: Add an instrument to my watchlist
+      description: At most 50 instruments per list. Adding one that is already there changes nothing and answers 200.
+      parameters:
+        - { name: watchlistId, in: path, required: true, schema: { type: integer, minimum: 1 } }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            example: { instrumentId: 1 }
+            schema:
+              type: object
+              additionalProperties: false
+              required: [instrumentId]
+              properties:
+                instrumentId: { type: integer, minimum: 1 }
+      responses:
+        '201': { description: Added, content: { application/json: { schema: { $ref: '#/components/schemas/WatchlistItem' } } } }
+        '200': { description: Already in the list, content: { application/json: { schema: { $ref: '#/components/schemas/WatchlistItem' } } } }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '404': { description: WATCHLIST_NOT_FOUND or INSTRUMENT_NOT_FOUND }
+        '409': { description: WATCHLIST_FULL }
+
+  /api/v1/watchlists/{watchlistId}/items/{instrumentId}:
+    delete:
+      tags: [Watchlists]
+      summary: Remove an instrument from my watchlist
+      description: Also 204 when the instrument was not in the list.
+      parameters:
+        - { name: watchlistId, in: path, required: true, schema: { type: integer, minimum: 1 } }
+        - $ref: '#/components/parameters/InstrumentId'
+      responses:
+        '204': { description: Removed }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '404': { description: WATCHLIST_NOT_FOUND }
+
+  /api/v1/notifications:
+    get:
+      tags: [Notifications]
+      summary: My notifications (newest first)
+      parameters:
+        - { name: unreadOnly, in: query, schema: { type: boolean, default: false } }
+        - $ref: '#/components/parameters/Page'
+        - $ref: '#/components/parameters/PageSize'
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data: { type: array, items: { $ref: '#/components/schemas/Notification' } }
+                  page: { type: integer }
+                  pageSize: { type: integer }
+                  total: { type: integer }
+                  unreadCount: { type: integer, description: All my unread notifications, not only this page. }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+
+  /api/v1/notifications/{notificationId}/read:
+    post:
+      tags: [Notifications]
+      summary: Mark one of my notifications as read
+      description: Reading it again keeps the first read time.
+      parameters:
+        - { name: notificationId, in: path, required: true, schema: { type: integer, minimum: 1 } }
+      responses:
+        '200': { description: OK, content: { application/json: { schema: { $ref: '#/components/schemas/Notification' } } } }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '404': { description: NOTIFICATION_NOT_FOUND (also for another user's notification) }
+
+  /api/v1/notifications/read-all:
+    post:
+      tags: [Notifications]
+      summary: Mark all my notifications as read
+      responses:
+        '200':
+          description: OK
+          content: { application/json: { schema: { type: object, properties: { updated: { type: integer } } } } }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+
+  /api/v1/me/notification-preferences:
+    get:
+      tags: [Notifications]
+      summary: My notification switches, one per offered category and channel
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data: { type: array, items: { $ref: '#/components/schemas/NotificationPreference' } }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+    put:
+      tags: [Notifications]
+      summary: Change some of my notification switches
+      description: |
+        All listed changes are saved together, or none. Required notices cannot be switched off in the app
+        (409 NOTIFICATION_REQUIRED). Marketing is only delivered while MARKETING_COMMUNICATIONS is granted.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            example: { preferences: [{ category: RESEARCH, channel: IN_APP, enabled: false }] }
+            schema:
+              type: object
+              additionalProperties: false
+              required: [preferences]
+              properties:
+                preferences:
+                  type: array
+                  minItems: 1
+                  items:
+                    type: object
+                    additionalProperties: false
+                    required: [category, channel, enabled]
+                    properties:
+                      category: { type: string, enum: [ACCOUNT, ORDER, CASH, COMMUNITY, RESEARCH, SECURITY, SUPPORT, MARKETING] }
+                      channel: { type: string, enum: [IN_APP, PUSH, EMAIL] }
+                      enabled: { type: boolean }
+      responses:
+        '200':
+          description: Saved; the full list of switches
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data: { type: array, items: { $ref: '#/components/schemas/NotificationPreference' } }
+        '400': { description: VALIDATION_FAILED or NOTIFICATION_CHANNEL_NOT_OFFERED }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '409': { description: NOTIFICATION_REQUIRED }
+
+  /api/v1/support/cases:
+    get:
+      tags: [Support]
+      summary: My support cases (newest first, without messages)
+      parameters:
+        - $ref: '#/components/parameters/Page'
+        - $ref: '#/components/parameters/PageSize'
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data: { type: array, items: { $ref: '#/components/schemas/SupportCase' } }
+                  page: { type: integer }
+                  pageSize: { type: integer }
+                  total: { type: integer }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { description: CUSTOMERS_ONLY }
+    post:
+      tags: [Support]
+      summary: Open a support case
+      description: |
+        Customers only; at most 5 cases OPEN or ASSIGNED at once (409 TOO_MANY_OPEN_CASES). `orderId` and
+        `paperTransferId` must be my own. The first answer is due within 24 hours (SLA SIM-SLA-1, NORMAL).
+      requestBody:
+        required: true
+        content:
+          application/json:
+            example: { subject: Order saya belum terisi, category: TRADING, message: Kenapa order BNSA saya belum terisi?, orderId: 1234 }
+            schema:
+              type: object
+              additionalProperties: false
+              required: [subject, category, message]
+              properties:
+                subject: { type: string, minLength: 5, maxLength: 400 }
+                category: { type: string, enum: [ACCOUNT, TRADING, FUNDING, TECHNICAL, AI, COMMUNITY, OTHER] }
+                message: { type: string, minLength: 1, maxLength: 4000 }
+                orderId: { type: integer, minimum: 1 }
+                paperTransferId: { type: integer, minimum: 1 }
+      responses:
+        '201': { description: Opened, content: { application/json: { schema: { $ref: '#/components/schemas/SupportCase' } } } }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { description: CUSTOMERS_ONLY }
+        '404': { description: ORDER_NOT_FOUND or TRANSFER_NOT_FOUND }
+        '409': { description: TOO_MANY_OPEN_CASES }
+
+  /api/v1/support/cases/{caseId}:
+    get:
+      tags: [Support]
+      summary: One of my cases with its messages
+      parameters:
+        - { name: caseId, in: path, required: true, schema: { type: integer, minimum: 1 } }
+      responses:
+        '200': { description: OK, content: { application/json: { schema: { $ref: '#/components/schemas/SupportCase' } } } }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { description: CUSTOMERS_ONLY }
+        '404': { description: CASE_NOT_FOUND (also for another customer's case) }
+
+  /api/v1/support/cases/{caseId}/messages:
+    post:
+      tags: [Support]
+      summary: Write on my case
+      description: Only while the case is OPEN or ASSIGNED (409 CASE_CLOSED otherwise; open a new case).
+      parameters:
+        - { name: caseId, in: path, required: true, schema: { type: integer, minimum: 1 } }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [body]
+              properties:
+                body: { type: string, minLength: 1, maxLength: 4000 }
+      responses:
+        '201': { description: Added; the case with its messages, content: { application/json: { schema: { $ref: '#/components/schemas/SupportCase' } } } }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { description: CUSTOMERS_ONLY }
+        '404': { description: CASE_NOT_FOUND }
+        '409': { description: CASE_CLOSED }
+
+  /api/v1/staff/support/cases:
+    get:
+      tags: [Staff, Support]
+      summary: Support queue and my cases (most urgent first)
+      description: '`queue` = OPEN cases nobody has taken; `mine` = cases assigned to me; `all` (default) = both.'
+      parameters:
+        - { name: scope, in: query, schema: { type: string, enum: [queue, mine, all], default: all } }
+        - $ref: '#/components/parameters/Page'
+        - $ref: '#/components/parameters/PageSize'
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data: { type: array, items: { $ref: '#/components/schemas/StaffSupportCase' } }
+                  page: { type: integer }
+                  pageSize: { type: integer }
+                  total: { type: integer }
+                  scope: { type: string }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+
+  /api/v1/staff/support/cases/{caseId}:
+    get:
+      tags: [Staff, Support]
+      summary: A queued case or one of mine, with INTERNAL notes (ADMIN can open any case)
+      parameters:
+        - { name: caseId, in: path, required: true, schema: { type: integer, minimum: 1 } }
+      responses:
+        '200': { description: OK, content: { application/json: { schema: { $ref: '#/components/schemas/StaffSupportCase' } } } }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { description: CASE_NOT_FOUND (also for a case assigned to another agent) }
+
+  /api/v1/staff/support/cases/{caseId}/assign:
+    post:
+      tags: [Staff, Support]
+      summary: Take a queued case
+      description: Only an OPEN case nobody has taken; two agents at once cannot both win. Audited (SUPPORT_CASE_ASSIGNED).
+      parameters:
+        - { name: caseId, in: path, required: true, schema: { type: integer, minimum: 1 } }
+      responses:
+        '200': { description: Assigned to me, content: { application/json: { schema: { $ref: '#/components/schemas/StaffSupportCase' } } } }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { description: CASE_NOT_FOUND }
+        '409': { description: CASE_NOT_ASSIGNABLE }
+
+  /api/v1/staff/support/cases/{caseId}/messages:
+    post:
+      tags: [Staff, Support]
+      summary: Reply to the customer or add an internal note on my case
+      description: |
+        A CUSTOMER reply sets firstRespondedAt (once) and sends the customer a SUPPORT_REPLY notification
+        that does not repeat the text. INTERNAL notes are never shown to the customer.
+      parameters:
+        - { name: caseId, in: path, required: true, schema: { type: integer, minimum: 1 } }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            example: { body: Harga limit Anda di bawah harga pasar., visibility: CUSTOMER }
+            schema:
+              type: object
+              additionalProperties: false
+              required: [body, visibility]
+              properties:
+                body: { type: string, minLength: 1, maxLength: 4000 }
+                visibility: { type: string, enum: [CUSTOMER, INTERNAL] }
+      responses:
+        '201': { description: Added; the case with all messages, content: { application/json: { schema: { $ref: '#/components/schemas/StaffSupportCase' } } } }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { description: CASE_NOT_FOUND }
+        '409': { description: CASE_NOT_ASSIGNED_TO_YOU }
+
+  /api/v1/staff/support/cases/{caseId}/resolve:
+    post:
+      tags: [Staff, Support]
+      summary: Resolve my case with a note to the customer
+      description: The note becomes a customer-visible message. Audited (SUPPORT_CASE_RESOLVED, without the note text).
+      parameters:
+        - { name: caseId, in: path, required: true, schema: { type: integer, minimum: 1 } }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [note]
+              properties:
+                note: { type: string, minLength: 10, maxLength: 4000 }
+      responses:
+        '200': { description: Resolved, content: { application/json: { schema: { $ref: '#/components/schemas/StaffSupportCase' } } } }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { description: CASE_NOT_FOUND }
+        '409': { description: CASE_NOT_ASSIGNED_TO_YOU }

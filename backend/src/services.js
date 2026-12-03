@@ -9,11 +9,21 @@ import { authRepository } from './modules/identity/auth.repository.js';
 import { createAuthService } from './modules/identity/auth.service.js';
 import { createPasswordService } from './modules/identity/passwords.js';
 import { createTokenService } from './modules/identity/tokens.js';
+import { preferencesRepository } from './modules/identity/preferences.repository.js';
+import { createPreferencesService } from './modules/identity/preferences.service.js';
+import { consentRepository } from './modules/consent/consent.repository.js';
+import { createConsentService } from './modules/consent/consent.service.js';
+import { notificationRepository } from './modules/notification/notification.repository.js';
+import { createNotificationService } from './modules/notification/notification.service.js';
+import { supportRepository } from './modules/support/support.repository.js';
+import { createSupportService } from './modules/support/support.service.js';
 import { accountsRepository } from './modules/accounts/accounts.repository.js';
 import { createAccountsService } from './modules/accounts/accounts.service.js';
 import { ledgerRepository } from './modules/ledger/ledger.repository.js';
 import { marketRepository } from './modules/market/market.repository.js';
 import { createMarketService } from './modules/market/market.service.js';
+import { watchlistsRepository } from './modules/market/watchlists.repository.js';
+import { createWatchlistsService } from './modules/market/watchlists.service.js';
 import { auditRepository } from './modules/ops/audit.repository.js';
 import { outboxRepository } from './modules/ops/outbox.repository.js';
 import { serviceControlsRepository } from './modules/ops/serviceControls.repository.js';
@@ -33,9 +43,14 @@ import { createTransfersService } from './modules/transfers/transfers.service.js
 /** The Oracle repositories used in real runs. */
 export const oracleRepositories = Object.freeze({
   auth: authRepository,
+  preferences: preferencesRepository,
+  consent: consentRepository,
+  notification: notificationRepository,
+  support: supportRepository,
   accounts: accountsRepository,
   ledger: ledgerRepository,
   market: marketRepository,
+  watchlists: watchlistsRepository,
   audit: auditRepository,
   outbox: outboxRepository,
   serviceControls: serviceControlsRepository,
@@ -73,6 +88,7 @@ export function createServices({ config, db, clock, logger, repositories = oracl
     logger,
   });
   const idempotency = createIdempotencyService({ db, repository: repos.idempotency, clock, logger });
+  const consent = createConsentService({ db, repository: repos.consent, clock });
 
   // Shared by the money services (accounts, transfers, trading).
   const moneyDeps = {
@@ -90,9 +106,14 @@ export function createServices({ config, db, clock, logger, repositories = oracl
     tokens,
     serviceControls,
     idempotency,
+    consent,
+    preferences: createPreferencesService({ db, repository: repos.preferences, clock }),
+    notifications: createNotificationService({ db, repository: repos.notification, consent, clock }),
+    support: createSupportService({ db, repository: repos.support, outboxRepository: repos.outbox, auditRepository: repos.audit, clock }),
     auth: createAuthService({ db, repository: repos.auth, auditRepository: repos.audit, passwords, tokens, clock, authConfig: config.auth, logger }),
-    accounts: createAccountsService({ ...moneyDeps, repository: repos.accounts, marketConfig: config.market }),
+    accounts: createAccountsService({ ...moneyDeps, repository: repos.accounts, marketConfig: config.market, consent }),
     market: createMarketService({ db, repository: repos.market, clock, marketConfig: config.market }),
+    watchlists: createWatchlistsService({ db, repository: repos.watchlists, marketRepository: repos.market, clock, marketConfig: config.market }),
     transfers: createTransfersService({ ...moneyDeps, repository: repos.transfers, serviceControls }),
     trading: createTradingService({
       ...moneyDeps,

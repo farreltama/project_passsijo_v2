@@ -53,7 +53,7 @@ export async function createOracleTestApp({ envOverrides = {}, clock = systemClo
   readiness.setReady(true);
   const services = createServices({ config, db, clock, logger });
   const app = createApp({ config, logger, db, readiness, services });
-  return { app, db, config, logger, close: () => db.close(0) };
+  return { app, db, config, logger, services, close: () => db.close(0) };
 }
 
 /** Small helpers for calling the API as one user. */
@@ -64,14 +64,29 @@ export function apiClient(app, accessToken) {
     get: (path) => request(app).get(path).set(auth),
     post: (path, body, key = randomUUID()) => request(app).post(path).set(auth).set('Idempotency-Key', key).send(body),
     put: (path, body) => request(app).put(path).set(auth).send(body),
+    delete: (path) => request(app).delete(path).set(auth),
   };
 }
 
-/** Registers a brand-new customer (unique name) and signs in. Returns the access token. */
-export async function newCustomer(app) {
+/**
+ * Registers a brand-new customer (unique name) and signs in. Returns the access token.
+ * By default the customer also accepts the current terms, which opening an account needs;
+ * pass `{ acceptTerms: false }` to get a customer who has decided nothing yet.
+ */
+export async function newCustomer(app, { acceptTerms = true } = {}) {
   const username = `it.${Date.now().toString(36)}.${Math.floor(Math.random() * 1e6)}`;
   const password = 'integration-test-passphrase';
   await request(app).post('/api/v1/auth/register').send({ username, password }).expect(201);
   const login = await request(app).post('/api/v1/auth/login').send({ username, password, clientType: 'MOBILE' }).expect(200);
-  return { username, password, accessToken: login.body.accessToken, userId: login.body.user.userId };
+  const accessToken = login.body.accessToken;
+  if (acceptTerms) await acceptCurrentTerms(app, accessToken);
+  return { username, password, accessToken, userId: login.body.user.userId };
+}
+
+/** Accepts the current version of the terms (TERMS_ACCEPTANCE) for the signed-in user. */
+export async function acceptCurrentTerms(app, accessToken) {
+  const auth = { Authorization: `Bearer ${accessToken}` };
+  const consents = await request(app).get('/api/v1/me/consents').set(auth).expect(200);
+  const terms = consents.body.data.find((c) => c.purposeCode === 'TERMS_ACCEPTANCE');
+  await request(app).post('/api/v1/me/consents').set(auth).send({ purposeCode: 'TERMS_ACCEPTANCE', version: terms.version, action: 'ACCEPT' }).expect(201);
 }

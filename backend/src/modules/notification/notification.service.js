@@ -1,0 +1,180 @@
+/**
+ * In-app notifications.
+ *
+ * Worker side: `notifyFromEvent(event)` turns one outbox event into at most one notification.
+ *   order.filled / order.partially_filled   -> ORDER_FILLED
+ *   order.expired                           -> ORDER_EXPIRED
+ *   order.reconciled (to FILLED / EXPIRED)  -> ORDER_FILLED / ORDER_EXPIRED
+ *   settlement.completed                    -> SETTLEMENT_COMPLETED
+ *   account.opened                          -> ACCOUNT_APPROVED
+ *   support.replied / support.resolved      -> SUPPORT_REPLY
+ * The notification is keyed on the event's dedupe key, so a repeated delivery (the outbox is
+ * "at least once", acceptance case JOB-02) never adds a second row. Preferences and consent are
+ * checked right before writing, as guide 15.3 asks.
+ *
+ * API side: list, mark as read, and the user's switches (GET/PUT /me/notification-preferences).
+ */
+import { badRequest, conflict, notFound } from '../../shared/errors.js';
+import { toOffset } from '../../shared/pagination.js';
+import { toDbTimestamp } from '../../shared/time.js';
+import { preferenceChangeProblem, preferenceMatrix, renderNotification, shouldDeliver } from './notification.rules.js';
+
+/** Event types this service turns into notifications. The dispatcher marks all others done. */
+export const NOTIFYING_EVENT_TYPES = Object.freeze([
+  'order.filled',
+  'order.partially_filled',
+  'order.expired',
+  'order.reconciled',
+  'settlement.completed',
+  'account.opened',
+  'support.replied',
+  'support.resolved',
+]);
+
+export function createNotificationService({ db, repository, consent, clock }) {
+  /**
+   * Works out who gets what for one event: { userId, typeCode, facts, deepLink }, or null when the
+   * event needs no notification (for example an order reconciled back to WORKING).
+   */
+  async function planFor(connection, event) {
+    const p = event.payload;
+    switch (event.eventType) {
+      case 'order.filled':
+      case 'order.partially_filled': {
+        const order = await repository.orderFacts(connection, p.orderId);
+        if (!order) return null;
+        const complete = event.eventType === 'order.filled';
+        return {
+          userId: order.userId,
+          typeCode: 'ORDER_FILLED',
+          facts: { ...order, complete, quantity: complete ? order.quantity : p.quantity, price: p.price },
+          deepLink: `/orders/${p.orderId}`,
+        };
+      }
+      case 'order.expired':
+      case 'order.reconciled': {
+        const order = await repository.orderFacts(connection, p.orderId);
+        if (!order) return null;
+        const status = p.status ?? order.status;
+        if (status === 'EXPIRED') return { userId: order.userId, typeCode: 'ORDER_EXPIRED', facts: order, deepLink: `/orders/${p.orderId}` };
+        if (status === 'FILLED' && event.eventType === 'order.reconciled') {
+          return { userId: order.userId, typeCode: 'ORDER_FILLED', facts: { ...order, complete: true, price: order.lastFillPrice }, deepLink: `/orders/${p.orderId}` };
+        }
+        return null;
+      }
+      case 'settlement.completed': {
+        const settlement = await repository.settlementFacts(connection, p.settlementId);
+        return settlement && { userId: settlement.userId, typeCode: 'SETTLEMENT_COMPLETED', facts: settlement, deepLink: `/orders/${settlement.orderId}` };
+      }
+      case 'account.opened': {
+        const account = await repository.accountFacts(connection, p.accountId);
+        return account && { userId: account.userId, typeCode: 'ACCOUNT_APPROVED', facts: account, deepLink: `/accounts/${p.accountId}` };
+      }
+      case 'support.replied':
+      case 'support.resolved': {
+        const supportCase = await repository.supportCaseFacts(connection, p.caseId);
+        return (
+          supportCase && {
+            userId: supportCase.userId,
+            typeCode: 'SUPPORT_REPLY',
+            facts: { ...supportCase, resolved: event.eventType === 'support.resolved' },
+            deepLink: `/support/cases/${p.caseId}`,
+          }
+        );
+      }
+      default:
+        return null;
+    }
+  }
+
+  async function loadMatrix(connection, userId) {
+    const types = await repository.listTypes(connection);
+    const saved = await repository.listPreferences(connection, userId);
+    const purposes = [...new Set(types.map((t) => t.requiredConsentPurpose).filter(Boolean))];
+    const consents = new Map();
+    for (const purposeCode of purposes) consents.set(purposeCode, await consent.isPermitted(connection, { userId, purposeCode }));
+    return preferenceMatrix(types, saved, consents);
+  }
+
+  return {
+    /**
+     * Outbox handler. Returns what happened (for logs and tests):
+     * { notified: true } | { notified: false, reason: 'NOT_APPLICABLE' | 'DUPLICATE' | 'SWITCHED_OFF' }
+     */
+    async notifyFromEvent(event) {
+      return db.withTransaction(async (connection) => {
+        const plan = await planFor(connection, event);
+        if (!plan) return { notified: false, reason: 'NOT_APPLICABLE' };
+        const type = await repository.findType(connection, plan.typeCode);
+        if (!type) throw Object.assign(new Error(`Notification type ${plan.typeCode} is missing`), { code: 'NOTIFICATION_TYPE_MISSING' });
+
+        const saved = (await repository.listPreferences(connection, plan.userId)).get(`${type.category}:IN_APP`) ?? null;
+        const consentGiven = type.requiredConsentPurpose
+          ? await consent.isPermitted(connection, { userId: plan.userId, purposeCode: type.requiredConsentPurpose })
+          : true;
+        if (!shouldDeliver(type, saved, consentGiven, 'IN_APP')) return { notified: false, reason: 'SWITCHED_OFF' };
+
+        const language = await repository.findLanguage(connection, plan.userId);
+        const { title, body } = renderNotification(plan.typeCode, plan.facts, language);
+        const created = await repository.insertOnce(connection, {
+          userId: plan.userId,
+          dedupeKey: event.dedupeKey,
+          typeId: type.typeId,
+          title,
+          body,
+          deepLink: plan.deepLink,
+        });
+        return created ? { notified: true } : { notified: false, reason: 'DUPLICATE' };
+      });
+    },
+
+    /** GET /notifications: newest first, paged, with the unread count. */
+    async listMyNotifications({ userId, unreadOnly, page }) {
+      return db.withReadOnlySnapshot(async (connection) => {
+        const counts = await repository.countNotifications(connection, { userId, unreadOnly });
+        const data = await repository.listNotifications(connection, { userId, unreadOnly, ...toOffset(page) });
+        return { data, total: counts.total, unreadCount: counts.unread };
+      });
+    },
+
+    /** POST /notifications/{id}/read. Reading twice keeps the first read time. */
+    async markRead({ userId, notificationId }) {
+      return db.withTransaction(async (connection) => {
+        const changed = await repository.markRead(connection, { userId, notificationId, now: toDbTimestamp(clock.now()) });
+        if (!changed) throw notFound('NOTIFICATION_NOT_FOUND', 'Notification not found.');
+        return repository.findNotification(connection, { userId, notificationId });
+      });
+    },
+
+    /** POST /notifications/read-all */
+    async markAllRead(userId) {
+      const updated = await db.withTransaction((connection) => repository.markAllRead(connection, { userId, now: toDbTimestamp(clock.now()) }));
+      return { updated };
+    },
+
+    /** GET /me/notification-preferences */
+    async getPreferences(userId) {
+      return db.withReadOnlySnapshot((connection) => loadMatrix(connection, userId));
+    },
+
+    /**
+     * PUT /me/notification-preferences: changes the listed switches, all or nothing.
+     * A locked switch (required notice, IN_APP) cannot be turned off: 409 NOTIFICATION_REQUIRED.
+     */
+    async updatePreferences(userId, changes) {
+      return db.withTransaction(async (connection) => {
+        await repository.lockUser(connection, userId);
+        const matrix = await loadMatrix(connection, userId);
+        for (const change of changes) {
+          const problem = preferenceChangeProblem(matrix, change);
+          if (problem === 'NOTIFICATION_REQUIRED') {
+            throw conflict(problem, 'Required account and order notices cannot be switched off in the app.', { category: change.category, channel: change.channel });
+          }
+          if (problem) throw badRequest(problem, 'This category is not offered on this channel.', { category: change.category, channel: change.channel });
+        }
+        for (const change of changes) await repository.savePreference(connection, { userId, ...change });
+        return loadMatrix(connection, userId);
+      });
+    },
+  };
+}

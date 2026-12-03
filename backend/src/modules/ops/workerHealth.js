@@ -5,7 +5,8 @@
  *
  *   GET /health/live     200 while the process runs
  *   GET /health/ready    200 when the last tick is recent AND the database answers, else 503
- *   GET /health/worker   details: last tick, how long it took, last success/error of each job
+ *   GET /health/worker   details: last tick, how long it took, last success/error of each job,
+ *                        and `dataCheck`: when the scheduled data check last ran and what it found
  *
  * "Recent" means within max(3 ticks, 30 seconds). A tick that is still running counts as recent
  * until it has run that long, so one slow tick under load does not flap the health check.
@@ -18,9 +19,10 @@ const MIN_STALE_AFTER_MS = 30_000;
 
 /**
  * Keeps the worker's recent activity in memory.
- * @param {{ tickMs: number, now?: () => Date }} options
+ * @param {{ tickMs: number, now?: () => Date, details?: () => object }} options
+ *        `details` adds more sections to /health/worker, for example the last data check.
  */
-export function createWorkerHealth({ tickMs, now = () => new Date() }) {
+export function createWorkerHealth({ tickMs, now = () => new Date(), details = () => ({}) }) {
   const staleAfterMs = Math.max(3 * tickMs, MIN_STALE_AFTER_MS);
   const startedAt = now();
   const state = { ticks: 0, lastTickStartedAt: null, lastTickFinishedAt: null, lastTickMs: null, running: false, jobs: {} };
@@ -76,6 +78,7 @@ export function createWorkerHealth({ tickMs, now = () => new Date() }) {
             { lastSuccessAt: iso(job.lastSuccessAt), lastErrorAt: iso(job.lastErrorAt), lastError: job.lastError },
           ]),
         ),
+        ...details(),
       };
     },
   };

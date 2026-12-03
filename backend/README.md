@@ -45,6 +45,14 @@ What is built so far:
 - The seed is split into reference data and demo data. `npm run staff:create` makes the first operator on a database without demo users.
 - `npm run db:upgrade` replaces the views and triggers of an existing schema and proves that no row changed.
 
+**Slice C1: account experience**
+- Terms and consents: a customer accepts the current terms (or grants and revokes a consent) and the API keeps every decision. A paper account can only be opened after the current terms are accepted.
+- Display preferences: language, hidden balances, text size and theme.
+- Watchlists with the newest quote of each stock.
+- In-app notifications made by the worker from outbox events (fills, expiries, settlements, account opened, support replies), and notification switches per category and channel.
+- Support cases: customers open and follow cases; support staff take, answer and resolve them.
+- Proof that five refreshes at the same moment never give two sessions (AUTH-04), and an hourly data check in the worker.
+
 ---
 
 ## 1. What you need
@@ -131,7 +139,11 @@ backend/
     modules/
       health/            /health/live, /health/ready
       identity/          register, login, refresh, logout, /me, passwords, tokens;
-                         staffProvisioning.js (used by staff:create)
+                         staffProvisioning.js (used by staff:create); display preferences
+      consent/           terms and consent decisions (consent.rules.js), isPermitted() for other modules
+      notification/      in-app notifications from outbox events; templates and switches in
+                         notification.rules.js
+      support/           customer and staff support cases; SLA and access rules in support.rules.js
       accounts/          open account, cash view, run reset; runContext.js locks a run
       ledger/            double-entry rules (ledger.rules.js) and journal / balance SQL
       transfers/         virtual top-up and withdrawal
@@ -139,11 +151,12 @@ backend/
       portfolio/         positions (owned, settled, sellable shares); valuation.rules.js and
                          performance (equity, money paid in, profit)
       requests/          Idempotency-Key receipts and GET /requests/{key}
-      market/            instruments, quotes, daily bars, index levels, trading calendar
+      market/            instruments, quotes, daily bars, index levels, trading calendar, watchlists
       simulator/         worker jobs: price feed, order life cycle, matching, settlement;
                          simulator.rules.js holds the pure price, fill and settlement maths
       ops/               service switches (and their check), outbox events and their dispatcher,
-                         audit records, the staff status page, the worker health port
+                         audit records, the staff status page, the worker health port,
+                         the scheduled data check (dataCheck.job.js)
     shared/              small helpers: errors, logger, clock, time, money, ids, pagination
   docs/openapi.yaml      the API contract (served at /docs)
   scripts/               db-check.js, db-build.js, db-upgrade.js, seed-dev.js, staff-create.js,
@@ -199,7 +212,7 @@ route  ->  middleware (auth, validation)  ->  controller  ->  service  ->  repos
      - `clientType: "WEB"` (default): the refresh token is set as an `HttpOnly`, `SameSite=Strict` cookie named `bions_refresh`, never in the body.
      - `clientType: "MOBILE"`: the refresh token is in the body, for the app's secure storage.
 3. Every protected request checks the JWT **and** the session row. So logout, a revoked session or a suspended user takes effect immediately, even if the token still has minutes left.
-4. `POST /api/v1/auth/refresh` swaps the refresh token for a new pair. Each refresh token works once. Using an old one again revokes the whole session (`REFRESH_TOKEN_REUSED`), because it may have been stolen. Browsers must not run two refreshes at the same time.
+4. `POST /api/v1/auth/refresh` swaps the refresh token for a new pair. Each refresh token works once. Using an old one again revokes the whole session (`REFRESH_TOKEN_REUSED`), because it may have been stolen. Clients must not run two refreshes at the same time: AUTH-04 proves that five refreshes with the same token at once give one new pair and four `REFRESH_TOKEN_REUSED`, and the session ends revoked. So a client keeps one refresh in flight and lets other requests wait for it.
 5. `POST /api/v1/auth/logout` revokes the session and all its refresh tokens.
 
 Staff routes also need the `STAFF` login, an active grant in `BNS_USER_ROLE`, and, when `STAFF_MFA_REQUIRED=true`, a finished OTP step. The OTP step itself is not built yet, so DEV runs with `STAFF_MFA_REQUIRED=false`. `PAPER_PROD` refuses to start like that.
@@ -255,7 +268,8 @@ It uses the same `.env`, code and database as the API. Every `WORKER_TICK_MS` (1
 | 5 | `activate_queued` | A `QUEUED` order whose session has opened goes to `PENDING_ACK`, or is `REJECTED` (suspended stock, price outside today's limits) and its hold released. |
 | 6 | `acknowledge` | `PENDING_ACK` becomes `WORKING`. |
 | 7 | `matching` | `WORKING` / `PARTIALLY_FILLED` orders are compared with the newest quote (no older than 15 s). |
-| 8 | `outbox_dispatcher` | Publishes outbox events (no outside delivery yet, so they are simply marked `PUBLISHED`). |
+| 8 | `outbox_dispatcher` | Publishes outbox events. Since C1, events that tell a customer something become in-app notifications first (see 6f); other events are simply marked `PUBLISHED`. |
+| 9 | `data_check` | Runs the data checks of `check:data` on the first tick, then every `DATA_CHECK_EVERY_MINUTES` (60; `0` = off). Problems are logged and shown on `/health/worker`. |
 
 **Prices.** All users see the same synthetic market. The price moves in a small random walk on valid price steps and never leaves the daily limits. Ask = last price, bid = one step lower. The random numbers come from a hash of stable ids (`draw()` in `simulator.rules.js`), not `Math.random`, so a day can be replayed.
 
@@ -403,6 +417,60 @@ It refuses a username that is already taken, an unknown role, `CUSTOMER`, and `P
 
 New tables or columns still need a full rebuild: there is no migration tool (the generator is the source of truth).
 
+## 6f. Account experience (slice C1)
+
+C1 uses tables that were already in the schema; it adds no table or column.
+
+**Terms and consents** (`modules/consent`).
+- `GET /me/consents` lists every current policy (the newest published version of each purpose) with my standing: `NO_DECISION`, `OUTDATED` (I decided on an older version), `GRANTED`, `REVOKED`, `ACCEPTED` or `DECLINED`, and `permitted`.
+- `POST /me/consents` with `{ "purposeCode": "TERMS_ACCEPTANCE", "version": 1, "action": "ACCEPT" }` adds a decision:
+
+  | Kind | Actions |
+  | --- | --- |
+  | `TERMS` | `ACCEPT`, `DECLINE` |
+  | `CONSENT` (for example marketing) | `GRANT`, `REVOKE` |
+  | `NOTICE` | `ACCEPT` |
+
+- Decisions are only added, never changed: each one gets the next `sequence_no` per user and purpose, and `evidence_ref` = `api-request:<requestId>`. Sending my current decision again answers 200 and adds nothing.
+- Errors: `404 POLICY_NOT_FOUND`, `409 POLICY_VERSION_OUTDATED` (with `currentVersion`), `400 CONSENT_ACTION_NOT_ALLOWED`.
+- Other modules ask `consent.isPermitted(connection, { userId, purposeCode })`. It says no when there is no decision or the decision is for an older version.
+- **Terms gate.** `POST /accounts` answers `403 TERMS_NOT_ACCEPTED` until the current terms are accepted. A 403 is not stored as an idempotency receipt, so the same `Idempotency-Key` works after accepting.
+
+**Display preferences** (`identity/preferences.*`). `GET /me/preferences` gives `languageCode` (`id` or `en`), `hideBalances`, `textScale` (0.85–1.5, two decimals) and `theme` (`SYSTEM`, `LIGHT`, `DARK`), with defaults when nothing was saved yet (`updatedAt: null`). `PUT` changes only the fields that are sent (at least one).
+
+**Watchlists** (`market/watchlists.*`).
+- At most 10 lists per user and 50 stocks per list. Names are unique per user (`409 WATCHLIST_NAME_TAKEN`); the limits give `409 WATCHLIST_LIMIT_REACHED` and `409 WATCHLIST_FULL`.
+- `GET /watchlists` returns every list with its stocks and each stock's newest quote, `ageSeconds` and `isStale` (older than the policy's `maxQuoteAgeSeconds`), in one query.
+- Adding a stock that is already there answers 200; deleting a stock or list that is gone answers 204. Another user's list is `404 WATCHLIST_NOT_FOUND`.
+
+**In-app notifications** (`modules/notification`).
+- The worker's outbox dispatcher passes these events to the notification service: `order.filled`, `order.partially_filled`, `order.expired`, `order.reconciled`, `settlement.completed`, `account.opened`, `support.replied`, `support.resolved`.
+- The text is made from a template (`SIM-NOTIF-TPL-1`) in the user's language, with numbers written the Indonesian or English way.
+- Each notification is stored once per `(user, dedupe_key)`, so delivering an event twice (outbox delivery is at least once) still gives one notification.
+- `GET /notifications?unreadOnly=true` is paged and includes `unreadCount`. `POST /notifications/{id}/read` and `POST /notifications/read-all` keep the first read time.
+- `GET`/`PUT /me/notification-preferences` holds one switch per category (`ACCOUNT`, `ORDER`, `CASH`, `COMMUNITY`, `RESEARCH`, `SECURITY`, `SUPPORT`, `MARKETING`) and channel (`IN_APP`, `PUSH`, `EMAIL`):
+  - a category that has a required notice is locked on for `IN_APP` (`locked: true`; switching it off gives `NOTIFICATION_REQUIRED`);
+  - `MARKETING` is off by default and needs the marketing consent;
+  - a channel a category does not offer is refused (`NOTIFICATION_CHANNEL_NOT_OFFERED`);
+  - a `PUT` saves all rows or none.
+- Only `IN_APP` is delivered today. The `PUSH` and `EMAIL` switches are stored for later (`deliveryAvailable: false`).
+
+**Support cases** (`modules/support`).
+- Customers: `POST /support/cases` with `subject`, `category` (`ACCOUNT`, `TRADING`, `FUNDING`, `TECHNICAL`, `AI`, `COMMUNITY`, `OTHER`), `message` and an optional `orderId` or `paperTransferId` of their own (`404 ORDER_NOT_FOUND` / `TRANSFER_NOT_FOUND` otherwise).
+  - At most 5 open cases (`409 TOO_MANY_OPEN_CASES`).
+  - Case numbers look like `SUP-20261203-7KQ2MX`.
+  - Every case starts as `NORMAL` with service levels `SIM-SLA-1`: first answer within 24 hours, resolved within 120 hours.
+  - Customers can reply while the case is `OPEN` or `ASSIGNED` (`409 CASE_CLOSED` after that). They never see internal notes.
+  - Staff get `403 CUSTOMERS_ONLY` on the customer routes.
+- Staff (`SUPPORT` or `ADMIN`): `GET /staff/support/cases?scope=queue|mine|all`.
+  - An agent sees unassigned cases and their own; `ADMIN` sees every case.
+  - `POST .../assign` takes an unassigned `OPEN` case. When two agents try at once, one wins and the other gets `409 CASE_NOT_ASSIGNABLE`.
+  - Only the assigned agent can reply (`visibility` `CUSTOMER` or `INTERNAL`) and resolve; anyone else gets `409 CASE_NOT_ASSIGNED_TO_YOU`.
+  - The first `CUSTOMER` reply sets `first_response_at` and sends a `support.replied` notification. Resolving needs a note and sends `support.resolved`.
+  - Assign and resolve write an audit record (`SUPPORT_CASE_ASSIGNED`, `SUPPORT_CASE_RESOLVED`).
+
+**Scheduled data check.** Job 9 of the worker (see 6c) runs the same checks as `npm run check:data`. Every run logs `data_check_passed` or `data_check_problems` (with rule and key, never customer data). `/health/worker` shows `dataCheck`: `everyMinutes`, `lastRunAt`, `lastDurationMs`, `problems` and up to 10 `examples`.
+
 ## 7. Endpoints
 
 | Method and path | Who | Purpose |
@@ -441,7 +509,31 @@ New tables or columns still need a full rebuild: there is no migration tool (the
 | `GET /api/v1/instruments/{instrumentId}/bars?from=&to=` | signed in | Daily bars (at most 366 days) |
 | `GET /api/v1/market/indices` | signed in | Newest index levels with a stale flag |
 | `GET /api/v1/staff/ops/status` | staff: TRADING_OPS, SECURITY_OPS or ADMIN | Backlogs, data checks, pool, and what needs attention |
-| `GET /health/live`, `/health/ready`, `/health/worker` (port 3101) | the worker process | Worker liveness, readiness and last tick |
+| `GET /health/live`, `/health/ready`, `/health/worker` (port 3101) | the worker process | Worker liveness, readiness, last tick and (C1) last data check |
+| **Slice C1** | | |
+| `GET /api/v1/me/consents` | signed in | Current policies with my standing |
+| `POST /api/v1/me/consents` | signed in | Accept, decline, grant or revoke the current version |
+| `GET /api/v1/me/preferences` | signed in | Language, hidden balances, text size, theme |
+| `PUT /api/v1/me/preferences` | signed in | Change some of them |
+| `GET /api/v1/watchlists` | signed in | My watchlists with newest quotes |
+| `POST /api/v1/watchlists` | signed in | Create a watchlist |
+| `DELETE /api/v1/watchlists/{watchlistId}` | owner | Delete a watchlist |
+| `POST /api/v1/watchlists/{watchlistId}/items` | owner | Add a stock |
+| `DELETE /api/v1/watchlists/{watchlistId}/items/{instrumentId}` | owner | Remove a stock |
+| `GET /api/v1/notifications?unreadOnly=` | signed in | My notifications, paged, with the unread count |
+| `POST /api/v1/notifications/{notificationId}/read` | owner | Mark one as read |
+| `POST /api/v1/notifications/read-all` | signed in | Mark all as read |
+| `GET /api/v1/me/notification-preferences` | signed in | Switches per category and channel |
+| `PUT /api/v1/me/notification-preferences` | signed in | Change switches (all or nothing) |
+| `POST /api/v1/support/cases` | customer | Open a support case |
+| `GET /api/v1/support/cases` | customer | My cases, paged |
+| `GET /api/v1/support/cases/{caseId}` | customer, owner | One case with its messages (no internal notes) |
+| `POST /api/v1/support/cases/{caseId}/messages` | customer, owner | Reply |
+| `GET /api/v1/staff/support/cases?scope=` | staff: SUPPORT or ADMIN | Queue, my cases or all |
+| `GET /api/v1/staff/support/cases/{caseId}` | staff: SUPPORT or ADMIN | One case with every message |
+| `POST /api/v1/staff/support/cases/{caseId}/assign` | staff: SUPPORT or ADMIN | Take an open case (audited) |
+| `POST /api/v1/staff/support/cases/{caseId}/messages` | assigned agent | Reply or add an internal note |
+| `POST /api/v1/staff/support/cases/{caseId}/resolve` | assigned agent | Resolve with a note (audited) |
 
 The full contract, with request and response shapes, is in `docs/openapi.yaml`.
 
@@ -451,7 +543,8 @@ The full contract, with request and response shapes, is in `docs/openapi.yaml`.
   - money, ids, time, config, passwords, tokens, log redaction;
   - (B1) price steps, price limits, fees, holds, choosing the order's session, journal balance, the cash formula and request fingerprints;
   - (B2) repeatable random draws, the price walk and its limits, bid/ask, liquidity, fill accounting (the guide's 9.3 example and a loss), average cost, settlement journals and `due_at`, retry waits;
-  - (B4) valuation (the guide's example, a loss, a top-up, a missing price, a stale price, two stocks), the worker health tracker, the SQL file splitter, and the upgrade plan on the real files.
+  - (B4) valuation (the guide's example, a loss, a top-up, a missing price, a stale price, two stocks), the worker health tracker, the SQL file splitter, and the upgrade plan on the real files;
+  - (C1) consent standing and allowed actions, notification switches, templates and number formats, support SLA deadlines, case numbers and staff access, and the data-check schedule.
 - **API** (`test/api`): the real Express app and real services, with in-memory fake repositories and a fixed clock. Covers:
   - the error format, body rules, CORS, docs;
   - every sign-in flow, ownership, market data and staff checks;
@@ -489,6 +582,11 @@ The full contract, with request and response shapes, is in `docs/openapi.yaml`.
   - MIG-01 in `upgrade.test.js`: drop the triggers and swap the view, upgrade, and every row count stays the same;
   - staff provisioning in `oracle.test.js`, which also passes on a reference-only build.
 
+  For C1:
+  - `experience.test.js`: consents (outdated version, repeat, wrong action, deny by default), the terms gate on `POST /accounts`, preferences, watchlists (limits, duplicates, other users' lists, stale quotes), notifications (read, read all, switches, all-or-nothing `PUT`, marketing consent) and support cases (open, limits, internal notes hidden, two agents assigning at once, replies, resolve, audit rows);
+  - `worker.test.js`: the customer's events delivered twice through the handlers give each notification once;
+  - AUTH-04 in `oracle.test.js`: five refreshes with the same token at once give one 200 and four `REFRESH_TOKEN_REUSED`; the session ends revoked with one child token.
+
   They only run when `.env.test` exists, `INTEGRATION_DB_CONFIRM` equals `DB_USER`, and `DB_USER` ends with `_test`, so they never hit the DEV schema by accident.
 
 ## 9. Known limits
@@ -497,10 +595,12 @@ The full contract, with request and response shapes, is in `docs/openapi.yaml`.
 - The OTP / new-device step is not built yet (`device_verification` exists in the schema).
 - Sign-in through an external identity provider (`BNS_AUTH_IDENTITY`) is not built yet.
 - Without `npm run worker:dev` running, orders stay `PENDING_ACK` / `QUEUED` and quotes go stale.
-- The outbox dispatcher has no outside delivery yet (no e-mail, push or websocket). Events are only marked `PUBLISHED`; notifications come later.
+- Notifications are in-app only. There is no e-mail, push or websocket delivery yet; the `PUSH` and `EMAIL` switches are stored for later.
 - Only LIMIT DAY orders. The market is simulated per instrument; users never trade with each other.
 - Price history: the feed only writes new quotes while the worker runs. Days the worker missed have no quotes; it does not back-fill them.
-- Opening an account does not yet ask for terms acceptance or a risk profile (onboarding and consents come later).
+- Opening an account asks for accepted terms, but not yet for a risk profile.
+- Support cases: every case starts as `NORMAL`; staff cannot change the priority, reopen or close a case yet (`CLOSED` is not used), and customers cannot file an `APPEAL`.
+- The newest-quote lookups (watchlists, quotes, valuation) have no dedicated index on `bns_market_quote`. That is fine for the simulated data, but a large quote table needs one (a generator change).
 - Daily price limits use the session's daily bar when there is one; otherwise the newest quote. The worker writes the bar from pre-opening; an order placed earlier in the day (or with the worker off) is checked against the newest quote.
 - Integration tests leave their test customers (`it.*`) and orders in `PASSSIJO_TEST`. Rebuild it with `npm run db:build:test` and `npm run seed:test` for clean data.
 - The PostgreSQL twin of the database has the validation view but not the ledger triggers.

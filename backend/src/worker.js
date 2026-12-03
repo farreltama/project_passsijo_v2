@@ -12,7 +12,8 @@
  * - Shutdown (SIGTERM / Ctrl+C): stop starting new ticks, let the current tick finish, close the pool.
  * - A heartbeat log line every minute shows the worker is alive and what it did.
  * - Health endpoints on WORKER_HEALTH_PORT (see modules/ops/workerHealth.js) let a container
- *   platform or an operator check that ticks are still happening.
+ *   platform or an operator check that ticks are still happening, and show the last scheduled
+ *   data check (modules/ops/dataCheck.job.js).
  * - Running two workers is safe (locks, unique keys and claim versions prevent double work),
  *   but one is enough.
  */
@@ -60,7 +61,8 @@ async function main() {
   }
 
   const jobs = createWorkerJobs({ config, db, clock: systemClock, logger });
-  const health = createWorkerHealth({ tickMs: config.worker.tickMs });
+  const dataCheckJob = jobs.find((job) => job.name === 'data_check');
+  const health = createWorkerHealth({ tickMs: config.worker.tickMs, details: () => ({ dataCheck: dataCheckJob?.status() ?? null }) });
   let healthServer = null;
   if (config.worker.healthPort > 0) {
     try {

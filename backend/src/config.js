@@ -66,6 +66,8 @@ const envSchema = z.object({
   WORKER_HEALTH_PORT: int(0, 65535, 3101),
   OUTBOX_LEASE_SECONDS: int(5, 3600, 30),
   OUTBOX_MAX_ATTEMPTS: int(1, 100, 10),
+  // How often the worker runs the business data checks (bns_cek_validasi + the JS checks). 0 = off.
+  DATA_CHECK_EVERY_MINUTES: int(0, 1440, 60),
 });
 
 /** Turns "a, b" into ["a", "b"] and drops empty items. */
@@ -170,6 +172,7 @@ export function loadConfig(env) {
       healthPort: e.WORKER_HEALTH_PORT,
       outboxLeaseSeconds: e.OUTBOX_LEASE_SECONDS,
       outboxMaxAttempts: e.OUTBOX_MAX_ATTEMPTS,
+      dataCheckEveryMinutes: e.DATA_CHECK_EVERY_MINUTES,
     }),
   });
 }

@@ -106,6 +106,36 @@ describeOracle('Oracle integration', () => {
     expect(row.tokens).toEqual({ REVOKED: '1', ROTATED: '1' });
   });
 
+  // AUTH-04 "concurrent refresh". Defined behavior: the token row is locked (FOR UPDATE), so the
+  // refreshes run one after the other. Exactly one rotates the token; every other one sees an
+  // already-ROTATED token, which is treated as reuse and ends the whole session, including the
+  // winner's new tokens. Clients must therefore refresh one at a time (one shared "refresh in
+  // progress" promise per app), never in parallel tabs or requests.
+  test('the same refresh token sent five times at once: one rotation, then the session ends (AUTH-04)', async () => {
+    const first = await signIn('sim.budi');
+    const results = await Promise.all(
+      Array.from({ length: 5 }, () => request(app).post('/api/v1/auth/refresh').send({ refreshToken: first.refreshToken })),
+    );
+    const winners = results.filter((r) => r.status === 200);
+    expect(winners).toHaveLength(1);
+    expect(results.filter((r) => r.status === 401).map((r) => r.body.error.code)).toEqual(Array(4).fill('REFRESH_TOKEN_REUSED'));
+
+    // The winner's new credentials died with the session.
+    const winner = winners[0].body;
+    await request(app).get('/api/v1/me').set('Authorization', `Bearer ${winner.accessToken}`).expect(401);
+    await request(app).post('/api/v1/auth/refresh').send({ refreshToken: winner.refreshToken }).expect(401);
+
+    const sessionId = JSON.parse(Buffer.from(winner.accessToken.split('.')[1], 'base64url')).sid;
+    const row = await db.withConnection(async (connection) => {
+      const session = await connection.execute('SELECT status, revoke_reason FROM bns_auth_session WHERE auth_session_id = :sessionId', { sessionId });
+      const tokens = await connection.execute('SELECT status, parent_token_id FROM bns_refresh_token WHERE auth_session_id = :sessionId', { sessionId });
+      return { session: session.rows[0], tokens: tokens.rows };
+    });
+    expect(row.session).toEqual({ STATUS: 'REVOKED', REVOKE_REASON: 'REFRESH_REUSE' });
+    expect(row.tokens.filter((t) => t.STATUS === 'ACTIVE')).toEqual([]);
+    expect(row.tokens.filter((t) => t.PARENT_TOKEN_ID !== null)).toHaveLength(1); // rotated exactly once
+  });
+
   test('market reads return exact prices and the calendar', async () => {
     const { accessToken } = await signIn('sim.sari');
     const auth = { Authorization: `Bearer ${accessToken}` };
