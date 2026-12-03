@@ -11,6 +11,8 @@
  * - Startup checks match the API: settings, database ping, schema version.
  * - Shutdown (SIGTERM / Ctrl+C): stop starting new ticks, let the current tick finish, close the pool.
  * - A heartbeat log line every minute shows the worker is alive and what it did.
+ * - Health endpoints on WORKER_HEALTH_PORT (see modules/ops/workerHealth.js) let a container
+ *   platform or an operator check that ticks are still happening.
  * - Running two workers is safe (locks, unique keys and claim versions prevent double work),
  *   but one is enough.
  */
@@ -19,6 +21,7 @@ import { createDatabase } from './db/oracle.js';
 import { checkSchema } from './db/schemaCheck.js';
 import { systemClock } from './shared/clock.js';
 import { createLogger } from './shared/logger.js';
+import { createWorkerHealth, startWorkerHealthServer } from './modules/ops/workerHealth.js';
 import { createWorkerJobs, runJobsOnce } from './workerJobs.js';
 
 const HEARTBEAT_EVERY_MS = 60_000;
@@ -57,6 +60,16 @@ async function main() {
   }
 
   const jobs = createWorkerJobs({ config, db, clock: systemClock, logger });
+  const health = createWorkerHealth({ tickMs: config.worker.tickMs });
+  let healthServer = null;
+  if (config.worker.healthPort > 0) {
+    try {
+      healthServer = await startWorkerHealthServer({ health, db, port: config.worker.healthPort, host: config.http.host, logger });
+    } catch (error) {
+      // The worker still does its work; only the health endpoints are missing.
+      logger.error({ event: 'worker_health_failed', port: config.worker.healthPort, code: error.code, message: error.message });
+    }
+  }
   let stopping = false;
   let timer = null;
   let currentTick = Promise.resolve();
@@ -64,7 +77,9 @@ async function main() {
   let lastHeartbeat = Date.now();
 
   async function tick() {
+    health.tickStarted();
     const results = await runJobsOnce(jobs, logger);
+    health.tickFinished(results);
     addTotals(totals, results);
     if (Date.now() - lastHeartbeat >= HEARTBEAT_EVERY_MS) {
       logger.info({ event: 'worker_heartbeat', lastMinute: totals });
@@ -89,6 +104,7 @@ async function main() {
     forceExit.unref();
     try {
       await currentTick; // let the running tick finish its transactions
+      healthServer?.close();
       await db.close(10);
     } finally {
       logger.info({ event: 'worker_stopped' });

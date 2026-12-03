@@ -56,6 +56,13 @@ export function createStore() {
       ],
       serviceEvents: [],
       auditEvents: [],
+      opsBacklogs: {
+        outbox: { due: 0, oldestDueAt: null, expiredClaims: 0, dead: 0 },
+        settlements: { overdue: 0, oldestDueAt: null },
+        unknownOrders: { count: 0, oldestSince: null },
+        market: { newestQuoteAt: '2026-12-02T03:00:00.000Z' },
+      },
+      validationViolations: 0,
     },
   };
 }
@@ -232,5 +239,10 @@ export function createFakeRepositories(store) {
     },
   };
 
-  return { auth, accounts, market, serviceControls, audit };
+  const opsStatus = {
+    readBacklogs: async () => structuredClone(d().opsBacklogs),
+    countValidationViolations: async () => d().validationViolations,
+  };
+
+  return { auth, accounts, market, serviceControls, audit, opsStatus };
 }

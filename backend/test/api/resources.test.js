@@ -167,6 +167,29 @@ describe('staff service controls', () => {
     expect(res.body.error.code).toBe('STAFF_ONLY');
   });
 
+  test('the ops status page shows backlogs and raises attention only when something waits too long', async () => {
+    const { app, store } = await buildTestApp(); // now = 2026-12-02T03:00:10Z
+    const auth = await signIn(app, 'admin');
+    const calm = await request(app).get('/api/v1/staff/ops/status').set(auth).expect(200);
+    expect(calm.body).toMatchObject({ environment: 'TEST', attention: [], attentionAfterSeconds: 300, validation: { violations: 0 }, market: { newestQuoteAgeSeconds: 10 } });
+
+    const backlogs = store.data.opsBacklogs;
+    backlogs.outbox = { due: 4, oldestDueAt: '2026-12-02T02:50:00.000Z', expiredClaims: 1, dead: 2 }; // 10 min waiting
+    backlogs.settlements = { overdue: 1, oldestDueAt: '2026-12-02T02:59:00.000Z' }; // only 70 s late: no alert yet
+    backlogs.unknownOrders = { count: 1, oldestSince: '2026-12-02T02:00:00.000Z' };
+    store.data.validationViolations = 3;
+    const busy = await request(app).get('/api/v1/staff/ops/status').set(auth).expect(200);
+    expect(busy.body.attention).toEqual(['OUTBOX_DEAD', 'OUTBOX_BACKLOG', 'OUTBOX_EXPIRED_CLAIMS', 'UNKNOWN_ORDERS', 'DATA_VIOLATIONS']);
+    expect(busy.body.outbox.oldestDueAgeSeconds).toBe(610);
+    expect(busy.body.settlements.oldestDueAgeSeconds).toBe(70);
+  });
+
+  test('customers cannot see the ops status page', async () => {
+    const { app } = await buildTestApp();
+    const res = await request(app).get('/api/v1/staff/ops/status').set(await signIn(app, 'budi')).expect(403);
+    expect(res.body.error.code).toBe('STAFF_ONLY');
+  });
+
   test('with STAFF_MFA_REQUIRED, staff must finish the OTP step first', async () => {
     const { app } = await buildTestApp({ configOverrides: { STAFF_MFA_REQUIRED: 'true' } });
     const res = await request(app).get('/api/v1/staff/ops/service-controls').set(await signIn(app, 'admin')).expect(403);

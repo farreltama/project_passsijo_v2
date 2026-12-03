@@ -32,6 +32,7 @@ import { createAuthController } from './modules/identity/auth.controller.js';
 import { createAuthRouter } from './modules/identity/auth.routes.js';
 import { createMarketController } from './modules/market/market.controller.js';
 import { createMarketRouter } from './modules/market/market.routes.js';
+import { createOpsStatusRouter } from './modules/ops/opsStatus.routes.js';
 import { createServiceControlsRouter } from './modules/ops/serviceControls.routes.js';
 import { createPositionsRouter } from './modules/portfolio/positions.routes.js';
 import { createRequestsRouter } from './modules/requests/requests.routes.js';
@@ -91,6 +92,7 @@ export function createApp({ config, logger, db, readiness, services }) {
       config,
     }),
   );
+  api.use(createOpsStatusRouter({ opsStatusService: services.opsStatus, authService: services.auth, authenticate, config }));
   app.use('/api/v1', api);
 
   // 7-8. Unknown routes, then errors

@@ -686,6 +686,58 @@ paths:
         '401': { $ref: '#/components/responses/Unauthorized' }
         '403': { $ref: '#/components/responses/Forbidden' }
 
+  /api/v1/staff/ops/status:
+    get:
+      tags: [Staff]
+      summary: Backlogs, data check and pool usage
+      description: |
+        Needs an active TRADING_OPS, SECURITY_OPS or ADMIN grant. Read-only; no customer data.
+        `attention` lists what needs a person now: OUTBOX_DEAD, OUTBOX_BACKLOG (waiting longer than
+        `attentionAfterSeconds`), OUTBOX_EXPIRED_CLAIMS, SETTLEMENT_OVERDUE, UNKNOWN_ORDERS,
+        DATA_VIOLATIONS (rows in bns_cek_validasi) and POOL_FULL. The worker's own liveness is on its
+        health port (`/health/ready`, default port 3101), not here.
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  environment: { type: string }
+                  asOf: { type: string, format: date-time }
+                  attention: { type: array, items: { type: string } }
+                  attentionAfterSeconds: { type: integer }
+                  outbox:
+                    type: object
+                    properties:
+                      due: { type: integer }
+                      oldestDueAt: { type: [string, 'null'], format: date-time }
+                      oldestDueAgeSeconds: { type: [integer, 'null'] }
+                      expiredClaims: { type: integer }
+                      dead: { type: integer }
+                  settlements:
+                    type: object
+                    properties:
+                      overdue: { type: integer }
+                      oldestDueAt: { type: [string, 'null'], format: date-time }
+                      oldestDueAgeSeconds: { type: [integer, 'null'] }
+                  unknownOrders:
+                    type: object
+                    properties:
+                      count: { type: integer }
+                      oldestSince: { type: [string, 'null'], format: date-time }
+                      oldestAgeSeconds: { type: [integer, 'null'] }
+                  market:
+                    type: object
+                    properties:
+                      newestQuoteAt: { type: [string, 'null'], format: date-time }
+                      newestQuoteAgeSeconds: { type: [integer, 'null'] }
+                  validation: { type: object, properties: { violations: { type: integer } } }
+                  databasePool: { type: object, properties: { open: { type: integer }, inUse: { type: integer }, max: { type: integer } } }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+
   /api/v1/staff/ops/service-controls/{serviceCode}:
     put:
       tags: [Staff]

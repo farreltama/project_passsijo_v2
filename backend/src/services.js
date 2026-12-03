@@ -23,6 +23,8 @@ import { createPerformanceService } from './modules/portfolio/performance.servic
 import { createPositionsService } from './modules/portfolio/positions.service.js';
 import { idempotencyRepository } from './modules/requests/idempotency.repository.js';
 import { createIdempotencyService } from './modules/requests/idempotency.service.js';
+import { opsStatusRepository } from './modules/ops/opsStatus.repository.js';
+import { createOpsStatusService } from './modules/ops/opsStatus.service.js';
 import { tradingRepository } from './modules/trading/trading.repository.js';
 import { createTradingService } from './modules/trading/trading.service.js';
 import { transfersRepository } from './modules/transfers/transfers.repository.js';
@@ -37,6 +39,7 @@ export const oracleRepositories = Object.freeze({
   audit: auditRepository,
   outbox: outboxRepository,
   serviceControls: serviceControlsRepository,
+  opsStatus: opsStatusRepository,
   positions: positionsRepository,
   idempotency: idempotencyRepository,
   trading: tradingRepository,
@@ -99,6 +102,7 @@ export function createServices({ config, db, clock, logger, repositories = oracl
       marketConfig: config.market,
     }),
     positions: createPositionsService({ db, repository: repos.positions, accountsRepository: repos.accounts }),
+    opsStatus: createOpsStatusService({ db, repository: repos.opsStatus, clock, marketConfig: config.market, poolMax: config.db.poolMax }),
     performance: createPerformanceService({
       db,
       positionsRepository: repos.positions,
