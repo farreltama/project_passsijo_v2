@@ -11,11 +11,14 @@
  *   LEDGER-02 posted journals cannot be edited; a reversal is the correction
  *   OPS-01    service pause, stale quotes and a full connection pool
  *   VALUE-01  performance: holds not subtracted, money paid in is not profit (slice B4)
+ *   API-02    paging orders with fills: stable order, no duplicates, two queries per page (slice B4)
  *   plus the audit records of reset, account lock and service-switch changes.
  *
  * Time: like worker.test.js, the API and the worker share a test clock on a December 2027
  * trading day (worker.test.js uses January-November, so the two never meet), market dataset 2,
  * and order jobs limited to one test account at a time. The schema must be a *_test schema.
+ * The day is picked at random, so earlier runs may have left quotes and switch events on the same
+ * test-clock timeline; tests that depend on "nothing happened in the last N seconds" check for that.
  */
 import request from 'supertest';
 import { returningId } from '../../src/db/oracle.js';
@@ -23,7 +26,7 @@ import { ledgerRepository } from '../../src/modules/ledger/ledger.repository.js'
 import { outboxRepository } from '../../src/modules/ops/outbox.repository.js';
 import { simulatorRepository } from '../../src/modules/simulator/simulator.repository.js';
 import { createFixedClock } from '../../src/shared/clock.js';
-import { addSeconds, toDbTimestamp } from '../../src/shared/time.js';
+import { addSeconds, sqlTimestampParam, toDbTimestamp } from '../../src/shared/time.js';
 import { createWorkerJobs, runJobsOnce } from '../../src/workerJobs.js';
 import { apiClient, createOracleTestApp, demoPassword, describeOracle, newCustomer } from '../helpers/oracleTestApp.js';
 
@@ -399,6 +402,57 @@ describeOracle('Hard cases on Oracle (slices B3 and B4)', () => {
     expect(foreign.body.error.code).toBe('ACCOUNT_NOT_FOUND');
   });
 
+  test('paging through orders with fills is stable, complete and costs the same per page (API-02)', async () => {
+    const trader = await newTrader();
+    const jobs = jobsFor(trader.accountId);
+    const bar = await limitsFor(BNSA, day.sessionId);
+    const api = await as(trader);
+    // 7 orders placed at the same test-clock instant (equal submitted_at): 3 fill, 4 keep working.
+    for (let i = 0; i < 7; i += 1) {
+      const limitPrice = money(i < 3 ? bar.upperMinor : bar.lowerMinor);
+      await api.post('/api/v1/orders', orderBody(trader, { instrumentId: BNSA, side: 'BUY', quantity: 100, limitPrice })).expect(201);
+    }
+    await later(6);
+    await tick(jobs);
+
+    // Count the SQL statements each list request runs.
+    let statements = 0;
+    const original = db.withReadOnlySnapshot;
+    db.withReadOnlySnapshot = (work) =>
+      original.call(db, (connection) => {
+        const counted = Object.create(connection);
+        counted.execute = (...args) => {
+          statements += 1;
+          return connection.execute(...args);
+        };
+        return work(counted);
+      });
+    try {
+      const pageOf = async (page, pageSize) => {
+        statements = 0;
+        const res = await api.get(`/api/v1/orders?accountId=${trader.accountId}&page=${page}&pageSize=${pageSize}`).expect(200);
+        return { ...res.body, statements };
+      };
+      const pages = [await pageOf(1, 3), await pageOf(2, 3), await pageOf(3, 3)];
+      const all = await pageOf(1, 100);
+
+      const ids = pages.flatMap((p) => p.data.map((o) => o.orderId));
+      expect(pages.map((p) => p.total)).toEqual([7, 7, 7]);
+      expect(pages.map((p) => p.data.length)).toEqual([3, 3, 1]);
+      expect(new Set(ids).size).toBe(7); // no duplicates, nothing missing
+      expect(ids).toEqual(all.data.map((o) => o.orderId)); // same order as one big page
+      expect(ids).toEqual([...ids].sort((a, b) => b - a)); // equal times: newest id first
+      expect(all.data.filter((o) => o.filledQuantity === 100)).toHaveLength(3); // fills summed, not joined row by row
+      // The same number of statements for 3 rows and for 7 rows: no query per order.
+      expect(new Set([...pages, all].map((p) => p.statements)).size).toBe(1);
+    } finally {
+      db.withReadOnlySnapshot = original;
+    }
+    for (const order of (await api.get(`/api/v1/orders?accountId=${trader.accountId}&status=WORKING`).expect(200)).body.data) {
+      await api.post(`/api/v1/orders/${order.orderId}/cancel`, {}).expect(200);
+    }
+  });
+
   test('pause, stale quotes and a full pool give controlled answers (OPS-01)', async () => {
     const admin = await as({ username: 'sim.admin', password: demoPassword() });
     const trader = await newTrader();
@@ -426,18 +480,34 @@ describeOracle('Hard cases on Oracle (slices B3 and B4)', () => {
     expect(audits).toHaveLength(1);
 
     // 2. Stop the quote feed: after 15 seconds no quote is fresh, so nothing fills.
+    // Switch events and quotes sit on the test clock, and earlier runs of this suite may have used
+    // the same random day, so their events and quotes can fall inside our outage. So the switch is
+    // set again at each moment we test, and we move on until no quote of any run is fresh.
+    const feed = (action) =>
+      admin.put('/api/v1/staff/ops/service-controls/MARKET_DATA', { action, reason: `Test: feed ${action === 'DISABLE' ? 'outage' : 'restored'}` }).expect(200);
     const order = (await (await as(trader)).post('/api/v1/orders', body).expect(201)).body.orderId;
-    await admin.put('/api/v1/staff/ops/service-controls/MARKET_DATA', { action: 'DISABLE', reason: 'Test: feed outage' }).expect(200);
+    await feed('DISABLE');
     try {
-      await later(20);
+      for (let i = 0; i < 20; i += 1) {
+        await later(20);
+        await feed('DISABLE');
+        const fresh = await sql(
+          `SELECT COUNT(*) AS n FROM bns_market_quote
+            WHERE instrument_id = :instrumentId AND dataset_id = :datasetId
+              AND observed_at > ${sqlTimestampParam('since')} AND observed_at <= ${sqlTimestampParam('now')}`,
+          { instrumentId: BNSA, datasetId: Number(DATASET), since: toDbTimestamp(addSeconds(clock.now(), -20)), now: toDbTimestamp(clock.now()) },
+        );
+        if (Number(fresh[0].N) === 0) break;
+      }
       const results = await tick(jobs);
       expect(results.matching).toMatchObject({ fills: 0 });
       expect(results.matching.noFreshQuote).toBeGreaterThanOrEqual(1);
       expect((await getOrder(trader, order)).filledQuantity).toBe(0);
     } finally {
-      await admin.put('/api/v1/staff/ops/service-controls/MARKET_DATA', { action: 'ENABLE', reason: 'Test: feed restored' }).expect(200);
+      await feed('ENABLE');
     }
     await later(6);
+    await feed('ENABLE');
     expect((await tick(jobs)).matching.fills).toBe(1);
 
     // 3. Every pooled connection busy: 503 DATABASE_BUSY with Retry-After, nothing else breaks.

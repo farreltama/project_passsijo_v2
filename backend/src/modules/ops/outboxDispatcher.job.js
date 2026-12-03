@@ -9,7 +9,10 @@
  *    another worker took the event meanwhile, our update matches nothing and is dropped.
  *
  * Delivery is "at least once": an event can be handled twice if a worker dies after the handler
- * but before step 3, so handlers must be safe to repeat.
+ * but before step 3, so handlers must be safe to repeat: key every local effect on
+ * `event.dedupeKey` (unique per event), and pass it to outside services as their idempotency key.
+ * An outside service that ignores such a key can still receive the same message twice
+ * (acceptance case JOB-02 shows both).
  *
  * Handlers: no outside delivery exists yet (notifications arrive in slice C), so every event type
  * without a handler is simply marked PUBLISHED. Add handlers to `handlers` as features arrive.

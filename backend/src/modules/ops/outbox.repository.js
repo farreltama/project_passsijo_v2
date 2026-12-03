@@ -40,7 +40,7 @@ export const outboxRepository = {
         { id, workerId, leaseUntil, now },
       );
       const event = await connection.execute(
-        `SELECT outbox_event_id, aggregate_type, aggregate_key, event_type, payload, claim_version, attempt_count
+        `SELECT outbox_event_id, aggregate_type, aggregate_key, event_type, dedupe_key, payload, claim_version, attempt_count
            FROM bns_outbox_event WHERE outbox_event_id = :id`,
         { id },
       );
@@ -50,6 +50,8 @@ export const outboxRepository = {
         aggregateType: e.AGGREGATE_TYPE,
         aggregateKey: e.AGGREGATE_KEY,
         eventType: e.EVENT_TYPE,
+        // Stable for the life of the event: handlers pass it on as their idempotency key.
+        dedupeKey: e.DEDUPE_KEY,
         payload: JSON.parse(e.PAYLOAD),
         claimVersion: toCount(e.CLAIM_VERSION),
         attemptCount: toCount(e.ATTEMPT_COUNT),
