@@ -187,6 +187,8 @@ describeOracle('Slice B3 hard cases on Oracle', () => {
     expect((await cashOf(trader)).settledCash).toBe('0.00');
     // A journal can be reversed only once (unique event key "reversal:<id>").
     expect(await errorNumber(db.withTransaction((c) => ledgerRepository.reverseJournal(c, { journalId, effectiveAt: toDbTimestamp(clock.now()) })))).toBe(1);
+    // A reversal is never reversed: post a new, correct journal instead.
+    await expect(db.withTransaction((c) => ledgerRepository.reverseJournal(c, { journalId: reversalId, effectiveAt: toDbTimestamp(clock.now()) }))).rejects.toThrow(`JOURNAL_IS_REVERSAL:${reversalId}`);
   });
 
   test('reset and account lock write audit records with the request id', async () => {

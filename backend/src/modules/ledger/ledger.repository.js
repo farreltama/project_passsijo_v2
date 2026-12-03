@@ -107,12 +107,13 @@ export const ledgerRepository = {
    * Undoes a posted journal: writes a new REVERSAL journal with the same lines, sides swapped,
    * linked to the original by `reversal_of_id`. The original stays exactly as it was.
    * Its event key is "reversal:<journalId>", so the same journal can be reversed only once.
-   * A wrong amount is then fixed by posting a new, correct journal.
+   * A reversal itself is never reversed (that would hide the history); post a new, correct
+   * journal instead. A wrong amount is fixed the same way.
    * @returns {Promise<number>} the id of the reversal journal
    */
   async reverseJournal(connection, { journalId, effectiveAt }) {
     const original = await connection.execute(
-      `SELECT j.paper_run_id, j.status, la.code, e.side, e.amount
+      `SELECT j.paper_run_id, j.status, j.event_type, la.code, e.side, e.amount
          FROM bns_ledger_journal j
          JOIN bns_ledger_entry e ON e.journal_id = j.journal_id
          JOIN bns_ledger_account la ON la.ledger_account_id = e.ledger_account_id
@@ -122,6 +123,7 @@ export const ledgerRepository = {
     );
     if (!original.rows.length) throw new Error(`JOURNAL_NOT_FOUND:${journalId}`);
     if (original.rows[0].STATUS !== 'POSTED') throw new Error(`JOURNAL_NOT_POSTED:${journalId}`);
+    if (original.rows[0].EVENT_TYPE === 'REVERSAL') throw new Error(`JOURNAL_IS_REVERSAL:${journalId}`);
     const lines = original.rows.map((row) => ({ code: row.CODE, side: row.SIDE, amountMinor: dbToMinor(row.AMOUNT) }));
     return this.postJournal(connection, {
       paperRunId: toId(original.rows[0].PAPER_RUN_ID),
