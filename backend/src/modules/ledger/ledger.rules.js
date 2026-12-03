@@ -35,6 +35,16 @@ export function assertBalanced(lines) {
   if (debit !== credit) throw new Error('JOURNAL_NOT_BALANCED');
 }
 
+/**
+ * The lines that cancel a posted journal: the same accounts and amounts with DEBIT and CREDIT
+ * swapped. A posted journal is never edited (the database refuses it); this is how a mistake is
+ * undone (developer guide 9.1, acceptance case LEDGER-02).
+ */
+export function reversalLines(lines) {
+  assertBalanced(lines);
+  return lines.map((line) => ({ ...line, side: line.side === 'DEBIT' ? 'CREDIT' : 'DEBIT' }));
+}
+
 /** Journal lines for virtual money coming in (starting cash or a top-up). */
 export const cashInLines = (amountMinor) => [
   { code: 'SETTLED_CASH', side: 'DEBIT', amountMinor },

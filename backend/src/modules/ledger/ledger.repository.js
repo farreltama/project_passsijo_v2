@@ -3,9 +3,13 @@
  *
  * - `createRunWithLedger` builds a new run: the run row, its cash account and its six ledger
  *   accounts. The caller posts the starting cash afterwards with `postJournal`.
- * - `postJournal` writes one balanced journal as POSTED. Posted journals are never changed; a
- *   correction would be a new, reversing journal.
+ * - `postJournal` writes one balanced journal: first as DRAFT, then its lines, then POSTED.
+ * - `reverseJournal` undoes a posted journal with a new, linked REVERSAL journal.
  * - `readCashParts` reads the numbers behind the cash view (see ledger.rules.js).
+ *
+ * The database protects posted journals (database_template/db/08-trigger.sql): a POSTED journal
+ * or its lines can never be changed or deleted (ORA-20101 / ORA-20103), and a journal can only
+ * become POSTED when it has two or more lines and debits equal credits (ORA-20102).
  *
  * Money is written as whole sen (`:amountSen / 100`) and read as exact strings.
  */
@@ -13,7 +17,7 @@ import { returningId } from '../../db/oracle.js';
 import { dbToMinor, minorToBind } from '../../shared/money.js';
 import { toId } from '../../shared/ids.js';
 import { sqlTimestampParam as tsParam } from '../../shared/time.js';
-import { RUN_LEDGER_ACCOUNTS, assertBalanced } from './ledger.rules.js';
+import { RUN_LEDGER_ACCOUNTS, assertBalanced, reversalLines } from './ledger.rules.js';
 
 export const ledgerRepository = {
   /**
@@ -60,18 +64,22 @@ export const ledgerRepository = {
   },
 
   /**
-   * Writes one balanced journal and its lines, already POSTED. Returns the journal id.
+   * Writes one balanced journal and its lines, and posts it. Returns the journal id.
    * Throws before writing if the lines do not balance.
    * `eventKey` must be unique within the run (for example "transfer:<key>"); writing the same
    * business event twice fails on the unique constraint instead of doubling the money.
+   *
+   * Order of writes (needed by the database triggers): journal as DRAFT -> its lines -> POSTED.
+   * All three happen in the caller's transaction, so nobody ever sees a half-written journal.
+   * @param {number} [reversalOfId] only for REVERSAL journals: the journal being undone
    */
-  async postJournal(connection, { paperRunId, eventKey, eventType, effectiveAt, lines }) {
+  async postJournal(connection, { paperRunId, eventKey, eventType, effectiveAt, lines, reversalOfId = null }) {
     assertBalanced(lines);
     const journal = await connection.execute(
-      `INSERT INTO bns_ledger_journal (paper_run_id, event_key, event_type, status, effective_at, posted_at)
-       VALUES (:paperRunId, :eventKey, :eventType, 'POSTED', ${tsParam('effectiveAt')}, ${tsParam('effectiveAt')})
+      `INSERT INTO bns_ledger_journal (paper_run_id, event_key, event_type, status, effective_at, reversal_of_id)
+       VALUES (:paperRunId, :eventKey, :eventType, 'DRAFT', ${tsParam('effectiveAt')}, :reversalOfId)
        RETURNING journal_id INTO :id`,
-      { paperRunId, eventKey, eventType, effectiveAt, id: returningId() },
+      { paperRunId, eventKey, eventType, effectiveAt, reversalOfId, id: returningId() },
     );
     const journalId = toId(journal.outBinds.id[0]);
 
@@ -86,7 +94,43 @@ export const ledgerRepository = {
       );
       if (result.rowsAffected !== 1) throw new Error(`LEDGER_ACCOUNT_MISSING:${line.code}`);
     }
+    // The trigger checks the lines again here (two or more, debits = credits) before it allows POSTED.
+    await connection.execute(
+      `UPDATE bns_ledger_journal SET status = 'POSTED', posted_at = ${tsParam('effectiveAt')}
+        WHERE journal_id = :journalId AND status = 'DRAFT'`,
+      { journalId, effectiveAt },
+    );
     return journalId;
+  },
+
+  /**
+   * Undoes a posted journal: writes a new REVERSAL journal with the same lines, sides swapped,
+   * linked to the original by `reversal_of_id`. The original stays exactly as it was.
+   * Its event key is "reversal:<journalId>", so the same journal can be reversed only once.
+   * A wrong amount is then fixed by posting a new, correct journal.
+   * @returns {Promise<number>} the id of the reversal journal
+   */
+  async reverseJournal(connection, { journalId, effectiveAt }) {
+    const original = await connection.execute(
+      `SELECT j.paper_run_id, j.status, la.code, e.side, e.amount
+         FROM bns_ledger_journal j
+         JOIN bns_ledger_entry e ON e.journal_id = j.journal_id
+         JOIN bns_ledger_account la ON la.ledger_account_id = e.ledger_account_id
+        WHERE j.journal_id = :journalId
+        ORDER BY e.line_no`,
+      { journalId },
+    );
+    if (!original.rows.length) throw new Error(`JOURNAL_NOT_FOUND:${journalId}`);
+    if (original.rows[0].STATUS !== 'POSTED') throw new Error(`JOURNAL_NOT_POSTED:${journalId}`);
+    const lines = original.rows.map((row) => ({ code: row.CODE, side: row.SIDE, amountMinor: dbToMinor(row.AMOUNT) }));
+    return this.postJournal(connection, {
+      paperRunId: toId(original.rows[0].PAPER_RUN_ID),
+      eventKey: `reversal:${journalId}`,
+      eventType: 'REVERSAL',
+      effectiveAt,
+      lines: reversalLines(lines),
+      reversalOfId: journalId,
+    });
   },
 
   /**
