@@ -755,6 +755,68 @@ paths:
                   accountId: { type: integer }
                   paperRunId: { type: integer }
                   data: { type: array, items: { $ref: '#/components/schemas/Position' } }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '404': { description: ACCOUNT_NOT_FOUND or PAPER_RUN_NOT_FOUND }
+
+  /api/v1/accounts/{accountId}/performance:
+    get:
+      tags: [Portfolio]
+      summary: Equity and profit/loss of a run
+      description: |
+        Read from one database snapshot (developer guide 9.9):
+        - `totalEquity = settledCash + unsettledSellReceivables - unsettledBuyPayables + marketValue`;
+          holds for open buy orders and pending withdrawals are NOT subtracted.
+        - `netContributions` = starting cash + top-ups - withdrawals; it is never profit.
+        - `netProfitLoss = totalEquity - netContributions = realizedProfitLoss + unrealizedProfitLoss`.
+        - Each holding is valued at the newest synthetic last price, with its time and a stale flag.
+          A holding without any price makes `valuationComplete` false and the value fields null
+          (never zero).
+        - `returnPercent` is always null until a method for money paid in and out is approved.
+      parameters: [{ $ref: '#/components/parameters/AccountId' }, { $ref: '#/components/parameters/PaperRunQuery' }]
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  accountId: { type: integer }
+                  paperRunId: { type: integer }
+                  currency: { type: string, const: IDR }
+                  asOf: { type: string, format: date-time }
+                  method: { type: string, examples: [VAL-1.0] }
+                  valuationComplete: { type: boolean }
+                  valuationStale: { type: boolean, description: At least one price is older than the simulator's maximum quote age. }
+                  missingPriceInstrumentIds: { type: array, items: { type: integer } }
+                  settledCash: { $ref: '#/components/schemas/Money' }
+                  unsettledSellReceivables: { $ref: '#/components/schemas/Money' }
+                  unsettledBuyPayables: { $ref: '#/components/schemas/Money' }
+                  marketValue: { type: [string, 'null'] }
+                  totalEquity: { type: [string, 'null'] }
+                  netContributions: { $ref: '#/components/schemas/Money' }
+                  netProfitLoss: { type: [string, 'null'] }
+                  realizedProfitLoss: { $ref: '#/components/schemas/Money' }
+                  unrealizedProfitLoss: { type: [string, 'null'] }
+                  carryingCost: { $ref: '#/components/schemas/Money' }
+                  returnPercent: { type: 'null' }
+                  holdings:
+                    type: array
+                    items:
+                      type: object
+                      properties:
+                        instrumentId: { type: integer }
+                        symbol: { type: string }
+                        totalQuantity: { type: integer }
+                        settledQuantity: { type: integer }
+                        price: { type: [string, 'null'] }
+                        priceAsOf: { type: [string, 'null'], format: date-time }
+                        isStale: { type: boolean }
+                        marketValue: { type: [string, 'null'] }
+                        carryingCost: { $ref: '#/components/schemas/Money' }
+                        unrealizedProfitLoss: { type: [string, 'null'] }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '404': { description: ACCOUNT_NOT_FOUND or PAPER_RUN_NOT_FOUND }
 
   /api/v1/orders:
     post:

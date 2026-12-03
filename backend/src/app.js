@@ -80,7 +80,7 @@ export function createApp({ config, logger, db, readiness, services }) {
   api.use(createAccountsRouter({ controller: createAccountsController({ accountsService: services.accounts }), authenticate }));
   api.use(createMarketRouter({ controller: createMarketController({ marketService: services.market }), authenticate }));
   api.use(createTransfersRouter({ transfersService: services.transfers, authenticate }));
-  api.use(createPositionsRouter({ positionsService: services.positions, authenticate }));
+  api.use(createPositionsRouter({ positionsService: services.positions, performanceService: services.performance, authenticate }));
   api.use(createTradingRouter({ tradingService: services.trading, authenticate }));
   api.use(createRequestsRouter({ idempotencyService: services.idempotency, authenticate }));
   api.use(

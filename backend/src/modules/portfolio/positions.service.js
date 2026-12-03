@@ -6,7 +6,7 @@
  * - settledQuantity: shares that have settled (T+2) and may be sold;
  * - sellableQuantity = settled - held by open SELL orders. Only these can be sold now.
  * averageCost is the cost basis (which includes buy fees) divided by the shares owned, rounded
- * half-up to the sen. Market value and profit/loss arrive in slice C, together with live prices.
+ * half-up to the sen. Market value and profit/loss are in performance.service.js.
  */
 import { minorToMoney, moneyToMinor } from '../../shared/money.js';
 import { findOwnedRun } from '../accounts/runContext.js';

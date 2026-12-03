@@ -19,6 +19,7 @@ import { outboxRepository } from './modules/ops/outbox.repository.js';
 import { serviceControlsRepository } from './modules/ops/serviceControls.repository.js';
 import { createServiceControlsService } from './modules/ops/serviceControls.service.js';
 import { positionsRepository } from './modules/portfolio/positions.repository.js';
+import { createPerformanceService } from './modules/portfolio/performance.service.js';
 import { createPositionsService } from './modules/portfolio/positions.service.js';
 import { idempotencyRepository } from './modules/requests/idempotency.repository.js';
 import { createIdempotencyService } from './modules/requests/idempotency.service.js';
@@ -98,5 +99,14 @@ export function createServices({ config, db, clock, logger, repositories = oracl
       marketConfig: config.market,
     }),
     positions: createPositionsService({ db, repository: repos.positions, accountsRepository: repos.accounts }),
+    performance: createPerformanceService({
+      db,
+      positionsRepository: repos.positions,
+      ledgerRepository: repos.ledger,
+      marketRepository: repos.market,
+      accountsRepository: repos.accounts,
+      clock,
+      marketConfig: config.market,
+    }),
   };
 }

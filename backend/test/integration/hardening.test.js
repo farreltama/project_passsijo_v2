@@ -10,6 +10,7 @@
  *   TRADE-15  an UNKNOWN order is resolved from evidence; its hold is kept until then
  *   LEDGER-02 posted journals cannot be edited; a reversal is the correction
  *   OPS-01    service pause, stale quotes and a full connection pool
+ *   VALUE-01  performance: holds not subtracted, money paid in is not profit (slice B4)
  *   plus the audit records of reset, account lock and service-switch changes.
  *
  * Time: like worker.test.js, the API and the worker share a test clock on a December 2027
@@ -32,7 +33,7 @@ const SURY = 5;
 const DATASET = '2';
 const MIN_FEE_SCHEDULE = 'SIM-FEE-TEST-MINCAP';
 
-describeOracle('Slice B3 hard cases on Oracle', () => {
+describeOracle('Hard cases on Oracle (slices B3 and B4)', () => {
   const clock = createFixedClock('2026-12-02T00:00:00.000Z');
   let app;
   let db;
@@ -352,6 +353,50 @@ describeOracle('Slice B3 hard cases on Oracle', () => {
       if (charge.CHARGE_CODE === 'EXCHANGE') expect({ amount: charge.AMOUNT, applied: detail.applied }).toEqual({ amount: '1', applied: 'MAX' });
     }
     if (order.status !== 'FILLED') await (await as(trader)).post(`/api/v1/orders/${orderId}/cancel`, {}).expect(200);
+  });
+
+  test('performance counts holds and money paid in correctly (VALUE-01)', async () => {
+    const trader = await newTrader();
+    const other = await newTrader();
+    const jobs = jobsFor(trader.accountId);
+    const bar = await limitsFor(BNSA, day.sessionId);
+    const api = await as(trader);
+    const transfer = (direction, amount) =>
+      api.post(`/api/v1/accounts/${trader.accountId}/transfers`, { paperRunId: trader.runId, direction, amount }).expect(201);
+    await transfer('TOP_UP', '5000000.00');
+    await transfer('WITHDRAW', '2000000.00');
+
+    // One buy that fills (not settled yet) and one that stays open with a cash hold.
+    await later(6);
+    const filled = await api.post('/api/v1/orders', orderBody(trader, { instrumentId: BNSA, side: 'BUY', quantity: 100, limitPrice: money(bar.upperMinor) })).expect(201);
+    expect((await tick(jobs)).matching.fills).toBe(1);
+    expect((await getOrder(trader, filled.body.orderId)).status).toBe('FILLED');
+    await api.post('/api/v1/orders', orderBody(trader, { instrumentId: BNSA, side: 'BUY', quantity: 100, limitPrice: money(bar.lowerMinor) })).expect(201);
+
+    const cash = await cashOf(trader);
+    const quote = (await api.get(`/api/v1/instruments/${BNSA}/quote`).expect(200)).body;
+    const perf = (await api.get(`/api/v1/accounts/${trader.accountId}/performance`).expect(200)).body;
+    const sen = (value) => BigInt(value.replace('.', ''));
+
+    expect(perf).toMatchObject({ paperRunId: trader.runId, valuationComplete: true, returnPercent: null, method: 'VAL-1.0' });
+    // Paid in: 100,000,000 start + 5,000,000 top-up - 2,000,000 withdrawal. Not profit.
+    expect(perf.netContributions).toBe('103000000.00');
+    expect(perf.holdings).toEqual([
+      expect.objectContaining({ instrumentId: BNSA, totalQuantity: 100, settledQuantity: 0, price: quote.lastPrice, priceAsOf: quote.observedAt }),
+    ]);
+    expect(sen(perf.marketValue)).toBe(100n * sen(quote.lastPrice));
+    // The open buy's hold is NOT subtracted; the unpaid buy is subtracted exactly once.
+    expect(sen(cash.reservedForBuyOrders)).toBeGreaterThan(0n);
+    expect(sen(perf.totalEquity)).toBe(sen(cash.settledCash) + sen(cash.unsettledSellReceivables) - sen(cash.unsettledBuyPayables) + sen(perf.marketValue));
+    // Carrying cost of the shares = what the fill owes (value + fees); the pieces reconcile.
+    expect(perf.carryingCost).toBe(cash.unsettledBuyPayables);
+    expect(sen(perf.unrealizedProfitLoss)).toBe(sen(perf.marketValue) - sen(perf.carryingCost));
+    expect(sen(perf.netProfitLoss)).toBe(sen(perf.realizedProfitLoss) + sen(perf.unrealizedProfitLoss));
+    expect(sen(perf.netProfitLoss)).toBe(sen(perf.totalEquity) - sen(perf.netContributions));
+
+    // Another customer's account looks exactly like a missing one (AUTH-03).
+    const foreign = await api.get(`/api/v1/accounts/${other.accountId}/performance`).expect(404);
+    expect(foreign.body.error.code).toBe('ACCOUNT_NOT_FOUND');
   });
 
   test('pause, stale quotes and a full pool give controlled answers (OPS-01)', async () => {
