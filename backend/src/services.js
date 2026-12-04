@@ -17,6 +17,10 @@ import { notificationRepository } from './modules/notification/notification.repo
 import { createNotificationService } from './modules/notification/notification.service.js';
 import { documentsRepository } from './modules/documents/documents.repository.js';
 import { createDocumentsService } from './modules/documents/documents.service.js';
+import { communityRepository } from './modules/community/community.repository.js';
+import { createCommunityService } from './modules/community/community.service.js';
+import { moderationRepository } from './modules/moderation/moderation.repository.js';
+import { createModerationService } from './modules/moderation/moderation.service.js';
 import { supportRepository } from './modules/support/support.repository.js';
 import { createSupportService } from './modules/support/support.service.js';
 import { accountsRepository } from './modules/accounts/accounts.repository.js';
@@ -51,6 +55,8 @@ export const oracleRepositories = Object.freeze({
   notification: notificationRepository,
   documents: documentsRepository,
   support: supportRepository,
+  community: communityRepository,
+  moderation: moderationRepository,
   accounts: accountsRepository,
   ledger: ledgerRepository,
   market: marketRepository,
@@ -94,6 +100,15 @@ export function createServices({ config, db, clock, logger, repositories = oracl
   });
   const idempotency = createIdempotencyService({ db, repository: repos.idempotency, clock, logger });
   const consent = createConsentService({ db, repository: repos.consent, clock });
+  // The community service uses moderation inside its own transactions (screening, restrictions).
+  const moderation = createModerationService({
+    db,
+    repository: repos.moderation,
+    communityRepository: repos.community,
+    outboxRepository: repos.outbox,
+    auditRepository: repos.audit,
+    clock,
+  });
 
   // Shared by the money services (accounts, transfers, trading).
   const moneyDeps = {
@@ -115,6 +130,8 @@ export function createServices({ config, db, clock, logger, repositories = oracl
     preferences: createPreferencesService({ db, repository: repos.preferences, clock }),
     notifications: createNotificationService({ db, repository: repos.notification, consent, clock, emailEnabled: config.email.enabled }),
     documents: createDocumentsService({ db, repository: repos.documents, outboxRepository: repos.outbox, storage, clock, logger }),
+    moderation,
+    community: createCommunityService({ db, repository: repos.community, moderation, serviceControls, outboxRepository: repos.outbox, clock }),
     support: createSupportService({ db, repository: repos.support, outboxRepository: repos.outbox, auditRepository: repos.audit, clock }),
     auth: createAuthService({ db, repository: repos.auth, auditRepository: repos.audit, passwords, tokens, clock, authConfig: config.auth, logger }),
     accounts: createAccountsService({ ...moneyDeps, repository: repos.accounts, marketConfig: config.market, consent }),
