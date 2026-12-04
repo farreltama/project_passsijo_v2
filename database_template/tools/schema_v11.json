@@ -10141,14 +10141,37 @@
     ]
    ],
    "partial_uniques": [],
-   "indexes": [],
+   "indexes": [
+    [
+     "feed",
+     [
+      "status",
+      "published_at"
+     ]
+    ],
+    [
+     "replies",
+     [
+      "parent_post_id",
+      "published_at"
+     ]
+    ],
+    [
+     "author",
+     [
+      "author_profile_id",
+      "created_at"
+     ]
+    ]
+   ],
    "integrity": "Reply tree must be acyclic. For v1 permit one reply level only. Body lives in revisions. Published posts require a current revision. Composite FK (id, current_revision_no) references post_revision(post_id, revision_no); insert a draft, then its revision, then set current_revision_no atomically.",
    "origin": "v1.0 (changed)",
    "changes": [
     "Changed status (allowed values)",
-    "Added row checks: published"
+    "Added row checks: published",
+    "Added index: feed, replies, author"
    ],
-   "why": "Held-for-review state for automated screening (addendum \u00a75).",
+   "why": "Held-for-review state for automated screening (addendum \u00a75); indexes for the feed, the replies of a post and the posts of a profile (backend slice D1).",
    "domain": "Community",
    "physical": "BNS_COMMUNITY_POST",
    "pk": "post_id",
@@ -10175,7 +10198,29 @@
     }
    ],
    "partial_unique_indexes": [],
-   "plain_indexes": []
+   "plain_indexes": [
+    {
+     "name": "ix_bns_community_post_feed",
+     "cols": [
+      "status",
+      "published_at"
+     ]
+    },
+    {
+     "name": "ix_bns_community_post_replies",
+     "cols": [
+      "parent_post_id",
+      "published_at"
+     ]
+    },
+    {
+     "name": "ix_bns_community_post_author",
+     "cols": [
+      "author_profile_id",
+      "created_at"
+     ]
+    }
+   ]
   },
   {
    "name": "post_revision",
@@ -10694,10 +10739,21 @@
    ],
    "checks": [],
    "partial_uniques": [],
-   "indexes": [],
+   "indexes": [
+    [
+     "post",
+     [
+      "post_id",
+      "reaction_type"
+     ]
+    ]
+   ],
    "integrity": "UNIQUE(profile_id, post_id).",
-   "origin": "v1.0",
-   "changes": [],
+   "origin": "v1.0 (changed)",
+   "changes": [
+    "Added index: post"
+   ],
+   "why": "An index for reaction counts per post (backend slice D1).",
    "domain": "Community",
    "physical": "BNS_POST_REACTION",
    "pk": "post_reaction_id",
@@ -10714,7 +10770,15 @@
    ],
    "table_checks": [],
    "partial_unique_indexes": [],
-   "plain_indexes": []
+   "plain_indexes": [
+    {
+     "name": "ix_bns_post_reaction_post",
+     "cols": [
+      "post_id",
+      "reaction_type"
+     ]
+    }
+   ]
   },
   {
    "name": "post_bookmark",
@@ -10893,13 +10957,22 @@
     ]
    ],
    "partial_uniques": [],
-   "indexes": [],
+   "indexes": [
+    [
+     "target",
+     [
+      "target_profile_id",
+      "relation_type"
+     ]
+    ]
+   ],
    "integrity": "UNIQUE(actor_profile_id, target_profile_id, relation_type). No self-links. BLOCK suppresses visibility/interactions and takes precedence over follows.",
    "origin": "v1.0 (changed)",
    "changes": [
-    "Added row checks: not_self"
+    "Added row checks: not_self",
+    "Added index: target"
    ],
-   "why": "",
+   "why": "No self-follow or self-block; an index for follower counts (backend slice D1).",
    "domain": "Community",
    "physical": "BNS_PROFILE_RELATION",
    "pk": "profile_relation_id",
@@ -10922,7 +10995,15 @@
     }
    ],
    "partial_unique_indexes": [],
-   "plain_indexes": []
+   "plain_indexes": [
+    {
+     "name": "ix_bns_profile_relation_target",
+     "cols": [
+      "target_profile_id",
+      "relation_type"
+     ]
+    }
+   ]
   },
   {
    "name": "community_topic",
@@ -11431,25 +11512,56 @@
      "json": false
     }
    ],
-   "uniques": [],
+   "uniques": [
+    [
+     "reporter_user_id",
+     "post_revision_id"
+    ]
+   ],
    "checks": [],
    "partial_uniques": [],
-   "indexes": [],
-   "integrity": "Restrict reporter identity to authorized staff. Profile-level impersonation reports use support cases in v1. Customer reports only; automated screening is recorded in automated_content_flag.",
+   "indexes": [
+    [
+     "queue",
+     [
+      "status",
+      "post_revision_id"
+     ]
+    ]
+   ],
+   "integrity": "Restrict reporter identity to authorized staff. Profile-level impersonation reports use support cases in v1. Customer reports only; automated screening is recorded in automated_content_flag. One report per customer and revision.",
    "origin": "v1.0 (changed)",
    "changes": [
-    "Changed reason_code (allowed values)"
+    "Changed reason_code (allowed values)",
+    "Added unique key: reporter_user_id, post_revision_id",
+    "Added index: queue"
    ],
-   "why": "Spam, guaranteed-profit, manipulation and insider-information reasons (addendum \u00a75).",
+   "why": "Spam, guaranteed-profit, manipulation and insider-information reasons (addendum \u00a75); one report per customer and revision and an index for the moderation queue (backend slice D1).",
    "domain": "Moderation",
    "physical": "BNS_CONTENT_REPORT",
    "pk": "report_id",
    "composite_fks": [],
    "pk_name": "pk_bns_content_report",
-   "unique_constraints": [],
+   "unique_constraints": [
+    {
+     "name": "uq_bns_content_report_reporter_user_id_post_revision_id",
+     "cols": [
+      "reporter_user_id",
+      "post_revision_id"
+     ]
+    }
+   ],
    "table_checks": [],
    "partial_unique_indexes": [],
-   "plain_indexes": []
+   "plain_indexes": [
+    {
+     "name": "ix_bns_content_report_queue",
+     "cols": [
+      "status",
+      "post_revision_id"
+     ]
+    }
+   ]
   },
   {
    "name": "automated_content_flag",
@@ -11584,13 +11696,20 @@
    "uniques": [],
    "checks": [],
    "partial_uniques": [],
-   "indexes": [],
+   "indexes": [
+    [
+     "revision",
+     [
+      "post_revision_id"
+     ]
+    ]
+   ],
    "integrity": "A flag is evidence, not automatically a final moderation decision.",
    "origin": "v1.1 (new)",
    "changes": [
     "New table"
    ],
-   "why": "Automated screening (addendum \u00a75).",
+   "why": "Automated screening (addendum \u00a75); an index for the flags of a revision (backend slice D1).",
    "domain": "Moderation",
    "physical": "BNS_AUTOMATED_CONTENT_FLAG",
    "pk": "automated_flag_id",
@@ -11599,7 +11718,14 @@
    "unique_constraints": [],
    "table_checks": [],
    "partial_unique_indexes": [],
-   "plain_indexes": []
+   "plain_indexes": [
+    {
+     "name": "ix_bns_automated_content_flag_revision",
+     "cols": [
+      "post_revision_id"
+     ]
+    }
+   ]
   },
   {
    "name": "moderation_action",
@@ -11792,7 +11918,15 @@
     ]
    ],
    "partial_uniques": [],
-   "indexes": [],
+   "indexes": [
+    [
+     "revision",
+     [
+      "post_revision_id",
+      "created_at"
+     ]
+    ]
+   ],
    "integrity": "Report must refer to the same revision. Append-only: an appeal outcome is a new action linked to the appeal case and to the superseded action, also when it confirms the original. Original and outcome concern the same revision. An overturned restriction needs an explicit revoke or replacement user_restriction_event.",
    "origin": "v1.0 (changed)",
    "changes": [
@@ -11804,9 +11938,10 @@
     "Added automated_flag_id",
     "Added appeal_case_id",
     "Added supersedes_action_id",
-    "Added row checks: actor, appeal, not_self"
+    "Added row checks: actor, appeal, not_self",
+    "Added index: revision"
    ],
-   "why": "Removes mutable appeal_status; supports automated actions and traceable appeal outcomes (addendum \u00a75, correction 2).",
+   "why": "Removes mutable appeal_status; supports automated actions and traceable appeal outcomes (addendum \u00a75, correction 2); an index for the decisions on a revision (backend slice D1).",
    "domain": "Moderation",
    "physical": "BNS_MODERATION_ACTION",
    "pk": "moderation_action_id",
@@ -11828,7 +11963,15 @@
     }
    ],
    "partial_unique_indexes": [],
-   "plain_indexes": []
+   "plain_indexes": [
+    {
+     "name": "ix_bns_moderation_action_revision",
+     "cols": [
+      "post_revision_id",
+      "created_at"
+     ]
+    }
+   ]
   },
   {
    "name": "user_restriction_event",
@@ -12016,7 +12159,11 @@
      "json": false
     }
    ],
-   "uniques": [],
+   "uniques": [
+    [
+     "revokes_event_id"
+    ]
+   ],
    "checks": [
     [
      "revoke",
@@ -12032,19 +12179,35 @@
     ]
    ],
    "partial_uniques": [],
-   "indexes": [],
-   "integrity": "Restriction scope distinguishes posting, commenting and account access; trading suspension is separate.",
+   "indexes": [
+    [
+     "subject",
+     [
+      "subject_user_id",
+      "restriction_scope",
+      "starts_at"
+     ]
+    ]
+   ],
+   "integrity": "Restriction scope distinguishes posting, commenting and account access; trading suspension is separate. A GRANT is revoked at most once.",
    "origin": "v1.1 (new)",
    "changes": [
     "New table"
    ],
-   "why": "Time-bound restrictions (addendum \u00a75).",
+   "why": "Time-bound restrictions (addendum \u00a75); one revoke per grant and an index for the restrictions of a user (backend slice D1).",
    "domain": "Moderation",
    "physical": "BNS_USER_RESTRICTION_EVENT",
    "pk": "restriction_event_id",
    "composite_fks": [],
    "pk_name": "pk_bns_user_restriction_event",
-   "unique_constraints": [],
+   "unique_constraints": [
+    {
+     "name": "uq_bns_user_restriction_event_revokes_event_id",
+     "cols": [
+      "revokes_event_id"
+     ]
+    }
+   ],
    "table_checks": [
     {
      "name": "ck_bns_user_restriction_event_revoke",
@@ -12060,7 +12223,16 @@
     }
    ],
    "partial_unique_indexes": [],
-   "plain_indexes": []
+   "plain_indexes": [
+    {
+     "name": "ix_bns_user_restriction_event_subject",
+     "cols": [
+      "subject_user_id",
+      "restriction_scope",
+      "starts_at"
+     ]
+    }
+   ]
   },
   {
    "name": "research_document",
@@ -19079,9 +19251,10 @@
    "kind": "CHANGED",
    "changes": [
     "Changed status (allowed values)",
-    "Added row checks: published"
+    "Added row checks: published",
+    "Added index: feed, replies, author"
    ],
-   "why": "Held-for-review state for automated screening (addendum \u00a75)."
+   "why": "Held-for-review state for automated screening (addendum \u00a75); indexes for the feed, the replies of a post and the posts of a profile (backend slice D1)."
   },
   {
    "table": "post_revision",
@@ -19097,20 +19270,31 @@
    "why": "Structured posts and sponsored-content disclosure (addendum \u00a75)."
   },
   {
+   "table": "post_reaction",
+   "kind": "CHANGED",
+   "changes": [
+    "Added index: post"
+   ],
+   "why": "An index for reaction counts per post (backend slice D1)."
+  },
+  {
    "table": "profile_relation",
    "kind": "CHANGED",
    "changes": [
-    "Added row checks: not_self"
+    "Added row checks: not_self",
+    "Added index: target"
    ],
-   "why": ""
+   "why": "No self-follow or self-block; an index for follower counts (backend slice D1)."
   },
   {
    "table": "content_report",
    "kind": "CHANGED",
    "changes": [
-    "Changed reason_code (allowed values)"
+    "Changed reason_code (allowed values)",
+    "Added unique key: reporter_user_id, post_revision_id",
+    "Added index: queue"
    ],
-   "why": "Spam, guaranteed-profit, manipulation and insider-information reasons (addendum \u00a75)."
+   "why": "Spam, guaranteed-profit, manipulation and insider-information reasons (addendum \u00a75); one report per customer and revision and an index for the moderation queue (backend slice D1)."
   },
   {
    "table": "moderation_action",
@@ -19124,9 +19308,10 @@
     "Added automated_flag_id",
     "Added appeal_case_id",
     "Added supersedes_action_id",
-    "Added row checks: actor, appeal, not_self"
+    "Added row checks: actor, appeal, not_self",
+    "Added index: revision"
    ],
-   "why": "Removes mutable appeal_status; supports automated actions and traceable appeal outcomes (addendum \u00a75, correction 2)."
+   "why": "Removes mutable appeal_status; supports automated actions and traceable appeal outcomes (addendum \u00a75, correction 2); an index for the decisions on a revision (backend slice D1)."
   },
   {
    "table": "research_document",
@@ -19468,7 +19653,7 @@
    "changes": [
     "New table"
    ],
-   "why": "Automated screening (addendum \u00a75)."
+   "why": "Automated screening (addendum \u00a75); an index for the flags of a revision (backend slice D1)."
   },
   {
    "table": "user_restriction_event",
@@ -19476,7 +19661,7 @@
    "changes": [
     "New table"
    ],
-   "why": "Time-bound restrictions (addendum \u00a75)."
+   "why": "Time-bound restrictions (addendum \u00a75); one revoke per grant and an index for the restrictions of a user (backend slice D1)."
   },
   {
    "table": "research_author",
@@ -19662,8 +19847,8 @@
   "tables": 116,
   "fks": 211,
   "new": 49,
-  "changed": 39,
-  "unchanged": 28,
+  "changed": 40,
+  "unchanged": 27,
   "stages": {
    "MVP": 105,
    "PILOT": 5,

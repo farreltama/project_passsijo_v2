@@ -1847,6 +1847,7 @@ CREATE TABLE bns_content_report (
   status VARCHAR2(24) NOT NULL,
   created_at TIMESTAMP DEFAULT SYS_EXTRACT_UTC(SYSTIMESTAMP) NOT NULL,
   CONSTRAINT pk_bns_content_report PRIMARY KEY (report_id),
+  CONSTRAINT uq_bns_content_report_reporter_user_id_post_revision_id UNIQUE (reporter_user_id, post_revision_id),
   CONSTRAINT fk_bns_content_report_reporter_user FOREIGN KEY (reporter_user_id) REFERENCES bns_app_users (user_id),
   CONSTRAINT fk_bns_content_report_post_revision FOREIGN KEY (post_revision_id) REFERENCES bns_post_revision (post_revision_id),
   CONSTRAINT ck_bns_content_report_reason_code CHECK (reason_code IN ('MISLEADING', 'SPAM', 'GUARANTEED_PROFIT', 'MANIPULATION', 'SUSPECTED_INSIDER_INFORMATION', 'ABUSE', 'IMPERSONATION', 'OTHER')),
@@ -3201,6 +3202,7 @@ CREATE TABLE bns_user_restriction_event (
   policy_version VARCHAR2(30),
   created_at TIMESTAMP DEFAULT SYS_EXTRACT_UTC(SYSTIMESTAMP) NOT NULL,
   CONSTRAINT pk_bns_user_restriction_event PRIMARY KEY (restriction_event_id),
+  CONSTRAINT uq_bns_user_restriction_event_revokes_event_id UNIQUE (revokes_event_id),
   CONSTRAINT fk_bns_user_restriction_event_subject_user FOREIGN KEY (subject_user_id) REFERENCES bns_app_users (user_id),
   CONSTRAINT fk_bns_user_restriction_event_actor_user FOREIGN KEY (actor_user_id) REFERENCES bns_app_users (user_id),
   CONSTRAINT fk_bns_user_restriction_event_source_action FOREIGN KEY (source_action_id) REFERENCES bns_moderation_action (moderation_action_id),
@@ -3322,3 +3324,12 @@ CREATE UNIQUE INDEX ux_bns_generated_document_statement ON bns_generated_documen
 
 -- 5. Index biasa untuk pencarian yang sering dipakai (misalnya harga terbaru satu saham)
 CREATE INDEX ix_bns_market_quote_newest ON bns_market_quote (instrument_id, dataset_id, observed_at);
+CREATE INDEX ix_bns_community_post_feed ON bns_community_post (status, published_at);
+CREATE INDEX ix_bns_community_post_replies ON bns_community_post (parent_post_id, published_at);
+CREATE INDEX ix_bns_community_post_author ON bns_community_post (author_profile_id, created_at);
+CREATE INDEX ix_bns_post_reaction_post ON bns_post_reaction (post_id, reaction_type);
+CREATE INDEX ix_bns_profile_relation_target ON bns_profile_relation (target_profile_id, relation_type);
+CREATE INDEX ix_bns_content_report_queue ON bns_content_report (status, post_revision_id);
+CREATE INDEX ix_bns_automated_content_flag_revision ON bns_automated_content_flag (post_revision_id);
+CREATE INDEX ix_bns_moderation_action_revision ON bns_moderation_action (post_revision_id, created_at);
+CREATE INDEX ix_bns_user_restriction_event_subject ON bns_user_restriction_event (subject_user_id, restriction_scope, starts_at);

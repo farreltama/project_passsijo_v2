@@ -623,13 +623,17 @@ NT = [(1, 'ORDER_FILLED', 'ORDER', 'REQUIRED_SERVICE', None), (2, 'ORDER_EXPIRED
       (3, 'DEVICE_VERIFICATION_REQUIRED', 'SECURITY', 'REQUIRED_SERVICE', None), (4, 'SUPPORT_REPLY', 'SUPPORT', 'REQUIRED_SERVICE', None),
       (5, 'SETTLEMENT_COMPLETED', 'CASH', 'REQUIRED_SERVICE', None), (6, 'RESEARCH_PUBLISHED', 'RESEARCH', 'OPTIONAL', None),
       (7, 'PROMO_WEBINAR', 'MARKETING', 'OPTIONAL', 'MARKETING_COMMUNICATIONS'), (8, 'ACCOUNT_APPROVED', 'ACCOUNT', 'REQUIRED_SERVICE', None),
-      (9, 'DOCUMENT_READY', 'ACCOUNT', 'REQUIRED_SERVICE', None)]
+      (9, 'DOCUMENT_READY', 'ACCOUNT', 'REQUIRED_SERVICE', None),
+      (10, 'COMMUNITY_REPLY', 'COMMUNITY', 'OPTIONAL', None), (11, 'CONTENT_MODERATED', 'COMMUNITY', 'REQUIRED_SERVICE', None)]
 # Channels per type. SIM-NOTIF-2 (backend slice C2): e-mail for account notices, support replies and ready documents;
 # order and cash notices stay in-app and push only. A type that changed in SIM-NOTIF-2 carries that version.
 NT_CHANNELS = {'PROMO_WEBINAR': ('["IN_APP", "EMAIL"]', 'SIM-NOTIF-1'),
                'ACCOUNT_APPROVED': ('["IN_APP", "PUSH", "EMAIL"]', 'SIM-NOTIF-2'),
                'SUPPORT_REPLY': ('["IN_APP", "PUSH", "EMAIL"]', 'SIM-NOTIF-2'),
-               'DOCUMENT_READY': ('["IN_APP", "EMAIL"]', 'SIM-NOTIF-2')}
+               'DOCUMENT_READY': ('["IN_APP", "EMAIL"]', 'SIM-NOTIF-2'),
+               # SIM-NOTIF-3 (backend slice D1): a reply to your post, and a moderation decision on your post.
+               'COMMUNITY_REPLY': ('["IN_APP", "PUSH"]', 'SIM-NOTIF-3'),
+               'CONTENT_MODERATED': ('["IN_APP", "EMAIL"]', 'SIM-NOTIF-3')}
 S('notification_type', 'notification_type_id code category delivery_requirement required_consent_purpose allowed_channels policy_version',
   [(i, c, cat, dr, rc, *NT_CHANNELS.get(c, ('["IN_APP", "PUSH"]', 'SIM-NOTIF-1'))) for i, c, cat, dr, rc in NT])
 S('notification_preference', 'notification_preference_id user_id category channel enabled', [

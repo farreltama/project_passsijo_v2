@@ -131,7 +131,7 @@ fk_bns_moderation_action_supersedes_action,BNS_MODERATION_ACTION,supersedes_acti
 fk_bns_user_restriction_event_subject_user,BNS_USER_RESTRICTION_EVENT,subject_user_id,BNS_APP_USERS,user_id,YES,1 to 0..N,Moderation,Identity & access,NO
 fk_bns_user_restriction_event_actor_user,BNS_USER_RESTRICTION_EVENT,actor_user_id,BNS_APP_USERS,user_id,NO,1 to 0..N,Moderation,Identity & access,NO
 fk_bns_user_restriction_event_source_action,BNS_USER_RESTRICTION_EVENT,source_action_id,BNS_MODERATION_ACTION,moderation_action_id,NO,1 to 0..N,Moderation,Moderation,NO
-fk_bns_user_restriction_event_revokes_event,BNS_USER_RESTRICTION_EVENT,revokes_event_id,BNS_USER_RESTRICTION_EVENT,restriction_event_id,NO,1 to 0..N,Moderation,Moderation,YES
+fk_bns_user_restriction_event_revokes_event,BNS_USER_RESTRICTION_EVENT,revokes_event_id,BNS_USER_RESTRICTION_EVENT,restriction_event_id,NO,1 to 0..1,Moderation,Moderation,YES
 fk_bns_document_version_document,BNS_DOCUMENT_VERSION,document_id,BNS_RESEARCH_DOCUMENT,document_id,YES,1 to 0..N,Research,Research,NO
 fk_bns_document_version_approved_by_user,BNS_DOCUMENT_VERSION,approved_by_user_id,BNS_APP_USERS,user_id,NO,1 to 0..N,Research,Identity & access,NO
 fk_bns_document_chunk_document_version,BNS_DOCUMENT_CHUNK,document_version_id,BNS_DOCUMENT_VERSION,document_version_id,YES,1 to 0..N,Research,Research,NO

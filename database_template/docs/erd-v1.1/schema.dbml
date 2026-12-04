@@ -865,6 +865,11 @@ Table bns_community_post [headercolor: #0B6E79] {
   published_at "TIMESTAMP" [note: 'First publication.']
   current_revision_no "NUMBER(10)" [note: 'Latest approved/displayed revision; null only while creating a draft.']
   created_at "TIMESTAMP" [not null, default: `SYS_EXTRACT_UTC(SYSTIMESTAMP)`, note: 'UTC creation timestamp.']
+  indexes {
+    (status, published_at) [name: 'ix_bns_community_post_feed']
+    (parent_post_id, published_at) [name: 'ix_bns_community_post_replies']
+    (author_profile_id, created_at) [name: 'ix_bns_community_post_author']
+  }
   Note: 'Community | MVP | v1.0 (changed) | Common content record for posts and replies; one table enforces moderation targets.'
 }
 Table bns_post_revision [headercolor: #0B6E79] {
@@ -915,8 +920,9 @@ Table bns_post_reaction [headercolor: #0B6E79] {
   created_at "TIMESTAMP" [not null, default: `SYS_EXTRACT_UTC(SYSTIMESTAMP)`, note: 'UTC creation timestamp.']
   indexes {
     (profile_id, post_id) [unique, name: 'uq_bns_post_reaction_profile_id_post_id']
+    (post_id, reaction_type) [name: 'ix_bns_post_reaction_post']
   }
-  Note: 'Community | MVP | v1.0 | One reaction per profile and post in v1.'
+  Note: 'Community | MVP | v1.0 (changed) | One reaction per profile and post in v1.'
 }
 Table bns_post_bookmark [headercolor: #0B6E79] {
   post_bookmark_id "NUMBER" [pk, increment, not null, note: 'Primary key (identity, starts at 1001; seed rows use explicit ids below 1000).']
@@ -936,6 +942,7 @@ Table bns_profile_relation [headercolor: #0B6E79] {
   created_at "TIMESTAMP" [not null, default: `SYS_EXTRACT_UTC(SYSTIMESTAMP)`, note: 'UTC creation timestamp.']
   indexes {
     (actor_profile_id, target_profile_id, relation_type) [unique, name: 'uq_bns_profile_relation_actor_profile_id_target_profile_id_relation_type']
+    (target_profile_id, relation_type) [name: 'ix_bns_profile_relation_target']
   }
   Note: 'Community | MVP | v1.0 (changed) | Follow/block relationship with explicit actor and target.'
 }
@@ -987,6 +994,10 @@ Table bns_content_report [headercolor: #0B6E79] {
   detail "VARCHAR2(4000)" [note: 'Private report evidence.']
   status "VARCHAR2(24)" [not null, note: 'OPEN / REVIEWING / RESOLVED / DISMISSED. CHECK (status IN (\'OPEN\', \'REVIEWING\', \'RESOLVED\', \'DISMISSED\'))']
   created_at "TIMESTAMP" [not null, default: `SYS_EXTRACT_UTC(SYSTIMESTAMP)`, note: 'UTC creation timestamp.']
+  indexes {
+    (reporter_user_id, post_revision_id) [unique, name: 'uq_bns_content_report_reporter_user_id_post_revision_id']
+    (status, post_revision_id) [name: 'ix_bns_content_report_queue']
+  }
   Note: 'Moderation | MVP | v1.0 (changed) | Customer report on a post or reply.'
 }
 Table bns_automated_content_flag [headercolor: #0B6E79] {
@@ -999,6 +1010,9 @@ Table bns_automated_content_flag [headercolor: #0B6E79] {
   evidence_redacted "VARCHAR2(4000)" [not null, note: 'Redacted evidence (validated JSON).']
   detected_at "TIMESTAMP" [not null, note: 'Detection time.']
   created_at "TIMESTAMP" [not null, default: `SYS_EXTRACT_UTC(SYSTIMESTAMP)`, note: 'UTC creation timestamp.']
+  indexes {
+    (post_revision_id) [name: 'ix_bns_automated_content_flag_revision']
+  }
   Note: 'Moderation | MVP | v1.1 (new) | Append-only automated screening evidence for a post revision.'
 }
 Table bns_moderation_action [headercolor: #0B6E79] {
@@ -1014,6 +1028,9 @@ Table bns_moderation_action [headercolor: #0B6E79] {
   appeal_case_id "NUMBER" [note: 'Appeal proceeding that produced this outcome.']
   supersedes_action_id "NUMBER" [note: 'Earlier decision reviewed or replaced.']
   created_at "TIMESTAMP" [not null, default: `SYS_EXTRACT_UTC(SYSTIMESTAMP)`, note: 'UTC creation timestamp.']
+  indexes {
+    (post_revision_id, created_at) [name: 'ix_bns_moderation_action_revision']
+  }
   Note: 'Moderation | MVP | v1.0 (changed) | Recorded decision and enforcement on reported or proactively found content.'
 }
 Table bns_user_restriction_event [headercolor: #0B6E79] {
@@ -1030,6 +1047,10 @@ Table bns_user_restriction_event [headercolor: #0B6E79] {
   revokes_event_id "NUMBER" [note: 'GRANT being revoked.']
   policy_version "VARCHAR2(30)" [note: 'Policy for SYSTEM actions.']
   created_at "TIMESTAMP" [not null, default: `SYS_EXTRACT_UTC(SYSTIMESTAMP)`, note: 'UTC creation timestamp.']
+  indexes {
+    (revokes_event_id) [unique, name: 'uq_bns_user_restriction_event_revokes_event_id']
+    (subject_user_id, restriction_scope, starts_at) [name: 'ix_bns_user_restriction_event_subject']
+  }
   Note: 'Moderation | MVP | v1.1 (new) | Append-only grant or revoke of a time-bound user restriction.'
 }
 Table bns_research_document [headercolor: #0B6E79] {

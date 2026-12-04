@@ -1481,7 +1481,7 @@ Domain: Community · Tahap: MVP · Status v1.1: v1.0 (changed)
 | `current_revision_no` | `NUMBER(10)` | TIDAK |  |  | 1 |
 | `created_at` | `TIMESTAMP` | YA |  | SYS_EXTRACT_UTC(SYSTIMESTAMP) | 2026-03-02 09:00:00 (otomatis) |
 
-Aturan tingkat tabel: `CK ck_bns_community_post_published: status NOT IN ('PUBLISHED', 'HIDDEN') OR current_revision_no IS NOT NULL`; `FK komposit (post_id, current_revision_no) -> BNS_POST_REVISION (post_id, revision_no)`
+Aturan tingkat tabel: `CK ck_bns_community_post_published: status NOT IN ('PUBLISHED', 'HIDDEN') OR current_revision_no IS NOT NULL`; `INDEX ix_bns_community_post_feed (status, published_at)`; `INDEX ix_bns_community_post_replies (parent_post_id, published_at)`; `INDEX ix_bns_community_post_author (author_profile_id, created_at)`; `FK komposit (post_id, current_revision_no) -> BNS_POST_REVISION (post_id, revision_no)`
 
 Relasi dari tabel ini: `BNS_COMMUNITY_POST 1:N BNS_COMMUNITY_POST` lewat kolom `parent_post_id`; `BNS_COMMUNITY_POST 1:N BNS_POST_REVISION` lewat kolom `post_id`; `BNS_COMMUNITY_POST 1:N BNS_POST_INSTRUMENT` lewat kolom `post_id`; `BNS_COMMUNITY_POST 1:N BNS_POST_REACTION` lewat kolom `post_id`; `BNS_COMMUNITY_POST 1:N BNS_POST_BOOKMARK` lewat kolom `post_id`; `BNS_COMMUNITY_POST 1:N BNS_POST_TOPIC` lewat kolom `post_id`
 
@@ -1559,7 +1559,7 @@ Aturan integritas: Serve only authorized, scanned content; file size/type limits
 
 Fungsi tabel (satu kalimat): `One reaction per profile and post in v1.`
 
-Domain: Community · Tahap: MVP · Status v1.1: v1.0
+Domain: Community · Tahap: MVP · Status v1.1: v1.0 (changed)
 
 | Kolom | Tipe Oracle | Wajib diisi? | Constraint | Default | Contoh nilai |
 | --- | --- | --- | --- | --- | --- |
@@ -1569,7 +1569,7 @@ Domain: Community · Tahap: MVP · Status v1.1: v1.0
 | `reaction_type` | `VARCHAR2(16)` | YA | CK: reaction_type IN ('LIKE', 'USEFUL') |  | 'USEFUL' |
 | `created_at` | `TIMESTAMP` | YA |  | SYS_EXTRACT_UTC(SYSTIMESTAMP) | 2026-03-02 09:00:00 (otomatis) |
 
-Aturan tingkat tabel: `UQ (profile_id, post_id)`
+Aturan tingkat tabel: `UQ (profile_id, post_id)`; `INDEX ix_bns_post_reaction_post (post_id, reaction_type)`
 
 Relasi dari tabel ini: tidak menjadi parent; child dari `BNS_PUBLIC_PROFILE` lewat `profile_id`, `BNS_COMMUNITY_POST` lewat `post_id`
 
@@ -1608,7 +1608,7 @@ Domain: Community · Tahap: MVP · Status v1.1: v1.0 (changed)
 | `relation_type` | `VARCHAR2(8)` | YA | CK: relation_type IN ('FOLLOW', 'BLOCK') |  | 'FOLLOW' |
 | `created_at` | `TIMESTAMP` | YA |  | SYS_EXTRACT_UTC(SYSTIMESTAMP) | 2026-03-02 09:00:00 (otomatis) |
 
-Aturan tingkat tabel: `UQ (actor_profile_id, target_profile_id, relation_type)`; `CK ck_bns_profile_relation_not_self: actor_profile_id <> target_profile_id`
+Aturan tingkat tabel: `UQ (actor_profile_id, target_profile_id, relation_type)`; `CK ck_bns_profile_relation_not_self: actor_profile_id <> target_profile_id`; `INDEX ix_bns_profile_relation_target (target_profile_id, relation_type)`
 
 Relasi dari tabel ini: tidak menjadi parent; child dari `BNS_PUBLIC_PROFILE` lewat `actor_profile_id`, `BNS_PUBLIC_PROFILE` lewat `target_profile_id`
 
@@ -1709,9 +1709,11 @@ Domain: Moderation · Tahap: MVP · Status v1.1: v1.0 (changed)
 | `status` | `VARCHAR2(24)` | YA | CK: status IN ('OPEN', 'REVIEWING', 'RESOLVED', 'DISMISSED') |  | 'RESOLVED' |
 | `created_at` | `TIMESTAMP` | YA |  | SYS_EXTRACT_UTC(SYSTIMESTAMP) | 2026-03-02 09:00:00 (otomatis) |
 
+Aturan tingkat tabel: `UQ (reporter_user_id, post_revision_id)`; `INDEX ix_bns_content_report_queue (status, post_revision_id)`
+
 Relasi dari tabel ini: `BNS_CONTENT_REPORT 1:N BNS_MODERATION_ACTION` lewat kolom `report_id`
 
-Aturan integritas: Restrict reporter identity to authorized staff. Profile-level impersonation reports use support cases in v1. Customer reports only; automated screening is recorded in automated_content_flag.
+Aturan integritas: Restrict reporter identity to authorized staff. Profile-level impersonation reports use support cases in v1. Customer reports only; automated screening is recorded in automated_content_flag. One report per customer and revision.
 
 ## Tabel: `BNS_AUTOMATED_CONTENT_FLAG`
 
@@ -1730,6 +1732,8 @@ Domain: Moderation · Tahap: MVP · Status v1.1: v1.1 (new)
 | `evidence_redacted` | `VARCHAR2(4000)` | YA | CK: IS JSON |  | '{"phrase": "pasti naik"}' |
 | `detected_at` | `TIMESTAMP` | YA |  |  | TIMESTAMP '2026-03-03 03:00:02' |
 | `created_at` | `TIMESTAMP` | YA |  | SYS_EXTRACT_UTC(SYSTIMESTAMP) | 2026-03-02 09:00:00 (otomatis) |
+
+Aturan tingkat tabel: `INDEX ix_bns_automated_content_flag_revision (post_revision_id)`
 
 Relasi dari tabel ini: `BNS_AUTOMATED_CONTENT_FLAG 1:N BNS_MODERATION_ACTION` lewat kolom `automated_flag_id`
 
@@ -1756,7 +1760,7 @@ Domain: Moderation · Tahap: MVP · Status v1.1: v1.0 (changed)
 | `supersedes_action_id` | `NUMBER` | TIDAK | FK -> BNS_MODERATION_ACTION.moderation_action_id |  | 2 |
 | `created_at` | `TIMESTAMP` | YA |  | SYS_EXTRACT_UTC(SYSTIMESTAMP) | 2026-03-02 09:00:00 (otomatis) |
 
-Aturan tingkat tabel: `CK ck_bns_moderation_action_actor: (actor_type = 'HUMAN' AND moderator_user_id IS NOT NULL) OR (actor_type = 'SYSTEM' AND moderator_user_id IS NULL AND policy_version IS NOT NULL AND automated_flag_id IS NOT NULL)`; `CK ck_bns_moderation_action_appeal: (appeal_case_id IS NULL AND supersedes_action_id IS NULL) OR (appeal_case_id IS NOT NULL AND supersedes_action_id IS NOT NULL)`; `CK ck_bns_moderation_action_not_self: supersedes_action_id IS NULL OR supersedes_action_id <> moderation_action_id`
+Aturan tingkat tabel: `CK ck_bns_moderation_action_actor: (actor_type = 'HUMAN' AND moderator_user_id IS NOT NULL) OR (actor_type = 'SYSTEM' AND moderator_user_id IS NULL AND policy_version IS NOT NULL AND automated_flag_id IS NOT NULL)`; `CK ck_bns_moderation_action_appeal: (appeal_case_id IS NULL AND supersedes_action_id IS NULL) OR (appeal_case_id IS NOT NULL AND supersedes_action_id IS NOT NULL)`; `CK ck_bns_moderation_action_not_self: supersedes_action_id IS NULL OR supersedes_action_id <> moderation_action_id`; `INDEX ix_bns_moderation_action_revision (post_revision_id, created_at)`
 
 Relasi dari tabel ini: `BNS_MODERATION_ACTION 1:N BNS_MODERATION_ACTION` lewat kolom `supersedes_action_id`; `BNS_MODERATION_ACTION 1:N BNS_USER_RESTRICTION_EVENT` lewat kolom `source_action_id`; `BNS_MODERATION_ACTION 1:N BNS_SUPPORT_CASE` lewat kolom `moderation_action_id`
 
@@ -1784,11 +1788,11 @@ Domain: Moderation · Tahap: MVP · Status v1.1: v1.1 (new)
 | `policy_version` | `VARCHAR2(30)` | TIDAK |  |  | 'SIM-MOD-1.0' |
 | `created_at` | `TIMESTAMP` | YA |  | SYS_EXTRACT_UTC(SYSTIMESTAMP) | 2026-03-02 09:00:00 (otomatis) |
 
-Aturan tingkat tabel: `CK ck_bns_user_restriction_event_revoke: (action = 'REVOKE' AND revokes_event_id IS NOT NULL) OR (action = 'GRANT' AND revokes_event_id IS NULL)`; `CK ck_bns_user_restriction_event_actor: (actor_type = 'HUMAN' AND actor_user_id IS NOT NULL) OR (actor_type = 'SYSTEM' AND policy_version IS NOT NULL)`; `CK ck_bns_user_restriction_event_time: ends_at IS NULL OR ends_at > starts_at`
+Aturan tingkat tabel: `UQ (revokes_event_id)`; `CK ck_bns_user_restriction_event_revoke: (action = 'REVOKE' AND revokes_event_id IS NOT NULL) OR (action = 'GRANT' AND revokes_event_id IS NULL)`; `CK ck_bns_user_restriction_event_actor: (actor_type = 'HUMAN' AND actor_user_id IS NOT NULL) OR (actor_type = 'SYSTEM' AND policy_version IS NOT NULL)`; `CK ck_bns_user_restriction_event_time: ends_at IS NULL OR ends_at > starts_at`; `INDEX ix_bns_user_restriction_event_subject (subject_user_id, restriction_scope, starts_at)`
 
-Relasi dari tabel ini: `BNS_USER_RESTRICTION_EVENT 1:N BNS_USER_RESTRICTION_EVENT` lewat kolom `revokes_event_id`
+Relasi dari tabel ini: `BNS_USER_RESTRICTION_EVENT 1:0..1 BNS_USER_RESTRICTION_EVENT` lewat kolom `revokes_event_id`
 
-Aturan integritas: Restriction scope distinguishes posting, commenting and account access; trading suspension is separate.
+Aturan integritas: Restriction scope distinguishes posting, commenting and account access; trading suspension is separate. A GRANT is revoked at most once.
 
 <!-- Domain: Research -->
 

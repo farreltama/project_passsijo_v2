@@ -85,14 +85,14 @@ Integrasi disimulasikan di database group dengan data `SIM`, tanpa API atau data
 2. Buka `db/00-run-all.sql` di VS Code, pasang koneksi `PASSSIJO_DEV @ FREEPDB1` (skema yang dipakai backend), tekan **F5**.
    - Belum punya container atau user `PASSSIJO_DEV`, atau ingin lewat command line tanpa VS Code? Ikuti langkah 2–4 di [`README.md`](../README.md) di folder utama (sudah diuji dari nol).
    - Lewat SQL\*Plus, selalu pakai `NLS_LANG=AMERICAN_AMERICA.AL32UTF8`. Tanpa itu skrip tetap jalan tanpa error, tetapi teks seperti `—` tersimpan rusak (`���`).
-3. Hasil akhir: 116 tabel BNS_ dengan total **57.849 baris**. Angka ini sudah dicocokkan di Oracle (3 Desember 2026, lihat [Bukti cek](#bukti-cek)). Ringkasan:
+3. Hasil akhir: 116 tabel BNS_ dengan total **57.851 baris**. Angka ini sudah dicocokkan di Oracle (4 Desember 2026, lihat [Bukti cek](#bukti-cek)). Ringkasan:
    - `BNS_TRADE_ORDER`: 50.009 baris (9 SIM + 50.000 UJI).
    - `BNS_APP_USERS`: 509; `BNS_INVESTMENT_ACCOUNT`: 503; `BNS_PAPER_RUN`: 504.
    - `BNS_TRADING_SESSION`: 1.095 (kalender 2025–2027).
    - `BNS_SESSION_PHASE`: 4.656 (6 fase untuk setiap 776 hari bursa).
    - Setiap tabel lain: 3–28 baris.
 4. Test aturan data: `db/03-test-invalid.sql`, **F5**. Semua 15 perintah harus ditolak (13 oleh constraint, 2 oleh trigger jurnal `ORA-20101` dan `ORA-20103`).
-5. Test transaksi: `db/06-transaksi.sql`, **F5**. Skenario A di-COMMIT, skenario B ditolak `ORA-02290` lalu di-ROLLBACK. Skenario A menambah 3 baris (order, event, reservasi), jadi total menjadi 57.852 baris. Skrip ini juga bisa dijalankan dengan SQL\*Plus.
+5. Test transaksi: `db/06-transaksi.sql`, **F5**. Skenario A di-COMMIT, skenario B ditolak `ORA-02290` lalu di-ROLLBACK. Skenario A menambah 3 baris (order, event, reservasi), jadi total menjadi 57.854 baris. Skrip ini juga bisa dijalankan dengan SQL\*Plus.
 
 ### Data referensi dan data demo (panduan developer D17)
 
@@ -105,8 +105,8 @@ Data contoh sekarang dibagi menjadi dua file:
 
 - Daftar tabel referensi ada di `tools/seed_v11.py` (`REFERENCE_TABLES`). Tabel lain otomatis masuk data demo.
 - Generator menolak membuat file bila ada baris referensi yang menunjuk tabel demo, jadi `02a-reference.sql` selalu bisa dimuat sendiri.
-- `00-run-all.sql` memuat kedua file, jadi hasilnya sama seperti dulu: 116 tabel, **57.849 baris** (57.848 sebelum tipe notifikasi `DOCUMENT_READY` di slice C2), pernyataan INSERT yang sama persis.
-- `00-run-reference.sql` hanya memuat data referensi (tanpa `02b` dan tanpa data uji `04`): **5.893 baris**, tanpa pengguna, akun atau order. Pengguna staf pertama dibuat dari backend dengan `npm run staff:create` (bukan dari file SQL). Dari backend: `npm run db:build -- --yes --reference`.
+- `00-run-all.sql` memuat kedua file, jadi hasilnya sama seperti dulu: 116 tabel, **57.851 baris** (57.848 sebelum tipe notifikasi `DOCUMENT_READY` di slice C2, 57.849 sebelum dua tipe notifikasi komunitas di slice D1), pernyataan INSERT yang sama persis.
+- `00-run-reference.sql` hanya memuat data referensi (tanpa `02b` dan tanpa data uji `04`): **5.895 baris**, tanpa pengguna, akun atau order. Pengguna staf pertama dibuat dari backend dengan `npm run staff:create` (bukan dari file SQL). Dari backend: `npm run db:build -- --yes --reference`.
 
 ### Upgrade tanpa menghapus data
 
@@ -221,7 +221,7 @@ Tabel atau kolom baru tetap perlu build ulang penuh (`00-run-all.sql`), yang men
 | `BNS_AI_CAPABILITY_EVENT` | 3 |
 | `BNS_AI_EVALUATION_RUN` | 3 |
 | `BNS_AI_EVALUATION_RESULT` | 4 |
-| `BNS_NOTIFICATION_TYPE` | 9 |
+| `BNS_NOTIFICATION_TYPE` | 11 |
 | `BNS_NOTIFICATION_PREFERENCE` | 4 |
 | `BNS_NOTIFICATION` | 5 |
 | `BNS_NOTIFICATION_DELIVERY` | 4 |
@@ -486,6 +486,35 @@ Perubahan data referensi di `tools/seed_v11.py` (tabel `bns_notification_type`),
 `DOCUMENT_READY` memberi tahu nasabah bahwa konfirmasi transaksi atau laporan bulanan (PDF simulasi) siap diunduh. E-mail hanya dikirim backend bila `EMAIL_ENABLED=true`, ke alamat yang sudah terverifikasi (`email_verified_at`), dan bila saklar `EMAIL` pengguna menyala. Setiap percobaan kirim dicatat di `bns_notification_delivery` (`QUEUED`, `SENT`, `FAILED`, `attempt_no`).
 
 Hasil di `PASSSIJO_TEST` dan `PASSSIJO_DEV` (dibangun ulang dengan `db:build`, lalu `seed:dev` dan `check:data`): tanpa error ORA/SP2, 116 tabel, **57.849 baris**, cek data lulus. Hanya data referensi: 5.893 baris.
+
+### Kunci dan index komunitas (slice D1, 4 Desember 2026)
+
+Slice D1 (komunitas dan moderasi) tidak menambah tabel. Generator sekarang juga bisa menambah **unique key** ke tabel yang sudah ada lewat `uniques=[[kolom...]]` di `changes_v11.py` (`build_schema.py` mencatatnya di daftar perubahan). Namanya `uq_bns_<tabel>_<kolom>`.
+
+| Objek | Isi | Gunanya |
+| --- | --- | --- |
+| `uq_bns_content_report_reporter_user_id_post_revision_id` | unique `(reporter_user_id, post_revision_id)` | Satu laporan per nasabah per revisi. Laporan kedua untuk revisi yang sama ditolak (API: `409 ALREADY_REPORTED`). |
+| `uq_bns_user_restriction_event_revokes_event_id` | unique `(revokes_event_id)` | Satu pembatasan hanya bisa dicabut satu kali, juga bila dua moderator mencabut bersamaan. |
+| `ix_bns_community_post_feed` | index `(status, published_at)` | Feed: postingan `PUBLISHED` terbaru. |
+| `ix_bns_community_post_replies` | index `(parent_post_id, published_at)` | Balasan sebuah postingan. |
+| `ix_bns_community_post_author` | index `(author_profile_id, created_at)` | Postingan sebuah profil, dan batas 10 postingan per jam. |
+| `ix_bns_profile_relation_target` | index `(target_profile_id, relation_type)` | Jumlah pengikut dan cek blokir dari sisi target. |
+| `ix_bns_post_reaction_post` | index `(post_id, reaction_type)` | Jumlah reaksi per postingan. |
+| `ix_bns_content_report_queue` | index `(status, post_revision_id)` | Antrean moderasi: laporan `OPEN` per revisi. |
+| `ix_bns_moderation_action_revision` | index `(post_revision_id, created_at)` | Riwayat keputusan sebuah revisi. |
+| `ix_bns_automated_content_flag_revision` | index `(post_revision_id)` | Tanda otomatis sebuah revisi. |
+| `ix_bns_user_restriction_event_subject` | index `(subject_user_id, restriction_scope, starts_at)` | Pembatasan aktif seorang nasabah, dicek setiap kali menulis. |
+
+Perubahan data referensi di `tools/seed_v11.py` (tabel `bns_notification_type`), versi aturan `SIM-NOTIF-3`:
+
+| Tipe | Kategori | Kanal yang diizinkan |
+| --- | --- | --- |
+| `COMMUNITY_REPLY` (baru, id 10) | `COMMUNITY`, opsional (`OPTIONAL`) | `IN_APP`, `PUSH` |
+| `CONTENT_MODERATED` (baru, id 11) | `COMMUNITY`, wajib (`REQUIRED_SERVICE`) | `IN_APP`, `EMAIL` |
+
+`COMMUNITY_REPLY` memberi tahu penulis bahwa ada balasan (tanpa isi balasan). `CONTENT_MODERATED` memberi tahu penulis keputusan moderasi atas postingannya (sedang ditinjau, disembunyikan, dihapus, tampil lagi, peringatan, pembatasan).
+
+Hasil di `PASSSIJO_TEST` (dibangun ulang dengan `db:build:test`, lalu `seed:test`): tanpa error ORA/SP2, 116 tabel, **57.851 baris**, 211 FK, **98 unique** (sebelumnya 96), **231 index** (sebelumnya 220: 9 index baru dan 2 index untuk unique key), semua index dan objek VALID, kedua unique key ENABLED dan VALIDATED, 11 tipe notifikasi. Uji yang di-ROLLBACK: laporan kedua dari nasabah yang sama untuk revisi yang sama, dan pencabutan kedua untuk pembatasan yang sama, keduanya ditolak `ORA-00001`. Generator: 116 tabel, 211 FK, 0 error.
 
 Skor cek resmi di bawah masih harus diisi setelah menjalankan cek resmi di Oracle:
 
