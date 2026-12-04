@@ -35,6 +35,8 @@ import { createConsentRouter } from './modules/consent/consent.routes.js';
 import { createNotificationRouter } from './modules/notification/notification.routes.js';
 import { createDocumentsRouter } from './modules/documents/documents.routes.js';
 import { createSupportRouter } from './modules/support/support.routes.js';
+import { createCommunityRouter } from './modules/community/community.routes.js';
+import { createModerationRouter } from './modules/moderation/moderation.routes.js';
 import { createMarketController } from './modules/market/market.controller.js';
 import { createMarketRouter } from './modules/market/market.routes.js';
 import { createWatchlistsRouter } from './modules/market/watchlists.routes.js';
@@ -104,6 +106,8 @@ export function createApp({ config, logger, db, readiness, services }) {
     }),
   );
   api.use(createSupportRouter({ supportService: services.support, authService: services.auth, authenticate, config }));
+  api.use(createCommunityRouter({ communityService: services.community, moderationService: services.moderation, authenticate }));
+  api.use(createModerationRouter({ moderationService: services.moderation, authService: services.auth, authenticate, config }));
   api.use(createOpsStatusRouter({ opsStatusService: services.opsStatus, authService: services.auth, authenticate, config }));
   app.use('/api/v1', api);
 

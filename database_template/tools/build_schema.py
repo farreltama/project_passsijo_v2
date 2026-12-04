@@ -109,6 +109,8 @@ def build():
                     if ','.join(u) == key: u[:] = neworder; ch.append(f"Unique key reordered to ({', '.join(neworder)})")
             if P.get('checks'):
                 T['checks'] += P['checks']; ch.append('Added row checks: ' + ', '.join(n for n, _ in P['checks']))
+            if P.get('uniques'):
+                T['uniques'] += P['uniques']; ch.append('Added unique key: ' + '; '.join(', '.join(u) for u in P['uniques']))
             if P.get('partial_uniques'):
                 T['partial_uniques'] += P['partial_uniques']; ch.append('Added partial unique index')
             if P.get('indexes'):

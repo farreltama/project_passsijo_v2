@@ -1,7 +1,7 @@
 {
   "name": "bions-backend",
-  "version": "0.7.0",
-  "description": "BIONS paper-trading API (Express 5 + Oracle). Slices A, B1-B4, C1: startup, sign-in, accounts, cash, transfers, orders, positions, simulator, hardening, valuation, operations, consents, preferences, watchlists, notifications and support.",
+  "version": "0.8.0",
+  "description": "BIONS paper-trading API (Express 5 + Oracle). Slices A, B1-B4, C1, C2, D1: startup, sign-in, accounts, cash, transfers, orders, positions, simulator, hardening, valuation, operations, consents, preferences, watchlists, notifications, support, documents, e-mail, community and moderation.",
   "private": true,
   "type": "module",
   "engines": {

@@ -1,7 +1,7 @@
 openapi: 3.1.0
 info:
   title: BIONS API
-  version: 0.7.0
+  version: 0.8.0
   description: |
     Paper-trading API for BIONS. All money and prices are simulated.
 
@@ -31,11 +31,15 @@ tags:
   - name: Market
   - name: Watchlists
   - name: Notifications
-    description: In-app messages the worker creates from events (fills, expiry, settlement, account, support).
+    description: In-app messages the worker creates from events (fills, expiry, settlement, account, support, documents, community replies and moderation decisions).
   - name: Documents
     description: Simulated trade confirmations and monthly statements (PDF), made by the worker.
   - name: Support
     description: Customer support cases. Staff routes need the SUPPORT or ADMIN role.
+  - name: Community
+    description: Public profiles, posts and replies with revisions, the feed, reactions, follows, blocks and reports. Text is plain text.
+  - name: Moderation
+    description: Moderation queue, decisions on exact revisions, and time-bound restrictions. Staff routes need the MODERATOR role.
   - name: Transfers
   - name: Portfolio
   - name: Orders
@@ -74,6 +78,27 @@ components:
       schema: { type: integer, minimum: 1 }
     DocumentId:
       name: documentId
+      in: path
+      required: true
+      schema: { type: integer, minimum: 1 }
+    Handle:
+      name: handle
+      in: path
+      required: true
+      schema: { type: string, pattern: '^[a-z0-9_]{1,40}$', examples: [budi_sim] }
+    PostId:
+      name: postId
+      in: path
+      required: true
+      schema: { type: integer, minimum: 1 }
+    PostRevisionId:
+      name: postRevisionId
+      in: path
+      required: true
+      description: The id of one revision (from the moderation queue), not its number.
+      schema: { type: integer, minimum: 1 }
+    UserId:
+      name: userId
       in: path
       required: true
       schema: { type: integer, minimum: 1 }
@@ -409,7 +434,7 @@ components:
       type: object
       properties:
         notificationId: { type: integer }
-        type: { type: string, examples: [ORDER_FILLED], description: 'ORDER_FILLED, ORDER_EXPIRED, SETTLEMENT_COMPLETED, ACCOUNT_APPROVED, SUPPORT_REPLY, DOCUMENT_READY, ...' }
+        type: { type: string, examples: [ORDER_FILLED], description: 'ORDER_FILLED, ORDER_EXPIRED, SETTLEMENT_COMPLETED, ACCOUNT_APPROVED, SUPPORT_REPLY, DOCUMENT_READY, COMMUNITY_REPLY, CONTENT_MODERATED, ...' }
         category: { type: string, enum: [ACCOUNT, ORDER, CASH, COMMUNITY, RESEARCH, SECURITY, SUPPORT, MARKETING] }
         title: { type: string, description: In my language (preferences.languageCode) at the time it was created. }
         body: { type: string }
@@ -501,6 +526,166 @@ components:
                   visibility: { type: string, enum: [CUSTOMER, INTERNAL] }
                   body: { type: string }
                   createdAt: { type: string, format: date-time }
+
+    PublicProfile:
+      type: object
+      description: What everyone may see. Never a user id, accounts, holdings, consents or support cases.
+      properties:
+        handle: { type: string, examples: [budi_sim] }
+        displayName: { type: string }
+        bio: { type: [string, 'null'] }
+        badge: { type: string, enum: [NONE, OFFICIAL, APPROVED_ANALYST] }
+        joinedAt: { type: string, format: date-time }
+        stats:
+          type: object
+          properties:
+            followers: { type: integer }
+            following: { type: integer }
+            posts: { type: integer, description: Published top-level posts. }
+        isMe: { type: boolean }
+        relation:
+          type: [object, 'null']
+          description: My follow and block state towards this profile (null when it is mine or I have no profile).
+          properties:
+            handle: { type: string }
+            following: { type: boolean }
+            followedBy: { type: boolean }
+            blocking: { type: boolean }
+
+    MyProfile:
+      type: object
+      properties:
+        handle: { type: string }
+        displayName: { type: string }
+        bio: { type: [string, 'null'] }
+        badge: { type: string, enum: [NONE, OFFICIAL, APPROVED_ANALYST] }
+        createdAt: { type: string, format: date-time }
+
+    Relation:
+      type: object
+      properties:
+        handle: { type: string }
+        following: { type: boolean }
+        followedBy: { type: boolean }
+        blocking: { type: boolean }
+
+    PostContent:
+      type: object
+      description: Plain text, exactly as saved (see textFormat). Show it as text, never as HTML.
+      properties:
+        title: { type: [string, 'null'] }
+        body: { type: string }
+        thesis: { type: [string, 'null'] }
+        riskStatement: { type: [string, 'null'] }
+        evidenceText: { type: [string, 'null'] }
+        investmentHorizon: { type: [string, 'null'] }
+        conflictDisclosure: { type: string }
+
+    PostRequest:
+      type: object
+      additionalProperties: false
+      description: |
+        Text is cleaned before it is saved: line breaks become `\n`, control and invisible characters
+        (zero-width space, bidirectional overrides) are removed, the text is trimmed. HTML is kept as
+        plain text. Limits are in characters AND in UTF-8 bytes (an emoji counts as 4 bytes).
+        Optional text that is empty after cleaning is saved as null. A `sponsorName` marks the post as sponsored.
+      required: [body, conflictDisclosure]
+      properties:
+        title: { type: [string, 'null'], maxLength: 150, description: At most 200 bytes. }
+        body: { type: string, minLength: 1, maxLength: 3000 }
+        thesis: { type: [string, 'null'], maxLength: 1000 }
+        riskStatement: { type: [string, 'null'], maxLength: 1000 }
+        evidenceText: { type: [string, 'null'], maxLength: 2000 }
+        investmentHorizon: { type: [string, 'null'], maxLength: 100, description: At most 200 bytes. }
+        conflictDisclosure: { type: string, minLength: 1, maxLength: 500, examples: [Tidak memiliki saham BNSA] }
+        sponsorName: { type: [string, 'null'], maxLength: 100, description: At most 200 bytes. }
+        topics: { type: array, maxItems: 3, uniqueItems: true, items: { type: string, examples: [perbankan] }, description: Active topic slugs (GET /community/topics). }
+        symbols: { type: array, maxItems: 5, uniqueItems: true, items: { type: string, pattern: '^[A-Z0-9]{1,12}$', examples: [BNSA] } }
+
+    ReplyRequest:
+      type: object
+      additionalProperties: false
+      required: [body, conflictDisclosure]
+      properties:
+        body: { type: string, minLength: 1, maxLength: 3000 }
+        conflictDisclosure: { type: string, minLength: 1, maxLength: 500 }
+
+    Reactions:
+      type: object
+      properties:
+        postId: { type: integer }
+        reactions: { type: object, properties: { LIKE: { type: integer }, USEFUL: { type: integer } } }
+        myReaction: { type: [string, 'null'], enum: [LIKE, USEFUL, null] }
+
+    CommunityPost:
+      type: object
+      properties:
+        postId: { type: integer }
+        parentPostId: { type: [integer, 'null'], description: Set on replies. }
+        status:
+          type: string
+          enum: [PUBLISHED, HELD_FOR_REVIEW, HIDDEN, REMOVED]
+          description: Others only ever see PUBLISHED posts; the author also sees the other states.
+        author: { type: object, properties: { handle: { type: string }, displayName: { type: string }, badge: { type: string } } }
+        isMine: { type: boolean }
+        revisionNo: { type: integer, description: Send it as expectedRevisionNo when editing, and as revisionNo when reporting. }
+        edited: { type: boolean }
+        publishedAt: { type: [string, 'null'], format: date-time }
+        updatedAt: { type: string, format: date-time, description: When the current revision was written. }
+        textFormat: { type: string, enum: [PLAIN] }
+        content: { $ref: '#/components/schemas/PostContent' }
+        sponsorship: { type: object, properties: { sponsored: { type: boolean }, sponsorName: { type: [string, 'null'] } } }
+        topics: { type: array, items: { type: object, properties: { slug: { type: string }, name: { type: string } } } }
+        symbols: { type: array, items: { type: string } }
+        replyCount: { type: integer, description: Published replies. }
+        reactions: { type: object, properties: { LIKE: { type: integer }, USEFUL: { type: integer } } }
+        myReaction: { type: [string, 'null'], enum: [LIKE, USEFUL, null] }
+        moderation:
+          type: [object, 'null']
+          description: Only for the author, on GET /posts/{id} and after writing. The newest moderation decision on any revision.
+          properties:
+            action: { type: string, enum: [KEEP, HIDE, REMOVE, WARN, RESTRICT] }
+            reason: { type: string }
+            decidedBy: { type: string, enum: [HUMAN, SYSTEM] }
+            revisionNo: { type: integer }
+            decidedAt: { type: string, format: date-time }
+
+    PostPage:
+      type: object
+      properties:
+        data: { type: array, items: { $ref: '#/components/schemas/CommunityPost' } }
+        page: { type: integer }
+        pageSize: { type: integer }
+        total: { type: integer }
+
+    Restriction:
+      type: object
+      properties:
+        restrictionId: { type: integer }
+        scope: { type: string, enum: [POSTING, COMMENTING, ACCOUNT_ACCESS] }
+        startsAt: { type: string, format: date-time }
+        endsAt: { type: [string, 'null'], format: date-time, description: null = until revoked. }
+        reason: { type: string }
+        decidedBy: { type: string, enum: [HUMAN, SYSTEM] }
+        sourceActionId: { type: [integer, 'null'], description: The moderation decision behind it. }
+        active: { type: boolean, description: Worked out now from start, end and revoke; no cleanup job needed. }
+        revokedAt: { type: [string, 'null'], format: date-time }
+        revokeReason: { type: [string, 'null'] }
+
+    ModerationQueueItem:
+      type: object
+      properties:
+        postRevisionId: { type: integer }
+        postId: { type: integer }
+        parentPostId: { type: [integer, 'null'] }
+        revisionNo: { type: integer }
+        isCurrentRevision: { type: boolean }
+        postStatus: { type: string }
+        authorHandle: { type: string }
+        openReports: { type: integer }
+        reportReasons: { type: array, items: { type: string } }
+        flags: { type: array, items: { type: object, properties: { reasonCode: { type: string }, detectorCode: { type: string } } } }
+        waitingSince: { type: string, format: date-time }
 
   responses:
     Conflict:
@@ -1806,3 +1991,547 @@ paths:
         '404': { description: DOCUMENT_NOT_FOUND (also for another user's document) }
         '409': { description: DOCUMENT_NOT_READY (status PENDING or FAILED) }
         '503': { description: DOCUMENT_FILE_UNAVAILABLE (the file is missing or does not match its SHA-256) }
+
+  /api/v1/me/profile:
+    get:
+      tags: [Community]
+      summary: My public profile
+      responses:
+        '200': { description: OK, content: { application/json: { schema: { $ref: '#/components/schemas/MyProfile' } } } }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '404': { description: PROFILE_NOT_FOUND (I have not made one yet) }
+    put:
+      tags: [Community]
+      summary: Create or change my public profile
+      description: |
+        Customers only. The handle is lower-cased; 3-30 letters, digits or `_`, and nothing that looks like an
+        official account (bions, bni, admin, official, resmi, moderator, support, staff, system, sistem).
+      requestBody:
+        required: true
+        content:
+          application/json:
+            example: { handle: budi_trader, displayName: Budi, bio: Belajar saham bank. }
+            schema:
+              type: object
+              additionalProperties: false
+              required: [handle, displayName]
+              properties:
+                handle: { type: string, pattern: '^[a-z0-9_]{3,30}$' }
+                displayName: { type: string, minLength: 1, maxLength: 80 }
+                bio: { type: [string, 'null'], maxLength: 500 }
+      responses:
+        '200': { description: Changed, content: { application/json: { schema: { $ref: '#/components/schemas/MyProfile' } } } }
+        '201': { description: Created (Location = the public profile), content: { application/json: { schema: { $ref: '#/components/schemas/MyProfile' } } } }
+        '400': { description: VALIDATION_FAILED or HANDLE_NOT_ALLOWED }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { description: CUSTOMERS_ONLY }
+        '409': { description: HANDLE_TAKEN }
+
+  /api/v1/profiles/{handle}:
+    get:
+      tags: [Community]
+      summary: A public profile
+      parameters:
+        - $ref: '#/components/parameters/Handle'
+      responses:
+        '200': { description: OK, content: { application/json: { schema: { $ref: '#/components/schemas/PublicProfile' } } } }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '404': { description: PROFILE_NOT_FOUND }
+
+  /api/v1/profiles/{handle}/posts:
+    get:
+      tags: [Community]
+      summary: Published posts of a profile (newest first)
+      description: Empty when either of us blocked the other.
+      parameters:
+        - $ref: '#/components/parameters/Handle'
+        - $ref: '#/components/parameters/Page'
+        - $ref: '#/components/parameters/PageSize'
+      responses:
+        '200': { description: OK, content: { application/json: { schema: { $ref: '#/components/schemas/PostPage' } } } }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '404': { description: PROFILE_NOT_FOUND }
+
+  /api/v1/profiles/{handle}/follow:
+    put:
+      tags: [Community]
+      summary: Follow a profile (following again changes nothing)
+      parameters:
+        - $ref: '#/components/parameters/Handle'
+      responses:
+        '200': { description: My relation now, content: { application/json: { schema: { $ref: '#/components/schemas/Relation' } } } }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { description: CUSTOMERS_ONLY or BLOCKED (either of us blocked the other) }
+        '404': { description: PROFILE_NOT_FOUND }
+        '409': { description: PROFILE_REQUIRED or CANNOT_TARGET_SELF }
+    delete:
+      tags: [Community]
+      summary: Stop following
+      parameters:
+        - $ref: '#/components/parameters/Handle'
+      responses:
+        '200': { description: My relation now, content: { application/json: { schema: { $ref: '#/components/schemas/Relation' } } } }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { description: CUSTOMERS_ONLY }
+        '404': { description: PROFILE_NOT_FOUND }
+        '409': { description: PROFILE_REQUIRED or CANNOT_TARGET_SELF }
+
+  /api/v1/profiles/{handle}/block:
+    put:
+      tags: [Community]
+      summary: Block a profile
+      description: Ends follows both ways. Neither side sees the other in feeds and replies; the blocked profile cannot reply, react or follow.
+      parameters:
+        - $ref: '#/components/parameters/Handle'
+      responses:
+        '200': { description: My relation now, content: { application/json: { schema: { $ref: '#/components/schemas/Relation' } } } }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { description: CUSTOMERS_ONLY }
+        '404': { description: PROFILE_NOT_FOUND }
+        '409': { description: PROFILE_REQUIRED or CANNOT_TARGET_SELF }
+    delete:
+      tags: [Community]
+      summary: Unblock
+      parameters:
+        - $ref: '#/components/parameters/Handle'
+      responses:
+        '200': { description: My relation now, content: { application/json: { schema: { $ref: '#/components/schemas/Relation' } } } }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { description: CUSTOMERS_ONLY }
+        '404': { description: PROFILE_NOT_FOUND }
+        '409': { description: PROFILE_REQUIRED or CANNOT_TARGET_SELF }
+
+  /api/v1/community/topics:
+    get:
+      tags: [Community]
+      summary: Active topics
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data: { type: array, items: { type: object, properties: { slug: { type: string }, name: { type: string }, description: { type: [string, 'null'] } } } }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+
+  /api/v1/feed:
+    get:
+      tags: [Community]
+      summary: Published top-level posts, newest first
+      description: '`following` = only profiles I follow (empty without a profile). Never posts of a profile I blocked or that blocked me.'
+      parameters:
+        - { name: scope, in: query, schema: { type: string, enum: [all, following], default: all } }
+        - { name: topic, in: query, schema: { type: string, examples: [perbankan] } }
+        - $ref: '#/components/parameters/Page'
+        - $ref: '#/components/parameters/PageSize'
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/PostPage'
+                  - type: object
+                    properties: { scope: { type: string } }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+
+  /api/v1/posts:
+    post:
+      tags: [Community]
+      summary: Write a post
+      description: |
+        Customers with a profile. Checked in one transaction: the COMMUNITY_POSTING switch (503 SERVICE_PAUSED),
+        a POSTING restriction (403 COMMUNITY_RESTRICTED with details.scope and details.until), and at most
+        10 posts and replies per hour (429 TOO_MANY_POSTS). The text is screened: a guaranteed-profit promise,
+        or two different kinds of warning sign, holds the post for a moderator (status HELD_FOR_REVIEW, and a
+        CONTENT_MODERATED notification); otherwise it is PUBLISHED at once.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            example: { title: BNSA kuartal III, body: Laba naik 11% dan NPL membaik (simulasi)., conflictDisclosure: Tidak memiliki saham BNSA, topics: [perbankan], symbols: [BNSA] }
+            schema: { $ref: '#/components/schemas/PostRequest' }
+      responses:
+        '201': { description: Written (PUBLISHED or HELD_FOR_REVIEW), content: { application/json: { schema: { $ref: '#/components/schemas/CommunityPost' } } } }
+        '400': { description: VALIDATION_FAILED or UNKNOWN_TAG (details name the unknown topics or stocks) }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { description: CUSTOMERS_ONLY or COMMUNITY_RESTRICTED }
+        '409': { description: PROFILE_REQUIRED }
+        '429': { description: TOO_MANY_POSTS }
+        '503': { description: SERVICE_PAUSED (COMMUNITY_POSTING is switched off) }
+
+  /api/v1/posts/{postId}:
+    get:
+      tags: [Community]
+      summary: A post or reply
+      parameters:
+        - $ref: '#/components/parameters/PostId'
+      responses:
+        '200': { description: OK, content: { application/json: { schema: { $ref: '#/components/schemas/CommunityPost' } } } }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '404': { description: POST_NOT_FOUND (also when it is not published and not mine) }
+    put:
+      tags: [Community]
+      summary: Edit my post (adds a revision)
+      description: |
+        Replaces the content (fields left out become null). `topics` and `symbols` are kept when left out.
+        `expectedRevisionNo` is the revision I edited from; if the post changed since, 409 REVISION_CONFLICT
+        with details.currentRevisionNo. Only while PUBLISHED or HELD_FOR_REVIEW. The new revision is screened
+        again; older revisions are kept. A reply accepts only body and conflictDisclosure.
+      parameters:
+        - $ref: '#/components/parameters/PostId'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              allOf:
+                - $ref: '#/components/schemas/PostRequest'
+                - type: object
+                  required: [expectedRevisionNo]
+                  properties:
+                    expectedRevisionNo: { type: integer, minimum: 1 }
+      responses:
+        '200': { description: Edited, content: { application/json: { schema: { $ref: '#/components/schemas/CommunityPost' } } } }
+        '400': { description: VALIDATION_FAILED, UNKNOWN_TAG or FIELD_NOT_ALLOWED_ON_REPLY }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { description: CUSTOMERS_ONLY, NOT_YOUR_POST or COMMUNITY_RESTRICTED }
+        '404': { description: POST_NOT_FOUND }
+        '409': { description: PROFILE_REQUIRED, POST_NOT_EDITABLE or REVISION_CONFLICT }
+        '503': { description: SERVICE_PAUSED }
+
+  /api/v1/posts/{postId}/revisions:
+    get:
+      tags: [Community]
+      summary: Every revision of a post, oldest first
+      parameters:
+        - $ref: '#/components/parameters/PostId'
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  postId: { type: integer }
+                  currentRevisionNo: { type: integer }
+                  data:
+                    type: array
+                    items:
+                      type: object
+                      properties:
+                        revisionNo: { type: integer }
+                        createdAt: { type: string, format: date-time }
+                        textFormat: { type: string, enum: [PLAIN] }
+                        content: { $ref: '#/components/schemas/PostContent' }
+                        sponsorship: { type: object, properties: { sponsored: { type: boolean }, sponsorName: { type: [string, 'null'] } } }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '404': { description: POST_NOT_FOUND }
+
+  /api/v1/posts/{postId}/replies:
+    get:
+      tags: [Community]
+      summary: Replies to a post, oldest first
+      description: Published replies, plus my own in any state; none from a profile I blocked or that blocked me.
+      parameters:
+        - $ref: '#/components/parameters/PostId'
+        - $ref: '#/components/parameters/Page'
+        - $ref: '#/components/parameters/PageSize'
+      responses:
+        '200': { description: OK, content: { application/json: { schema: { $ref: '#/components/schemas/PostPage' } } } }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '404': { description: POST_NOT_FOUND }
+    post:
+      tags: [Community]
+      summary: Reply to a published post
+      description: |
+        Replies have one level (409 CANNOT_REPLY_TO_REPLY). Checks a COMMENTING restriction, the switch and the
+        hourly limit like a post, and is screened the same way. A published reply sends the post's author a
+        COMMUNITY_REPLY notification that does not repeat the text.
+      parameters:
+        - $ref: '#/components/parameters/PostId'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            example: { body: Terima kasih ringkasannya., conflictDisclosure: Tidak ada }
+            schema: { $ref: '#/components/schemas/ReplyRequest' }
+      responses:
+        '201': { description: Written, content: { application/json: { schema: { $ref: '#/components/schemas/CommunityPost' } } } }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { description: CUSTOMERS_ONLY, BLOCKED or COMMUNITY_RESTRICTED }
+        '404': { description: POST_NOT_FOUND }
+        '409': { description: PROFILE_REQUIRED, POST_NOT_PUBLISHED or CANNOT_REPLY_TO_REPLY }
+        '429': { description: TOO_MANY_POSTS }
+        '503': { description: SERVICE_PAUSED }
+
+  /api/v1/posts/{postId}/reaction:
+    put:
+      tags: [Community]
+      summary: React to a published post (one reaction per profile; a new type replaces the old)
+      parameters:
+        - $ref: '#/components/parameters/PostId'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [type]
+              properties:
+                type: { type: string, enum: [LIKE, USEFUL] }
+      responses:
+        '200': { description: The counts now, content: { application/json: { schema: { $ref: '#/components/schemas/Reactions' } } } }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { description: CUSTOMERS_ONLY or BLOCKED }
+        '404': { description: POST_NOT_FOUND }
+        '409': { description: PROFILE_REQUIRED or POST_NOT_PUBLISHED }
+    delete:
+      tags: [Community]
+      summary: Remove my reaction
+      parameters:
+        - $ref: '#/components/parameters/PostId'
+      responses:
+        '200': { description: The counts now, content: { application/json: { schema: { $ref: '#/components/schemas/Reactions' } } } }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { description: CUSTOMERS_ONLY }
+        '404': { description: POST_NOT_FOUND }
+        '409': { description: PROFILE_REQUIRED }
+
+  /api/v1/posts/{postId}/reports:
+    post:
+      tags: [Community]
+      summary: Report a published post or reply
+      description: |
+        Name the revision I saw (`revisionNo` of the post as shown). One report per customer and revision.
+        A report needs no profile. Moderators see it in their queue.
+      parameters:
+        - $ref: '#/components/parameters/PostId'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            example: { revisionNo: 1, reasonCode: GUARANTEED_PROFIT, detail: Menjanjikan keuntungan pasti. }
+            schema:
+              type: object
+              additionalProperties: false
+              required: [revisionNo, reasonCode]
+              properties:
+                revisionNo: { type: integer, minimum: 1 }
+                reasonCode: { type: string, enum: [MISLEADING, SPAM, GUARANTEED_PROFIT, MANIPULATION, SUSPECTED_INSIDER_INFORMATION, ABUSE, IMPERSONATION, OTHER] }
+                detail: { type: [string, 'null'], maxLength: 1000 }
+      responses:
+        '201':
+          description: Reported
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  reportId: { type: integer }
+                  postId: { type: integer }
+                  revisionNo: { type: integer }
+                  reasonCode: { type: string }
+                  status: { type: string, enum: [OPEN] }
+                  createdAt: { type: string, format: date-time }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { description: CUSTOMERS_ONLY }
+        '404': { description: POST_NOT_FOUND or REVISION_NOT_FOUND }
+        '409': { description: ALREADY_REPORTED or CANNOT_REPORT_OWN_POST }
+
+  /api/v1/staff/moderation/queue:
+    get:
+      tags: [Staff, Moderation]
+      summary: Revisions waiting for a decision (held posts first, then the longest waiting)
+      parameters:
+        - $ref: '#/components/parameters/Page'
+        - $ref: '#/components/parameters/PageSize'
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data: { type: array, items: { $ref: '#/components/schemas/ModerationQueueItem' } }
+                  page: { type: integer }
+                  pageSize: { type: integer }
+                  total: { type: integer }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+
+  /api/v1/staff/moderation/revisions/{postRevisionId}:
+    get:
+      tags: [Staff, Moderation]
+      summary: One revision with its reports, flags, decisions and the author's restrictions
+      parameters:
+        - $ref: '#/components/parameters/PostRevisionId'
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  postRevisionId: { type: integer }
+                  postId: { type: integer }
+                  revisionNo: { type: integer }
+                  isCurrentRevision: { type: boolean }
+                  post: { type: object, properties: { postId: { type: integer }, status: { type: string }, currentRevisionNo: { type: integer }, parentPostId: { type: [integer, 'null'] } } }
+                  author: { type: object, properties: { userId: { type: integer }, username: { type: string }, handle: { type: string }, displayName: { type: string } } }
+                  textFormat: { type: string, enum: [PLAIN] }
+                  content: { $ref: '#/components/schemas/PostContent' }
+                  revisions: { type: array, items: { type: object, properties: { postRevisionId: { type: integer }, revisionNo: { type: integer }, createdAt: { type: string, format: date-time } } } }
+                  reports: { type: array, items: { type: object } }
+                  flags:
+                    type: array
+                    description: Automated screening evidence; `evidence` holds the phrase from the detector list, never more of the text.
+                    items: { type: object }
+                  actions: { type: array, items: { type: object } }
+                  authorRestrictions: { type: array, items: { $ref: '#/components/schemas/Restriction' } }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { description: REVISION_NOT_FOUND }
+
+  /api/v1/staff/moderation/revisions/{postRevisionId}/actions:
+    post:
+      tags: [Staff, Moderation]
+      summary: Decide on a revision
+      description: |
+        KEEP = may stay; only for the current revision (409 REVISION_NOT_CURRENT); a held or hidden post is published again.
+        HIDE = out of view (HIDDEN). REMOVE = removed for good. WARN = warning only. RESTRICT = the author gets a restriction
+        (`restriction` is required for RESTRICT and refused otherwise; ACCOUNT_ACCESS is not offered yet).
+        HIDE and REMOVE close the open reports of the whole post, the others those of this revision (KEEP: DISMISSED,
+        else RESOLVED). `reportId`, when given, must be a report on this revision; without it the oldest open one is linked.
+        A removed post takes no more decisions (409 POST_REMOVED). The author gets a CONTENT_MODERATED notification
+        (not for a KEEP that changes nothing). Audited as MODERATION_DECISION in the same transaction.
+      parameters:
+        - $ref: '#/components/parameters/PostRevisionId'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            example: { action: RESTRICT, reason: Klaim keuntungan pasti berulang., restriction: { scope: POSTING, durationDays: 7 } }
+            schema:
+              type: object
+              additionalProperties: false
+              required: [action, reason]
+              properties:
+                action: { type: string, enum: [KEEP, HIDE, REMOVE, WARN, RESTRICT] }
+                reason: { type: string, minLength: 10, maxLength: 400, description: Shown to the author with the post. At most 400 bytes. }
+                reportId: { type: integer, minimum: 1 }
+                restriction:
+                  type: object
+                  additionalProperties: false
+                  required: [scope]
+                  properties:
+                    scope: { type: string, enum: [POSTING, COMMENTING] }
+                    durationDays: { type: [integer, 'null'], minimum: 1, maximum: 365, description: Left out or null = until revoked. }
+      responses:
+        '201':
+          description: Decided
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  actionId: { type: integer }
+                  action: { type: string }
+                  reason: { type: string }
+                  postId: { type: integer }
+                  postRevisionId: { type: integer }
+                  revisionNo: { type: integer }
+                  postStatus: { type: string }
+                  reportId: { type: [integer, 'null'] }
+                  closedReportIds: { type: array, items: { type: integer } }
+                  restriction: { oneOf: [{ $ref: '#/components/schemas/Restriction' }, { type: 'null' }] }
+                  createdAt: { type: string, format: date-time }
+        '400': { description: VALIDATION_FAILED or REPORT_NOT_ON_REVISION }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { description: REVISION_NOT_FOUND }
+        '409': { description: POST_REMOVED or REVISION_NOT_CURRENT (details.currentRevisionNo) }
+
+  /api/v1/staff/moderation/users/{userId}/restrictions:
+    get:
+      tags: [Staff, Moderation]
+      summary: A user's restrictions, with which are active now
+      parameters:
+        - $ref: '#/components/parameters/UserId'
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  userId: { type: integer }
+                  username: { type: string }
+                  activeScopes: { type: array, items: { type: string } }
+                  data: { type: array, items: { $ref: '#/components/schemas/Restriction' } }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { description: USER_NOT_FOUND }
+    post:
+      tags: [Staff, Moderation]
+      summary: Restrict a customer (not tied to one post)
+      description: Starts now. Audited as USER_RESTRICTION_GRANTED.
+      parameters:
+        - $ref: '#/components/parameters/UserId'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            example: { scope: COMMENTING, reason: Balasan kasar berulang., durationDays: 3 }
+            schema:
+              type: object
+              additionalProperties: false
+              required: [scope, reason]
+              properties:
+                scope: { type: string, enum: [POSTING, COMMENTING] }
+                reason: { type: string, minLength: 10, maxLength: 400 }
+                durationDays: { type: [integer, 'null'], minimum: 1, maximum: 365 }
+      responses:
+        '201': { description: Granted, content: { application/json: { schema: { $ref: '#/components/schemas/Restriction' } } } }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { description: USER_NOT_FOUND }
+        '409': { description: NOT_A_CUSTOMER }
+
+  /api/v1/staff/moderation/restrictions/{restrictionId}/revoke:
+    post:
+      tags: [Staff, Moderation]
+      summary: End an active restriction now
+      description: Adds a REVOKE event (the grant itself is never changed). Audited as USER_RESTRICTION_REVOKED.
+      parameters:
+        - { name: restrictionId, in: path, required: true, schema: { type: integer, minimum: 1 } }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [reason]
+              properties:
+                reason: { type: string, minLength: 10, maxLength: 400 }
+      responses:
+        '201': { description: Revoked; the restriction now, content: { application/json: { schema: { $ref: '#/components/schemas/Restriction' } } } }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { description: RESTRICTION_NOT_FOUND }
+        '409': { description: ALREADY_REVOKED or RESTRICTION_NOT_ACTIVE }
