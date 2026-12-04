@@ -59,6 +59,14 @@ What is built so far:
 - Every page says SIMULATED, is numbered "page X of Y", and the same data always gives the same file. Files are kept in private storage and downloaded only by their owner, checked against their SHA-256.
 - E-mail copies of account, support and document notices through SMTP (Mailpit in DEV), only to verified addresses, with retries and a check of the user's switch right before sending.
 
+**Slice D1: community and moderation**
+- Public profiles (handle, display name, bio, badge) that never show accounts, holdings or the user id.
+- Posts and replies as plain text. An edit adds a revision and names the revision it started from, so two edits at once cannot overwrite each other. Older revisions stay readable.
+- A feed (all, or only profiles I follow, optionally by topic), reactions, follows and blocks.
+- Automated screening of every revision: a guaranteed-profit promise (or two kinds of warning sign) holds the post for a moderator.
+- Reports that name the exact revision the reader saw, a moderation queue, decisions (KEEP, HIDE, REMOVE, WARN, RESTRICT) with an audit record, and time-bound restrictions that end by themselves.
+- Notifications for a reply to my post and for a moderation decision on it.
+
 ---
 
 ## 1. What you need
@@ -153,6 +161,10 @@ backend/
       documents/         trade confirmations and monthly statements: rules (periods, totals),
                          PDF rendering (documents.render.js), SQL, routes and the worker job
       support/           customer and staff support cases; SLA and access rules in support.rules.js
+      community/         public profiles, posts and replies with revisions, feed, reactions, follows
+                         and blocks; text cleaning, handles and visibility in community.rules.js
+      moderation/        screening, reports, the moderation queue and decisions, restrictions;
+                         detectors, decision effects and restriction timing in moderation.rules.js
       accounts/          open account, cash view, run reset; runContext.js locks a run
       ledger/            double-entry rules (ledger.rules.js) and journal / balance SQL
       transfers/         virtual top-up and withdrawal
@@ -537,6 +549,69 @@ docker run -d --name bions-mailpit -p 127.0.0.1:1025:1025 -p 127.0.0.1:8025:8025
 
 Then set `EMAIL_ENABLED=true` in `.env`, restart the worker, and open http://localhost:8025. The demo users `sim.budi`, `sim.rina` and `sim.sari` have verified `@example.com` addresses, so asking for a statement as `sim.budi` (for example `{ "month": "2026-11" }`) shows a `DOCUMENT_READY` e-mail in the inbox within a few seconds. Stop Mailpit with `docker stop bions-mailpit`.
 
+## 6h. Community and moderation (slice D1)
+
+D1 adds no table: the community tables were already in the schema. It needs one generator change (two unique keys and nine indexes) and one reference change (two notification types). Both are described in the database README.
+
+**Profiles.** A customer makes a public profile with `PUT /me/profile` before writing, following or reacting. Reading needs no profile.
+- The handle is 3-30 lower-case letters, digits or `_`. A handle that looks official (it contains bions, bni, admin, official, resmi, moderator, support, staff, system or sistem) is refused (`400 HANDLE_NOT_ALLOWED`), and a taken one gives `409 HANDLE_TAKEN`.
+- `GET /profiles/{handle}` shows the handle, display name, bio, badge, counts, and my follow and block state. It never shows the user id, accounts, holdings, consents or support cases.
+- Staff have no profile and cannot write in the community (`403 CUSTOMERS_ONLY`).
+
+**Plain text, saved clean** (`community.rules.js` `cleanText`):
+- Before saving, line breaks become `\n`, and control characters and invisible characters are removed (zero-width space, the byte-order mark, the bidirectional overrides that can make text read backwards). The text is trimmed, and more than one empty line in a row is dropped.
+- HTML is kept as typed and returned with `textFormat: "PLAIN"`. Clients must show it as text, so `<script>` is only ever seven characters on the screen.
+- Limits are checked in characters and in bytes, because the Oracle columns count bytes (an emoji is 4).
+
+**Writing a post or reply.** In one transaction:
+1. check the `COMMUNITY_POSTING` switch (`503 SERVICE_PAUSED`);
+2. check the author's restrictions (`403 COMMUNITY_RESTRICTED` with the scope and end time);
+3. check the limit of 10 posts and replies per hour, counted under a lock on the user row (`429 TOO_MANY_POSTS`);
+4. write the post, revision 1 and the screening result.
+
+Replies have one level and only a body and a conflict disclosure. A published reply to someone else's post sends that author a `COMMUNITY_REPLY` notification that names who replied, never the text.
+
+**Edits.** `PUT /posts/{postId}` sends `expectedRevisionNo`, the revision the author edited from.
+- The post row is locked. Of two edits from the same revision, the first wins; the other gets `409 REVISION_CONFLICT` with the current number.
+- An edit adds revision n+1 and is screened again. Topics and stocks stay when the edit leaves them out.
+- `GET /posts/{postId}/revisions` shows every revision, so an edit never hides what was said before.
+- A hidden or removed post cannot be edited.
+
+**Who sees what.**
+- Everyone sees `PUBLISHED` posts. The author also sees a held, hidden or removed post, with the newest moderation decision and its reason. For everyone else such a post is `404 POST_NOT_FOUND`.
+- The feed and a profile's posts never show posts between two profiles where one blocked the other.
+- A blocked profile cannot reply, react or follow (`403 BLOCKED`). A block also ends the follows both ways.
+
+**Automated screening** (`moderation.rules.js`, detectors version `D1-2026.12`).
+- Every new revision is checked against fixed phrase lists:
+  - guaranteed profit ("pasti naik", "dijamin untung", "tanpa risiko", …), score 0.95;
+  - VIP groups and pumping, 0.75;
+  - insider information ("bocoran", "orang dalam", …), 0.8;
+  - links to chat groups or link shorteners, 0.7.
+- Matching ignores case and accents, and only counts whole words.
+- Each hit becomes an `automated_content_flag`. Its evidence is the phrase from our list (or the link's host), never more of the user's text.
+- A score of 0.9 or more, or hits from two different detectors, holds the post (`HELD_FOR_REVIEW`). The hold is recorded as a SYSTEM decision (`HIDE` under policy `SIM-MOD-1.0`, pointing at the flag), and the author is told. Weaker hits are only evidence for moderators.
+
+**Reports and decisions.**
+- A customer reports a published post with `revisionNo`, the revision they saw: one report per customer and revision (unique key), never their own post.
+- Moderators (role `MODERATOR`; `ADMIN` alone is not enough, guide 10.4) see a queue of revisions with open reports or held posts. Held posts come first.
+- A decision is always about one revision:
+  - `KEEP` only for the current revision (`409 REVISION_NOT_CURRENT`: a moderator cannot approve text they have not seen); it publishes a held or hidden post again and dismisses the reports;
+  - `HIDE` and `REMOVE` take the whole post out of view and resolve the open reports of every revision;
+  - `WARN` and `RESTRICT` resolve the reports of that revision;
+  - a removed post takes no more decisions.
+- The decision, the status change, the report updates, any restriction, the author's `CONTENT_MODERATED` notification and the audit record (`MODERATION_DECISION`, ids and states, never the post text) are written in one transaction, after a lock on the post row.
+
+**Restrictions** (`user_restriction_event`, append-only).
+- `RESTRICT` (or a restriction not tied to a post) adds a `GRANT` for `POSTING` or `COMMENTING`, for 1-365 days or until revoked. `ACCOUNT_ACCESS` exists in the schema but is not offered: signing in does not check it yet.
+- A grant is active from its start until its end, unless a `REVOKE` for it has started. This is worked out when the customer acts, so an expired restriction stops by itself, without a cleanup job.
+- A grant can be revoked once (unique key on `revokes_event_id`).
+- Grants and revokes are audited (`USER_RESTRICTION_GRANTED` / `_REVOKED`).
+
+**Notifications** (policy `SIM-NOTIF-3`):
+- `COMMUNITY_REPLY` (category COMMUNITY, optional, in-app and push);
+- `CONTENT_MODERATED` (required, in-app and e-mail): "your post is being reviewed / was hidden / was removed / is visible again", a warning, or a restriction. The reason is shown in the app, not in the notification.
+
 ## 7. Endpoints
 
 | Method and path | Who | Purpose |
@@ -605,6 +680,26 @@ Then set `EMAIL_ENABLED=true` in `.env`, restart the worker, and open http://loc
 | `POST /api/v1/accounts/{accountId}/statements` | owner | Ask for the statement of a finished month (202 new, 200 existing) |
 | `GET /api/v1/documents/{documentId}` | owner | One document: status, period, SHA-256 |
 | `GET /api/v1/documents/{documentId}/download` | owner | The PDF, once it is `GENERATED` |
+| **Slice D1** | | |
+| `GET /api/v1/me/profile`, `PUT /api/v1/me/profile` | signed in; writing: customer | My public profile (201 created, 200 changed) |
+| `GET /api/v1/profiles/{handle}` | signed in | A public profile with counts and my follow/block state |
+| `GET /api/v1/profiles/{handle}/posts` | signed in | Its published posts, newest first |
+| `PUT`/`DELETE /api/v1/profiles/{handle}/follow` | customer with a profile | Follow / unfollow |
+| `PUT`/`DELETE /api/v1/profiles/{handle}/block` | customer with a profile | Block / unblock |
+| `GET /api/v1/community/topics` | signed in | Active topics |
+| `GET /api/v1/feed?scope=all\|following&topic=` | signed in | Published posts, newest first |
+| `POST /api/v1/posts` | customer with a profile | Write a post (screened) |
+| `GET /api/v1/posts/{postId}` | signed in | A post or reply |
+| `PUT /api/v1/posts/{postId}` | author | Edit: a new revision, from `expectedRevisionNo` |
+| `GET /api/v1/posts/{postId}/revisions` | signed in | Every revision, oldest first |
+| `GET`/`POST /api/v1/posts/{postId}/replies` | signed in / customer with a profile | Replies, oldest first / reply |
+| `PUT`/`DELETE /api/v1/posts/{postId}/reaction` | customer with a profile | LIKE or USEFUL / remove mine |
+| `POST /api/v1/posts/{postId}/reports` | customer | Report the revision I saw |
+| `GET /api/v1/staff/moderation/queue` | staff: MODERATOR | Revisions waiting for a decision |
+| `GET /api/v1/staff/moderation/revisions/{postRevisionId}` | staff: MODERATOR | One revision with reports, flags, decisions, the author's restrictions |
+| `POST /api/v1/staff/moderation/revisions/{postRevisionId}/actions` | staff: MODERATOR | KEEP, HIDE, REMOVE, WARN or RESTRICT (audited) |
+| `GET`/`POST /api/v1/staff/moderation/users/{userId}/restrictions` | staff: MODERATOR | List / grant a restriction (audited) |
+| `POST /api/v1/staff/moderation/restrictions/{restrictionId}/revoke` | staff: MODERATOR | End a restriction now (audited) |
 
 The full contract, with request and response shapes, is in `docs/openapi.yaml`.
 
@@ -616,13 +711,15 @@ The full contract, with request and response shapes, is in `docs/openapi.yaml`.
   - (B2) repeatable random draws, the price walk and its limits, bid/ask, liquidity, fill accounting (the guide's 9.3 example and a loss), average cost, settlement journals and `due_at`, retry waits;
   - (B4) valuation (the guide's example, a loss, a top-up, a missing price, a stale price, two stocks), the worker health tracker, the SQL file splitter, and the upgrade plan on the real files;
   - (C1) consent standing and allowed actions, notification switches, templates and number formats, support SLA deadlines, case numbers and staff access, and the data-check schedule;
-  - (C2) statement periods in WIB, exact confirmation and statement totals, retry waits, file names, text the PDF fonts cannot show; a 150-trade statement (banner and "page X of Y" on every page, header repeated, identical bytes twice) and an English confirmation; the file storage (no overwrite, no temporary file left, bad keys and junctions refused); e-mail error kinds, retries, the e-mail text, and the send step with a fake mailer.
+  - (C2) statement periods in WIB, exact confirmation and statement totals, retry waits, file names, text the PDF fonts cannot show; a 150-trade statement (banner and "page X of Y" on every page, header repeated, identical bytes twice) and an English confirmation; the file storage (no overwrite, no temporary file left, bad keys and junctions refused); e-mail error kinds, retries, the e-mail text, and the send step with a fake mailer;
+  - (D1) text cleaning (HTML kept as text, invisible and control characters removed, bytes counted), handles, visibility, the screening detectors (holds, weak hits, whole words, accents, links), restriction timing and revokes, every moderation decision, and the two new notification texts.
 - **API** (`test/api`): the real Express app and real services, with in-memory fake repositories and a fixed clock. Covers:
   - the error format, body rules, CORS, docs;
   - every sign-in flow, ownership, market data and staff checks;
   - (B1) the `Idempotency-Key` header and the money body rules;
   - (B4) bars (defaults and range checks), indices (stale flag), and the staff status page (calm, busy, customer refused);
-  - (C2) the document routes need a signed-in user and refuse bad months, filters and ids.
+  - (C2) the document routes need a signed-in user and refuse bad months, filters and ids;
+  - (D1) the community and moderation routes need a signed-in user, refuse bad posts (empty after cleaning, too many characters or bytes, unknown fields), replies, reactions and reports, and moderation needs MODERATOR (ADMIN alone is refused).
 - **Integration** (`test/integration`): the same flows against real Oracle, plus rollback and database constraint checks. For B1:
   - open account, cash, transfers and limits;
   - order rules, holds, cancel, reset and replays;
@@ -664,6 +761,15 @@ The full contract, with request and response shapes, is in `docs/openapi.yaml`.
   - `documents.test.js`, on a trading day from 20 to 28 December 2027: a filled buy gets one confirmation however often its event is delivered; the downloaded PDF shows the fee total equal to the sum of the saved fee lines (DOC-01) with the right headers and SHA-256; one `DOCUMENT_READY` notification; another customer gets 404 for the document, the download, the list and the statement request (AUTH-03); the statement month rules, 202 then 200, and the statement PDF;
   - `email.test.js`, with a fake mail server: one queued e-mail however often the event is delivered; none for an unverified address; switching e-mail off after it was queued stops it; a temporary error waits exactly its retry time; and the JOB-02 caveat (a lost update sends the e-mail twice, with the same Message-ID, and the in-app notification stays single).
 
+  For D1 (`community.test.js`):
+  - profiles (one per customer, taken and official-looking handles, nothing private in the public view, staff refused);
+  - posts kept as typed (HTML as text), two edits from the same revision at once (one 200, one 409 `REVISION_CONFLICT`), revisions kept;
+  - a guaranteed-profit post held with its flag and SYSTEM decision, and the author told; `KEEP` refused for an old revision after an edit, then accepted for the current one;
+  - reports bound to a revision (twice, own post, unknown revision, a report from another revision refused); `HIDE` closes the reports of both revisions, writes one audit row without the post text, and tells the author; nothing more after `REMOVE`;
+  - `RESTRICT` stops posting but not replying; an API whose clock is a day later lets the author post (no cleanup job); revoke once; `COMMENTING` restrictions; staff and `ACCOUNT_ACCESS` refused;
+  - follows, the following feed, replies (one level, `COMMUNITY_REPLY` without the text), reactions, and blocks;
+  - the hourly limit (10 then 429) and the `COMMUNITY_POSTING` switch (503 while reading goes on).
+
   They only run when `.env.test` exists, `INTEGRATION_DB_CONFIRM` equals `DB_USER`, and `DB_USER` ends with `_test`, so they never hit the DEV schema by accident.
 
 ## 9. Known limits
@@ -681,6 +787,14 @@ The full contract, with request and response shapes, is in `docs/openapi.yaml`.
 - Price history: the feed only writes new quotes while the worker runs. Days the worker missed have no quotes; it does not back-fill them.
 - Opening an account asks for accepted terms, but not yet for a risk profile.
 - Support cases: every case starts as `NORMAL`; staff cannot change the priority, reopen or close a case yet (`CLOSED` is not used), and customers cannot file an `APPEAL`.
+- Community (D1):
+  - No appeals of moderation decisions yet. The schema has them: a support case of category `APPEAL` and a new decision that supersedes the old one.
+  - No attachments, research links, bookmarks or topic follows yet (the tables exist; uploads come with slice D2).
+  - Staff cannot set profile badges (`OFFICIAL`, `APPROVED_ANALYST`) yet.
+  - Restrictions cover `POSTING` and `COMMENTING`; `ACCOUNT_ACCESS` is not checked at sign-in, so it is not offered.
+  - A reply that was held and later published by a moderator does not send a `COMMUNITY_REPLY` notification.
+  - The phrase detectors are simple lists: they catch the obvious cases and help moderators, but they are not a classifier. Their version is saved with every flag.
+  - Authors cannot delete their own posts yet.
 - The newest-quote index (`ix_bns_market_quote_newest`, C2) exists, but on the small seed table Oracle still reads the whole table; it pays off once the worker has written many quotes.
 - Daily price limits use the session's daily bar when there is one; otherwise the newest quote. The worker writes the bar from pre-opening; an order placed earlier in the day (or with the worker off) is checked against the newest quote.
 - Integration tests leave their test customers (`it.*`) and orders in `PASSSIJO_TEST`. Rebuild it with `npm run db:build:test` and `npm run seed:test` for clean data.
