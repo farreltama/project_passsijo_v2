@@ -300,4 +300,38 @@ export const notificationRepository = {
       month: row.MONTH,
     };
   },
+
+  /**
+   * A reply and the post it answers (slice D1): who wrote each, and whether the reply is still
+   * published (a reply held or hidden before the worker runs tells nobody).
+   */
+  async replyFacts(connection, replyPostId) {
+    const result = await connection.execute(
+      `SELECT r.status, rp.handle AS replier_handle, rp.user_id AS replier_user_id, pp.user_id AS author_user_id
+         FROM bns_community_post r
+         JOIN bns_public_profile rp ON rp.profile_id = r.author_profile_id
+         JOIN bns_community_post p ON p.post_id = r.parent_post_id
+         JOIN bns_public_profile pp ON pp.profile_id = p.author_profile_id
+        WHERE r.post_id = :replyPostId`,
+      { replyPostId },
+    );
+    const row = result.rows[0];
+    if (!row) return null;
+    return { status: row.STATUS, replierHandle: row.REPLIER_HANDLE, replierUserId: toId(row.REPLIER_USER_ID), userId: toId(row.AUTHOR_USER_ID) };
+  },
+
+  /** The author of the post a moderation decision is about (slice D1). */
+  async moderationFacts(connection, moderationActionId) {
+    const result = await connection.execute(
+      `SELECT pp.user_id, p.post_id, p.parent_post_id
+         FROM bns_moderation_action a
+         JOIN bns_post_revision r ON r.post_revision_id = a.post_revision_id
+         JOIN bns_community_post p ON p.post_id = r.post_id
+         JOIN bns_public_profile pp ON pp.profile_id = p.author_profile_id
+        WHERE a.moderation_action_id = :moderationActionId`,
+      { moderationActionId },
+    );
+    const row = result.rows[0];
+    return row ? { userId: toId(row.USER_ID), postId: toId(row.POST_ID), isReply: row.PARENT_POST_ID !== null } : null;
+  },
 };

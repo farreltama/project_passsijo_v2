@@ -9,6 +9,8 @@
  *   account.opened                          -> ACCOUNT_APPROVED
  *   support.replied / support.resolved      -> SUPPORT_REPLY
  *   document.ready                          -> DOCUMENT_READY (slice C2)
+ *   community.replied                       -> COMMUNITY_REPLY (slice D1; only while the reply is published)
+ *   community.moderated                     -> CONTENT_MODERATED (slice D1)
  * The notification is keyed on the event's dedupe key, so a repeated delivery (the outbox is
  * "at least once", acceptance case JOB-02) never adds a second row. Preferences and consent are
  * checked right before writing, as guide 15.3 asks. With EMAIL_ENABLED, an e-mail copy is queued
@@ -33,6 +35,8 @@ export const NOTIFYING_EVENT_TYPES = Object.freeze([
   'support.replied',
   'support.resolved',
   'document.ready',
+  'community.replied',
+  'community.moderated',
 ]);
 
 /**
@@ -95,6 +99,15 @@ export function createNotificationService({ db, repository, consent, clock, emai
       case 'document.ready': {
         const document = await repository.documentFacts(connection, p.documentId);
         return document && { userId: document.userId, typeCode: 'DOCUMENT_READY', facts: document, deepLink: `/documents/${p.documentId}` };
+      }
+      case 'community.replied': {
+        const reply = await repository.replyFacts(connection, p.postId);
+        if (!reply || reply.status !== 'PUBLISHED' || reply.userId === reply.replierUserId) return null;
+        return { userId: reply.userId, typeCode: 'COMMUNITY_REPLY', facts: reply, deepLink: `/posts/${p.parentPostId}` };
+      }
+      case 'community.moderated': {
+        const decision = await repository.moderationFacts(connection, p.moderationActionId);
+        return decision && { userId: decision.userId, typeCode: 'CONTENT_MODERATED', facts: { ...decision, outcome: p.outcome }, deepLink: `/posts/${decision.postId}` };
       }
       default:
         return null;

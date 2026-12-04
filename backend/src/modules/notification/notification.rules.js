@@ -150,6 +150,43 @@ const TEMPLATES = {
         ? { title: 'Monthly statement ready (SIMULATED)', body: `The ${f.month} statement of paper account #${f.accountId} is ready to download.` }
         : { title: 'Trade confirmation ready (SIMULATED)', body: `The trade confirmation for order #${f.orderId} is ready to download.` },
   },
+  // Slice D1. Never the reply text or the moderator's reason: the author reads those in the app.
+  COMMUNITY_REPLY: {
+    id: (f) => ({ title: 'Balasan baru di postingan Anda', body: `@${f.replierHandle} membalas postingan Anda. Buka aplikasi untuk membacanya.` }),
+    en: (f) => ({ title: 'New reply to your post', body: `@${f.replierHandle} replied to your post. Open the app to read it.` }),
+  },
+  CONTENT_MODERATED: {
+    id: (f) => MODERATION_TEXT[f.outcome].id(f.isReply ? 'Balasan' : 'Postingan'),
+    en: (f) => MODERATION_TEXT[f.outcome].en(f.isReply ? 'reply' : 'post'),
+  },
+};
+
+/** CONTENT_MODERATED texts per outcome; `what` is "Postingan"/"Balasan" (id) or "post"/"reply" (en). */
+const MODERATION_TEXT = {
+  HELD: {
+    id: (what) => ({ title: `${what} Anda sedang ditinjau`, body: `${what} Anda ditahan untuk ditinjau moderator sebelum tampil. Buka aplikasi untuk detailnya.` }),
+    en: (what) => ({ title: `Your ${what} is being reviewed`, body: `Your ${what} is held for a moderator before it is shown. Open the app for the details.` }),
+  },
+  RESTORED: {
+    id: (what) => ({ title: `${what} Anda tampil kembali`, body: `Moderator meninjau ${what.toLowerCase()} Anda dan menampilkannya.` }),
+    en: (what) => ({ title: `Your ${what} is visible`, body: `A moderator reviewed your ${what} and it is shown.` }),
+  },
+  HIDDEN: {
+    id: (what) => ({ title: `${what} Anda disembunyikan`, body: `Moderator menyembunyikan ${what.toLowerCase()} Anda. Buka aplikasi untuk melihat alasannya.` }),
+    en: (what) => ({ title: `Your ${what} was hidden`, body: `A moderator hid your ${what}. Open the app to see why.` }),
+  },
+  REMOVED: {
+    id: (what) => ({ title: `${what} Anda dihapus`, body: `Moderator menghapus ${what.toLowerCase()} Anda. Buka aplikasi untuk melihat alasannya.` }),
+    en: (what) => ({ title: `Your ${what} was removed`, body: `A moderator removed your ${what}. Open the app to see why.` }),
+  },
+  WARNED: {
+    id: (what) => ({ title: 'Peringatan dari moderator', body: `Moderator memberi peringatan tentang ${what.toLowerCase()} Anda. Buka aplikasi untuk melihat alasannya.` }),
+    en: (what) => ({ title: 'Warning from a moderator', body: `A moderator warned you about your ${what}. Open the app to see why.` }),
+  },
+  RESTRICTED: {
+    id: () => ({ title: 'Akses komunitas Anda dibatasi', body: 'Moderator membatasi akses Anda untuk sementara. Buka aplikasi untuk detailnya.' }),
+    en: () => ({ title: 'Your community access is limited', body: 'A moderator limited what you can do for a while. Open the app for the details.' }),
+  },
 };
 
 /** Title and body of a notification. `language` is "id" or "en" (anything else falls back to "id"). */
