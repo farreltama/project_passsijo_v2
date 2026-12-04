@@ -95,13 +95,17 @@ export const authRepository = {
     );
   },
 
-  /** Starts a sign-in session and returns its id. */
-  async createSession(connection, { userId, clientType, issuedAt, expiresAt }) {
+  /**
+   * Starts a sign-in session on a device and returns its id.
+   * `mfaVerifiedAt` is the time the sign-in code was accepted, or null when no code was needed.
+   */
+  async createSession(connection, { userId, clientType, deviceId, mfaVerifiedAt = null, issuedAt, expiresAt }) {
     const result = await connection.execute(
-      `INSERT INTO bns_auth_session (user_id, auth_method, auth_identity_id, device_id, client_type, status, issued_at, expires_at, last_seen_at)
-       VALUES (:userId, 'PASSWORD', NULL, NULL, :clientType, 'ACTIVE', ${tsParam('issuedAt')}, ${tsParam('expiresAt')}, ${tsParam('issuedAt')})
+      `INSERT INTO bns_auth_session (user_id, auth_method, auth_identity_id, device_id, client_type, status, issued_at, expires_at, last_seen_at, mfa_verified_at)
+       VALUES (:userId, 'PASSWORD', NULL, :deviceId, :clientType, 'ACTIVE', ${tsParam('issuedAt')}, ${tsParam('expiresAt')}, ${tsParam('issuedAt')},
+               ${tsParam('mfaVerifiedAt')})
        RETURNING auth_session_id INTO :sessionId`,
-      { userId, clientType, issuedAt, expiresAt, sessionId: returningId() },
+      { userId, clientType, deviceId, mfaVerifiedAt, issuedAt, expiresAt, sessionId: returningId() },
     );
     return toId(result.outBinds.sessionId[0]);
   },

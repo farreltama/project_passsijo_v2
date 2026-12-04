@@ -2,35 +2,68 @@
  * Sign-in business rules.
  *
  * Flows:
- * - register: create a CUSTOMER user with a bcrypt password. The client can never pick a role.
- * - login:    check the password, count failures, lock the account after too many, then start a
- *             session and return an access token plus a refresh token.
+ * - register: create a CUSTOMER user with a bcrypt password and an e-mail address. The client can
+ *             never pick a role.
+ * - login:    check the password, count failures, lock the account after too many. Then look at
+ *             the device (slice E1): a customer on a TRUSTED device is signed in at once. A new
+ *             device, or any staff sign-in, gets a one-time code by e-mail instead (202).
+ * - verifyCode: the second step. The right code from the same device starts the session; the
+ *             device becomes TRUSTED and the session is marked as verified (mfa_verified_at).
  * - refresh:  swap a refresh token for a new pair ("rotation"). Using an old token again means it
  *             may be stolen, so the whole session is revoked ("reuse detection").
- * - logout:   revoke the session and its refresh tokens. Access tokens stop working at once,
- *             because every request checks the session.
+ * - logout:   revoke the session, its refresh tokens and the device's push token. Access tokens
+ *             stop working at once, because every request checks the session.
  *
  * The service does not know about HTTP (no req/res). It gets plain values and returns plain values.
  */
-import { unauthorized } from '../../shared/errors.js';
+import { AppError, forbidden, serviceUnavailable, unauthorized } from '../../shared/errors.js';
 import { addSeconds, toDbTimestamp } from '../../shared/time.js';
+import {
+  afterWrongCode,
+  cleanLabel,
+  codeMatches,
+  codePurpose,
+  hashChallengeId,
+  hashDeviceKey,
+  maskEmail,
+  MAX_CODE_ATTEMPTS,
+  newChallenge,
+} from './device.rules.js';
+import { renderSignInCodeEmail, signInCodeMessageId } from './signInCode.js';
 
 // One message for every sign-in failure, so the response does not reveal whether a username
 // exists, the password was wrong, or the account is locked.
 const invalidCredentials = () => unauthorized('INVALID_CREDENTIALS', 'The username or password is not correct.');
 
+const CODE_WINDOW_SECONDS = 15 * 60;
+
 /**
  * @param {object} deps
- * @param {object} deps.db          database helpers (withConnection / withTransaction)
- * @param {object} deps.repository  auth repository (SQL)
- * @param {object} deps.passwords   password service
- * @param {object} deps.tokens      token service
- * @param {object} deps.clock
- * @param {object} deps.authConfig  config.auth
- * @param {object} deps.logger
+ * @param {object} deps.db               database helpers (withConnection / withTransaction)
+ * @param {object} deps.repository       auth repository (SQL)
+ * @param {object} deps.deviceRepository devices, code challenges, push tokens (SQL)
  * @param {object} deps.auditRepository  audit trail (SQL)
+ * @param {object} deps.outboxRepository outbox (the "new device" notice)
+ * @param {object} deps.passwords        password service
+ * @param {object} deps.tokens           token service
+ * @param {object|null} deps.mailer      shared/mailer.js (or a fake in tests); sends the codes
+ * @param {object} deps.clock
+ * @param {object} deps.authConfig       config.auth
+ * @param {object} deps.logger
  */
-export function createAuthService({ db, repository, auditRepository, passwords, tokens, clock, authConfig, logger }) {
+export function createAuthService({
+  db,
+  repository,
+  deviceRepository,
+  auditRepository,
+  outboxRepository,
+  passwords,
+  tokens,
+  mailer,
+  clock,
+  authConfig,
+  logger,
+}) {
   /** Creates the token pair the client receives after login or refresh. */
   function issueTokens({ userId, sessionId, role, refreshToken, sessionExpiresAt }) {
     const access = tokens.signAccessToken({ userId, sessionId, role });
@@ -41,6 +74,56 @@ export function createAuthService({ db, repository, auditRepository, passwords, 
       refreshTokenExpiresAt: sessionExpiresAt,
       sessionId,
     };
+  }
+
+  /** Starts a session with its first refresh token, inside the caller's transaction. */
+  async function startSession(connection, { userId, clientType, deviceId, mfaVerifiedAt, now }) {
+    const sessionExpiresAt = toDbTimestamp(addSeconds(now, authConfig.sessionTtlSeconds));
+    const refresh = tokens.newRefreshToken();
+    const sessionId = await repository.createSession(connection, {
+      userId,
+      clientType,
+      deviceId,
+      mfaVerifiedAt,
+      issuedAt: toDbTimestamp(now),
+      expiresAt: sessionExpiresAt,
+    });
+    await repository.createRefreshToken(connection, {
+      sessionId,
+      tokenHash: refresh.hash,
+      parentTokenId: null,
+      issuedAt: toDbTimestamp(now),
+      expiresAt: sessionExpiresAt,
+    });
+    return { sessionId, refreshToken: refresh.token, sessionExpiresAt };
+  }
+
+  /** The user's device with this key, added as PENDING the first time it is seen. */
+  async function deviceFor(connection, { userId, deviceKey, clientType, label, now }) {
+    const keyHash = hashDeviceKey(deviceKey);
+    const found = await deviceRepository.findDeviceByKey(connection, { userId, keyHash });
+    if (found) return found;
+    const added = await deviceRepository.insertDevice(connection, { userId, keyHash, clientType, label, now: toDbTimestamp(now) });
+    // null: another request added the same key at the same moment; read the row it made.
+    if (added === null) return deviceRepository.findDeviceByKey(connection, { userId, keyHash });
+    return { deviceId: added, userId, status: 'PENDING' };
+  }
+
+  /** Sends the code e-mail. A failure cancels the challenge, so it can never be used. */
+  async function sendCode({ user, challenge, verificationId, purpose }) {
+    try {
+      const { subject, text } = renderSignInCodeEmail({
+        code: challenge.code,
+        purpose,
+        ttlSeconds: authConfig.codeTtlSeconds,
+        username: user.username,
+      });
+      await mailer.send({ to: user.email, subject, text, messageId: signInCodeMessageId(verificationId) });
+    } catch (error) {
+      await db.withTransaction((connection) => deviceRepository.setChallengeStatus(connection, { verificationId, status: 'CANCELED' }));
+      logger.error({ event: 'sign_in_code_not_sent', userId: user.userId, verificationId, errorCode: error.code ?? error.name });
+      throw serviceUnavailable('CODE_NOT_SENT', 'The sign-in code could not be sent. Please try again in a moment.');
+    }
   }
 
   return {
@@ -57,10 +140,18 @@ export function createAuthService({ db, repository, auditRepository, passwords, 
     },
 
     /**
-     * Checks the password and starts a session. Throws 401 INVALID_CREDENTIALS on any failure.
-     * @param {string} [requestId] the X-Request-Id, stored with the audit record when the account locks
+     * Checks the password, then the device. Throws 401 INVALID_CREDENTIALS on a wrong password.
+     * @param {object} input
+     * @param {string} input.deviceKey   the client's device key (mobile body, or the browser cookie)
+     * @param {string} [input.deviceLabel] a name for a new device, e.g. "Pixel 8"
+     * @param {object} [context]
+     * @param {string} [context.requestId] the X-Request-Id, stored with audit records
+     * @returns {Promise<
+     *   { kind: 'SIGNED_IN', accessToken: string, refreshToken: string, user: object, ... } |
+     *   { kind: 'CODE_REQUIRED', challengeId: string, purpose: string, sentTo: string, expiresAt: string, attemptsLeft: number }
+     * >}
      */
-    async login({ username, password, clientType }, { requestId = 'no-request-id' } = {}) {
+    async login({ username, password, clientType, deviceKey, deviceLabel }, { requestId = 'no-request-id' } = {}) {
       const now = clock.now();
       const user = await db.withConnection((connection) => repository.findUserByUsername(connection, username));
 
@@ -99,30 +190,168 @@ export function createAuthService({ db, repository, auditRepository, passwords, 
         throw invalidCredentials();
       }
 
-      const sessionExpiresAt = toDbTimestamp(addSeconds(now, authConfig.sessionTtlSeconds));
-      const refresh = tokens.newRefreshToken();
-      const sessionId = await db.withTransaction(async (connection) => {
+      // The password is right. The transaction returns an outcome instead of throwing, so the
+      // reset failure counter and a new device row are kept even when the answer is an error.
+      const outcome = await db.withTransaction(async (connection) => {
         await repository.recordSuccessfulLogin(connection, { userId: user.userId });
-        const newSessionId = await repository.createSession(connection, {
+        const device = await deviceFor(connection, { userId: user.userId, deviceKey, clientType, label: cleanLabel(deviceLabel), now });
+        if (device.status === 'REVOKED') return { kind: 'DEVICE_REVOKED' };
+
+        const purpose = codePurpose(user, device);
+        if (!purpose) {
+          await deviceRepository.touchDevice(connection, { deviceId: device.deviceId, now: toDbTimestamp(now) });
+          const session = await startSession(connection, { userId: user.userId, clientType, deviceId: device.deviceId, mfaVerifiedAt: null, now });
+          return { kind: 'SIGNED_IN', ...session };
+        }
+
+        if (!user.email) return { kind: 'NO_EMAIL' };
+        const since = toDbTimestamp(addSeconds(now, -CODE_WINDOW_SECONDS));
+        if ((await deviceRepository.countCodesSince(connection, { userId: user.userId, since })) >= authConfig.codesPer15Min) {
+          return { kind: 'TOO_MANY_CODES' };
+        }
+        await deviceRepository.cancelPendingCodes(connection, { deviceId: device.deviceId });
+        const challenge = newChallenge();
+        const expiresAt = toDbTimestamp(addSeconds(now, authConfig.codeTtlSeconds));
+        const verificationId = await deviceRepository.insertChallenge(connection, {
+          deviceId: device.deviceId,
           userId: user.userId,
+          purpose,
+          reference: challenge.reference,
+          codeHash: challenge.codeHash,
           clientType,
-          issuedAt: toDbTimestamp(now),
-          expiresAt: sessionExpiresAt,
+          expiresAt,
+          now: toDbTimestamp(now),
         });
-        await repository.createRefreshToken(connection, {
-          sessionId: newSessionId,
-          tokenHash: refresh.hash,
-          parentTokenId: null,
-          issuedAt: toDbTimestamp(now),
-          expiresAt: sessionExpiresAt,
-        });
-        return newSessionId;
+        return { kind: 'CODE_REQUIRED', challenge, verificationId, purpose, expiresAt };
       });
 
-      logger.info({ event: 'login_succeeded', userId: user.userId, sessionId });
+      if (outcome.kind === 'DEVICE_REVOKED') {
+        throw forbidden('DEVICE_REVOKED', 'This device was removed from your account. Sign in again from a new device.');
+      }
+      if (outcome.kind === 'NO_EMAIL') {
+        throw forbidden('VERIFICATION_UNAVAILABLE', 'We need an e-mail address to send a sign-in code. Please contact support.');
+      }
+      if (outcome.kind === 'TOO_MANY_CODES') {
+        throw new AppError(429, 'TOO_MANY_CODES', 'Too many sign-in codes were sent. Please wait 15 minutes and try again.');
+      }
+      if (outcome.kind === 'SIGNED_IN') {
+        logger.info({ event: 'login_succeeded', userId: user.userId, sessionId: outcome.sessionId });
+        return { kind: 'SIGNED_IN', ...issueTokens({ userId: user.userId, role: user.role, ...outcome }), user };
+      }
+
+      await sendCode({ user, challenge: outcome.challenge, verificationId: outcome.verificationId, purpose: outcome.purpose });
+      logger.info({ event: 'sign_in_code_sent', userId: user.userId, verificationId: outcome.verificationId, purpose: outcome.purpose });
       return {
-        ...issueTokens({ userId: user.userId, sessionId, role: user.role, refreshToken: refresh.token, sessionExpiresAt }),
-        user,
+        kind: 'CODE_REQUIRED',
+        challengeId: outcome.challenge.challengeId,
+        purpose: outcome.purpose,
+        method: 'EMAIL',
+        sentTo: maskEmail(user.email),
+        expiresAt: outcome.expiresAt,
+        attemptsLeft: MAX_CODE_ATTEMPTS,
+      };
+    },
+
+    /**
+     * The second sign-in step: the code from the e-mail, sent from the same device.
+     * Errors: 401 CODE_CHALLENGE_INVALID, CODE_CHALLENGE_ENDED, CODE_EXPIRED, CODE_INVALID
+     * (with attemptsLeft) or TOO_MANY_ATTEMPTS; 403 DEVICE_REVOKED.
+     */
+    async verifyCode({ challengeId, code, deviceKey }, { requestId = 'no-request-id' } = {}) {
+      const now = clock.now();
+      const nowText = toDbTimestamp(now);
+
+      const outcome = await db.withTransaction(async (connection) => {
+        const challenge = await deviceRepository.findChallenge(connection, hashChallengeId(challengeId));
+        // A challenge from another device is treated like an unknown one: the code alone is not enough.
+        if (!challenge || !deviceKey || hashDeviceKey(deviceKey) !== challenge.deviceKeyHash) return { kind: 'INVALID' };
+        if (challenge.status !== 'PENDING') return { kind: 'ENDED' };
+        if (new Date(challenge.expiresAt) <= now) {
+          await deviceRepository.setChallengeStatus(connection, { verificationId: challenge.verificationId, status: 'EXPIRED' });
+          return { kind: 'EXPIRED' };
+        }
+        if (challenge.userStatus !== 'ACTIVE' || challenge.role === 'SYSTEM') {
+          await deviceRepository.setChallengeStatus(connection, { verificationId: challenge.verificationId, status: 'CANCELED' });
+          return { kind: 'ENDED' };
+        }
+        if (challenge.deviceStatus === 'REVOKED') {
+          await deviceRepository.setChallengeStatus(connection, { verificationId: challenge.verificationId, status: 'CANCELED' });
+          return { kind: 'DEVICE_REVOKED' };
+        }
+
+        if (!codeMatches(challengeId, code, challenge.codeHash)) {
+          const wrong = afterWrongCode(challenge.attemptCount);
+          await deviceRepository.recordWrongCode(connection, { verificationId: challenge.verificationId, ...wrong });
+          if (wrong.failed) {
+            await auditRepository.addEvent(connection, {
+              actorUserId: null,
+              action: 'SIGN_IN_CODE_FAILED',
+              resourceType: 'device',
+              resourceKey: challenge.deviceId,
+              correlationId: requestId,
+              occurredAt: nowText,
+              metadata: { userId: challenge.userId, purpose: challenge.purpose, attempts: wrong.attemptCount },
+            });
+          }
+          return { kind: 'WRONG', ...wrong, userId: challenge.userId };
+        }
+
+        const newDevice = challenge.deviceStatus !== 'TRUSTED';
+        await deviceRepository.markVerified(connection, { verificationId: challenge.verificationId, attemptCount: challenge.attemptCount + 1, now: nowText });
+        await deviceRepository.trustDevice(connection, { deviceId: challenge.deviceId, now: nowText });
+        await deviceRepository.markEmailVerified(connection, { userId: challenge.userId, now: nowText });
+        const session = await startSession(connection, {
+          userId: challenge.userId,
+          clientType: challenge.clientType,
+          deviceId: challenge.deviceId,
+          mfaVerifiedAt: nowText,
+          now,
+        });
+        if (newDevice) {
+          await auditRepository.addEvent(connection, {
+            actorUserId: challenge.userId,
+            action: 'DEVICE_TRUSTED',
+            resourceType: 'device',
+            resourceKey: challenge.deviceId,
+            correlationId: requestId,
+            occurredAt: nowText,
+            metadata: { purpose: challenge.purpose, clientType: challenge.clientType },
+          });
+          // Tell the owner on all channels, in case it was not them.
+          await outboxRepository.addEvent(connection, {
+            aggregateType: 'device',
+            aggregateKey: challenge.deviceId,
+            eventType: 'security.new_device',
+            dedupeKey: `security.new_device:${challenge.verificationId}`,
+            payload: { deviceId: challenge.deviceId, userId: challenge.userId },
+            availableAt: nowText,
+          });
+        }
+        const user = await repository.findUserById(connection, challenge.userId);
+        return { kind: 'SIGNED_IN', ...session, user, newDevice, deviceId: challenge.deviceId, clientType: challenge.clientType };
+      });
+
+      switch (outcome.kind) {
+        case 'INVALID':
+          throw unauthorized('CODE_CHALLENGE_INVALID', 'This sign-in attempt is not known. Please sign in again.');
+        case 'ENDED':
+          throw unauthorized('CODE_CHALLENGE_ENDED', 'This sign-in code can no longer be used. Please sign in again.');
+        case 'EXPIRED':
+          throw unauthorized('CODE_EXPIRED', 'The sign-in code has expired. Please sign in again.');
+        case 'DEVICE_REVOKED':
+          throw forbidden('DEVICE_REVOKED', 'This device was removed from your account. Sign in again from a new device.');
+        case 'WRONG':
+          logger.info({ event: 'sign_in_code_wrong', userId: outcome.userId, attemptsLeft: outcome.attemptsLeft });
+          if (outcome.failed) throw unauthorized('TOO_MANY_ATTEMPTS', 'The code was wrong too many times. Please sign in again for a new code.');
+          throw new AppError(401, 'CODE_INVALID', 'The code is not correct.', { attemptsLeft: outcome.attemptsLeft });
+        default:
+          break;
+      }
+      logger.info({ event: 'login_succeeded', userId: outcome.user.userId, sessionId: outcome.sessionId, newDevice: outcome.newDevice });
+      return {
+        ...issueTokens({ userId: outcome.user.userId, role: outcome.user.role, ...outcome }),
+        user: outcome.user,
+        clientType: outcome.clientType,
       };
     },
 
@@ -190,12 +419,14 @@ export function createAuthService({ db, repository, auditRepository, passwords, 
       });
     },
 
-    /** Ends the session and all its refresh tokens. Safe to call twice. */
+    /** Ends the session, all its refresh tokens and the device's push token. Safe to call twice. */
     async logout({ sessionId }) {
       const now = toDbTimestamp(clock.now());
       await db.withTransaction(async (connection) => {
         await repository.revokeSession(connection, { sessionId, reason: 'LOGOUT', now });
         await repository.revokeActiveRefreshTokens(connection, { sessionId, now });
+        const deviceId = await deviceRepository.sessionDeviceId(connection, sessionId);
+        if (deviceId !== null) await deviceRepository.endPushForDevice(connection, { deviceId, reason: 'LOGOUT', now });
       });
       logger.info({ event: 'logout', sessionId });
     },

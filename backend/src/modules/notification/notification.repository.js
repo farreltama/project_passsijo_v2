@@ -301,6 +301,14 @@ export const notificationRepository = {
     };
   },
 
+  /** A device that was just trusted (slice E1): whose it is, and how the owner would recognise it. */
+  async deviceFacts(connection, deviceId) {
+    const result = await connection.execute(`SELECT user_id, client_type, label FROM bns_device WHERE device_id = :deviceId`, { deviceId });
+    const row = result.rows[0];
+    if (!row) return null;
+    return { userId: toId(row.USER_ID), clientType: row.CLIENT_TYPE ?? null, label: row.LABEL ?? null };
+  },
+
   /**
    * A reply and the post it answers (slice D1): who wrote each, and whether the reply is still
    * published (a reply held or hidden before the worker runs tells nobody).

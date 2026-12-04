@@ -7,6 +7,9 @@
  */
 import { authRepository } from './modules/identity/auth.repository.js';
 import { createAuthService } from './modules/identity/auth.service.js';
+import { deviceRepository } from './modules/identity/device.repository.js';
+import { createDevicesService } from './modules/identity/devices.service.js';
+import { createDeepLinksService } from './modules/deeplinks/deepLinks.service.js';
 import { createPasswordService } from './modules/identity/passwords.js';
 import { createTokenService } from './modules/identity/tokens.js';
 import { preferencesRepository } from './modules/identity/preferences.repository.js';
@@ -51,10 +54,12 @@ import { researchRepository } from './modules/research/research.repository.js';
 import { createResearchService } from './modules/research/research.service.js';
 import { createFileStorage } from './shared/fileStorage.js';
 import { createClamdScanner } from './shared/virusScanner.js';
+import { createMailer } from './shared/mailer.js';
 
 /** The Oracle repositories used in real runs. */
 export const oracleRepositories = Object.freeze({
   auth: authRepository,
+  device: deviceRepository,
   preferences: preferencesRepository,
   consent: consentRepository,
   notification: notificationRepository,
@@ -87,6 +92,7 @@ export const oracleRepositories = Object.freeze({
  * @param {object} [deps.repositories] defaults to the Oracle repositories
  * @param {object} [deps.storage]      where generated documents and uploads are kept (default: FILE_STORAGE_DIR)
  * @param {object} [deps.scanner]      virus scanner (default: ClamAV when CLAMAV_HOST is set, else none)
+ * @param {object} [deps.mailer]       e-mail sender for sign-in codes (default: SMTP from the config; tests pass a fake)
  */
 export function createServices({
   config,
@@ -96,6 +102,7 @@ export function createServices({
   repositories = oracleRepositories,
   storage = createFileStorage({ root: config.storage.root }),
   scanner = config.scanner ? createClamdScanner(config.scanner) : null,
+  mailer = config.email.enabled ? createMailer(config.email) : null,
 }) {
   const repos = { ...oracleRepositories, ...repositories };
   const passwords = createPasswordService({ cost: config.auth.bcryptCost, minLength: config.auth.passwordMinLength });
@@ -140,6 +147,19 @@ export function createServices({
     clock,
   };
 
+  const documents = createDocumentsService({ db, repository: repos.documents, outboxRepository: repos.outbox, storage, clock, logger });
+  const research = createResearchService({ db, repository: repos.research, filesService: files, auditRepository: repos.audit, clock, logger });
+  const community = createCommunityService({ db, repository: repos.community, moderation, serviceControls, outboxRepository: repos.outbox, filesService: files, clock });
+  const support = createSupportService({ db, repository: repos.support, outboxRepository: repos.outbox, auditRepository: repos.audit, clock });
+  const accounts = createAccountsService({ ...moneyDeps, repository: repos.accounts, marketConfig: config.market, consent });
+  const trading = createTradingService({
+    ...moneyDeps,
+    repository: repos.trading,
+    marketRepository: repos.market,
+    serviceControls,
+    marketConfig: config.market,
+  });
+
   return {
     passwords,
     tokens,
@@ -148,24 +168,33 @@ export function createServices({
     consent,
     preferences: createPreferencesService({ db, repository: repos.preferences, clock }),
     notifications: createNotificationService({ db, repository: repos.notification, consent, clock, emailEnabled: config.email.enabled }),
-    documents: createDocumentsService({ db, repository: repos.documents, outboxRepository: repos.outbox, storage, clock, logger }),
+    documents,
     moderation,
     files,
-    research: createResearchService({ db, repository: repos.research, filesService: files, auditRepository: repos.audit, clock, logger }),
-    community: createCommunityService({ db, repository: repos.community, moderation, serviceControls, outboxRepository: repos.outbox, filesService: files, clock }),
-    support: createSupportService({ db, repository: repos.support, outboxRepository: repos.outbox, auditRepository: repos.audit, clock }),
-    auth: createAuthService({ db, repository: repos.auth, auditRepository: repos.audit, passwords, tokens, clock, authConfig: config.auth, logger }),
-    accounts: createAccountsService({ ...moneyDeps, repository: repos.accounts, marketConfig: config.market, consent }),
+    research,
+    community,
+    support,
+    auth: createAuthService({
+      db,
+      repository: repos.auth,
+      deviceRepository: repos.device,
+      auditRepository: repos.audit,
+      outboxRepository: repos.outbox,
+      passwords,
+      tokens,
+      mailer,
+      clock,
+      authConfig: config.auth,
+      logger,
+    }),
+    devices: createDevicesService({ db, repository: repos.device, auditRepository: repos.audit, clock }),
+    // Deep links re-use the owning services, so a link is "allowed" exactly when its page would open.
+    deepLinks: createDeepLinksService({ trading, accounts, documents, support, community, research }),
+    accounts,
     market: createMarketService({ db, repository: repos.market, clock, marketConfig: config.market }),
     watchlists: createWatchlistsService({ db, repository: repos.watchlists, marketRepository: repos.market, clock, marketConfig: config.market }),
     transfers: createTransfersService({ ...moneyDeps, repository: repos.transfers, serviceControls }),
-    trading: createTradingService({
-      ...moneyDeps,
-      repository: repos.trading,
-      marketRepository: repos.market,
-      serviceControls,
-      marketConfig: config.market,
-    }),
+    trading,
     positions: createPositionsService({ db, repository: repos.positions, accountsRepository: repos.accounts }),
     opsStatus: createOpsStatusService({ db, repository: repos.opsStatus, clock, marketConfig: config.market, poolMax: config.db.poolMax }),
     performance: createPerformanceService({

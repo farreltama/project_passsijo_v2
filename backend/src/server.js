@@ -34,8 +34,11 @@ async function main() {
   }
 
   const logger = createLogger({ level: config.logLevel, bindings: { service: 'bions-api', env: config.bionsEnv } });
-  if (!config.auth.staffMfaRequired) {
-    logger.warn({ event: 'staff_mfa_disabled', note: 'STAFF_MFA_REQUIRED=false. Allowed only in DEV/TEST.' });
+  // Sign-in codes (new devices, every staff sign-in) are e-mailed, so the API cannot run without
+  // e-mail. There is no switch to skip the codes, also not in DEV or TEST (slice E1).
+  if (!config.email.enabled) {
+    logger.error({ event: 'email_required', fix: 'Set EMAIL_ENABLED=true and start Mailpit (backend README section 6g).' });
+    process.exit(1);
   }
 
   let db;

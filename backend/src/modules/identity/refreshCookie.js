@@ -1,13 +1,21 @@
 /**
- * The refresh-token cookie used by browser (WEB) clients.
+ * The cookies used by browser (WEB) clients.
  *
- * Browsers keep the refresh token in an HttpOnly cookie, so page JavaScript cannot read it.
- * The cookie is only sent to /api/v1/auth routes and only to our own site (SameSite=Strict).
- * Mobile apps do not use the cookie; they receive the refresh token in the response body and
- * keep it in secure device storage.
+ * - `bions_refresh`: the refresh token. Browsers keep it in an HttpOnly cookie, so page
+ *   JavaScript cannot read it. Mobile apps receive the refresh token in the response body and
+ *   keep it in secure device storage.
+ * - `bions_device` (slice E1): the browser's device key. The server makes it at the first sign-in
+ *   and keeps only its hash; a browser with a TRUSTED key needs no sign-in code. Mobile apps make
+ *   their own key and send it in the body.
+ *
+ * Both cookies are only sent to /api/v1/auth routes and only to our own site (SameSite=Strict).
  */
 export const REFRESH_COOKIE_NAME = 'bions_refresh';
 export const REFRESH_COOKIE_PATH = '/api/v1/auth';
+export const DEVICE_COOKIE_NAME = 'bions_device';
+
+/** Browsers keep a cookie at most about 400 days; the key is renewed at every sign-in. */
+const DEVICE_COOKIE_MAX_AGE_MS = 400 * 24 * 60 * 60 * 1000;
 
 /** Options for res.cookie(). `secure` is true in production (HTTPS only). */
 export const refreshCookieOptions = ({ secure, expiresAt }) => ({
@@ -16,6 +24,15 @@ export const refreshCookieOptions = ({ secure, expiresAt }) => ({
   sameSite: 'strict',
   path: REFRESH_COOKIE_PATH,
   expires: expiresAt,
+});
+
+/** Options for the device cookie. */
+export const deviceCookieOptions = ({ secure }) => ({
+  httpOnly: true,
+  secure,
+  sameSite: 'strict',
+  path: REFRESH_COOKIE_PATH,
+  maxAge: DEVICE_COOKIE_MAX_AGE_MS,
 });
 
 /** Reads one cookie value from the raw Cookie header, without an extra package. */

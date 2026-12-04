@@ -54,7 +54,9 @@ const envSchema = z.object({
   JSON_BODY_LIMIT: z.string().default('256kb'),
   TRUST_PROXY: z.string().default('false'),
 
-  STAFF_MFA_REQUIRED: bool(true),
+  // One-time sign-in codes (slice E1): new devices, and every staff sign-in.
+  SIGN_IN_CODE_TTL_SECONDS: int(60, 3600, 600),
+  SIGN_IN_CODES_PER_15_MIN: int(1, 1000, 5),
 
   MARKET_VENUE_ID: int(1, Number.MAX_SAFE_INTEGER, 1),
   MARKET_DATASET_ID: int(1, Number.MAX_SAFE_INTEGER, 1),
@@ -128,9 +130,6 @@ export function loadConfig(env) {
   // Rules that involve more than one variable.
   const problems = [];
   if (corsOrigins.includes('*')) problems.push('CORS_ORIGINS must list exact origins; "*" is not allowed');
-  if (e.BIONS_ENV === 'PAPER_PROD' && !e.STAFF_MFA_REQUIRED) {
-    problems.push('STAFF_MFA_REQUIRED must be true in PAPER_PROD');
-  }
   if (e.BIONS_ENV === 'PAPER_PROD' && !isProduction) problems.push('PAPER_PROD must run with NODE_ENV=production');
   if (e.DB_POOL_MIN > e.DB_POOL_MAX) problems.push('DB_POOL_MIN must not be larger than DB_POOL_MAX');
   if (e.ACCESS_TOKEN_TTL_SECONDS >= e.SESSION_TTL_SECONDS) {
@@ -181,7 +180,8 @@ export function loadConfig(env) {
       maxFailedLogins: e.LOGIN_MAX_FAILED_ATTEMPTS,
       lockSeconds: e.LOGIN_LOCK_SECONDS,
       loginRateLimitPer15Min: e.LOGIN_RATE_LIMIT_PER_15_MIN,
-      staffMfaRequired: e.STAFF_MFA_REQUIRED,
+      codeTtlSeconds: e.SIGN_IN_CODE_TTL_SECONDS,
+      codesPer15Min: e.SIGN_IN_CODES_PER_15_MIN,
       // The refresh-token cookie is only sent over HTTPS in production.
       secureCookies: isProduction,
     }),

@@ -11,6 +11,7 @@
  *   document.ready                          -> DOCUMENT_READY (slice C2)
  *   community.replied                       -> COMMUNITY_REPLY (slice D1; only while the reply is published)
  *   community.moderated                     -> CONTENT_MODERATED (slice D1)
+ *   security.new_device                     -> NEW_DEVICE_SIGN_IN (slice E1; a required notice)
  * The notification is keyed on the event's dedupe key, so a repeated delivery (the outbox is
  * "at least once", acceptance case JOB-02) never adds a second row. Preferences and consent are
  * checked right before writing, as guide 15.3 asks. With EMAIL_ENABLED, an e-mail copy is queued
@@ -21,6 +22,7 @@
 import { badRequest, conflict, notFound } from '../../shared/errors.js';
 import { toOffset } from '../../shared/pagination.js';
 import { toDbTimestamp } from '../../shared/time.js';
+import { parseDeepLink } from '../../shared/deepLinks.js';
 import { emailBlocker } from './email.service.js';
 import { preferenceChangeProblem, preferenceMatrix, renderNotification, shouldDeliver } from './notification.rules.js';
 
@@ -37,6 +39,7 @@ export const NOTIFYING_EVENT_TYPES = Object.freeze([
   'document.ready',
   'community.replied',
   'community.moderated',
+  'security.new_device',
 ]);
 
 /**
@@ -109,6 +112,10 @@ export function createNotificationService({ db, repository, consent, clock, emai
         const decision = await repository.moderationFacts(connection, p.moderationActionId);
         return decision && { userId: decision.userId, typeCode: 'CONTENT_MODERATED', facts: { ...decision, outcome: p.outcome }, deepLink: `/posts/${decision.postId}` };
       }
+      case 'security.new_device': {
+        const device = await repository.deviceFacts(connection, p.deviceId);
+        return device && { userId: device.userId, typeCode: 'NEW_DEVICE_SIGN_IN', facts: device, deepLink: '/settings/devices' };
+      }
       default:
         return null;
     }
@@ -133,6 +140,8 @@ export function createNotificationService({ db, repository, consent, clock, emai
       return db.withTransaction(async (connection) => {
         const plan = await planFor(connection, event);
         if (!plan) return { notified: false, reason: 'NOT_APPLICABLE' };
+        // Apps open only links on the allow-list (shared/deepLinks.js); never store any other.
+        if (!parseDeepLink(plan.deepLink)) throw new Error(`Deep link ${plan.deepLink} is not on the allow-list`);
         const type = await repository.findType(connection, plan.typeCode);
         if (!type) throw Object.assign(new Error(`Notification type ${plan.typeCode} is missing`), { code: 'NOTIFICATION_TYPE_MISSING' });
 

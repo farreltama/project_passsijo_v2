@@ -159,7 +159,25 @@ const TEMPLATES = {
     id: (f) => MODERATION_TEXT[f.outcome].id(f.isReply ? 'Balasan' : 'Postingan'),
     en: (f) => MODERATION_TEXT[f.outcome].en(f.isReply ? 'reply' : 'post'),
   },
+  // Slice E1. Sent on every channel, so the owner hears about it even if someone else signed in.
+  NEW_DEVICE_SIGN_IN: {
+    id: (f) => ({
+      title: 'Perangkat baru masuk ke akun Anda',
+      body: `Akun Anda baru saja dipakai masuk dari ${deviceText(f, 'id')}. Jika itu bukan Anda, hapus perangkat itu di Pengaturan > Perangkat dan segera ganti kata sandi.`,
+    }),
+    en: (f) => ({
+      title: 'New device signed in',
+      body: `Your account was just used to sign in from ${deviceText(f, 'en')}. If this was not you, remove the device in Settings > Devices and change your password.`,
+    }),
+  },
 };
+
+/** "a browser" / "the app on "Pixel 8"" etc. The label is the user's own name for the device. */
+function deviceText({ clientType, label }, language) {
+  const kind = { id: { WEB: 'browser', MOBILE: 'aplikasi' }, en: { WEB: 'a browser', MOBILE: 'the app' } }[language][clientType] ?? (language === 'en' ? 'a device' : 'perangkat');
+  if (!label) return language === 'en' ? kind : `${kind} baru`;
+  return language === 'en' ? `${kind} on "${label}"` : `${kind} di "${label}"`;
+}
 
 /** CONTENT_MODERATED texts per outcome; `what` is "Postingan"/"Balasan" (id) or "post"/"reply" (en). */
 const MODERATION_TEXT = {

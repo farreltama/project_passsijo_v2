@@ -5,19 +5,22 @@
  * `req.valid`, call the service, choose the status code, headers and cookies. Business rules live
  * in auth.service.js.
  */
-import { REFRESH_COOKIE_NAME, readCookie, refreshCookieOptions } from './refreshCookie.js';
-import { toProfileResponse, toTokenResponse, toUserResponse } from './auth.mapper.js';
+import { isDeviceKey, newDeviceKey } from './device.rules.js';
+import { DEVICE_COOKIE_NAME, REFRESH_COOKIE_NAME, deviceCookieOptions, readCookie, refreshCookieOptions } from './refreshCookie.js';
+import { toCodeRequiredResponse, toProfileResponse, toTokenResponse, toUserResponse } from './auth.mapper.js';
 
 export function createAuthController({ authService, config }) {
+  const secure = config.auth.secureCookies;
+
   /** Browser clients keep the refresh token in an HttpOnly cookie. */
   const setRefreshCookie = (res, result) =>
-    res.cookie(REFRESH_COOKIE_NAME, result.refreshToken, refreshCookieOptions({
-      secure: config.auth.secureCookies,
-      expiresAt: new Date(result.refreshTokenExpiresAt),
-    }));
+    res.cookie(REFRESH_COOKIE_NAME, result.refreshToken, refreshCookieOptions({ secure, expiresAt: new Date(result.refreshTokenExpiresAt) }));
 
-  const clearRefreshCookie = (res) =>
-    res.clearCookie(REFRESH_COOKIE_NAME, { ...refreshCookieOptions({ secure: config.auth.secureCookies }), expires: undefined });
+  const clearRefreshCookie = (res) => res.clearCookie(REFRESH_COOKIE_NAME, { ...refreshCookieOptions({ secure }), expires: undefined });
+
+  const setDeviceCookie = (res, deviceKey) => res.cookie(DEVICE_COOKIE_NAME, deviceKey, deviceCookieOptions({ secure }));
+
+  const clearDeviceCookie = (res) => res.clearCookie(DEVICE_COOKIE_NAME, { ...deviceCookieOptions({ secure }), maxAge: undefined });
 
   return {
     /** POST /auth/register */
@@ -26,11 +29,41 @@ export function createAuthController({ authService, config }) {
       res.status(201).json(toUserResponse(user));
     },
 
-    /** POST /auth/login */
+    /**
+     * POST /auth/login: 200 with tokens on a trusted device, or 202 when a code was e-mailed.
+     * A browser without a valid device cookie gets a new device key in that cookie.
+     */
     async login(req, res) {
-      const { clientType } = req.valid.body;
-      const result = await authService.login(req.valid.body, { requestId: req.id });
-      const isWeb = clientType === 'WEB';
+      const body = req.valid.body;
+      const isWeb = body.clientType === 'WEB';
+      const cookieKey = readCookie(req, DEVICE_COOKIE_NAME);
+      const deviceKey = isWeb ? (isDeviceKey(cookieKey) ? cookieKey : newDeviceKey()) : body.deviceKey;
+
+      let result;
+      try {
+        result = await authService.login({ ...body, deviceKey }, { requestId: req.id });
+      } catch (error) {
+        // A removed device: drop the browser's key, so the next sign-in starts with a new one.
+        if (isWeb && error.code === 'DEVICE_REVOKED') clearDeviceCookie(res);
+        throw error;
+      }
+
+      res.setHeader('Cache-Control', 'no-store');
+      if (isWeb) setDeviceCookie(res, deviceKey);
+      if (result.kind === 'CODE_REQUIRED') {
+        res.status(202).json(toCodeRequiredResponse(result));
+        return;
+      }
+      if (isWeb) setRefreshCookie(res, result);
+      res.status(200).json(toTokenResponse(result, { includeRefreshToken: !isWeb }));
+    },
+
+    /** POST /auth/login/verify: the code from the e-mail, from the same device. */
+    async verifyCode(req, res) {
+      const { challengeId, code, deviceKey: bodyKey } = req.valid.body;
+      const deviceKey = bodyKey ?? readCookie(req, DEVICE_COOKIE_NAME);
+      const result = await authService.verifyCode({ challengeId, code, deviceKey }, { requestId: req.id });
+      const isWeb = result.clientType === 'WEB';
       if (isWeb) setRefreshCookie(res, result);
       res.setHeader('Cache-Control', 'no-store');
       res.status(200).json(toTokenResponse(result, { includeRefreshToken: !isWeb }));
@@ -52,7 +85,7 @@ export function createAuthController({ authService, config }) {
       }
     },
 
-    /** POST /auth/logout (needs a valid access token) */
+    /** POST /auth/logout (needs a valid access token). The device cookie stays: the device is still trusted. */
     async logout(req, res) {
       await authService.logout({ sessionId: req.auth.sessionId });
       clearRefreshCookie(res);
