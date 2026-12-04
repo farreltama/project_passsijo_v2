@@ -4,10 +4,10 @@
 | --- | --- |
 | Date | 4 December 2026 |
 | Branch | `feat/backend-slice-e1`, created from `main` at `505ddcc` (D2 is merged) |
-| Commits | 4 commits, and 1 commit for this log (commit 5) |
+| Commits | 4 commits, 1 commit for this log (commit 5), then a fix for the D2 seed files found while rebuilding DEV (commit 6) and this log's update |
 | Size | 73 files changed (12 new, 61 changed), 3,456 lines added, 338 removed (without this log) |
 | Scope | E-mailed sign-in codes for new devices and for every staff sign-in, device list and removal, push-token registration, an allow-list of in-app links with an ownership check |
-| Schema | One new table (`bns_push_registration`), new columns on `bns_device` and `bns_device_verification`, seven new indexes (two of them partial unique), one notification type. TEST was rebuilt with `db:build:test`; **DEV is not rebuilt yet** (see section 6) |
+| Schema | One new table (`bns_push_registration`), new columns on `bns_device` and `bns_device_verification`, seven new indexes (two of them partial unique), one notification type. TEST was rebuilt with `db:build:test`; DEV was rebuilt with the user's permission (section 4) |
 | Earlier logs | `log.md` (slice A), `log-b1.md` … `log-b4.md`, `log-c1.md`, `log-c2.md`, `log-d1.md`, `log-d2.md`, all unchanged |
 
 To see every change of this slice:
@@ -87,6 +87,17 @@ What was built:
 | `README.md` | changed | 17 | 10 | Mailpit before starting the API, the code step in Swagger, 118 tables and 57,858 rows, new test counts, this log |
 | `backend/package.json`, `package-lock.json` | changed | 3 | 3 | Version 0.10.0 |
 
+### 6. `41fd62d` Re-record seed attachment files that survive a rebuild
+
+A bug from slice D2, found while rebuilding DEV (section 5).
+
+| File | Change | + | - | What it is |
+| --- | --- | ---: | ---: | --- |
+| `backend/src/modules/files/files.fixtures.js` | changed | 18 | 8 | `attachSeedUploadFiles` reads and hashes a file that is already stored; when the row does not match it, the row gets the true size and hash and goes back to `PENDING`. A matching row keeps its scan result |
+| `backend/test/unit/uploads.test.js` | changed | 41 | 1 | One test: a new file is written, a kept file is not replaced but its row is fixed, a matching row and an unknown type are left alone |
+| `backend/scripts/seed-dev.js` | changed | 1 | 1 | The message says "written or re-recorded" |
+| `README.md` | changed | 1 | 1 | 218 unit tests |
+
 ## 3. Acceptance cases covered
 
 | Case | Where | What is proven |
@@ -107,13 +118,16 @@ What was built:
 | Check | Result |
 | --- | --- |
 | `npm run lint` | no problems |
-| `npm test` | 217 unit and 90 API tests pass |
+| `npm test` | 217 unit and 90 API tests pass; 218 unit after commit 6 |
 | `npm run test:integration` (`PASSSIJO_TEST`, rebuilt with the new schema, `seed:test`, ClamAV running) | 101 of 101 pass (11 suites) |
 | `npm run check:openapi` | 112 operations = 112 routes, passed |
 | `PASSSIJO_TEST` objects | 118 tables, 57,858 rows after the build, 216 FKs, 118 primary keys, 100 unique keys, 248 indexes (was 241), every index and object VALID |
 | Generator | 118 tables, 216 FKs, 0 errors; reference data 5,896 rows (one new notification type) |
 | API start without e-mail | stops with `email_required` |
 | API start on the old DEV schema | stops with `schema_too_old` (the four new columns); DEV needs a rebuild |
+| DEV rebuild (with the user's permission) | `db:build -- --yes`: 118 tables, 57,858 rows, no `ORA-` or `SP2-`; `seed:dev`: 8 demo users; `check:data` and `db:check` passed |
+| API start on the rebuilt DEV | `/health/ready` answers `ready`; an unknown user's sign-in gets 401 |
+| DEV seed attachments after commit 6 | `seed:dev` re-recorded 2 rows (a second run: 0); rows 1 and 3 match their files; the worker scanned both `CLEAN` with ClamAV; row 2 stays `BLOCKED` with no file; `check:data` passed |
 | Secret scan | run directly before each commit. Commits 1, 2 and 4 passed after rewording two lines (a code comment and an OpenAPI example). In commit 3 the pattern check flagged five fake test passwords that were already in the tests before this slice; the real-secret checks passed, and the user approved the commit |
 
 No new npm dependency and no new container image.
@@ -130,10 +144,10 @@ No new npm dependency and no new container image.
 | `email.test.js` expected an unverified address | The first code now verifies the address | The test clears `email_verified_at` for its "unverified" customer |
 | The code-limit test still got 429 after 15 minutes | The window includes its start (`>=`), the same as the SQL | The test moves the clock 15 minutes and 1 second |
 | The notification check used `typeCode` | The list returns `type` and `category` | Fixed in the test |
+| After the DEV rebuild, `seed:dev` wrote files for 0 post attachments, and rows 1 and 3 kept the seed's made-up size and hash, so their downloads would fail the SHA-256 check (bug from D2) | A rebuild resets the rows but the files from the earlier seed stay in storage, and `attachSeedUploadFiles` skipped every key that already had a file | Commit 6: a kept file is hashed and the row is fixed when it differs |
 
 ## 6. Still to do by hand
 
-- **Rebuild DEV** (`npm run db:build -- --yes`, then `npm run seed:dev`, then `npm run check:data`). This deletes DEV data, so it waits for the user's permission. Until then the API refuses to start on DEV (`schema_too_old`).
 - **Keep Mailpit running** for DEV: every new device and every staff sign-in needs a code from http://localhost:8025.
 - **Change the DEV secrets** (from B3, still open), and the dev-tool advisories (from C2).
 - **Open the E1 pull request** after review.
