@@ -159,7 +159,7 @@ npm run lint
 npm test
 ```
 
-`npm test` needs no database. Expected: 217 unit and 90 API tests pass.
+`npm test` needs no database. Expected: 218 unit and 90 API tests pass.
 
 **Oracle tests** run in their own schema, `PASSSIJO_TEST`, never in `PASSSIJO_DEV`: they add users and orders and change shared data such as the calendar and the fee schedule. Create that schema once, with a different password from the DEV one:
 

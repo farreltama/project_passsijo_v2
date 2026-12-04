@@ -9,8 +9,11 @@
  * hash. The row goes back to PENDING, so the worker scans it with ClamAV like any real upload,
  * and the attachment is shown to others only after a CLEAN result.
  *
- * Safe to run again: a key that already has a file is left alone. Files the seed marks as deleted
- * (`purged_at`, for example the BLOCKED demo) are never given content.
+ * Safe to run again: a key that already has a file keeps that file. When the row does not match
+ * it (a database rebuild puts the made-up size and hash back, while the files stay in storage),
+ * the row gets the file's true size and hash and goes back to PENDING; a row that already matches
+ * is left alone, so its scan result is kept. Files the seed marks as deleted (`purged_at`, for
+ * example the BLOCKED demo) are never given content.
  */
 import { createHash } from 'node:crypto';
 import { crc32, deflateSync } from 'node:zlib';
@@ -98,13 +101,15 @@ async function contentFor(row) {
 }
 
 /**
- * Writes a generated file for every seeded post attachment that has none yet.
- * @returns {Promise<number>} how many files were written
+ * Gives every seeded post attachment a real file and makes its row match that file: writes a
+ * generated file where none exists, and re-records the size and hash where the row differs from
+ * the file already stored.
+ * @returns {Promise<number>} how many rows were (re)recorded
  */
 export async function attachSeedUploadFiles({ db, storage }) {
   return db.withTransaction(async (connection) => {
     const files = await connection.execute(
-      `SELECT stored_file_id, storage_key, detected_type,
+      `SELECT stored_file_id, storage_key, detected_type, size_bytes, sha256,
               TO_CHAR(created_at, 'YYYY-MM-DD"T"HH24:MI:SS"Z"') AS created_at
          FROM bns_stored_file
         WHERE purpose = 'POST_ATTACHMENT' AND purged_at IS NULL AND storage_key LIKE :prefix
@@ -114,11 +119,16 @@ export async function attachSeedUploadFiles({ db, storage }) {
     );
     let written = 0;
     for (const row of files.rows) {
-      if (await storage.head(row.STORAGE_KEY)) continue; // already has a file
-      const content = await contentFor(row);
+      const stored = await storage.head(row.STORAGE_KEY);
+      const content = stored ? await storage.read(row.STORAGE_KEY) : await contentFor(row);
       if (!content) continue;
       const sha256 = createHash('sha256').update(content).digest('hex');
-      await storage.put(row.STORAGE_KEY, content);
+      if (stored) {
+        // Already has a file: only fix the row when it does not describe that file.
+        if (Number(row.SIZE_BYTES) === content.length && String(row.SHA256).toLowerCase() === sha256) continue;
+      } else {
+        await storage.put(row.STORAGE_KEY, content);
+      }
       // Back to quarantine with the true size and hash; the worker scans it like a real upload.
       await connection.execute(
         `UPDATE bns_stored_file
