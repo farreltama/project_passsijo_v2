@@ -124,6 +124,53 @@ describe('documents (input checks; the Oracle test covers the rest)', () => {
   });
 });
 
+describe('community and moderation (input checks; the Oracle test covers the rest)', () => {
+  test('every community and moderation route needs a signed-in user', async () => {
+    const { app } = await buildTestApp();
+    await request(app).get('/api/v1/feed').expect(401);
+    await request(app).put('/api/v1/me/profile').send({ handle: 'budi_x', displayName: 'Budi' }).expect(401);
+    await request(app).post('/api/v1/posts').send({ body: 'x', conflictDisclosure: 'Tidak ada' }).expect(401);
+    await request(app).put('/api/v1/profiles/budi_sim/follow').expect(401);
+    await request(app).post('/api/v1/posts/1/reports').send({ revisionNo: 1, reasonCode: 'SPAM' }).expect(401);
+    await request(app).get('/api/v1/staff/moderation/queue').expect(401);
+  });
+
+  test('bad posts, replies, reactions and reports are refused before any data is read', async () => {
+    const { app } = await buildTestApp();
+    const auth = await signIn(app, 'budi');
+    const post = { body: 'Analisis BNSA', conflictDisclosure: 'Tidak memiliki saham BNSA' };
+    for (const body of [
+      {},
+      { ...post, body: '   ' }, // empty after cleaning
+      { ...post, conflictDisclosure: undefined },
+      { ...post, body: 'x'.repeat(3001) },
+      { ...post, body: '🚀'.repeat(1001) }, // 1001 characters but 4004 bytes
+      { ...post, title: 'é'.repeat(101) }, // 101 characters but 202 bytes (the column holds 200)
+      { ...post, topics: ['a', 'b', 'c', 'd'] },
+      { ...post, symbols: ['BNSA', 'BNSA'] },
+      { ...post, symbols: ['bnsa'] },
+      { ...post, status: 'PUBLISHED' },
+    ]) {
+      const res = await request(app).post('/api/v1/posts').set(auth).send(body).expect(400);
+      expect(res.body.error.code).toBe('VALIDATION_FAILED');
+    }
+    await request(app).put('/api/v1/posts/1').set(auth).send(post).expect(400); // no expectedRevisionNo
+    await request(app).post('/api/v1/posts/1/replies').set(auth).send({ ...post, title: 'x' }).expect(400);
+    await request(app).put('/api/v1/posts/1/reaction').set(auth).send({ type: 'LOVE' }).expect(400);
+    await request(app).post('/api/v1/posts/1/reports').set(auth).send({ reasonCode: 'SPAM' }).expect(400);
+    await request(app).post('/api/v1/posts/1/reports').set(auth).send({ revisionNo: 1, reasonCode: 'BORING' }).expect(400);
+    await request(app).get('/api/v1/feed?scope=friends').set(auth).expect(400);
+    await request(app).get('/api/v1/posts/abc').set(auth).expect(400);
+    await request(app).put('/api/v1/me/profile').set(auth).send({ handle: 'budi', displayName: '' }).expect(400);
+  });
+
+  test('moderation needs the MODERATOR role: customers and ADMIN alone are refused', async () => {
+    const { app } = await buildTestApp();
+    expect((await request(app).get('/api/v1/staff/moderation/queue').set(await signIn(app, 'budi')).expect(403)).body.error.code).toBe('STAFF_ONLY');
+    expect((await request(app).get('/api/v1/staff/moderation/queue').set(await signIn(app, 'admin')).expect(403)).body.error.code).toBe('ROLE_REQUIRED');
+  });
+});
+
 describe('staff service controls', () => {
   test('customers are refused', async () => {
     const { app } = await buildTestApp();
