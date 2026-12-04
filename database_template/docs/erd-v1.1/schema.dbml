@@ -846,6 +846,30 @@ Table bns_document_generation_event [headercolor: #0B6E79] {
   }
   Note: 'Generated documents | MVP | v1.1 (new) | Append-only generation and retry history of a generated document.'
 }
+Table bns_stored_file [headercolor: #0B6E79] {
+  stored_file_id "NUMBER" [pk, increment, not null, note: 'Primary key (identity, starts at 1001; seed rows use explicit ids below 1000).']
+  purpose "VARCHAR2(20)" [not null, note: 'What the file was uploaded for; decides the allowed types and size. CHECK (purpose IN (\'RESEARCH_VERSION\', \'POST_ATTACHMENT\'))']
+  uploaded_by_user_id "NUMBER" [not null, note: 'Uploader. Only the uploader may attach the file to something.']
+  storage_key "VARCHAR2(500)" [not null, unique, note: 'Server-made key in the private file store; never a public URL and never a name from the client.']
+  declared_type "VARCHAR2(120)" [not null, note: 'Content-Type sent by the client (kept as evidence, not trusted).']
+  detected_type "VARCHAR2(120)" [not null, note: 'Type found from the first bytes of the content. CHECK (detected_type IN (\'application/pdf\', \'image/png\', \'image/jpeg\', \'image/webp\'))']
+  size_bytes "NUMBER(12)" [not null, note: 'Actual size counted while receiving. CHECK (size_bytes > 0)']
+  sha256 "VARCHAR2(64)" [not null, note: 'SHA-256 (hex) of the content, computed while receiving. CHECK (LENGTH(sha256) = 64)']
+  status "VARCHAR2(12)" [not null, default: `'PENDING'`, note: 'PENDING = quarantined, waiting for a scan; CLEAN = scanned, no threat found; BLOCKED = threat found, content deleted; FAILED = no scan result after the last attempt, stays quarantined. CHECK (status IN (\'PENDING\', \'CLEAN\', \'BLOCKED\', \'FAILED\'))']
+  scan_attempts "NUMBER(10)" [not null, default: `0`, note: 'Scan attempts so far. CHECK (scan_attempts BETWEEN 0 AND 10)']
+  next_scan_at "TIMESTAMP" [note: 'Earliest time of the next scan attempt (backoff after a scanner error).']
+  scanner "VARCHAR2(120)" [note: 'Scanner and signature version of the latest attempt, e.g. ClamAV 1.5.5/28200.']
+  scan_result "VARCHAR2(200)" [note: 'Signature found, or the safe error kind of a failed attempt.']
+  scanned_at "TIMESTAMP" [note: 'When the deciding scan finished.']
+  purged_at "TIMESTAMP" [note: 'When the content was deleted from storage; the row stays as evidence.']
+  purge_reason "VARCHAR2(12)" [note: 'BLOCKED = threat found; ABANDONED = never attached within the retention time. CHECK (purge_reason IN (\'BLOCKED\', \'ABANDONED\'))']
+  created_at "TIMESTAMP" [not null, default: `SYS_EXTRACT_UTC(SYSTIMESTAMP)`, note: 'UTC creation timestamp.']
+  indexes {
+    (status, next_scan_at) [name: 'ix_bns_stored_file_scan_queue']
+    (uploaded_by_user_id, created_at) [name: 'ix_bns_stored_file_uploader']
+  }
+  Note: 'Generated documents | MVP | v1.1 (new) | One uploaded file: where it is kept, what it really is, and the result of its virus scan.'
+}
 Table bns_public_profile [headercolor: #0B6E79] {
   profile_id "NUMBER" [pk, increment, not null, note: 'Primary key (identity, starts at 1001; seed rows use explicit ids below 1000).']
   user_id "NUMBER" [not null, unique, note: 'Private owner mapping.']
@@ -909,8 +933,13 @@ Table bns_post_attachment [headercolor: #B3661B] {
   mime_type "VARCHAR2(120)" [not null, note: 'Validated content type.']
   sha256 "VARCHAR2(64)" [not null, note: 'Content digest.']
   scan_status "VARCHAR2(16)" [not null, note: 'PENDING / CLEAN / BLOCKED. CHECK (scan_status IN (\'PENDING\', \'CLEAN\', \'BLOCKED\'))']
+  stored_file_id "NUMBER" [note: 'The uploaded file (scan state, size, hash). Seed rows written before slice D2 have none.']
   created_at "TIMESTAMP" [not null, default: `SYS_EXTRACT_UTC(SYSTIMESTAMP)`, note: 'UTC creation timestamp.']
-  Note: 'Community | PILOT | v1.0 | Controlled uploaded media; no public raw storage credentials.'
+  indexes {
+    (post_revision_id) [name: 'ix_bns_post_attachment_revision']
+    (stored_file_id) [name: 'ix_bns_post_attachment_file']
+  }
+  Note: 'Community | PILOT | v1.0 (changed) | Controlled uploaded media; no public raw storage credentials.'
 }
 Table bns_post_reaction [headercolor: #0B6E79] {
   post_reaction_id "NUMBER" [pk, increment, not null, note: 'Primary key (identity, starts at 1001; seed rows use explicit ids below 1000).']
@@ -1077,9 +1106,11 @@ Table bns_document_version [headercolor: #0B6E79] {
   workflow_status "VARCHAR2(20)" [not null, note: 'Projection of research_workflow_event. CHECK (workflow_status IN (\'DRAFT\', \'IN_REVIEW\', \'CHANGES_REQUESTED\', \'APPROVED\', \'PUBLISHED\', \'WITHDRAWN\', \'ARCHIVED\', \'SUPERSEDED\'))']
   scheduled_publish_at "TIMESTAMP" [note: 'Planned publication time.']
   archived_at "TIMESTAMP" [note: 'Archive time.']
+  stored_file_id "NUMBER" [unique, note: 'The uploaded PDF of this version (scan state, size, hash). Seed rows written before slice D2 have none.']
   created_at "TIMESTAMP" [not null, default: `SYS_EXTRACT_UTC(SYSTIMESTAMP)`, note: 'UTC creation timestamp.']
   indexes {
     (document_id, version_no) [unique, name: 'uq_bns_document_version_document_id_version_no']
+    (document_id, workflow_status) [name: 'ix_bns_document_version_workflow']
   }
   Note: 'Research | MVP | v1.0 (changed) | Immutable version of source material.'
 }
@@ -1115,7 +1146,10 @@ Table bns_research_access_grant [headercolor: #B3661B] {
   valid_until "TIMESTAMP" [note: 'Access end.']
   revoked_at "TIMESTAMP" [note: 'Revocation.']
   created_at "TIMESTAMP" [not null, default: `SYS_EXTRACT_UTC(SYSTIMESTAMP)`, note: 'UTC creation timestamp.']
-  Note: 'Research | PILOT | v1.0 | Explicit entitlement for restricted customer research.'
+  indexes {
+    (user_id, document_id) [name: 'ix_bns_research_access_grant_user_document']
+  }
+  Note: 'Research | PILOT | v1.0 (changed) | Explicit entitlement for restricted customer research.'
 }
 Table bns_research_author [headercolor: #0B6E79] {
   author_id "NUMBER" [pk, increment, not null, note: 'Primary key (identity, starts at 1001; seed rows use explicit ids below 1000).']
@@ -1152,6 +1186,9 @@ Table bns_research_workflow_event [headercolor: #0B6E79] {
   reason "VARCHAR2(400)" [note: 'Reason or correction note.']
   supersedes_version_id "NUMBER" [note: 'Version this correction replaces.']
   created_at "TIMESTAMP" [not null, default: `SYS_EXTRACT_UTC(SYSTIMESTAMP)`, note: 'UTC creation timestamp.']
+  indexes {
+    (document_version_id, occurred_at) [name: 'ix_bns_research_workflow_event_version']
+  }
   Note: 'Research | MVP | v1.1 (new) | Append-only research review and publication event.'
 }
 Table bns_trading_idea [headercolor: #0B6E79] {
@@ -1727,6 +1764,7 @@ Ref fk_bns_generated_document_paper_run: bns_generated_document.paper_run_id > b
 Ref fk_bns_generated_document_order: bns_generated_document.order_id > bns_trade_order.order_id
 Ref fk_bns_generated_document_supersedes_document: bns_generated_document.supersedes_document_id > bns_generated_document.generated_document_id
 Ref fk_bns_document_generation_event_generated_document: bns_document_generation_event.generated_document_id > bns_generated_document.generated_document_id
+Ref fk_bns_stored_file_uploaded_by_user: bns_stored_file.uploaded_by_user_id > bns_app_users.user_id
 Ref fk_bns_public_profile_user: bns_public_profile.user_id > bns_app_users.user_id
 Ref fk_bns_public_profile_badge_verified_by_user: bns_public_profile.badge_verified_by_user_id > bns_app_users.user_id
 Ref fk_bns_community_post_author_profile: bns_community_post.author_profile_id > bns_public_profile.profile_id
@@ -1737,6 +1775,7 @@ Ref fk_bns_post_revision_edited_by_user: bns_post_revision.edited_by_user_id > b
 Ref fk_bns_post_instrument_post: bns_post_instrument.post_id > bns_community_post.post_id
 Ref fk_bns_post_instrument_instrument: bns_post_instrument.instrument_id > bns_instrument.instrument_id
 Ref fk_bns_post_attachment_post_revision: bns_post_attachment.post_revision_id > bns_post_revision.post_revision_id
+Ref fk_bns_post_attachment_stored_file: bns_post_attachment.stored_file_id > bns_stored_file.stored_file_id
 Ref fk_bns_post_reaction_profile: bns_post_reaction.profile_id > bns_public_profile.profile_id
 Ref fk_bns_post_reaction_post: bns_post_reaction.post_id > bns_community_post.post_id
 Ref fk_bns_post_bookmark_user: bns_post_bookmark.user_id > bns_app_users.user_id
@@ -1764,6 +1803,7 @@ Ref fk_bns_user_restriction_event_source_action: bns_user_restriction_event.sour
 Ref fk_bns_user_restriction_event_revokes_event: bns_user_restriction_event.revokes_event_id > bns_user_restriction_event.restriction_event_id
 Ref fk_bns_document_version_document: bns_document_version.document_id > bns_research_document.document_id
 Ref fk_bns_document_version_approved_by_user: bns_document_version.approved_by_user_id > bns_app_users.user_id
+Ref fk_bns_document_version_stored_file: bns_document_version.stored_file_id > bns_stored_file.stored_file_id
 Ref fk_bns_document_chunk_document_version: bns_document_chunk.document_version_id > bns_document_version.document_version_id
 Ref fk_bns_document_instrument_document: bns_document_instrument.document_id > bns_research_document.document_id
 Ref fk_bns_document_instrument_instrument: bns_document_instrument.instrument_id > bns_instrument.instrument_id

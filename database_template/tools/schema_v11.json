@@ -9901,6 +9901,325 @@
    "plain_indexes": []
   },
   {
+   "name": "stored_file",
+   "stage": "MVP",
+   "desc": "One uploaded file: where it is kept, what it really is, and the result of its virus scan.",
+   "cols": [
+    {
+     "name": "stored_file_id",
+     "type": "NUMBER",
+     "null": false,
+     "desc": "Primary key (identity, starts at 1001; seed rows use explicit ids below 1000).",
+     "fk": null,
+     "uq": false,
+     "default": null,
+     "check": null,
+     "is_pk": true,
+     "json": false
+    },
+    {
+     "name": "purpose",
+     "type": "VARCHAR2(20)",
+     "null": false,
+     "desc": "What the file was uploaded for; decides the allowed types and size.",
+     "fk": null,
+     "uq": false,
+     "default": null,
+     "check": [
+      "RESEARCH_VERSION",
+      "POST_ATTACHMENT"
+     ],
+     "is_pk": false,
+     "json": false,
+     "ck_name": "ck_bns_stored_file_purpose",
+     "check_sql": "purpose IN ('RESEARCH_VERSION', 'POST_ATTACHMENT')"
+    },
+    {
+     "name": "uploaded_by_user_id",
+     "type": "NUMBER",
+     "null": false,
+     "desc": "Uploader. Only the uploader may attach the file to something.",
+     "fk": "app_users",
+     "uq": false,
+     "default": null,
+     "check": null,
+     "is_pk": false,
+     "json": false,
+     "fk_col": "user_id",
+     "fk_name": "fk_bns_stored_file_uploaded_by_user"
+    },
+    {
+     "name": "storage_key",
+     "type": "VARCHAR2(500)",
+     "null": false,
+     "desc": "Server-made key in the private file store; never a public URL and never a name from the client.",
+     "fk": null,
+     "uq": true,
+     "default": null,
+     "check": null,
+     "is_pk": false,
+     "json": false,
+     "uq_name": "uq_bns_stored_file_storage_key"
+    },
+    {
+     "name": "declared_type",
+     "type": "VARCHAR2(120)",
+     "null": false,
+     "desc": "Content-Type sent by the client (kept as evidence, not trusted).",
+     "fk": null,
+     "uq": false,
+     "default": null,
+     "check": null,
+     "is_pk": false,
+     "json": false
+    },
+    {
+     "name": "detected_type",
+     "type": "VARCHAR2(120)",
+     "null": false,
+     "desc": "Type found from the first bytes of the content.",
+     "fk": null,
+     "uq": false,
+     "default": null,
+     "check": [
+      "application/pdf",
+      "image/png",
+      "image/jpeg",
+      "image/webp"
+     ],
+     "is_pk": false,
+     "json": false,
+     "ck_name": "ck_bns_stored_file_detected_type",
+     "check_sql": "detected_type IN ('application/pdf', 'image/png', 'image/jpeg', 'image/webp')"
+    },
+    {
+     "name": "size_bytes",
+     "type": "NUMBER(12)",
+     "null": false,
+     "desc": "Actual size counted while receiving.",
+     "fk": null,
+     "uq": false,
+     "default": null,
+     "check": "size_bytes > 0",
+     "is_pk": false,
+     "json": false,
+     "ck_name": "ck_bns_stored_file_size_bytes",
+     "check_sql": "size_bytes > 0"
+    },
+    {
+     "name": "sha256",
+     "type": "VARCHAR2(64)",
+     "null": false,
+     "desc": "SHA-256 (hex) of the content, computed while receiving.",
+     "fk": null,
+     "uq": false,
+     "default": null,
+     "check": "LENGTH(sha256) = 64",
+     "is_pk": false,
+     "json": false,
+     "ck_name": "ck_bns_stored_file_sha256",
+     "check_sql": "LENGTH(sha256) = 64"
+    },
+    {
+     "name": "status",
+     "type": "VARCHAR2(12)",
+     "null": false,
+     "desc": "PENDING = quarantined, waiting for a scan; CLEAN = scanned, no threat found; BLOCKED = threat found, content deleted; FAILED = no scan result after the last attempt, stays quarantined.",
+     "fk": null,
+     "uq": false,
+     "default": "'PENDING'",
+     "check": [
+      "PENDING",
+      "CLEAN",
+      "BLOCKED",
+      "FAILED"
+     ],
+     "is_pk": false,
+     "json": false,
+     "ck_name": "ck_bns_stored_file_status",
+     "check_sql": "status IN ('PENDING', 'CLEAN', 'BLOCKED', 'FAILED')"
+    },
+    {
+     "name": "scan_attempts",
+     "type": "NUMBER(10)",
+     "null": false,
+     "desc": "Scan attempts so far.",
+     "fk": null,
+     "uq": false,
+     "default": "0",
+     "check": "scan_attempts BETWEEN 0 AND 10",
+     "is_pk": false,
+     "json": false,
+     "ck_name": "ck_bns_stored_file_scan_attempts",
+     "check_sql": "scan_attempts BETWEEN 0 AND 10"
+    },
+    {
+     "name": "next_scan_at",
+     "type": "TIMESTAMP",
+     "null": true,
+     "desc": "Earliest time of the next scan attempt (backoff after a scanner error).",
+     "fk": null,
+     "uq": false,
+     "default": null,
+     "check": null,
+     "is_pk": false,
+     "json": false
+    },
+    {
+     "name": "scanner",
+     "type": "VARCHAR2(120)",
+     "null": true,
+     "desc": "Scanner and signature version of the latest attempt, e.g. ClamAV 1.5.5/28200.",
+     "fk": null,
+     "uq": false,
+     "default": null,
+     "check": null,
+     "is_pk": false,
+     "json": false
+    },
+    {
+     "name": "scan_result",
+     "type": "VARCHAR2(200)",
+     "null": true,
+     "desc": "Signature found, or the safe error kind of a failed attempt.",
+     "fk": null,
+     "uq": false,
+     "default": null,
+     "check": null,
+     "is_pk": false,
+     "json": false
+    },
+    {
+     "name": "scanned_at",
+     "type": "TIMESTAMP",
+     "null": true,
+     "desc": "When the deciding scan finished.",
+     "fk": null,
+     "uq": false,
+     "default": null,
+     "check": null,
+     "is_pk": false,
+     "json": false
+    },
+    {
+     "name": "purged_at",
+     "type": "TIMESTAMP",
+     "null": true,
+     "desc": "When the content was deleted from storage; the row stays as evidence.",
+     "fk": null,
+     "uq": false,
+     "default": null,
+     "check": null,
+     "is_pk": false,
+     "json": false
+    },
+    {
+     "name": "purge_reason",
+     "type": "VARCHAR2(12)",
+     "null": true,
+     "desc": "BLOCKED = threat found; ABANDONED = never attached within the retention time.",
+     "fk": null,
+     "uq": false,
+     "default": null,
+     "check": [
+      "BLOCKED",
+      "ABANDONED"
+     ],
+     "is_pk": false,
+     "json": false,
+     "ck_name": "ck_bns_stored_file_purge_reason",
+     "check_sql": "purge_reason IN ('BLOCKED', 'ABANDONED')"
+    },
+    {
+     "name": "created_at",
+     "type": "TIMESTAMP",
+     "null": false,
+     "desc": "UTC creation timestamp.",
+     "fk": null,
+     "uq": false,
+     "default": "SYS_EXTRACT_UTC(SYSTIMESTAMP)",
+     "check": null,
+     "is_pk": false,
+     "json": false
+    }
+   ],
+   "uniques": [],
+   "checks": [
+    [
+     "scanned",
+     "status NOT IN ('CLEAN', 'BLOCKED') OR (scanned_at IS NOT NULL AND scanner IS NOT NULL)"
+    ],
+    [
+     "blocked",
+     "status <> 'BLOCKED' OR purged_at IS NOT NULL"
+    ],
+    [
+     "purged",
+     "(purged_at IS NULL AND purge_reason IS NULL) OR (purged_at IS NOT NULL AND purge_reason IS NOT NULL)"
+    ]
+   ],
+   "partial_uniques": [],
+   "indexes": [
+    [
+     "scan_queue",
+     [
+      "status",
+      "next_scan_at"
+     ]
+    ],
+    [
+     "uploader",
+     [
+      "uploaded_by_user_id",
+      "created_at"
+     ]
+    ]
+   ],
+   "integrity": "Only CLEAN, not purged files can be downloaded, published or indexed. The status is set by the scan worker from the scanner result, never by the uploader. A scanner error or timeout keeps the file quarantined (PENDING, then FAILED).",
+   "origin": "v1.1 (new)",
+   "changes": [
+    "New table"
+   ],
+   "why": "Quarantine, scan and promotion of uploads (developer guide 15.1, decision D12; backend slice D2).",
+   "domain": "Generated documents",
+   "physical": "BNS_STORED_FILE",
+   "pk": "stored_file_id",
+   "composite_fks": [],
+   "pk_name": "pk_bns_stored_file",
+   "unique_constraints": [],
+   "table_checks": [
+    {
+     "name": "ck_bns_stored_file_scanned",
+     "expr": "status NOT IN ('CLEAN', 'BLOCKED') OR (scanned_at IS NOT NULL AND scanner IS NOT NULL)"
+    },
+    {
+     "name": "ck_bns_stored_file_blocked",
+     "expr": "status <> 'BLOCKED' OR purged_at IS NOT NULL"
+    },
+    {
+     "name": "ck_bns_stored_file_purged",
+     "expr": "(purged_at IS NULL AND purge_reason IS NULL) OR (purged_at IS NOT NULL AND purge_reason IS NOT NULL)"
+    }
+   ],
+   "partial_unique_indexes": [],
+   "plain_indexes": [
+    {
+     "name": "ix_bns_stored_file_scan_queue",
+     "cols": [
+      "status",
+      "next_scan_at"
+     ]
+    },
+    {
+     "name": "ix_bns_stored_file_uploader",
+     "cols": [
+      "uploaded_by_user_id",
+      "created_at"
+     ]
+    }
+   ]
+  },
+  {
    "name": "public_profile",
    "stage": "MVP",
    "desc": "Public-facing identity separated from financial details.",
@@ -10627,6 +10946,20 @@
      "check_sql": "scan_status IN ('PENDING', 'CLEAN', 'BLOCKED')"
     },
     {
+     "name": "stored_file_id",
+     "type": "NUMBER",
+     "null": true,
+     "desc": "The uploaded file (scan state, size, hash). Seed rows written before slice D2 have none.",
+     "fk": "stored_file",
+     "uq": false,
+     "default": null,
+     "check": null,
+     "is_pk": false,
+     "json": false,
+     "fk_col": "stored_file_id",
+     "fk_name": "fk_bns_post_attachment_stored_file"
+    },
+    {
      "name": "created_at",
      "type": "TIMESTAMP",
      "null": false,
@@ -10642,10 +10975,27 @@
    "uniques": [],
    "checks": [],
    "partial_uniques": [],
-   "indexes": [],
-   "integrity": "Serve only authorized, scanned content; file size/type limits and malware scanning required.",
-   "origin": "v1.0",
-   "changes": [],
+   "indexes": [
+    [
+     "revision",
+     [
+      "post_revision_id"
+     ]
+    ],
+    [
+     "file",
+     [
+      "stored_file_id"
+     ]
+    ]
+   ],
+   "integrity": "Serve only authorized, scanned content; file size/type limits and malware scanning required. scan_status mirrors stored_file.status (PENDING, CLEAN, BLOCKED; a FAILED scan stays PENDING). Only CLEAN attachments are shown or downloadable.",
+   "origin": "v1.0 (changed)",
+   "changes": [
+    "Added stored_file_id",
+    "Added index: revision, file"
+   ],
+   "why": "Attachments point at their stored file and its scan result (backend slice D2).",
    "domain": "Community",
    "physical": "BNS_POST_ATTACHMENT",
    "pk": "post_attachment_id",
@@ -10654,7 +11004,20 @@
    "unique_constraints": [],
    "table_checks": [],
    "partial_unique_indexes": [],
-   "plain_indexes": []
+   "plain_indexes": [
+    {
+     "name": "ix_bns_post_attachment_revision",
+     "cols": [
+      "post_revision_id"
+     ]
+    },
+    {
+     "name": "ix_bns_post_attachment_file",
+     "cols": [
+      "stored_file_id"
+     ]
+    }
+   ]
   },
   {
    "name": "post_reaction",
@@ -12543,6 +12906,21 @@
      "json": false
     },
     {
+     "name": "stored_file_id",
+     "type": "NUMBER",
+     "null": true,
+     "desc": "The uploaded PDF of this version (scan state, size, hash). Seed rows written before slice D2 have none.",
+     "fk": "stored_file",
+     "uq": true,
+     "default": null,
+     "check": null,
+     "is_pk": false,
+     "json": false,
+     "fk_col": "stored_file_id",
+     "fk_name": "fk_bns_document_version_stored_file",
+     "uq_name": "uq_bns_document_version_stored_file_id"
+    },
+    {
      "name": "created_at",
      "type": "TIMESTAMP",
      "null": false,
@@ -12568,7 +12946,15 @@
     ]
    ],
    "partial_uniques": [],
-   "indexes": [],
+   "indexes": [
+    [
+     "workflow",
+     [
+      "document_id",
+      "workflow_status"
+     ]
+    ]
+   ],
    "integrity": "UNIQUE(document_id, version_no). Source corrections create new versions; citations continue to identify original evidence.",
    "origin": "v1.0 (changed)",
    "changes": [
@@ -12576,9 +12962,11 @@
     "Added workflow_status",
     "Added scheduled_publish_at",
     "Added archived_at",
-    "Added row checks: published"
+    "Added stored_file_id",
+    "Added row checks: published",
+    "Added index: workflow"
    ],
-   "why": "Controlled publication workflow (addendum \u00a74).",
+   "why": "Controlled publication workflow (addendum \u00a74); the uploaded file behind a version, and an index for the current version of a document (backend slice D2).",
    "domain": "Research",
    "physical": "BNS_DOCUMENT_VERSION",
    "pk": "document_version_id",
@@ -12600,7 +12988,15 @@
     }
    ],
    "partial_unique_indexes": [],
-   "plain_indexes": []
+   "plain_indexes": [
+    {
+     "name": "ix_bns_document_version_workflow",
+     "cols": [
+      "document_id",
+      "workflow_status"
+     ]
+    }
+   ]
   },
   {
    "name": "document_chunk",
@@ -12921,10 +13317,21 @@
    "uniques": [],
    "checks": [],
    "partial_uniques": [],
-   "indexes": [],
+   "indexes": [
+    [
+     "user_document",
+     [
+      "user_id",
+      "document_id"
+     ]
+    ]
+   ],
    "integrity": "Evaluate current entitlement at retrieval and source opening. INTERNAL documents require staff permission; a customer grant does not override classification.",
-   "origin": "v1.0",
-   "changes": [],
+   "origin": "v1.0 (changed)",
+   "changes": [
+    "Added index: user_document"
+   ],
+   "why": "Fast entitlement check for one customer and document (backend slice D2).",
    "domain": "Research",
    "physical": "BNS_RESEARCH_ACCESS_GRANT",
    "pk": "research_access_grant_id",
@@ -12933,7 +13340,15 @@
    "unique_constraints": [],
    "table_checks": [],
    "partial_unique_indexes": [],
-   "plain_indexes": []
+   "plain_indexes": [
+    {
+     "name": "ix_bns_research_access_grant_user_document",
+     "cols": [
+      "user_id",
+      "document_id"
+     ]
+    }
+   ]
   },
   {
    "name": "research_author",
@@ -13353,7 +13768,15 @@
     ]
    ],
    "partial_uniques": [],
-   "indexes": [],
+   "indexes": [
+    [
+     "version",
+     [
+      "document_version_id",
+      "occurred_at"
+     ]
+    ]
+   ],
    "integrity": "Correction links reference another version of the same document. A correction starts a new review and publication sequence; cited versions stay identifiable.",
    "origin": "v1.1 (new)",
    "changes": [
@@ -13373,7 +13796,15 @@
     }
    ],
    "partial_unique_indexes": [],
-   "plain_indexes": []
+   "plain_indexes": [
+    {
+     "name": "ix_bns_research_workflow_event_version",
+     "cols": [
+      "document_version_id",
+      "occurred_at"
+     ]
+    }
+   ]
   },
   {
    "name": "trading_idea",
@@ -19270,6 +19701,15 @@
    "why": "Structured posts and sponsored-content disclosure (addendum \u00a75)."
   },
   {
+   "table": "post_attachment",
+   "kind": "CHANGED",
+   "changes": [
+    "Added stored_file_id",
+    "Added index: revision, file"
+   ],
+   "why": "Attachments point at their stored file and its scan result (backend slice D2)."
+  },
+  {
    "table": "post_reaction",
    "kind": "CHANGED",
    "changes": [
@@ -19330,9 +19770,19 @@
     "Added workflow_status",
     "Added scheduled_publish_at",
     "Added archived_at",
-    "Added row checks: published"
+    "Added stored_file_id",
+    "Added row checks: published",
+    "Added index: workflow"
    ],
-   "why": "Controlled publication workflow (addendum \u00a74)."
+   "why": "Controlled publication workflow (addendum \u00a74); the uploaded file behind a version, and an index for the current version of a document (backend slice D2)."
+  },
+  {
+   "table": "research_access_grant",
+   "kind": "CHANGED",
+   "changes": [
+    "Added index: user_document"
+   ],
+   "why": "Fast entitlement check for one customer and document (backend slice D2)."
   },
   {
    "table": "ai_conversation",
@@ -19680,6 +20130,14 @@
    "why": "Author and conflict disclosure (addendum \u00a74)."
   },
   {
+   "table": "stored_file",
+   "kind": "NEW",
+   "changes": [
+    "New table"
+   ],
+   "why": "Quarantine, scan and promotion of uploads (developer guide 15.1, decision D12; backend slice D2)."
+  },
+  {
    "table": "research_workflow_event",
    "kind": "NEW",
    "changes": [
@@ -19844,13 +20302,13 @@
   "Integration (future)"
  ],
  "stats": {
-  "tables": 116,
-  "fks": 211,
-  "new": 49,
-  "changed": 40,
-  "unchanged": 27,
+  "tables": 117,
+  "fks": 214,
+  "new": 50,
+  "changed": 42,
+  "unchanged": 25,
   "stages": {
-   "MVP": 105,
+   "MVP": 106,
    "PILOT": 5,
    "FUTURE": 6
   }
