@@ -27,6 +27,7 @@ import { requestLogger } from './middleware/requestLogger.js';
 import { requireJson } from './middleware/requireJson.js';
 import { createAccountsController } from './modules/accounts/accounts.controller.js';
 import { createAccountsRouter } from './modules/accounts/accounts.routes.js';
+import { createOnboardingRouter } from './modules/onboarding/onboarding.routes.js';
 import { createHealthRouter } from './modules/health/health.routes.js';
 import { createAuthController } from './modules/identity/auth.controller.js';
 import { createAuthRouter } from './modules/identity/auth.routes.js';
@@ -95,6 +96,7 @@ export function createApp({ config, logger, db, readiness, services }) {
   api.use(createPreferencesRouter({ preferencesService: services.preferences, authenticate }));
   api.use(createConsentRouter({ consentService: services.consent, authenticate }));
   api.use(createNotificationRouter({ notificationService: services.notifications, authenticate }));
+  api.use(createOnboardingRouter({ onboardingService: services.onboarding, authenticate }));
   api.use(createAccountsRouter({ controller: createAccountsController({ accountsService: services.accounts }), authenticate }));
   api.use(createMarketRouter({ controller: createMarketController({ marketService: services.market }), authenticate }));
   api.use(createWatchlistsRouter({ watchlistsService: services.watchlists, authenticate }));

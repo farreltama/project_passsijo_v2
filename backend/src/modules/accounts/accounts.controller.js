@@ -18,17 +18,6 @@ export function createAccountsController({ accountsService }) {
       res.json(account);
     },
 
-    /** POST /accounts (Idempotency-Key required) */
-    async open(req, res) {
-      const result = await accountsService.openAccount({
-        userId: req.auth.userId,
-        userRole: req.auth.role,
-        idempotencyKey: req.idempotencyKey,
-        label: req.valid.body.label,
-      });
-      sendIdempotentResult(req, res, result, { Location: `/api/v1/accounts/${result.body.accountId}` });
-    },
-
     /** GET /accounts/:accountId/cash?paperRunId= */
     async cash(req, res) {
       res.json(

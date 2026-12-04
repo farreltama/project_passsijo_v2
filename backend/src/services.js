@@ -28,6 +28,8 @@ import { supportRepository } from './modules/support/support.repository.js';
 import { createSupportService } from './modules/support/support.service.js';
 import { accountsRepository } from './modules/accounts/accounts.repository.js';
 import { createAccountsService } from './modules/accounts/accounts.service.js';
+import { onboardingRepository } from './modules/onboarding/onboarding.repository.js';
+import { createOnboardingService } from './modules/onboarding/onboarding.service.js';
 import { ledgerRepository } from './modules/ledger/ledger.repository.js';
 import { marketRepository } from './modules/market/market.repository.js';
 import { createMarketService } from './modules/market/market.service.js';
@@ -68,6 +70,7 @@ export const oracleRepositories = Object.freeze({
   community: communityRepository,
   moderation: moderationRepository,
   accounts: accountsRepository,
+  onboarding: onboardingRepository,
   ledger: ledgerRepository,
   market: marketRepository,
   watchlists: watchlistsRepository,
@@ -151,7 +154,7 @@ export function createServices({
   const research = createResearchService({ db, repository: repos.research, filesService: files, auditRepository: repos.audit, clock, logger });
   const community = createCommunityService({ db, repository: repos.community, moderation, serviceControls, outboxRepository: repos.outbox, filesService: files, clock });
   const support = createSupportService({ db, repository: repos.support, outboxRepository: repos.outbox, auditRepository: repos.audit, clock });
-  const accounts = createAccountsService({ ...moneyDeps, repository: repos.accounts, marketConfig: config.market, consent });
+  const accounts = createAccountsService({ ...moneyDeps, repository: repos.accounts, marketConfig: config.market });
   const trading = createTradingService({
     ...moneyDeps,
     repository: repos.trading,
@@ -191,6 +194,16 @@ export function createServices({
     // Deep links re-use the owning services, so a link is "allowed" exactly when its page would open.
     deepLinks: createDeepLinksService({ trading, accounts, documents, support, community, research }),
     accounts,
+    // Onboarding opens the account through the accounts service, inside its own transaction.
+    onboarding: createOnboardingService({
+      db,
+      repository: repos.onboarding,
+      accountsRepository: repos.accounts,
+      accounts,
+      consent,
+      idempotency,
+      clock,
+    }),
     market: createMarketService({ db, repository: repos.market, clock, marketConfig: config.market }),
     watchlists: createWatchlistsService({ db, repository: repos.watchlists, marketRepository: repos.market, clock, marketConfig: config.market }),
     transfers: createTransfersService({ ...moneyDeps, repository: repos.transfers, serviceControls }),
