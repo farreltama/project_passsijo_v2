@@ -49,16 +49,16 @@ describeOracle('Slice B1 trading loop on Oracle', () => {
 
   test('open account: starting cash, replay with the same key, only one account', async () => {
     const key = randomUUID();
-    const first = await api.post('/api/v1/accounts', { label: 'Latihan' }, key).expect(201);
-    expect(first.body).toMatchObject({ label: 'Latihan', mode: 'PAPER', startingCash: '100000000.00', activeRun: { rulesVersion: 'SIM-RULES-1.2' } });
-    accountId = first.body.accountId;
-    runId = first.body.activeRun.paperRunId;
+    const first = await api.post('/api/v1/applications', { accountLabel: 'Latihan' }, key).expect(201);
+    expect(first.body.account).toMatchObject({ label: 'Latihan', mode: 'PAPER', startingCash: '100000000.00', activeRun: { rulesVersion: 'SIM-RULES-1.2' } });
+    accountId = first.body.account.accountId;
+    runId = first.body.account.activeRun.paperRunId;
 
-    const again = await api.post('/api/v1/accounts', { label: 'Latihan' }, key).expect(201);
+    const again = await api.post('/api/v1/applications', { accountLabel: 'Latihan' }, key).expect(201);
     expect(again.headers['idempotency-replayed']).toBe('true');
     expect(again.body).toEqual(first.body);
 
-    const second = await api.post('/api/v1/accounts', { label: 'Second' }).expect(409);
+    const second = await api.post('/api/v1/applications', { accountLabel: 'Second' }).expect(409);
     expect(second.body.error.code).toBe('ACCOUNT_ALREADY_EXISTS');
   });
 

@@ -28,7 +28,7 @@ import { simulatorRepository } from '../../src/modules/simulator/simulator.repos
 import { createFixedClock } from '../../src/shared/clock.js';
 import { addSeconds, sqlTimestampParam, toDbTimestamp } from '../../src/shared/time.js';
 import { createWorkerJobs, runJobsOnce } from '../../src/workerJobs.js';
-import { apiClient, createOracleTestApp, demoPassword, describeOracle, newCustomer } from '../helpers/oracleTestApp.js';
+import { apiClient, createOracleTestApp, demoPassword, describeOracle, newCustomer, openPaperAccount } from '../helpers/oracleTestApp.js';
 import { signIn, startSignIn } from '../helpers/signIn.js';
 
 const BNSA = 1;
@@ -68,8 +68,8 @@ describeOracle('Hard cases on Oracle (slices B3 and B4)', () => {
   async function newTrader() {
     const user = await newCustomer(app);
     const api = apiClient(app, user.accessToken);
-    const opened = await api.post('/api/v1/accounts', {}).expect(201);
-    return { ...user, accountId: opened.body.accountId, runId: opened.body.activeRun.paperRunId };
+    const opened = await openPaperAccount(api);
+    return { ...user, accountId: opened.accountId, runId: opened.activeRun.paperRunId };
   }
 
   const jobsFor = (accountId, repositories = {}) =>

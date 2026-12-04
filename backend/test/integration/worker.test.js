@@ -22,7 +22,7 @@ import { simulatorRepository } from '../../src/modules/simulator/simulator.repos
 import { settlementDueAt } from '../../src/modules/simulator/simulator.rules.js';
 import { addSeconds, toDbTimestamp } from '../../src/shared/time.js';
 import { createNotificationHandlers, createWorkerJobs, runJobsOnce } from '../../src/workerJobs.js';
-import { apiClient, createOracleTestApp, describeOracle, newCustomer } from '../helpers/oracleTestApp.js';
+import { apiClient, createOracleTestApp, describeOracle, newCustomer, openPaperAccount } from '../helpers/oracleTestApp.js';
 import { signIn } from '../helpers/signIn.js';
 
 const BNSA = 1;
@@ -94,9 +94,9 @@ describeOracle('Slice B2 worker on Oracle', () => {
     await at(phaseStart(day, 'PRE_OPENING'));
     customer = await newCustomer(app);
     api = apiClient(app, customer.accessToken);
-    const opened = await api.post('/api/v1/accounts', {}).expect(201);
-    accountId = opened.body.accountId;
-    runId = opened.body.activeRun.paperRunId;
+    const opened = await openPaperAccount(api);
+    accountId = opened.accountId;
+    runId = opened.activeRun.paperRunId;
     jobs = createWorkerJobs({ config, db, clock, logger, onlyAccountId: accountId }).filter((job) => !['outbox_dispatcher', 'document_generation', 'data_check'].includes(job.name));
   });
 

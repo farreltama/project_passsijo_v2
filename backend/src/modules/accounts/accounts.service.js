@@ -3,21 +3,18 @@
  *
  * - Ownership: a customer only sees their own accounts. Asking for someone else's account id gives
  *   the same 404 as an id that does not exist, so the response never confirms that it exists.
- * - Opening an account creates, in ONE transaction: the PAPER account, its first simulation run,
- *   the run's cash account and ledger accounts, and the starting cash (a SEED journal, amount from
- *   the active simulator rules: Rp100,000,000 in SIM-RULES-1.2). It is idempotent, so a retried
- *   request never gives a second starting balance.
+ * - Opening an account (`openAccountIn`) creates, inside the caller's transaction: the PAPER
+ *   account, its first simulation run, the run's cash account and ledger accounts, and the starting
+ *   cash (a SEED journal, amount from the active simulator rules: Rp100,000,000 in SIM-RULES-1.2).
+ *   Since slice C3 only an approved application opens an account (POST /applications, onboarding
+ *   module); that request is idempotent, so a retry never gives a second starting balance.
  * - One open account per customer.
- * - Terms first (guide 12.1): the customer's newest decision on the CURRENT terms
- *   (TERMS_ACCEPTANCE) must be ACCEPT, checked inside the same transaction. Otherwise
- *   403 TERMS_NOT_ACCEPTED. A 403 is not stored for the Idempotency-Key, so after accepting the
- *   terms the same request can simply be sent again.
  * - Reset starts a fresh run with fresh starting cash. It is refused while the old run still has
  *   open orders, reservations, unsettled trades or pending transfers. The old run is archived,
  *   never deleted.
  */
 import { randomInt } from 'node:crypto';
-import { conflict, forbidden, notFound, serviceUnavailable } from '../../shared/errors.js';
+import { conflict, notFound, serviceUnavailable } from '../../shared/errors.js';
 import { minorToMoney } from '../../shared/money.js';
 import { toDbTimestamp } from '../../shared/time.js';
 import { cashInLines, computeCashView } from '../ledger/ledger.rules.js';
@@ -30,7 +27,7 @@ const DEFAULT_LABEL = 'Akun Simulasi';
 /** Turns every BigInt of the cash view into a money string. */
 const cashViewToResponse = (view) => Object.fromEntries(Object.entries(view).map(([key, value]) => [key, minorToMoney(value)]));
 
-export function createAccountsService({ db, repository, ledgerRepository, outboxRepository, auditRepository, idempotency, clock, marketConfig, consent }) {
+export function createAccountsService({ db, repository, ledgerRepository, outboxRepository, auditRepository, idempotency, clock, marketConfig }) {
   /**
    * Starts a run inside the caller's transaction: run + cash account + ledger accounts + starting cash.
    * @returns {Promise<{ paperRunId: number, cashAccountId: number, startedAt: string }>}
@@ -65,6 +62,38 @@ export function createAccountsService({ db, repository, ledgerRepository, outbox
   }
 
   return {
+    /**
+     * Opens the user's PAPER account inside the caller's transaction (the caller has locked the
+     * user row and checked eligibility). Refuses a second open account.
+     * @returns {Promise<object>} the account as POST /applications shows it
+     */
+    async openAccountIn(connection, { userId, label, now }) {
+      if ((await repository.countOpenAccounts(connection, userId)) > 0) {
+        throw conflict('ACCOUNT_ALREADY_EXISTS', 'You already have a paper account.');
+      }
+      const accountLabel = label ?? DEFAULT_LABEL;
+      const policy = await requireActivePolicy(connection);
+      const accountId = await repository.createAccount(connection, { userId, label: accountLabel });
+      const run = await startRun(connection, { accountId, policy, now });
+      await outboxRepository.addEvent(connection, {
+        aggregateType: 'investment_account',
+        aggregateKey: accountId,
+        eventType: 'account.opened',
+        dedupeKey: `account.opened:${accountId}`,
+        payload: { accountId, paperRunId: run.paperRunId },
+        availableAt: run.startedAt,
+      });
+      return {
+        accountId,
+        label: accountLabel,
+        mode: 'PAPER',
+        currency: 'IDR',
+        status: 'ACTIVE',
+        startingCash: minorToMoney(policy.startingCashMinor),
+        activeRun: { paperRunId: run.paperRunId, startedAt: run.startedAt, rulesVersion: policy.versionCode, cashAvailabilityPolicy: 'SETTLED_ONLY' },
+      };
+    },
+
     listMyAccounts(userId) {
       return db.withConnection((connection) => repository.listAccountsForUser(connection, userId));
     },
@@ -75,55 +104,6 @@ export function createAccountsService({ db, repository, ledgerRepository, outbox
         if (!account) throw notFound('ACCOUNT_NOT_FOUND', 'Account not found.');
         const runs = await repository.listRunsForAccount(connection, accountId);
         return { ...account, runs };
-      });
-    },
-
-    /** POST /accounts. Customers only; idempotent. */
-    async openAccount({ userId, userRole, idempotencyKey, label }) {
-      if (userRole !== 'CUSTOMER') throw forbidden('CUSTOMERS_ONLY', 'Only customers can open a paper account.');
-      const accountLabel = label ?? DEFAULT_LABEL;
-      return idempotency.run({
-        userId,
-        operation: 'OPEN_ACCOUNT',
-        idempotencyKey,
-        request: { route: 'POST /accounts', body: { label: accountLabel } },
-        work: async (connection) => {
-          const now = clock.now();
-          await repository.lockUser(connection, userId);
-          if (!(await consent.isPermitted(connection, { userId, purposeCode: 'TERMS_ACCEPTANCE' }))) {
-            throw forbidden('TERMS_NOT_ACCEPTED', 'Please accept the current terms before opening a paper account.');
-          }
-          if ((await repository.countOpenAccounts(connection, userId)) > 0) {
-            throw conflict('ACCOUNT_ALREADY_EXISTS', 'You already have a paper account.');
-          }
-          const policy = await requireActivePolicy(connection);
-          const accountId = await repository.createAccount(connection, { userId, label: accountLabel });
-          const run = await startRun(connection, { accountId, policy, now });
-          await outboxRepository.addEvent(connection, {
-            aggregateType: 'investment_account',
-            aggregateKey: accountId,
-            eventType: 'account.opened',
-            dedupeKey: `account.opened:${accountId}`,
-            payload: { accountId, paperRunId: run.paperRunId },
-            availableAt: run.startedAt,
-          });
-          return {
-            httpStatus: 201,
-            resourceType: 'investment_account',
-            resourceKey: String(accountId),
-            accountId,
-            paperRunId: run.paperRunId,
-            body: {
-              accountId,
-              label: accountLabel,
-              mode: 'PAPER',
-              currency: 'IDR',
-              status: 'ACTIVE',
-              startingCash: minorToMoney(policy.startingCashMinor),
-              activeRun: { paperRunId: run.paperRunId, startedAt: run.startedAt, rulesVersion: policy.versionCode, cashAvailabilityPolicy: 'SETTLED_ONLY' },
-            },
-          };
-        },
       });
     },
 

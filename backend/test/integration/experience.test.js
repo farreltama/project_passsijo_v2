@@ -14,7 +14,15 @@ import { randomUUID } from 'node:crypto';
 import { provisionStaffUser } from '../../src/modules/identity/staffProvisioning.js';
 import { createNotificationHandlers } from '../../src/workerJobs.js';
 import { toDbTimestamp } from '../../src/shared/time.js';
-import { acceptCurrentTerms, apiClient, createOracleTestApp, describeOracle, newCustomer } from '../helpers/oracleTestApp.js';
+import {
+  acceptCurrentTerms,
+  apiClient,
+  completeRiskProfile,
+  createOracleTestApp,
+  describeOracle,
+  newCustomer,
+  openPaperAccount,
+} from '../helpers/oracleTestApp.js';
 import { signIn } from '../helpers/signIn.js';
 
 describeOracle('Slice C1 account experience on Oracle', () => {
@@ -122,18 +130,19 @@ describeOracle('Slice C1 account experience on Oracle', () => {
   describe('terms gate on account opening', () => {
     test('no account before the current terms are accepted; the same key works after accepting', async () => {
       const { api, accessToken } = await customer();
+      await completeRiskProfile(app, accessToken);
       const key = randomUUID();
-      const refused = await api.post('/api/v1/accounts', {}, key).expect(403);
+      const refused = await api.post('/api/v1/applications', {}, key).expect(403);
       expect(refused.body.error.code).toBe('TERMS_NOT_ACCEPTED');
 
       // Declining is a decision too, but it does not open the gate.
       const terms = (await api.get('/api/v1/me/consents').expect(200)).body.data.find((c) => c.purposeCode === 'TERMS_ACCEPTANCE');
       await api.post('/api/v1/me/consents', { purposeCode: 'TERMS_ACCEPTANCE', version: terms.version, action: 'DECLINE' }).expect(201);
-      expect((await api.post('/api/v1/accounts', {}, key).expect(403)).body.error.code).toBe('TERMS_NOT_ACCEPTED');
+      expect((await api.post('/api/v1/applications', {}, key).expect(403)).body.error.code).toBe('TERMS_NOT_ACCEPTED');
 
       await acceptCurrentTerms(app, accessToken);
-      const opened = await api.post('/api/v1/accounts', {}, key).expect(201);
-      expect(opened.body).toEqual(expect.objectContaining({ mode: 'PAPER', status: 'ACTIVE' }));
+      const opened = await api.post('/api/v1/applications', {}, key).expect(201);
+      expect(opened.body).toEqual(expect.objectContaining({ status: 'APPROVED', account: expect.objectContaining({ mode: 'PAPER', status: 'ACTIVE' }) }));
     });
   });
 
@@ -203,10 +212,11 @@ describeOracle('Slice C1 account experience on Oracle', () => {
     /** Opens an account and returns its account.opened outbox event, shaped like a claimed event. */
     async function openAccountEvent(user) {
       await acceptCurrentTerms(app, user.accessToken);
-      const opened = await user.api.post('/api/v1/accounts', { label: 'Latihan' }).expect(201);
-      const dedupeKey = `account.opened:${opened.body.accountId}`;
+      await completeRiskProfile(app, user.accessToken);
+      const opened = await openPaperAccount(user.api, { label: 'Latihan' });
+      const dedupeKey = `account.opened:${opened.accountId}`;
       const row = await db.withConnection((c) => c.execute('SELECT event_type, payload FROM bns_outbox_event WHERE dedupe_key = :dedupeKey', { dedupeKey }));
-      return { accountId: opened.body.accountId, event: { eventType: row.rows[0].EVENT_TYPE, dedupeKey, payload: JSON.parse(row.rows[0].PAYLOAD) } };
+      return { accountId: opened.accountId, event: { eventType: row.rows[0].EVENT_TYPE, dedupeKey, payload: JSON.parse(row.rows[0].PAYLOAD) } };
     }
 
     test('an event becomes one notification in my language, even when delivered twice (JOB-02)', async () => {

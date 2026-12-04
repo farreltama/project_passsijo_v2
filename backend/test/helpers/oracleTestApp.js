@@ -80,10 +80,11 @@ export function apiClient(app, accessToken) {
 /**
  * Registers a brand-new customer (unique name and e-mail) and signs in, with the e-mailed code
  * because the device is new. Returns the access token.
- * By default the customer also accepts the current terms, which opening an account needs;
- * pass `{ acceptTerms: false }` to get a customer who has decided nothing yet.
+ * By default the customer also accepts the current terms and completes the risk profile, which an
+ * account application needs (slice C3); pass `{ acceptTerms: false }` and/or
+ * `{ riskProfile: false }` to get a customer who has done neither yet.
  */
-export async function newCustomer(app, { acceptTerms = true } = {}) {
+export async function newCustomer(app, { acceptTerms = true, riskProfile = acceptTerms } = {}) {
   const username = `it.${Date.now().toString(36)}.${Math.floor(Math.random() * 1e6)}`;
   const password = TEST_CUSTOMER_PASSWORD;
   const email = `${username}@it.bions.test`;
@@ -91,7 +92,33 @@ export async function newCustomer(app, { acceptTerms = true } = {}) {
   const login = await signIn(app, { username, password });
   const accessToken = login.body.accessToken;
   if (acceptTerms) await acceptCurrentTerms(app, accessToken);
+  if (riskProfile) await completeRiskProfile(app, accessToken);
   return { username, password, email, accessToken, userId: login.body.user.userId };
+}
+
+/** Answers for the current questionnaire that give a MODERATE profile (score 50). */
+export const MODERATE_ANSWERS = Object.freeze({ q1: 'B', q2: 'B', q3: 'B', q4: 'B', q5: 'B' });
+
+/** Answers the current risk questionnaire (slice C3) and returns the result. */
+export async function completeRiskProfile(app, accessToken, answers = MODERATE_ANSWERS) {
+  const auth = { Authorization: `Bearer ${accessToken}` };
+  const questionnaire = await request(app).get('/api/v1/risk-questionnaire').set(auth).expect(200);
+  const res = await request(app)
+    .post('/api/v1/risk-assessments')
+    .set(auth)
+    .send({ questionnaireVersion: questionnaire.body.questionnaireVersion, answers });
+  if (![200, 201].includes(res.status)) throw new Error(`risk profile failed: ${res.status} ${JSON.stringify(res.body)}`);
+  return res.body;
+}
+
+/**
+ * Opens the customer's paper account through an application (slice C3) and returns the account
+ * part of the answer ({ accountId, activeRun: { paperRunId, ... }, ... }).
+ */
+export async function openPaperAccount(api, { label, key } = {}) {
+  const res = await api.post('/api/v1/applications', label === undefined ? {} : { accountLabel: label }, key);
+  if (res.status !== 201) throw new Error(`application failed: ${res.status} ${JSON.stringify(res.body)}`);
+  return res.body.account;
 }
 
 /** Accepts the current version of the terms (TERMS_ACCEPTANCE) for the signed-in user. */

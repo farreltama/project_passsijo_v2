@@ -194,6 +194,10 @@ Table bns_account_application [headercolor: #0B6E79] {
   decision_reason "VARCHAR2(4000)" [note: 'Decision explanation.']
   account_id "NUMBER" [note: 'Paper account created on approval.']
   created_at "TIMESTAMP" [not null, default: `SYS_EXTRACT_UTC(SYSTIMESTAMP)`, note: 'UTC creation timestamp.']
+  indexes {
+    (account_id) [unique, name: 'uq_bns_account_application_account_id']
+    (user_id, created_at) [name: 'ix_bns_account_application_user']
+  }
   Note: 'Consent & onboarding | MVP | v1.1 (new) | Simulated account-opening application; approval means simulation eligibility only.'
 }
 Table bns_application_event [headercolor: #0B6E79] {
@@ -224,6 +228,10 @@ Table bns_risk_assessment [headercolor: #0B6E79] {
   valid_until "TIMESTAMP" [note: 'Validity end.']
   supersedes_assessment_id "NUMBER" [note: 'Earlier assessment replaced.']
   created_at "TIMESTAMP" [not null, default: `SYS_EXTRACT_UTC(SYSTIMESTAMP)`, note: 'UTC creation timestamp.']
+  indexes {
+    (supersedes_assessment_id) [unique, name: 'uq_bns_risk_assessment_supersedes_assessment_id']
+    (user_id, completed_at) [name: 'ix_bns_risk_assessment_user']
+  }
   Note: 'Consent & onboarding | MVP | v1.1 (new) | Versioned risk-profile questionnaire result.'
 }
 Table bns_venue [headercolor: #0B6E79] {

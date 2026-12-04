@@ -2352,7 +2352,11 @@
      "json": false
     }
    ],
-   "uniques": [],
+   "uniques": [
+    [
+     "account_id"
+    ]
+   ],
    "checks": [
     [
      "decision",
@@ -2364,19 +2368,34 @@
     ]
    ],
    "partial_uniques": [],
-   "indexes": [],
-   "integrity": "Approval creates simulation eligibility, never real brokerage approval; screens say so.",
+   "indexes": [
+    [
+     "user",
+     [
+      "user_id",
+      "created_at"
+     ]
+    ]
+   ],
+   "integrity": "Approval creates simulation eligibility, never real brokerage approval; screens say so. An account comes from at most one application. From backend slice C3 the system approves a complete application at once and opens the account in the same transaction.",
    "origin": "v1.1 (new)",
    "changes": [
     "New table"
    ],
-   "why": "Application status screens (addendum \u00a713).",
+   "why": "Application status screens (addendum \u00a713); the only way to open a paper account (backend slice C3).",
    "domain": "Consent & onboarding",
    "physical": "BNS_ACCOUNT_APPLICATION",
    "pk": "application_id",
    "composite_fks": [],
    "pk_name": "pk_bns_account_application",
-   "unique_constraints": [],
+   "unique_constraints": [
+    {
+     "name": "uq_bns_account_application_account_id",
+     "cols": [
+      "account_id"
+     ]
+    }
+   ],
    "table_checks": [
     {
      "name": "ck_bns_account_application_decision",
@@ -2388,7 +2407,15 @@
     }
    ],
    "partial_unique_indexes": [],
-   "plain_indexes": []
+   "plain_indexes": [
+    {
+     "name": "ix_bns_account_application_user",
+     "cols": [
+      "user_id",
+      "created_at"
+     ]
+    }
+   ]
   },
   {
    "name": "application_event",
@@ -2721,7 +2748,11 @@
      "json": false
     }
    ],
-   "uniques": [],
+   "uniques": [
+    [
+     "supersedes_assessment_id"
+    ]
+   ],
    "checks": [
     [
      "valid",
@@ -2729,19 +2760,34 @@
     ]
    ],
    "partial_uniques": [],
-   "indexes": [],
-   "integrity": "A demonstration score does not establish production suitability. Responses are protected.",
+   "indexes": [
+    [
+     "user",
+     [
+      "user_id",
+      "completed_at"
+     ]
+    ]
+   ],
+   "integrity": "A demonstration score does not establish production suitability. Responses are protected: only the chosen option codes are stored, never free text. Each new assessment supersedes the previous one of the same user, so the history is one chain.",
    "origin": "v1.1 (new)",
    "changes": [
     "New table"
    ],
-   "why": "Risk profile screen (addendum \u00a713).",
+   "why": "Risk profile screen (addendum \u00a713); required before an application (backend slice C3).",
    "domain": "Consent & onboarding",
    "physical": "BNS_RISK_ASSESSMENT",
    "pk": "assessment_id",
    "composite_fks": [],
    "pk_name": "pk_bns_risk_assessment",
-   "unique_constraints": [],
+   "unique_constraints": [
+    {
+     "name": "uq_bns_risk_assessment_supersedes_assessment_id",
+     "cols": [
+      "supersedes_assessment_id"
+     ]
+    }
+   ],
    "table_checks": [
     {
      "name": "ck_bns_risk_assessment_valid",
@@ -2749,7 +2795,15 @@
     }
    ],
    "partial_unique_indexes": [],
-   "plain_indexes": []
+   "plain_indexes": [
+    {
+     "name": "ix_bns_risk_assessment_user",
+     "cols": [
+      "user_id",
+      "completed_at"
+     ]
+    }
+   ]
   },
   {
    "name": "venue",
@@ -20339,7 +20393,7 @@
    "changes": [
     "New table"
    ],
-   "why": "Application status screens (addendum \u00a713)."
+   "why": "Application status screens (addendum \u00a713); the only way to open a paper account (backend slice C3)."
   },
   {
    "table": "application_event",
@@ -20355,7 +20409,7 @@
    "changes": [
     "New table"
    ],
-   "why": "Risk profile screen (addendum \u00a713)."
+   "why": "Risk profile screen (addendum \u00a713); required before an application (backend slice C3)."
   },
   {
    "table": "session_phase",

@@ -81,6 +81,11 @@ What is built so far:
 - An allow-list of in-app links (`/orders/42`, `/settings/devices`, ...) and a route that tells the app whether this user may open one.
 - E-mail is now required: the API refuses to start without `EMAIL_ENABLED=true` (Mailpit in DEV). The `STAFF_MFA_REQUIRED` switch is gone.
 
+**Slice C3: onboarding**
+- A risk questionnaire (5 questions, versioned) scored on the server into CONSERVATIVE, MODERATE or AGGRESSIVE. A result is valid for 12 months; a new one supersedes the old one, and only option codes are stored.
+- A paper account is now opened only through an application: `POST /applications` replaces `POST /accounts`. It needs the current terms accepted and a current risk profile. The system approves it at once and opens the account, first run and starting cash in the same transaction, with the application history (CREATED, SUBMITTED, APPROVED).
+- Approval only means "may use the simulator". The band is shown but does not limit trading.
+
 ---
 
 ## 1. What you need
@@ -188,7 +193,8 @@ backend/
                          cleanup jobs, POST /uploads, DEV files for seeded attachments (files.fixtures.js)
       research/          published research: access and workflow rules (research.rules.js), reader
                          and staff routes, the scheduled-publish job, DEV research PDFs (research.fixtures.js)
-      accounts/          open account, cash view, run reset; runContext.js locks a run
+      accounts/          account opening (inside an application), cash view, run reset; runContext.js locks a run
+      onboarding/        risk questionnaire and scoring (onboarding.rules.js), risk results, account applications
       ledger/            double-entry rules (ledger.rules.js) and journal / balance SQL
       transfers/         virtual top-up and withdrawal
       trading/           order rules (trading.rules.js), place / list / view / cancel orders
@@ -269,7 +275,7 @@ Staff routes also need the `STAFF` login, an active grant in `BNS_USER_ROLE`, an
 
 ## 6b. How money actions work (slice B1)
 
-**Safe retries (`Idempotency-Key`).** Every action that moves money or creates a record needs this header: open account, top-up, withdraw, place order, cancel order and reset. It holds a UUID that the client creates once per intent and sends again only when retrying that same intent.
+**Safe retries (`Idempotency-Key`).** Every action that moves money or creates a record needs this header: account application (C3; it opens the account), top-up, withdraw, place order, cancel order and reset. It holds a UUID that the client creates once per intent and sends again only when retrying that same intent.
 - Same key, same request: the API replays the first answer (header `Idempotency-Replayed: true`). No second order, no second transfer.
 - Same key, different request: `409 IDEMPOTENCY_KEY_REUSED`.
 - Not sure whether a request went through (for example after a timeout)? Ask `GET /api/v1/requests/{key}?operation=PLACE_ORDER` instead of sending it again with a new key.
@@ -486,7 +492,7 @@ C1 uses tables that were already in the schema; it adds no table or column.
 - Decisions are only added, never changed: each one gets the next `sequence_no` per user and purpose, and `evidence_ref` = `api-request:<requestId>`. Sending my current decision again answers 200 and adds nothing.
 - Errors: `404 POLICY_NOT_FOUND`, `409 POLICY_VERSION_OUTDATED` (with `currentVersion`), `400 CONSENT_ACTION_NOT_ALLOWED`.
 - Other modules ask `consent.isPermitted(connection, { userId, purposeCode })`. It says no when there is no decision or the decision is for an older version.
-- **Terms gate.** `POST /accounts` answers `403 TERMS_NOT_ACCEPTED` until the current terms are accepted. A 403 is not stored as an idempotency receipt, so the same `Idempotency-Key` works after accepting.
+- **Terms gate.** `POST /applications` (C3; `POST /accounts` before that) answers `403 TERMS_NOT_ACCEPTED` until the current terms are accepted. A 403 is not stored as an idempotency receipt, so the same `Idempotency-Key` works after accepting.
 
 **Display preferences** (`identity/preferences.*`). `GET /me/preferences` gives `languageCode` (`id` or `en`), `hideBalances`, `textScale` (0.85–1.5, two decimals) and `theme` (`SYSTEM`, `LIGHT`, `DARK`), with defaults when nothing was saved yet (`updatedAt: null`). `PUT` changes only the fields that are sent (at least one).
 
@@ -708,6 +714,28 @@ The tests read codes from a fake mailer (`test/helpers/signIn.js`). There is no 
 
 **Deep links** (`shared/deepLinks.js`). Notifications carry in-app paths. Only the paths on the allow-list are valid: `/home`, `/portfolio`, `/orders`, `/orders/{id}`, `/accounts/{id}`, `/documents/{id}`, `/support/cases/{id}`, `/posts/{id}`, `/research/{id}`, `/notifications`, `/settings/devices`, `/security`. Ids are positive numbers; no query, no fragment, no host, at most 200 characters. The worker refuses to store a notification with any other link. `POST /me/deep-links/check` answers `400 DEEP_LINK_NOT_ALLOWED` for other paths, and otherwise `allowed: true|false` after the same ownership check as the screen itself (someone else's order is `false`).
 
+## 6k. Onboarding (slice C3)
+
+C3 uses the tables `bns_risk_assessment`, `bns_account_application` and `bns_application_event`, which existed but were unused, and adds two indexes and two unique keys; see the database README. Developer guide 12.1: record the terms and the risk-assessment version before the account, and open the account, first run and starting cash atomically and idempotently.
+
+**Risk profile** (`onboarding.rules.js`, `onboarding.service.js`).
+- `GET /risk-questionnaire` gives the current questions (`SIM-RQ-3`, scoring `SIM-RS-3`): 5 questions with options A, B and C, without their points. The questions live in code with a version, like the deep-link allow-list; the database keeps only the versions, the option codes (`{"q1": "B", ...}`), the score and the band, never free text.
+- `POST /risk-assessments` with `questionnaireVersion` and `answers`. An older version is `409 QUESTIONNAIRE_OUTDATED` (with `currentVersion`), so nobody is scored on questions they never saw. Every question needs exactly one known option (`400 VALIDATION_FAILED` with `MISSING`, `UNKNOWN_QUESTION` or `UNKNOWN_OPTION`).
+- Points: A = 0, B = 1, C = 2. Score = points / 10 x 100. Below 40 is CONSERVATIVE, below 70 MODERATE, otherwise AGGRESSIVE. The result is valid for 12 calendar months.
+- The same answers again while the result is current answer 200 with that result (nothing added). Other answers add a result that supersedes the previous one (`supersedes_assessment_id`, unique, so the history is one chain). `GET /risk-assessments` marks the newest one CURRENT or EXPIRED and the others SUPERSEDED.
+- This is a simulation: the band does not limit trading and does not prove that an investment suits anyone.
+
+**Application** (`POST /applications`, `Idempotency-Key`, operation `OPEN_ACCOUNT`). In one transaction, after locking the user row:
+1. The current terms must be accepted (`403 TERMS_NOT_ACCEPTED`).
+2. The newest risk result must be current (`403 RISK_PROFILE_REQUIRED` or `403 RISK_PROFILE_EXPIRED`). A 403 is not stored for the key, so the same request works once the customer has done the step.
+3. No open paper account (`409 ACCOUNT_ALREADY_EXISTS`, stored for the key).
+4. The account, its first run, cash and ledger accounts, the starting cash (SEED journal) and the `account.opened` event, as before (`accounts.service.js`, `openAccountIn`).
+5. The application row (`APPROVED`, number such as `APP-20261204-7K3QX9`, `mode DEMO`, the account id) and its history: CREATED and SUBMITTED by the customer, APPROVED by the system with the reason. The risk result used is linked to the application.
+
+The answer is the application with its `account` (the same account fields `POST /accounts` used to return) and `Location: /api/v1/applications/{id}`. `GET /applications` and `GET /applications/{id}` (with `events`) show only my own; someone else's id is `404 APPLICATION_NOT_FOUND`. The acting user of an event is not shown. Staff get `403 CUSTOMERS_ONLY` on both writes.
+
+**Changed for clients.** `POST /accounts` is gone (404). Open an account with `POST /risk-assessments` and then `POST /applications`; the account is in the answer's `account` field.
+
 ## 7. Endpoints
 
 | Method and path | Who | Purpose |
@@ -729,7 +757,6 @@ The tests read codes from a fake mailer (`test/helpers/signIn.js`). There is no 
 | `GET /api/v1/market/sessions/today` | signed in | Today's trading day and phases |
 | `GET /api/v1/staff/ops/service-controls` | staff: TRADING_OPS, SECURITY_OPS or ADMIN | Service switch states |
 | **Slice B1** | | |
-| `POST /api/v1/accounts` | customer, `Idempotency-Key` | Open my paper account (Rp100,000,000 starting cash) |
 | `GET /api/v1/accounts/{accountId}/cash` | owner | Cash and buying power |
 | `POST /api/v1/accounts/{accountId}/runs` | owner, `Idempotency-Key` | Reset: archive the run, start a fresh one |
 | `GET /api/v1/accounts/{accountId}/transfers` | owner | Top-ups and withdrawals, paged |
@@ -822,6 +849,13 @@ The tests read codes from a fake mailer (`test/helpers/signIn.js`). There is no 
 | `POST /api/v1/me/devices/{deviceId}/revoke` | signed in, owner | Remove a device: its sessions and push token end (audited) |
 | `GET`/`PUT`/`DELETE /api/v1/me/push-registration` | signed in | The FCM token of this device: read / register / remove |
 | `POST /api/v1/me/deep-links/check` | signed in | Is this in-app link on the list, and may I open it? |
+| **Slice C3** | | |
+| `GET /api/v1/risk-questionnaire` | signed in | The current risk questions and options |
+| `GET /api/v1/risk-assessments` | signed in | My risk results, newest first, with their status |
+| `POST /api/v1/risk-assessments` | customer | Answer the questionnaire (scored on the server) |
+| `GET /api/v1/applications` | signed in | My account applications |
+| `POST /api/v1/applications` | customer, `Idempotency-Key` | Apply: approved at once, paper account opened (Rp100,000,000 starting cash); replaces `POST /accounts` |
+| `GET /api/v1/applications/{applicationId}` | signed in, owner | One application with its history |
 
 The full contract, with request and response shapes, is in `docs/openapi.yaml`.
 
@@ -837,6 +871,7 @@ The full contract, with request and response shapes, is in `docs/openapi.yaml`.
   - (D1) text cleaning (HTML kept as text, invisible and control characters removed, bytes counted), handles, visibility, the screening detectors (holds, weak hits, whole words, accents, links), restriction timing and revokes, every moderation decision, and the two new notification texts.
   - (D2) file signatures (SVG and programs refused), scan decisions and back-off, streaming into storage (size, hash, first bytes; nothing left after a size stop or a broken client), temporary-file cleanup, the clamd client against a fake clamd (clean, found, error, timeout, unreachable, unreadable file), the raw-body exception of `requireJson`; research access, grants, every workflow step with four eyes and scheduling, authors and trading-idea prices.
   - (E1) device keys, codes (6 digits, hashes salted with the challenge id, five tries), masked addresses, cleaned device labels, the code e-mail (code never in the subject), the deep-link allow-list (and a long list of refused paths), and the `NEW_DEVICE_SIGN_IN` text.
+  - (C3) the questionnaire view (no points), answer checks, scores and band edges, 12-month validity (also from 29 February), the CURRENT, EXPIRED and SUPERSEDED status, and application numbers.
 - **API** (`test/api`): the real Express app and real services, with in-memory fake repositories and a fixed clock. Covers:
   - the error format, body rules, CORS, docs;
   - every sign-in flow, ownership, market data and staff checks;
@@ -846,6 +881,7 @@ The full contract, with request and response shapes, is in `docs/openapi.yaml`.
   - (D1) the community and moderation routes need a signed-in user, refuse bad posts (empty after cleaning, too many characters or bytes, unknown fields), replies, reactions and reports, and moderation needs MODERATOR (ADMIN alone is refused).
   - (D2) upload and research routes need a signed-in user; research tools need RESEARCH_PUBLISHER; uploads are off without a scanner; types and declared sizes are refused before storing; bad documents, versions, workflow steps, grants, attachments and research links are refused.
   - (E1) a new phone and a new browser get 202 and finish with the code; the same device needs no code later; the device key is required for the app and refused for the browser; wrong, old, expired and foreign codes; the code limit; no e-mail address; an SMTP failure (503, challenge canceled); staff need a code every time; listing, renaming and removing devices (sessions, refresh tokens and push end; the device cannot sign in again); push tokens (register, again, move, bad tokens, logout); the deep-link check.
+  - (C3) the onboarding routes need a signed-in user; an outdated questionnaire, missing or unknown answers, free text and extra fields are refused before storing; staff cannot answer or apply; an application needs an `Idempotency-Key`; `POST /accounts` is gone.
 - **Integration** (`test/integration`): the same flows against real Oracle, plus rollback and database constraint checks. For B1:
   - open account, cash, transfers and limits;
   - order rules, holds, cancel, reset and replays;
@@ -879,7 +915,7 @@ The full contract, with request and response shapes, is in `docs/openapi.yaml`.
   - staff provisioning in `oracle.test.js`, which also passes on a reference-only build.
 
   For C1:
-  - `experience.test.js`: consents (outdated version, repeat, wrong action, deny by default), the terms gate on `POST /accounts`, preferences, watchlists (limits, duplicates, other users' lists, stale quotes), notifications (read, read all, switches, all-or-nothing `PUT`, marketing consent) and support cases (open, limits, internal notes hidden, two agents assigning at once, replies, resolve, audit rows);
+  - `experience.test.js`: consents (outdated version, repeat, wrong action, deny by default), the terms gate on `POST /applications`, preferences, watchlists (limits, duplicates, other users' lists, stale quotes), notifications (read, read all, switches, all-or-nothing `PUT`, marketing consent) and support cases (open, limits, internal notes hidden, two agents assigning at once, replies, resolve, audit rows);
   - `worker.test.js`: the customer's events delivered twice through the handlers give each notification once;
   - AUTH-04 in `oracle.test.js`: five refreshes with the same token at once give one 200 and four `REFRESH_TOKEN_REUSED`; the session ends revoked with one child token.
 
@@ -904,6 +940,8 @@ The full contract, with request and response shapes, is in `docs/openapi.yaml`.
 
   For E1 (`devices.test.js`): only hashes of keys and codes are stored; the challenge, device, user and session rows after a code; the `security.new_device` event becomes one `NEW_DEVICE_SIGN_IN` notification (also when delivered twice); wrong codes counted until `FAILED` and audited; staff codes at every sign-in; two first sign-ins from the same new device at once make one device row; removing a device ends its sessions, refresh tokens and push token in one transaction; the push-token indexes; and the deep-link check on a real order of another customer. Every integration test now signs in through `signIn()` (`test/helpers/signIn.js`), which reads the code from the fake mailer.
 
+  For C3 (`onboarding.test.js`): scoring and the stored option codes; the same answers add nothing, new ones supersede; no risk profile and an expired one are refused, and the same key works afterwards; approval opens the account in the same transaction (history, link to the result, starting cash, `account.opened` event, receipt); the same key replays and a second application is refused (also on replay, with no row left behind); two applications at once open one account; another customer sees nothing; the seeded demo applications read back. Every integration test now opens accounts through `openPaperAccount()` (`test/helpers/oracleTestApp.js`).
+
   They only run when `.env.test` exists, `INTEGRATION_DB_CONFIRM` equals `DB_USER`, and `DB_USER` ends with `_test`, so they never hit the DEV schema by accident.
 
 ## 9. Known limits
@@ -920,7 +958,8 @@ The full contract, with request and response shapes, is in `docs/openapi.yaml`.
 - Documents are kept on the local disk of one machine. Several API or worker machines need shared storage (an object store can replace `fileStorage.js`).
 - Only LIMIT DAY orders. The market is simulated per instrument; users never trade with each other.
 - Price history: the feed only writes new quotes while the worker runs. Days the worker missed have no quotes; it does not back-fill them.
-- Opening an account asks for accepted terms, but not yet for a risk profile.
+- Applications are approved by the system at once (C3). There is no staff review (`UNDER_REVIEW`, `ACTION_REQUIRED`), no withdrawing, and no identity documents: the simulation collects none.
+- The risk band is shown but does not limit trading or warn on orders. The questionnaire is in code; a new version needs a code change.
 - Support cases: every case starts as `NORMAL`; staff cannot change the priority, reopen or close a case yet (`CLOSED` is not used), and customers cannot file an `APPEAL`.
 - Community (D1):
   - No appeals of moderation decisions yet. The schema has them: a support case of category `APPEAL` and a new decision that supersedes the old one.

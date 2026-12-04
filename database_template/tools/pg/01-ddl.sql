@@ -2876,6 +2876,7 @@ CREATE TABLE bns_account_application (
   created_at timestamp DEFAULT (now() AT TIME ZONE 'UTC') NOT NULL,
   CONSTRAINT pk_bns_account_application PRIMARY KEY (application_id),
   CONSTRAINT uq_bns_account_application_application_number UNIQUE (application_number),
+  CONSTRAINT uq_bns_account_application_account_id UNIQUE (account_id),
   CONSTRAINT fk_bns_account_application_user FOREIGN KEY (user_id) REFERENCES bns_app_users (user_id),
   CONSTRAINT fk_bns_account_application_account FOREIGN KEY (account_id) REFERENCES bns_investment_account (account_id),
   CONSTRAINT ck_bns_account_application_application_mode CHECK (application_mode IN ('DEMO')),
@@ -2935,6 +2936,7 @@ CREATE TABLE bns_risk_assessment (
   supersedes_assessment_id bigint,
   created_at timestamp DEFAULT (now() AT TIME ZONE 'UTC') NOT NULL,
   CONSTRAINT pk_bns_risk_assessment PRIMARY KEY (assessment_id),
+  CONSTRAINT uq_bns_risk_assessment_supersedes_assessment_id UNIQUE (supersedes_assessment_id),
   CONSTRAINT fk_bns_risk_assessment_user FOREIGN KEY (user_id) REFERENCES bns_app_users (user_id),
   CONSTRAINT fk_bns_risk_assessment_application FOREIGN KEY (application_id) REFERENCES bns_account_application (application_id),
   CONSTRAINT fk_bns_risk_assessment_supersedes_assessment FOREIGN KEY (supersedes_assessment_id) REFERENCES bns_risk_assessment (assessment_id),
@@ -3453,5 +3455,7 @@ CREATE INDEX ix_bns_automated_content_flag_revision ON bns_automated_content_fla
 CREATE INDEX ix_bns_document_version_workflow ON bns_document_version (document_id, workflow_status);
 CREATE INDEX ix_bns_research_access_grant_user_document ON bns_research_access_grant (user_id, document_id);
 CREATE INDEX ix_bns_research_workflow_event_version ON bns_research_workflow_event (document_version_id, occurred_at);
+CREATE INDEX ix_bns_account_application_user ON bns_account_application (user_id, created_at);
+CREATE INDEX ix_bns_risk_assessment_user ON bns_risk_assessment (user_id, completed_at);
 CREATE INDEX ix_bns_moderation_action_revision ON bns_moderation_action (post_revision_id, created_at);
 CREATE INDEX ix_bns_user_restriction_event_subject ON bns_user_restriction_event (subject_user_id, restriction_scope, starts_at);
