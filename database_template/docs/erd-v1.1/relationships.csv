@@ -12,6 +12,8 @@ fk_bns_auth_session_auth_identity,BNS_AUTH_SESSION,auth_identity_id,BNS_AUTH_IDE
 fk_bns_auth_session_device,BNS_AUTH_SESSION,device_id,BNS_DEVICE,device_id,NO,1 to 0..N,Identity & access,Identity & access,NO
 fk_bns_refresh_token_auth_session,BNS_REFRESH_TOKEN,auth_session_id,BNS_AUTH_SESSION,auth_session_id,YES,1 to 0..N,Identity & access,Identity & access,NO
 fk_bns_refresh_token_parent_token,BNS_REFRESH_TOKEN,parent_token_id,BNS_REFRESH_TOKEN,refresh_token_id,NO,1 to 0..N,Identity & access,Identity & access,YES
+fk_bns_push_registration_user,BNS_PUSH_REGISTRATION,user_id,BNS_APP_USERS,user_id,YES,1 to 0..N,Identity & access,Identity & access,NO
+fk_bns_push_registration_device,BNS_PUSH_REGISTRATION,device_id,BNS_DEVICE,device_id,YES,1 to 0..N,Identity & access,Identity & access,NO
 fk_bns_consent_event_user,BNS_CONSENT_EVENT,user_id,BNS_APP_USERS,user_id,YES,1 to 0..N,Consent & onboarding,Identity & access,NO
 fk_bns_consent_event_consent_policy,BNS_CONSENT_EVENT,consent_policy_id,BNS_CONSENT_POLICY,consent_policy_id,YES,1 to 0..N,Consent & onboarding,Consent & onboarding,NO
 fk_bns_account_application_user,BNS_ACCOUNT_APPLICATION,user_id,BNS_APP_USERS,user_id,YES,1 to 0..N,Consent & onboarding,Identity & access,NO

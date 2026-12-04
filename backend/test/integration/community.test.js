@@ -8,12 +8,12 @@
  * expecting an exact feed.
  */
 import { randomUUID } from 'node:crypto';
-import request from 'supertest';
 import { provisionStaffUser } from '../../src/modules/identity/staffProvisioning.js';
 import { createFixedClock } from '../../src/shared/clock.js';
 import { addSeconds, toDbTimestamp } from '../../src/shared/time.js';
 import { createNotificationHandlers } from '../../src/workerJobs.js';
 import { apiClient, createOracleTestApp, describeOracle, newCustomer } from '../helpers/oracleTestApp.js';
+import { signIn } from '../helpers/signIn.js';
 
 describeOracle('Slice D1 community and moderation on Oracle', () => {
   let app;
@@ -28,9 +28,9 @@ describeOracle('Slice D1 community and moderation on Oracle', () => {
     const password = `moderator-${randomUUID()}`;
     const passwordHash = await services.passwords.hash(password);
     await db.withTransaction((c) =>
-      provisionStaffUser(c, { username, passwordHash, roleCodes: ['MODERATOR'], reason: 'Integration test moderator', now: toDbTimestamp(new Date()), correlationId: `it-${username}`, operator: 'jest' }),
+      provisionStaffUser(c, { username, email: `${username}@it.bions.test`, passwordHash, roleCodes: ['MODERATOR'], reason: 'Integration test moderator', now: toDbTimestamp(new Date()), correlationId: `it-${username}`, operator: 'jest' }),
     );
-    const login = await request(app).post('/api/v1/auth/login').send({ username, password, clientType: 'MOBILE' }).expect(200);
+    const login = await signIn(app, { username, password });
     moderator = { userId: login.body.user.userId, api: apiClient(app, login.body.accessToken) };
   });
 
@@ -239,7 +239,7 @@ describeOracle('Slice D1 community and moderation on Oracle', () => {
     // The end time lifts it by itself: the same data, seen by an API whose clock is a day later.
     const later = await createOracleTestApp({ clock: createFixedClock(addSeconds(new Date(), 25 * 3600)), envOverrides: { LOGIN_RATE_LIMIT_PER_15_MIN: '1000' } });
     try {
-      const login = await request(later.app).post('/api/v1/auth/login').send({ username: author.username, password: author.password, clientType: 'MOBILE' }).expect(200);
+      const login = await signIn(later.app, { username: author.username, password: author.password });
       await apiClient(later.app, login.body.accessToken).post('/api/v1/posts', analysis()).expect(201);
     } finally {
       await later.close();

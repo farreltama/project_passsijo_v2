@@ -7,7 +7,7 @@
  *   GET  /api/v1/research/:documentId/versions/:versionNo          one published or superseded version
  *   GET  /api/v1/research/:documentId/versions/:versionNo/download the PDF (only when its file is CLEAN)
  *
- * Research publishers (staff role RESEARCH_PUBLISHER, MFA first when STAFF_MFA_REQUIRED is on):
+ * Research publishers (staff role RESEARCH_PUBLISHER, MFA first: the e-mailed sign-in code):
  *   POST  /api/v1/staff/research/uploads                           raw PDF body (Content-Type application/pdf);
  *                                                                  202 with the file id, scanned later
  *   GET   /api/v1/staff/research/documents                         ?status=&page=&pageSize=

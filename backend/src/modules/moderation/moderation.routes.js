@@ -1,5 +1,5 @@
 /**
- * Moderation routes for staff with the MODERATOR role (MFA first when STAFF_MFA_REQUIRED is on).
+ * Moderation routes for staff with the MODERATOR role (MFA first: the e-mailed sign-in code).
  * ADMIN is not enough on its own: the guide keeps moderation with moderators (10.4).
  *
  *   GET  /api/v1/staff/moderation/queue                              revisions waiting for a decision

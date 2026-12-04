@@ -9,6 +9,7 @@
   "user_preference",
   "auth_session",
   "refresh_token",
+  "push_registration",
   "consent_policy",
   "consent_event",
   "venue",

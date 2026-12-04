@@ -7,7 +7,7 @@
  *   GET  /api/v1/support/cases/:caseId             my case with its messages
  *   POST /api/v1/support/cases/:caseId/messages    body: { body }
  *
- * Staff (roles SUPPORT or ADMIN; MFA when STAFF_MFA_REQUIRED is on):
+ * Staff (roles SUPPORT or ADMIN; MFA: the e-mailed sign-in code):
  *   GET  /api/v1/staff/support/cases?scope=queue|mine|all
  *   GET  /api/v1/staff/support/cases/:caseId
  *   POST /api/v1/staff/support/cases/:caseId/assign

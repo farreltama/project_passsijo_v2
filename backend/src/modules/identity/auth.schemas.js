@@ -4,6 +4,7 @@
  * client can never choose its own role.
  */
 import { z } from 'zod';
+import { DEVICE_KEY_PATTERN } from './device.rules.js';
 
 const username = z
   .string()
@@ -16,11 +17,15 @@ const password = z.string().min(1).max(200);
 
 const clientType = z.enum(['WEB', 'MOBILE']).default('WEB');
 
+// 32 random bytes in base64url, made by the app and kept in its secure storage (slice E1).
+const deviceKey = z.string().regex(DEVICE_KEY_PATTERN, 'Send the 43-character device key the app keeps in secure storage.');
+
 export const registerBodySchema = z
   .object({
     username,
     password,
-    email: z.email().trim().toLowerCase().max(400).optional(),
+    // Required since slice E1: sign-in codes are sent to this address.
+    email: z.email().trim().toLowerCase().max(400),
   })
   .strict();
 
@@ -29,6 +34,26 @@ export const loginBodySchema = z
     username,
     password,
     clientType,
+    // MOBILE only: browsers get their device key in the HttpOnly bions_device cookie instead.
+    deviceKey: deviceKey.optional(),
+    deviceLabel: z.string().trim().min(1).max(60).optional(),
+  })
+  .strict()
+  .superRefine((body, ctx) => {
+    if (body.clientType === 'MOBILE' && !body.deviceKey) {
+      ctx.addIssue({ code: 'custom', path: ['deviceKey'], message: 'The app must send its device key.' });
+    }
+    if (body.clientType === 'WEB' && body.deviceKey) {
+      ctx.addIssue({ code: 'custom', path: ['deviceKey'], message: 'Browsers keep the device key in a cookie; do not send it.' });
+    }
+  });
+
+export const verifyCodeBodySchema = z
+  .object({
+    challengeId: z.string().regex(DEVICE_KEY_PATTERN, 'Send the challengeId from the sign-in answer.'),
+    code: z.string().regex(/^[0-9]{6}$/, 'The code has 6 digits.'),
+    // The same device key as in the login request (MOBILE); browsers send the cookie.
+    deviceKey: deviceKey.optional(),
   })
   .strict();
 

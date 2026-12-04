@@ -30,6 +30,8 @@ import { createAccountsRouter } from './modules/accounts/accounts.routes.js';
 import { createHealthRouter } from './modules/health/health.routes.js';
 import { createAuthController } from './modules/identity/auth.controller.js';
 import { createAuthRouter } from './modules/identity/auth.routes.js';
+import { createDevicesRouter } from './modules/identity/devices.routes.js';
+import { createDeepLinksRouter } from './modules/deeplinks/deepLinks.routes.js';
 import { createPreferencesRouter } from './modules/identity/preferences.routes.js';
 import { createConsentRouter } from './modules/consent/consent.routes.js';
 import { createNotificationRouter } from './modules/notification/notification.routes.js';
@@ -88,6 +90,8 @@ export function createApp({ config, logger, db, readiness, services }) {
   const authenticate = createAuthenticate({ tokens: services.tokens, authService: services.auth });
   const api = express.Router();
   api.use(createAuthRouter({ controller: createAuthController({ authService: services.auth, config }), authenticate, config }));
+  api.use(createDevicesRouter({ devicesService: services.devices, authenticate }));
+  api.use(createDeepLinksRouter({ deepLinksService: services.deepLinks, authenticate }));
   api.use(createPreferencesRouter({ preferencesService: services.preferences, authenticate }));
   api.use(createConsentRouter({ consentService: services.consent, authenticate }));
   api.use(createNotificationRouter({ notificationService: services.notifications, authenticate }));

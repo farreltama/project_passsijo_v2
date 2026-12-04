@@ -11,7 +11,7 @@ import { join } from 'node:path';
 import { Readable } from 'node:stream';
 import { crc32, inflateSync } from 'node:zlib';
 import { requireJson } from '../../src/middleware/requireJson.js';
-import { renderSeedPdf, renderSeedPng } from '../../src/modules/files/files.fixtures.js';
+import { attachSeedUploadFiles, renderSeedPdf, renderSeedPng } from '../../src/modules/files/files.fixtures.js';
 import {
   ALLOWED_TYPES,
   detectType,
@@ -107,6 +107,46 @@ describe('streaming into storage', () => {
 
   afterEach(async () => {
     await rm(root, { recursive: true, force: true });
+  });
+
+  test('DEV seed: files are written once, and rows are fixed to match files kept after a rebuild', async () => {
+    const sha = (bytes) => createHash('sha256').update(bytes).digest('hex');
+    const kept = Buffer.from('%PDF-1.4 file left in storage by an earlier seed', 'latin1');
+    const same = renderSeedPng({ width: 8, height: 8 });
+    await storage.put('sim/uploads/kept.pdf', kept);
+    await storage.put('sim/uploads/same.png', same);
+    // Oracle Thin gives NUMBER columns as strings; the seed's made-up hashes are any 64 hex digits.
+    const rows = [
+      { STORED_FILE_ID: '1', STORAGE_KEY: 'sim/uploads/new.png', DETECTED_TYPE: 'image/png', SIZE_BYTES: '48213', SHA256: 'a'.repeat(64), CREATED_AT: '2026-02-25T03:55:00Z' },
+      { STORED_FILE_ID: '3', STORAGE_KEY: 'sim/uploads/kept.pdf', DETECTED_TYPE: 'application/pdf', SIZE_BYTES: '152004', SHA256: 'b'.repeat(64), CREATED_AT: '2026-03-02T04:50:00Z' },
+      { STORED_FILE_ID: '4', STORAGE_KEY: 'sim/uploads/same.png', DETECTED_TYPE: 'image/png', SIZE_BYTES: String(same.length), SHA256: sha(same).toUpperCase(), CREATED_AT: '2026-03-02T04:50:00Z' },
+      { STORED_FILE_ID: '5', STORAGE_KEY: 'sim/uploads/note.txt', DETECTED_TYPE: 'text/plain', SIZE_BYTES: '10', SHA256: 'c'.repeat(64), CREATED_AT: '2026-03-02T04:50:00Z' },
+    ];
+    const updates = [];
+    const connection = {
+      async execute(sql, binds) {
+        if (sql.trim().startsWith('SELECT')) return { rows };
+        updates.push({ table: sql.match(/UPDATE ([a-z_]+)/)[1], ...binds });
+        return { rowsAffected: 1 };
+      },
+    };
+    const db = { withTransaction: (work) => work(connection) };
+
+    expect(await attachSeedUploadFiles({ db, storage })).toBe(2);
+    // 1: no file yet, so a generated PNG is written and recorded.
+    const written = await storage.read('sim/uploads/new.png');
+    expect(detectType(written)).toBe('image/png');
+    // 3: the kept file is not replaced; the row gets its true size and hash and is scanned again.
+    expect((await storage.read('sim/uploads/kept.pdf')).equals(kept)).toBe(true);
+    expect(updates).toEqual([
+      { table: 'bns_stored_file', sizeBytes: written.length, sha256: sha(written), fileId: '1' },
+      { table: 'bns_post_attachment', sha256: sha(written), fileId: '1' },
+      { table: 'bns_stored_file', sizeBytes: kept.length, sha256: sha(kept), fileId: '3' },
+      { table: 'bns_post_attachment', sha256: sha(kept), fileId: '3' },
+    ]);
+    // 4 already matches its file (the hash case does not matter) and keeps its scan result;
+    // 5 has a type the seed does not generate.
+    expect(await storage.head('sim/uploads/note.txt')).toBeNull();
   });
 
   test('counts, hashes and keeps the first bytes while storing', async () => {

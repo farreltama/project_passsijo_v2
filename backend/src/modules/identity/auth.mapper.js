@@ -20,6 +20,20 @@ export const toProfileResponse = ({ user, staffRoles }) => ({
 });
 
 /**
+ * Response for a login that needs a code (202). `challengeId` goes back with the code to
+ * POST /auth/login/verify; `sentTo` is the masked e-mail address.
+ */
+export const toCodeRequiredResponse = (result) => ({
+  status: 'CODE_REQUIRED',
+  challengeId: result.challengeId,
+  purpose: result.purpose,
+  method: result.method,
+  sentTo: result.sentTo,
+  expiresAt: result.expiresAt,
+  attemptsLeft: result.attemptsLeft,
+});
+
+/**
  * Response for login and refresh.
  * Browser clients get the refresh token as a cookie only; mobile clients get it in the body.
  */

@@ -4,7 +4,7 @@ Ide: `BIONS — Invest, Learn, Connect` · Tema: `Perbankan` · Awalan tabel: `B
 
 Repo ini berisi database ALP group dari sesi 21–23. Database dipresentasikan di akhir sesi 24, lalu diserahkan ke pengajar backend (Node.js/Express).
 
-Titik awalnya adalah ERD starter lab dan **BIONS ERD v1.0**. Versi di repo ini adalah **ERD v1.1**: 117 tabel dan 214 foreign key (tabel ke-117, `BNS_STORED_FILE`, ditambahkan di slice D2 untuk unggahan). Empat tabel terakhir (`BNS_AUTH_SESSION`, `BNS_REFRESH_TOKEN`, `BNS_API_IDEMPOTENCY`, `BNS_SIMULATION_POLICY`) serta kolom login, outbox dan jatuh tempo settlement ditambahkan 2 Desember 2026 untuk kebutuhan backend; lihat bagian "Perubahan untuk backend" di `docs/starter-changes.md`. Keputusan di baliknya ada di `docs/keputusan-backend.md`.
+Titik awalnya adalah ERD starter lab dan **BIONS ERD v1.0**. Versi di repo ini adalah **ERD v1.1**: 118 tabel dan 216 foreign key (tabel ke-117, `BNS_STORED_FILE`, ditambahkan di slice D2 untuk unggahan; tabel ke-118, `BNS_PUSH_REGISTRATION`, di slice E1 untuk token push). Empat tabel terakhir (`BNS_AUTH_SESSION`, `BNS_REFRESH_TOKEN`, `BNS_API_IDEMPOTENCY`, `BNS_SIMULATION_POLICY`) serta kolom login, outbox dan jatuh tempo settlement ditambahkan 2 Desember 2026 untuk kebutuhan backend; lihat bagian "Perubahan untuk backend" di `docs/starter-changes.md`. Keputusan di baliknya ada di `docs/keputusan-backend.md`.
 
 Semua data simulasi: kode bertanda `SIM` atau `UJI`, email `example.com`, tanpa data nasabah atau data internal bank.
 
@@ -85,14 +85,14 @@ Integrasi disimulasikan di database group dengan data `SIM`, tanpa API atau data
 2. Buka `db/00-run-all.sql` di VS Code, pasang koneksi `PASSSIJO_DEV @ FREEPDB1` (skema yang dipakai backend), tekan **F5**.
    - Belum punya container atau user `PASSSIJO_DEV`, atau ingin lewat command line tanpa VS Code? Ikuti langkah 2–4 di [`README.md`](../README.md) di folder utama (sudah diuji dari nol).
    - Lewat SQL\*Plus, selalu pakai `NLS_LANG=AMERICAN_AMERICA.AL32UTF8`. Tanpa itu skrip tetap jalan tanpa error, tetapi teks seperti `—` tersimpan rusak (`���`).
-3. Hasil akhir: 117 tabel BNS_ dengan total **57.856 baris**. Angka ini sudah dicocokkan di Oracle (4 Desember 2026, lihat [Bukti cek](#bukti-cek)). Ringkasan:
+3. Hasil akhir: 118 tabel BNS_ dengan total **57.858 baris**. Angka ini sudah dicocokkan di Oracle (4 Desember 2026, lihat [Bukti cek](#bukti-cek)). Ringkasan:
    - `BNS_TRADE_ORDER`: 50.009 baris (9 SIM + 50.000 UJI).
    - `BNS_APP_USERS`: 510; `BNS_INVESTMENT_ACCOUNT`: 503; `BNS_PAPER_RUN`: 504.
    - `BNS_TRADING_SESSION`: 1.095 (kalender 2025–2027).
    - `BNS_SESSION_PHASE`: 4.656 (6 fase untuk setiap 776 hari bursa).
    - Setiap tabel lain: 3–28 baris.
 4. Test aturan data: `db/03-test-invalid.sql`, **F5**. Semua 15 perintah harus ditolak (13 oleh constraint, 2 oleh trigger jurnal `ORA-20101` dan `ORA-20103`).
-5. Test transaksi: `db/06-transaksi.sql`, **F5**. Skenario A di-COMMIT, skenario B ditolak `ORA-02290` lalu di-ROLLBACK. Skenario A menambah 3 baris (order, event, reservasi), jadi total menjadi 57.859 baris. Skrip ini juga bisa dijalankan dengan SQL\*Plus.
+5. Test transaksi: `db/06-transaksi.sql`, **F5**. Skenario A di-COMMIT, skenario B ditolak `ORA-02290` lalu di-ROLLBACK. Skenario A menambah 3 baris (order, event, reservasi), jadi total menjadi 57.861 baris. Skrip ini juga bisa dijalankan dengan SQL\*Plus.
 
 ### Data referensi dan data demo (panduan developer D17)
 
@@ -105,8 +105,8 @@ Data contoh sekarang dibagi menjadi dua file:
 
 - Daftar tabel referensi ada di `tools/seed_v11.py` (`REFERENCE_TABLES`). Tabel lain otomatis masuk data demo.
 - Generator menolak membuat file bila ada baris referensi yang menunjuk tabel demo, jadi `02a-reference.sql` selalu bisa dimuat sendiri.
-- `00-run-all.sql` memuat kedua file, jadi hasilnya sama seperti dulu: 117 tabel, **57.856 baris** (57.848 sebelum tipe notifikasi `DOCUMENT_READY` di slice C2, 57.849 sebelum dua tipe notifikasi komunitas di slice D1, 57.851 sebelum data demo unggahan di slice D2), pernyataan INSERT yang sama persis.
-- `00-run-reference.sql` hanya memuat data referensi (tanpa `02b` dan tanpa data uji `04`): **5.895 baris**, tanpa pengguna, akun atau order. Pengguna staf pertama dibuat dari backend dengan `npm run staff:create` (bukan dari file SQL). Dari backend: `npm run db:build -- --yes --reference`.
+- `00-run-all.sql` memuat kedua file, jadi hasilnya sama seperti dulu: 118 tabel, **57.858 baris** (57.848 sebelum tipe notifikasi `DOCUMENT_READY` di slice C2, 57.849 sebelum dua tipe notifikasi komunitas di slice D1, 57.851 sebelum data demo unggahan di slice D2, 57.856 sebelum token push dan tipe notifikasi `NEW_DEVICE_SIGN_IN` di slice E1), pernyataan INSERT yang sama persis.
+- `00-run-reference.sql` hanya memuat data referensi (tanpa `02b` dan tanpa data uji `04`): **5.896 baris**, tanpa pengguna, akun atau order. Pengguna staf pertama dibuat dari backend dengan `npm run staff:create` (bukan dari file SQL). Dari backend: `npm run db:build -- --yes --reference`.
 
 ### Upgrade tanpa menghapus data
 
@@ -130,6 +130,7 @@ Tabel atau kolom baru tetap perlu build ulang penuh (`00-run-all.sql`), yang men
 | `BNS_USER_ROLE` | 6 |
 | `BNS_DEVICE` | 4 |
 | `BNS_DEVICE_VERIFICATION` | 4 |
+| `BNS_PUSH_REGISTRATION` | 1 |
 | `BNS_USER_PREFERENCE` | 3 |
 | `BNS_AUTH_SESSION` | 4 |
 | `BNS_REFRESH_TOKEN` | 6 |
@@ -221,7 +222,7 @@ Tabel atau kolom baru tetap perlu build ulang penuh (`00-run-all.sql`), yang men
 | `BNS_AI_CAPABILITY_EVENT` | 3 |
 | `BNS_AI_EVALUATION_RUN` | 3 |
 | `BNS_AI_EVALUATION_RESULT` | 4 |
-| `BNS_NOTIFICATION_TYPE` | 11 |
+| `BNS_NOTIFICATION_TYPE` | 12 |
 | `BNS_NOTIFICATION_PREFERENCE` | 4 |
 | `BNS_NOTIFICATION` | 5 |
 | `BNS_NOTIFICATION_DELIVERY` | 4 |
@@ -254,7 +255,7 @@ config:
 ---
 flowchart TB
   run["00-run-all.sql · F5"]
-  run -->|1| f01["01-ddl.sql<br/>117 tabel + constraint · sesi 22"]
+  run -->|1| f01["01-ddl.sql<br/>118 tabel + constraint · sesi 22"]
   run -->|2| f02["02a-reference.sql<br/>data referensi: peran, kalender, saham · sesi 22"]
   run -->|3| f02b["02b-demo.sql<br/>data contoh SIM (pengguna, order) · sesi 22"]
   run -->|4| f04["04-test-data.sql<br/>50.000 order UJI · sesi 23"]
@@ -539,6 +540,28 @@ Perubahan data demo di `tools/seed_v11.py`:
 Versi riset contoh tetap tanpa file (kunci penyimpanan dan hash contoh). Di DEV, `npm run seed:dev` membuat PDF kecil untuk setiap versi tersebut dan mencatatnya sebagai unggahan `PENDING`, lalu worker memindainya. Di TEST versi contoh sengaja dibiarkan tanpa file.
 
 Hasil di `PASSSIJO_TEST` (dibangun ulang dengan `db:build:test`, lalu `seed:test`): tanpa error ORA/SP2, **117 tabel**, **57.856 baris**, **214 FK**, **100 unique** (sebelumnya 98), **241 index** (sebelumnya 231: 7 index baru, PK tabel baru, dan 2 index untuk unique key), semua index dan objek VALID. Generator: 117 tabel, 214 FK, 0 error. Data referensi tidak berubah (5.895 baris).
+
+### Perangkat, kode masuk dan token push (slice E1, 4 Desember 2026)
+
+Slice E1 menambah satu tabel, `BNS_PUSH_REGISTRATION` (domain "Identity"), dan beberapa kolom di tabel yang sudah ada. Masuk dari perangkat yang belum dikenal, dan setiap kali staf masuk, butuh kode 6 digit yang dikirim lewat e-mail. Perangkat dikenali dari kunci acak yang hanya disimpan klien (aplikasi: penyimpanan aman; browser: cookie HttpOnly); database hanya menyimpan hash SHA-256 dari kunci dan kode, tidak pernah kodenya.
+
+| Objek | Isi | Gunanya |
+| --- | --- | --- |
+| `bns_device` (kolom baru) | `client_type` (`WEB`/`MOBILE`), `label`, `trusted_at`, `revoked_at` | Perangkat `PENDING` menjadi `TRUSTED` setelah kode pertama, dan `REVOKED` untuk selamanya bila pengguna menghapusnya. CHECK: `REVOKED` wajib `revoked_at` |
+| `bns_device_verification` (kolom baru) | `code_hash` (64 karakter hex), `client_type`; tujuan baru `STAFF_SIGN_IN` | Hash dari "id tantangan : kode". `challenge_reference` berisi hash dari id tantangan. Maksimal 5 percobaan |
+| `bns_auth_session` | alasan pencabutan baru `DEVICE_REVOKED` | Sesi ikut berakhir ketika perangkatnya dihapus |
+| `bns_push_registration` (tabel baru) | pengguna, perangkat, `provider` (`FCM`), `platform`, `token`, `token_hash`, `status`, waktu daftar dan terakhir dipakai, `revoked_at`, `revoke_reason` | Token push per perangkat. CHECK: status selain `ACTIVE` wajib `revoked_at` dan `revoke_reason` |
+| `ux_bns_push_registration_active_device`, `ux_bns_push_registration_active_token` | unique sebagian (`WHERE status = 'ACTIVE'`) pada `device_id` dan pada `token_hash` | Satu token aktif per perangkat, dan satu token hanya aktif di satu perangkat |
+| `ix_bns_push_registration_user` | index `(user_id, status)` | Token push milik seorang pengguna |
+| `ix_bns_device_verification_device`, `ix_bns_device_verification_user` | index `(device_id, status)` dan `(user_id, created_at)` | Membatalkan kode lama sebuah perangkat; batas kode per 15 menit per pengguna |
+| `ix_bns_auth_session_device` | index `(device_id, status)` | Mengakhiri semua sesi sebuah perangkat |
+
+Perubahan data di `tools/seed_v11.py`:
+- tipe notifikasi `NEW_DEVICE_SIGN_IN` (data referensi; kategori `SECURITY`, wajib, kanal `IN_APP`, `PUSH`, `EMAIL`, kebijakan `SIM-NOTIF-4`);
+- perangkat contoh mendapat `client_type`, `label` dan waktu `trusted_at`/`revoked_at` yang sesuai statusnya; tantangan contoh mendapat `code_hash`;
+- satu token push contoh untuk `sim.budi` di perangkatnya yang terpercaya.
+
+Hasil di `PASSSIJO_TEST` (dibangun ulang dengan `db:build:test`, lalu `seed:test`): tanpa error ORA/SP2, **118 tabel**, **57.858 baris**, **216 FK**, 100 unique (tidak berubah: unique sebagian dibuat sebagai index), **248 index** (sebelumnya 241: PK tabel baru, 2 unique sebagian, 4 index baru), semua index dan objek VALID. Generator: 118 tabel, 216 FK, 0 error. Data referensi: 5.896 baris.
 
 Skor cek resmi di bawah masih harus diisi setelah menjalankan cek resmi di Oracle:
 

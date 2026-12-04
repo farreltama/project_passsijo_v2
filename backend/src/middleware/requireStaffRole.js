@@ -3,7 +3,7 @@
  *
  * Must run after `authenticate`. Checks, in order:
  * 1. The user signs in on the STAFF surface (`app_users.role = 'STAFF'`).
- * 2. The session finished the OTP step, when STAFF_MFA_REQUIRED is on.
+ * 2. The session finished the e-mailed code step (every staff sign-in needs one, slice E1).
  * 3. The user has an active grant in BNS_USER_ROLE for one of `roles`
  *    (not revoked, already valid, not expired). Grants are read on every request, so a revoked
  *    role stops working at once.
@@ -12,10 +12,11 @@
  */
 import { forbidden } from '../shared/errors.js';
 
-export function requireStaffRole({ authService, config }, ...roles) {
+// `config` is still accepted so existing callers keep working; no check depends on it any more.
+export function requireStaffRole({ authService }, ...roles) {
   return async (req, _res, next) => {
     if (req.auth.role !== 'STAFF') throw forbidden('STAFF_ONLY', 'This action is for staff only.');
-    if (config.auth.staffMfaRequired && !req.auth.mfaVerifiedAt) {
+    if (!req.auth.mfaVerifiedAt) {
       throw forbidden('MFA_REQUIRED', 'Finish the verification step before using staff tools.');
     }
     const activeRoles = await authService.getActiveStaffRoles(req.auth.userId);

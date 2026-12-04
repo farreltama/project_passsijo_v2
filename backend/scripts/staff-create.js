@@ -1,6 +1,6 @@
 /**
- * `npm run staff:create -- --username ops.ani --role TRADING_OPS --reason "First operator for the demo"`
- * (add `--role` again for more roles, `--email` and `--approval <ticket>` when you have them).
+ * `npm run staff:create -- --username ops.ani --email ops.ani@bions.test --role TRADING_OPS --reason "First operator for the demo"`
+ * (add `--role` again for more roles, and `--approval <ticket>` when you have one).
  *
  * Creates one staff user with its roles and an audit record (developer guide D17: staff are
  * provisioned on purpose, never seeded). Use it after building a database with only the reference
@@ -16,7 +16,7 @@
  * - Runs only with BIONS_ENV=DEV or TEST and a non-production NODE_ENV. PAPER_PROD staff need an
  *   approved provisioning process, not a developer script.
  * - Refuses an existing username (it never changes an existing user).
- * - Staff tools still need the OTP step unless STAFF_MFA_REQUIRED=false (allowed in DEV/TEST only).
+ * - The e-mail address is required: every staff sign-in sends a one-time code there (slice E1).
  */
 import { randomUUID } from 'node:crypto';
 import { userInfo } from 'node:os';
@@ -66,8 +66,8 @@ async function main() {
       approval: { type: 'string' },
     },
   });
-  if (!values.username || !values.role?.length || !values.reason) {
-    throw new Error('Usage: npm run staff:create -- --username <name> --role <ROLE> [--role <ROLE>] --reason "<why>" [--email <e-mail>] [--approval <ticket>]');
+  if (!values.username || !values.email || !values.role?.length || !values.reason) {
+    throw new Error('Usage: npm run staff:create -- --username <name> --email <e-mail> --role <ROLE> [--role <ROLE>] --reason "<why>" [--approval <ticket>]');
   }
 
   const config = loadConfig(process.env);
@@ -89,7 +89,7 @@ async function main() {
     const result = await db.withTransaction((connection) =>
       provisionStaffUser(connection, {
         username: values.username,
-        email: values.email ?? null,
+        email: values.email,
         passwordHash,
         roleCodes: values.role.flatMap((role) => role.split(',')),
         reason: values.reason,
@@ -100,9 +100,7 @@ async function main() {
       }),
     );
     console.log(`Staff user ${values.username.trim().toLowerCase()} created in ${config.db.user}: user id ${result.userId}, roles ${result.roles.join(', ')}, audit record ${result.auditEventId}.`);
-    console.log(config.auth.staffMfaRequired
-      ? 'Staff tools also need the OTP step after sign-in (STAFF_MFA_REQUIRED=true).'
-      : 'STAFF_MFA_REQUIRED=false here, so staff tools work right after sign-in (DEV/TEST only).');
+    console.log('Every staff sign-in e-mails a one-time code to that address (Mailpit in DEV: http://localhost:8025).');
   } finally {
     await db.close(0);
   }

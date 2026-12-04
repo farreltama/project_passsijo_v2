@@ -19,6 +19,7 @@ import { createReadiness } from '../../src/modules/health/health.routes.js';
 import { createServices } from '../../src/services.js';
 import { systemClock } from '../../src/shared/clock.js';
 import { createSilentLogger } from '../../src/shared/logger.js';
+import { createFakeMailer, signIn, useMailer } from './signIn.js';
 
 const ENV_FILE = fileURLToPath(new URL('../../.env.test', import.meta.url));
 if (existsSync(ENV_FILE)) Object.assign(process.env, parseEnv(readFileSync(ENV_FILE, 'utf8')));
@@ -44,19 +45,23 @@ export const demoPassword = () => process.env.DEV_DEMO_PASSWORD;
 
 /**
  * Builds the real app on a real pool. Call `close()` in afterAll.
+ * Sign-in codes go to a fake mailer (`mailer` in the result), and the "codes per 15 minutes" limit
+ * is raised, because the tests sign in far more often than a person would.
  * @param {object} [options]
  * @param {object} [options.envOverrides] settings to change for this test file (e.g. another dataset)
  * @param {object} [options.clock] a test clock shared by the API and the worker jobs
  */
 export async function createOracleTestApp({ envOverrides = {}, clock = systemClock } = {}) {
-  const config = loadConfig({ ...process.env, ...envOverrides });
+  const config = loadConfig({ ...process.env, SIGN_IN_CODES_PER_15_MIN: '1000', ...envOverrides });
   const logger = createSilentLogger();
   const db = await createDatabase(config.db, logger);
   const readiness = createReadiness();
   readiness.setReady(true);
-  const services = createServices({ config, db, clock, logger });
+  const mailer = createFakeMailer();
+  const services = createServices({ config, db, clock, logger, mailer });
   const app = createApp({ config, logger, db, readiness, services });
-  return { app, db, config, logger, services, close: () => db.close(0) };
+  useMailer(app, mailer);
+  return { app, db, config, logger, services, mailer, close: () => db.close(0) };
 }
 
 /** Small helpers for calling the API as one user. */
@@ -73,18 +78,20 @@ export function apiClient(app, accessToken) {
 }
 
 /**
- * Registers a brand-new customer (unique name) and signs in. Returns the access token.
+ * Registers a brand-new customer (unique name and e-mail) and signs in, with the e-mailed code
+ * because the device is new. Returns the access token.
  * By default the customer also accepts the current terms, which opening an account needs;
  * pass `{ acceptTerms: false }` to get a customer who has decided nothing yet.
  */
 export async function newCustomer(app, { acceptTerms = true } = {}) {
   const username = `it.${Date.now().toString(36)}.${Math.floor(Math.random() * 1e6)}`;
   const password = TEST_CUSTOMER_PASSWORD;
-  await request(app).post('/api/v1/auth/register').send({ username, password }).expect(201);
-  const login = await request(app).post('/api/v1/auth/login').send({ username, password, clientType: 'MOBILE' }).expect(200);
+  const email = `${username}@it.bions.test`;
+  await request(app).post('/api/v1/auth/register').send({ username, password, email }).expect(201);
+  const login = await signIn(app, { username, password });
   const accessToken = login.body.accessToken;
   if (acceptTerms) await acceptCurrentTerms(app, accessToken);
-  return { username, password, accessToken, userId: login.body.user.userId };
+  return { username, password, email, accessToken, userId: login.body.user.userId };
 }
 
 /** Accepts the current version of the terms (TERMS_ACCEPTANCE) for the signed-in user. */

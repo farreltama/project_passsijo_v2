@@ -1,0 +1,44 @@
+/**
+ * The e-mail that carries a one-time sign-in code (slice E1).
+ *
+ * The code is sent during the sign-in request, not through the outbox: the outbox would have to
+ * store the code until the worker sends it, and the code must never be stored. If sending fails,
+ * the user simply signs in again and gets a new code.
+ *
+ * The code is in the body only, never in the subject, so it does not show on a locked phone.
+ */
+import { EMAIL_DOMAIN } from '../notification/email.rules.js';
+
+const MINUTES = (seconds) => Math.round(seconds / 60);
+
+/**
+ * The subject and text of a code e-mail. Indonesian first, a short English line after it.
+ * @param {{ code: string, purpose: string, ttlSeconds: number, username: string }} input
+ */
+export function renderSignInCodeEmail({ code, purpose, ttlSeconds, username }) {
+  const why =
+    purpose === 'STAFF_SIGN_IN'
+      ? 'Setiap kali staf masuk ke konsol BIONS, kode ini diperlukan.'
+      : 'Kami belum mengenal perangkat yang Anda pakai untuk masuk.';
+  const minutes = MINUTES(ttlSeconds);
+  return {
+    subject: '[SIMULASI] Kode masuk BIONS',
+    text: [
+      `Halo ${username},`,
+      '',
+      `${why} Kode masuk Anda:`,
+      '',
+      `    ${code}`,
+      '',
+      `Kode berlaku ${minutes} menit dan hanya bisa dipakai sekali. Jangan berikan kode ini kepada siapa pun, termasuk petugas BIONS.`,
+      'Jika Anda tidak sedang masuk, abaikan e-mail ini dan segera ganti kata sandi Anda.',
+      '',
+      `Your BIONS sign-in code is ${code}. It is valid for ${minutes} minutes. Never share it with anyone.`,
+      '',
+      '-- BIONS (aplikasi simulasi, bukan layanan efek sungguhan)',
+    ].join('\n'),
+  };
+}
+
+/** A stable Message-ID per challenge, so a resent copy is recognisable. */
+export const signInCodeMessageId = (verificationId) => `<bions-signin-${verificationId}@${EMAIL_DOMAIN}>`;

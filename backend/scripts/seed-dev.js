@@ -63,7 +63,7 @@ async function main() {
       const attached = await attachSeedResearchPdfs({ db, storage });
       console.log(`Research PDFs added for ${attached} seeded version(s); the worker scans them (needs CLAMAV_HOST).`);
       const files = await attachSeedUploadFiles({ db, storage });
-      console.log(`Files written for ${files} seeded post attachment(s); they wait for the scan too.`);
+      console.log(`Files written or re-recorded for ${files} seeded post attachment(s); they wait for the scan too.`);
     }
   } finally {
     await db.close(0);

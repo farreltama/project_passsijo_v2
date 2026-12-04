@@ -4,9 +4,14 @@
  */
 import request from 'supertest';
 import { buildTestApp, DEMO_PASSWORD } from '../helpers/buildTestApp.js';
+import { signIn as fullSignIn } from '../helpers/signIn.js';
 
+/** Audit records other than the sign-in ones (staff sign-ins add DEVICE_TRUSTED on a new device). */
+const serviceAudits = (store) => store.data.auditEvents.filter((e) => e.action !== 'DEVICE_TRUSTED');
+
+/** Signs in (with the e-mailed code when needed) and returns the Authorization header. */
 async function signIn(app, username) {
-  const res = await request(app).post('/api/v1/auth/login').send({ username, password: DEMO_PASSWORD }).expect(200);
+  const res = await fullSignIn(app, { username, password: DEMO_PASSWORD });
   return { Authorization: `Bearer ${res.body.accessToken}` };
 }
 
@@ -296,7 +301,7 @@ describe('staff service controls', () => {
       .send({ action: 'DISABLE', reason: 'Incident 7: quotes are stale', expiresAt: '2026-12-02T05:00:00Z' })
       .expect(200);
     expect(res.body).toMatchObject({ environment: 'TEST', serviceCode: 'ORDER_SUBMISSION', enabled: false, lastChange: { action: 'DISABLE' } });
-    expect(store.data.auditEvents).toEqual([
+    expect(serviceAudits(store)).toEqual([
       expect.objectContaining({
         actorUserId: 3,
         action: 'SERVICE_CONTROL_CHANGED',
@@ -319,7 +324,7 @@ describe('staff service controls', () => {
     expect((await put('AI', { action: 'DISABLE', reason: 'Provider is down again', expiresAt: '2026-12-01T00:00:00Z' }).expect(400)).body.error.details[0].issue).toBe('NOT_IN_FUTURE');
     expect((await put('AI', { action: 'DISABLE', reason: 'Provider is down again', role: 'ADMIN' }).expect(400)).body.error.code).toBe('VALIDATION_FAILED');
     expect(store.data.serviceEvents).toHaveLength(0);
-    expect(store.data.auditEvents).toHaveLength(0);
+    expect(serviceAudits(store)).toHaveLength(0);
   });
 
   test('customers cannot change a switch', async () => {
@@ -351,9 +356,11 @@ describe('staff service controls', () => {
     expect(res.body.error.code).toBe('STAFF_ONLY');
   });
 
-  test('with STAFF_MFA_REQUIRED, staff must finish the OTP step first', async () => {
-    const { app } = await buildTestApp({ configOverrides: { STAFF_MFA_REQUIRED: 'true' } });
-    const res = await request(app).get('/api/v1/staff/ops/service-controls').set(await signIn(app, 'admin')).expect(403);
+  test('a staff session without a finished code step (e.g. from before slice E1) cannot use staff tools', async () => {
+    const { app, store } = await buildTestApp();
+    const auth = await signIn(app, 'admin');
+    for (const session of store.data.sessions) session.mfaVerifiedAt = null;
+    const res = await request(app).get('/api/v1/staff/ops/service-controls').set(auth).expect(403);
     expect(res.body.error.code).toBe('MFA_REQUIRED');
   });
 });

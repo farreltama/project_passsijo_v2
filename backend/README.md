@@ -73,6 +73,14 @@ What is built so far:
 - A research workflow for staff with four eyes: one publisher submits, another approves or asks for changes. Publishing supersedes the previous version; a scheduled version is published by the worker. Every step is audited.
 - Posts can carry up to 4 images or PDFs and cite up to 3 public research versions.
 
+**Slice E1: devices, sign-in codes and push tokens**
+- A sign-in from a device the account has not used before needs a 6-digit code sent by e-mail. Staff need a code at every sign-in, which is their MFA step. The first code also marks the e-mail address as verified.
+- Devices are known by a random key that only the client keeps (the app's secure storage, or an HttpOnly cookie in the browser); the database stores only hashes of keys and codes.
+- Customers list, rename and remove their devices. Removing a device ends its sessions and its push token at once, and it can never sign in again. The owner gets a `NEW_DEVICE_SIGN_IN` notice on every channel.
+- The app registers its FCM push token (one per device; nothing is pushed yet). Logout ends it.
+- An allow-list of in-app links (`/orders/42`, `/settings/devices`, ...) and a route that tells the app whether this user may open one.
+- E-mail is now required: the API refuses to start without `EMAIL_ENABLED=true` (Mailpit in DEV). The `STAFF_MFA_REQUIRED` switch is gone.
+
 ---
 
 ## 1. What you need
@@ -97,6 +105,7 @@ Open `.env` and fill in the values marked as required:
 - `JWT_SECRET_HEX`: a new random secret. Create one with:
   `node -e "process.stdout.write(require('node:crypto').randomBytes(32).toString('hex'))"`
 - `DEV_DEMO_PASSWORD`: a password of at least 15 characters for the demo users.
+- E-mail (slice E1, required): start Mailpit as shown in [6g](#6g-documents-and-e-mail-slice-c2) and keep `EMAIL_ENABLED=true`. Sign-in codes go there, so without it nobody can sign in on a new device, and the API refuses to start.
 - Optional (slice D2): `UPLOADS_ENABLED=true` and `CLAMAV_HOST=127.0.0.1` once ClamAV runs (see [6i](#6i-uploads-and-published-research-slice-d2)). Without them uploads answer `503 UPLOADS_DISABLED`.
 
 Then:
@@ -128,7 +137,7 @@ Open http://localhost:3000/docs to try the API in the browser.
 | `npm run db:build:test` | Rebuild the test schema (reads `.env.test`). |
 | `npm run db:build -- --yes --reference` | Rebuild with reference data only: roles, calendar, stocks, policies. No users or orders. |
 | `npm run db:upgrade` | Replace the views and triggers of the existing schema without losing data, then check row counts and data. Stop the API and the worker first. `db:upgrade:test` for the test schema. |
-| `npm run staff:create -- --username <name> --role <ROLE> --reason "<why>"` | Create a staff user with roles and an audit record. The password comes from `STAFF_PASSWORD` or a hidden prompt. DEV/TEST only. `staff:create:test` for the test schema. |
+| `npm run staff:create -- --username <name> --email <e-mail> --role <ROLE> --reason "<why>"` | Create a staff user with roles and an audit record. The e-mail address is required: every staff sign-in sends a code there. The password comes from `STAFF_PASSWORD` or a hidden prompt. DEV/TEST only. `staff:create:test` for the test schema. |
 | `npm run check:data` | Read-only data check: the `bns_cek_validasi` view plus four JavaScript checks. `check:data:test` for the test schema. |
 | `npm run check:openapi` | Check `docs/openapi.yaml` and that it lists exactly the app's routes. No database needed. |
 | `npm run lint` | Check code style with ESLint. |
@@ -160,7 +169,10 @@ backend/
     modules/
       health/            /health/live, /health/ready
       identity/          register, login, refresh, logout, /me, passwords, tokens;
-                         staffProvisioning.js (used by staff:create); display preferences
+                         staffProvisioning.js (used by staff:create); display preferences;
+                         devices, sign-in codes and push tokens (device.rules.js, device.repository.js,
+                         devices.service.js, signInCode.js for the code e-mail)
+      deeplinks/         POST /me/deep-links/check: allow-list plus the owning module's read check
       consent/           terms and consent decisions (consent.rules.js), isPermitted() for other modules
       notification/      in-app notifications from outbox events; templates and switches in
                          notification.rules.js; e-mail copies (email.rules.js, email.service.js,
@@ -191,7 +203,8 @@ backend/
                          the scheduled data check (dataCheck.job.js)
     shared/              small helpers: errors, logger, clock, time, money, ids, pagination;
                          fileStorage.js (private files), mailer.js (SMTP with Nodemailer),
-                         virusScanner.js (ClamAV's clamd protocol over TCP)
+                         virusScanner.js (ClamAV's clamd protocol over TCP), deepLinks.js (the
+                         in-app link allow-list)
   docs/openapi.yaml      the API contract (served at /docs)
   scripts/               db-check.js, db-build.js, db-upgrade.js, seed-dev.js, staff-create.js,
                          check-data.js, check-openapi.js
@@ -199,7 +212,8 @@ backend/
     unit/                pure functions
     api/                 the real app with in-memory fake repositories
     integration/         real Oracle
-    helpers/             fake database, fake repositories, test config, pdfText.js (reads PDF text)
+    helpers/             fake database, fake repositories, test config, pdfText.js (reads PDF text),
+                         signIn.js (fake mailer and the two-step sign-in)
   var/files/             generated documents and uploads (FILE_STORAGE_DIR); git-ignored, never served directly
 ```
 
@@ -241,16 +255,17 @@ route  ->  middleware (auth, validation)  ->  controller  ->  service  ->  repos
 ## 6. How sign-in works
 
 1. `POST /api/v1/auth/login` checks the bcrypt password. Every failure gives the same `401 INVALID_CREDENTIALS`. After `LOGIN_MAX_FAILED_ATTEMPTS` wrong passwords, the account is locked for `LOGIN_LOCK_SECONDS`. Each IP address is also rate-limited.
-2. On success the API creates a row in `BNS_AUTH_SESSION` and returns:
+   Then it checks the device (slice E1, see [6j](#6j-devices-sign-in-codes-and-push-tokens-slice-e1)): on a new device, and at every staff sign-in, the answer is `202 CODE_REQUIRED` and the session starts only after `POST /api/v1/auth/login/verify` with the e-mailed code.
+2. On success the API creates a row in `BNS_AUTH_SESSION` (with its device) and returns:
    - an **access token** (JWT, 15 minutes) that the client sends as `Authorization: Bearer <token>`;
    - a **refresh token** (random, valid until the session ends, 7 days at most). The database stores only its SHA-256 hash.
      - `clientType: "WEB"` (default): the refresh token is set as an `HttpOnly`, `SameSite=Strict` cookie named `bions_refresh`, never in the body.
      - `clientType: "MOBILE"`: the refresh token is in the body, for the app's secure storage.
 3. Every protected request checks the JWT **and** the session row. So logout, a revoked session or a suspended user takes effect immediately, even if the token still has minutes left.
 4. `POST /api/v1/auth/refresh` swaps the refresh token for a new pair. Each refresh token works once. Using an old one again revokes the whole session (`REFRESH_TOKEN_REUSED`), because it may have been stolen. Clients must not run two refreshes at the same time: AUTH-04 proves that five refreshes with the same token at once give one new pair and four `REFRESH_TOKEN_REUSED`, and the session ends revoked. So a client keeps one refresh in flight and lets other requests wait for it.
-5. `POST /api/v1/auth/logout` revokes the session and all its refresh tokens.
+5. `POST /api/v1/auth/logout` revokes the session and all its refresh tokens, and ends the push token of the device. The device stays trusted.
 
-Staff routes also need the `STAFF` login, an active grant in `BNS_USER_ROLE`, and, when `STAFF_MFA_REQUIRED=true`, a finished OTP step. The OTP step itself is not built yet, so DEV runs with `STAFF_MFA_REQUIRED=false`. `PAPER_PROD` refuses to start like that.
+Staff routes also need the `STAFF` login, an active grant in `BNS_USER_ROLE`, and a session that was started with an e-mailed code (`mfa_verified_at`; otherwise `403 MFA_REQUIRED`). Since slice E1 every staff sign-in needs that code, in every environment: the old `STAFF_MFA_REQUIRED` switch is gone.
 
 ## 6b. How money actions work (slice B1)
 
@@ -434,7 +449,7 @@ A quote older than the policy's `maxQuoteAgeSeconds` still counts, but sets `val
 The generator refuses to write the files if a reference row points at demo data. A full build is unchanged: 116 tables, 57,848 rows. A reference-only build (`npm run db:build -- --yes --reference`) has 5,892 rows and no users. Create the first operator with:
 
 ```text
-npm run staff:create -- --username ops.ani --role TRADING_OPS --role ADMIN --reason "First operator" [--email ...] [--approval <ticket>]
+npm run staff:create -- --username ops.ani --email ops.ani@bions.test --role TRADING_OPS --role ADMIN --reason "First operator" [--approval <ticket>]
 ```
 
 The script:
@@ -490,7 +505,7 @@ C1 uses tables that were already in the schema; it adds no table or column.
   - `MARKETING` is off by default and needs the marketing consent;
   - a channel a category does not offer is refused (`NOTIFICATION_CHANNEL_NOT_OFFERED`);
   - a `PUT` saves all rows or none.
-- `IN_APP` is always delivered. Since C2, `EMAIL` is delivered too when `EMAIL_ENABLED=true` (see 6g). `PUSH` switches are stored for slice E. `deliveryAvailable` says which channels this server really delivers.
+- `IN_APP` is always delivered. Since C2, `EMAIL` is delivered too when `EMAIL_ENABLED=true` (see 6g). `PUSH` switches are stored; push tokens are registered since E1, but nothing is pushed yet. `deliveryAvailable` says which channels this server really delivers.
 
 **Support cases** (`modules/support`).
 - Customers: `POST /support/cases` with `subject`, `category` (`ACCOUNT`, `TRADING`, `FUNDING`, `TECHNICAL`, `AI`, `COMMUNITY`, `OTHER`), `message` and an optional `orderId` or `paperTransferId` of their own (`404 ORDER_NOT_FOUND` / `TRANSFER_NOT_FOUND` otherwise).
@@ -546,7 +561,7 @@ If anything fails, the stored file is deleted and a `STARTED` + `FAILED` event p
 The response is `application/pdf` as an attachment with a name like `BIONS-SIM-confirmation-order42-v1.pdf`, `Cache-Control: private, no-store`, `nosniff`, and the SHA-256 in `X-Document-SHA256`.
 
 **E-mail** (`notification/email.*`, `shared/mailer.js`).
-- Off by default. Settings: `EMAIL_ENABLED`, `SMTP_HOST`, `SMTP_PORT`, `SMTP_SECURE`, `MAIL_FROM` (see `.env.example`).
+- Settings: `EMAIL_ENABLED`, `SMTP_HOST`, `SMTP_PORT`, `SMTP_SECURE`, `MAIL_FROM` (see `.env.example`). Since slice E1 the API needs `EMAIL_ENABLED=true` for sign-in codes; the worker sends notification e-mails while it is on.
 - Only types whose channels include `EMAIL` are sent: `ACCOUNT_APPROVED`, `SUPPORT_REPLY` and `DOCUMENT_READY` (policy `SIM-NOTIF-2`), and marketing with its consent. Order and cash notices stay in the app.
 - The e-mail is queued in the same transaction as the in-app notification. That happens only for an `ACTIVE` user with a verified address (`email_verified_at`) whose `EMAIL` switch, and consent if needed, allow it. Job `email_delivery` checks all of this again right before sending. If a check fails, the attempt ends `FAILED` without sending, and the log says why.
 - The e-mail is plain text: the same safe title and body as the in-app notification, the path to open in the app, and a SIMULATED footer. The subject starts with `[SIMULASI]`. The address is never logged.
@@ -559,7 +574,7 @@ The response is `application/pdf` as an attachment with a name like `BIONS-SIM-c
 docker run -d --name bions-mailpit -p 127.0.0.1:1025:1025 -p 127.0.0.1:8025:8025 axllent/mailpit:v1.34.0
 ```
 
-Then set `EMAIL_ENABLED=true` in `.env`, restart the worker, and open http://localhost:8025. The demo users `sim.budi`, `sim.rina` and `sim.sari` have verified `@example.com` addresses, so asking for a statement as `sim.budi` (for example `{ "month": "2026-11" }`) shows a `DOCUMENT_READY` e-mail in the inbox within a few seconds. Stop Mailpit with `docker stop bions-mailpit`.
+Then set `EMAIL_ENABLED=true` in `.env`, restart the API and the worker, and open http://localhost:8025. Sign-in codes (E1) land there too. The demo users `sim.budi`, `sim.rina` and `sim.sari` have verified `@example.com` addresses, so asking for a statement as `sim.budi` (for example `{ "month": "2026-11" }`) shows a `DOCUMENT_READY` e-mail in the inbox within a few seconds. Stop Mailpit with `docker stop bions-mailpit`.
 
 ## 6h. Community and moderation (slice D1)
 
@@ -671,6 +686,28 @@ DRAFT --submit--> IN_REVIEW --approve--> APPROVED --publish--> PUBLISHED --withd
 - An edit keeps both lists unless it sends new ones (an empty list removes them).
 - `GET /posts/{postId}/attachments/{attachmentId}` serves images inline with `Content-Security-Policy: default-src 'none'; sandbox` and `nosniff`, PDFs as a download. Moderators see every attachment of a revision with its scan state and can download the `CLEAN` ones.
 
+## 6j. Devices, sign-in codes and push tokens (slice E1)
+
+E1 adds one table, `bns_push_registration`, and columns on `bns_device` (`client_type`, `label`, `trusted_at`, `revoked_at`) and `bns_device_verification` (`code_hash`, `client_type`, purpose `STAFF_SIGN_IN`); see the database README. Developer guide 10.2: customer new-device verification and staff OTP.
+
+**Devices.** A device is a random key of 32 bytes (base64url, 43 characters) that only the client keeps. The app makes it once, keeps it in its secure storage (Keychain / Keystore), and sends it as `deviceKey` with every login. A browser gets one from the API in the HttpOnly cookie `bions_device` (`SameSite=Strict`, path `/api/v1/auth`, 400 days). The database keeps only its SHA-256, so a copy of the database cannot be used to sign in. A device is `PENDING` until its first code, then `TRUSTED`, and `REVOKED` for good once the user removes it.
+
+**Signing in with a code**, step by step (`auth.service.js`):
+1. **Password.** Unchanged (see 6). A wrong password never reaches the code step.
+2. **Device.** In one transaction: find the device by its key, or add it as `PENDING`. A `REVOKED` device gets `403 DEVICE_REVOKED` (a browser also loses its cookie). A customer on a `TRUSTED` device gets the tokens at once (200).
+3. **Code.** Otherwise (a new device, or any staff sign-in): `403 VERIFICATION_UNAVAILABLE` without an e-mail address, `429 TOO_MANY_CODES` after `SIGN_IN_CODES_PER_15_MIN` (5) codes. An older pending code of the device is canceled. The challenge row stores the SHA-256 of a random challenge id and the SHA-256 of "challenge id : code", never the code.
+4. **E-mail.** After the commit the code is e-mailed at once (not through the outbox, which would have to store it). The subject never contains the code. If sending fails, the challenge is canceled and the answer is `503 CODE_NOT_SENT`. Otherwise `202` with `challengeId`, `purpose`, the masked address (`b*******@example.com`), `expiresAt` (`SIGN_IN_CODE_TTL_SECONDS`, 600) and `attemptsLeft: 5`.
+5. **Verify.** `POST /auth/login/verify` with `challengeId`, `code` and the same device key (body for MOBILE, cookie for WEB). The row is locked, so two tries at once run one after the other. A challenge of another device is `401 CODE_CHALLENGE_INVALID`; an old, used or canceled one `CODE_CHALLENGE_ENDED`; a late one `CODE_EXPIRED`. A wrong code is counted (`CODE_INVALID` with `attemptsLeft`); the fifth wrong code fails the challenge (`TOO_MANY_ATTEMPTS`, audited as `SIGN_IN_CODE_FAILED`). A right code, in one transaction: the challenge is `VERIFIED`, the device `TRUSTED`, the e-mail address verified (first time only), and the session starts with `mfa_verified_at`. A new device is audited (`DEVICE_TRUSTED`) and gets an outbox event `security.new_device`.
+6. **Notice.** The worker turns that event into `NEW_DEVICE_SIGN_IN` (category `SECURITY`, a required notice on `IN_APP`, `PUSH` and `EMAIL`) with the link `/settings/devices`, so the owner hears about it even when someone else had the password and the mailbox.
+
+The tests read codes from a fake mailer (`test/helpers/signIn.js`). There is no switch to skip codes, not even in DEV or TEST, so the API refuses to start without `EMAIL_ENABLED=true`. In DEV the codes land in Mailpit (http://localhost:8025).
+
+**My devices** (`devices.service.js`). `GET /me/devices` lists my devices that are not removed, the current one marked. `PATCH /me/devices/{id}` renames one (control and invisible characters are removed). `POST /me/devices/{id}/revoke` removes one: in one transaction the device becomes `REVOKED`, its sessions end (`DEVICE_REVOKED`) with their refresh tokens, and its push token ends; audited as `DEVICE_REVOKED`. Someone else's device is `404 DEVICE_NOT_FOUND`.
+
+**Push tokens.** `PUT /me/push-registration` with `{ provider: "FCM", platform, token }` registers the token of the current device: the same token again only updates `lastSeenAt` (200); a new token replaces the old one (`REPLACED`, 201); a token that was active on another device moves here. Two partial unique indexes keep one `ACTIVE` row per device and per token. The token is stored with its SHA-256 and never returned (only its last 6 characters). It ends on logout, on `DELETE`, and when the device is removed. Sending pushes (FCM) is a later slice.
+
+**Deep links** (`shared/deepLinks.js`). Notifications carry in-app paths. Only the paths on the allow-list are valid: `/home`, `/portfolio`, `/orders`, `/orders/{id}`, `/accounts/{id}`, `/documents/{id}`, `/support/cases/{id}`, `/posts/{id}`, `/research/{id}`, `/notifications`, `/settings/devices`, `/security`. Ids are positive numbers; no query, no fragment, no host, at most 200 characters. The worker refuses to store a notification with any other link. `POST /me/deep-links/check` answers `400 DEEP_LINK_NOT_ALLOWED` for other paths, and otherwise `allowed: true|false` after the same ownership check as the screen itself (someone else's order is `false`).
+
 ## 7. Endpoints
 
 | Method and path | Who | Purpose |
@@ -679,7 +716,8 @@ DRAFT --submit--> IN_REVIEW --approve--> APPROVED --publish--> PUBLISHED --withd
 | `GET /health/ready` | anyone | Ready for traffic (database answers) |
 | `GET /docs` | anyone, not in production | Swagger UI |
 | `POST /api/v1/auth/register` | anyone | Create a customer |
-| `POST /api/v1/auth/login` | anyone | Sign in |
+| `POST /api/v1/auth/login` | anyone | Sign in: 200 tokens, or 202 when a code was e-mailed (E1) |
+| `POST /api/v1/auth/login/verify` | anyone, same device | Finish the sign-in with the e-mailed code (E1) |
 | `POST /api/v1/auth/refresh` | holder of a refresh token | New token pair |
 | `POST /api/v1/auth/logout` | signed in | End the session |
 | `GET /api/v1/me` | signed in | My profile and staff roles |
@@ -778,6 +816,12 @@ DRAFT --submit--> IN_REVIEW --approve--> APPROVED --publish--> PUBLISHED --withd
 | `POST /api/v1/staff/research/documents/{documentId}/grants/{grantId}/revoke` | staff: RESEARCH_PUBLISHER | End a grant now (audited) |
 | `GET`/`POST /api/v1/staff/research/authors` | staff: RESEARCH_PUBLISHER | Research authors |
 | `GET /api/v1/staff/moderation/revisions/{postRevisionId}/attachments/{attachmentId}` | staff: MODERATOR | Download a CLEAN attachment for review |
+| **Slice E1** | | |
+| `GET /api/v1/me/devices` | signed in | My devices, the current one marked |
+| `PATCH /api/v1/me/devices/{deviceId}` | signed in, owner | Rename a device |
+| `POST /api/v1/me/devices/{deviceId}/revoke` | signed in, owner | Remove a device: its sessions and push token end (audited) |
+| `GET`/`PUT`/`DELETE /api/v1/me/push-registration` | signed in | The FCM token of this device: read / register / remove |
+| `POST /api/v1/me/deep-links/check` | signed in | Is this in-app link on the list, and may I open it? |
 
 The full contract, with request and response shapes, is in `docs/openapi.yaml`.
 
@@ -792,6 +836,7 @@ The full contract, with request and response shapes, is in `docs/openapi.yaml`.
   - (C2) statement periods in WIB, exact confirmation and statement totals, retry waits, file names, text the PDF fonts cannot show; a 150-trade statement (banner and "page X of Y" on every page, header repeated, identical bytes twice) and an English confirmation; the file storage (no overwrite, no temporary file left, bad keys and junctions refused); e-mail error kinds, retries, the e-mail text, and the send step with a fake mailer;
   - (D1) text cleaning (HTML kept as text, invisible and control characters removed, bytes counted), handles, visibility, the screening detectors (holds, weak hits, whole words, accents, links), restriction timing and revokes, every moderation decision, and the two new notification texts.
   - (D2) file signatures (SVG and programs refused), scan decisions and back-off, streaming into storage (size, hash, first bytes; nothing left after a size stop or a broken client), temporary-file cleanup, the clamd client against a fake clamd (clean, found, error, timeout, unreachable, unreadable file), the raw-body exception of `requireJson`; research access, grants, every workflow step with four eyes and scheduling, authors and trading-idea prices.
+  - (E1) device keys, codes (6 digits, hashes salted with the challenge id, five tries), masked addresses, cleaned device labels, the code e-mail (code never in the subject), the deep-link allow-list (and a long list of refused paths), and the `NEW_DEVICE_SIGN_IN` text.
 - **API** (`test/api`): the real Express app and real services, with in-memory fake repositories and a fixed clock. Covers:
   - the error format, body rules, CORS, docs;
   - every sign-in flow, ownership, market data and staff checks;
@@ -800,6 +845,7 @@ The full contract, with request and response shapes, is in `docs/openapi.yaml`.
   - (C2) the document routes need a signed-in user and refuse bad months, filters and ids;
   - (D1) the community and moderation routes need a signed-in user, refuse bad posts (empty after cleaning, too many characters or bytes, unknown fields), replies, reactions and reports, and moderation needs MODERATOR (ADMIN alone is refused).
   - (D2) upload and research routes need a signed-in user; research tools need RESEARCH_PUBLISHER; uploads are off without a scanner; types and declared sizes are refused before storing; bad documents, versions, workflow steps, grants, attachments and research links are refused.
+  - (E1) a new phone and a new browser get 202 and finish with the code; the same device needs no code later; the device key is required for the app and refused for the browser; wrong, old, expired and foreign codes; the code limit; no e-mail address; an SMTP failure (503, challenge canceled); staff need a code every time; listing, renaming and removing devices (sessions, refresh tokens and push end; the device cannot sign in again); push tokens (register, again, move, bad tokens, logout); the deep-link check.
 - **Integration** (`test/integration`): the same flows against real Oracle, plus rollback and database constraint checks. For B1:
   - open account, cash, transfers and limits;
   - order rules, holds, cancel, reset and replays;
@@ -856,16 +902,19 @@ The full contract, with request and response shapes, is in `docs/openapi.yaml`.
   - post attachments and research links: only public research can be cited, someone else's file cannot be attached, a file belongs to one post, others see the image only after the scan (inline, locked-down headers), an edit keeps or removes the lists, the moderator's view and download, a withdrawn study shown as unavailable;
   - INTERNAL research for staff only, and seeded versions without a file answer 409.
 
+  For E1 (`devices.test.js`): only hashes of keys and codes are stored; the challenge, device, user and session rows after a code; the `security.new_device` event becomes one `NEW_DEVICE_SIGN_IN` notification (also when delivered twice); wrong codes counted until `FAILED` and audited; staff codes at every sign-in; two first sign-ins from the same new device at once make one device row; removing a device ends its sessions, refresh tokens and push token in one transaction; the push-token indexes; and the deep-link check on a real order of another customer. Every integration test now signs in through `signIn()` (`test/helpers/signIn.js`), which reads the code from the fake mailer.
+
   They only run when `.env.test` exists, `INTEGRATION_DB_CONFIRM` equals `DB_USER`, and `DB_USER` ends with `_test`, so they never hit the DEV schema by accident.
 
 ## 9. Known limits
 
 - The login rate limit is counted in memory. With more than one API instance, a shared store is needed.
-- The OTP / new-device step is not built yet (`device_verification` exists in the schema).
+- Sign-in codes go only by e-mail: no authenticator app (TOTP), SMS or passkeys yet, and no recovery path when someone has lost access to their mailbox (support has to help).
+- A trusted device stays trusted until it is removed; there is no "ask again after N days". The device list does not show IP addresses or places.
 - Sign-in through an external identity provider (`BNS_AUTH_IDENTITY`) is not built yet.
 - Without `npm run worker:dev` running, orders stay `PENDING_ACK` / `QUEUED` and quotes go stale.
-- Notifications are delivered in the app and (C2, when switched on) by e-mail. Push and websocket delivery are not built yet (push is planned for slice E).
-- There is no e-mail verification flow yet: e-mail only goes to addresses that already have `email_verified_at` (the demo users are seeded verified; new users are not).
+- Notifications are delivered in the app and by e-mail. Push tokens are registered (E1), but FCM sending and websocket delivery are not built yet.
+- An address is verified by the first sign-in code (E1); there is no separate "verify my e-mail" or "change my e-mail" flow yet.
 - Statements are made on request only; there is no automatic month-end run. A confirmation is version 1 only; there is no route to issue a corrected version.
 - If the worker dies after storing a PDF but before its transaction commits, the file stays on disk without a row pointing to it. It is never served, but no cleanup job removes it yet.
 - Documents are kept on the local disk of one machine. Several API or worker machines need shared storage (an object store can replace `fileStorage.js`).
@@ -896,4 +945,4 @@ The full contract, with request and response shapes, is in `docs/openapi.yaml`.
 - Index levels are the seeded examples. The worker does not calculate indices, so they show as stale.
 - `db:upgrade` only replaces views and triggers. New tables or columns still need `db:build`, which deletes all data; there is no migration tool.
 - The worker health port has no sign-in: keep it on localhost or a private network.
-- Not built yet: metrics export, the staff OTP step, Bruno contract tests, Docker images and CI.
+- Not built yet: metrics export, Bruno contract tests, Docker images and CI.

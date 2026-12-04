@@ -89,17 +89,23 @@ S('user_role', 'user_role_id user_id role_id granted_by_user_id revoked_at valid
     (6, 4, 6, 7, ts('2026-02-28 09:00:00'), ts('2026-02-01 02:00:00'), ts('2026-03-31 02:00:00'), 'Bantuan sementara trading ops', 'SIM-AR-0005'),
     (7, 10, 4, 7, None, ts('2026-01-05 02:00:00'), None, 'Editor riset: peninjau kedua (empat mata)', 'SIM-AR-0008'),
 ])
-S('device', 'device_id user_id device_key_hash status last_seen_at', [
-    (1, 1, h('SIM-DEVICE-BUDI-1'), 'TRUSTED', ts('2026-03-06 01:10:00')),
-    (2, 1, h('SIM-DEVICE-BUDI-2'), 'TRUSTED', ts('2026-03-06 01:12:00')),
-    (3, 2, h('SIM-DEVICE-RINA-1'), 'PENDING', ts('2026-03-05 12:00:00')),
-    (4, 3, h('SIM-DEVICE-SARI-1'), 'TRUSTED', ts('2026-03-06 02:30:00')),
+# Device keys are made-up strings, not the 43-character random keys the backend accepts (slice E1),
+# so these rows cannot be used to skip the sign-in code.
+S('device', 'device_id user_id device_key_hash status last_seen_at client_type label trusted_at revoked_at', [
+    (1, 1, h('SIM-DEVICE-BUDI-1'), 'TRUSTED', ts('2026-03-06 01:10:00'), 'WEB', 'Laptop kantor', ts('2026-02-20 03:01:00'), None),
+    (2, 1, h('SIM-DEVICE-BUDI-2'), 'TRUSTED', ts('2026-03-06 01:12:00'), 'MOBILE', 'Ponsel Budi', ts('2026-03-06 01:11:30'), None),
+    (3, 2, h('SIM-DEVICE-RINA-1'), 'PENDING', ts('2026-03-05 12:00:00'), 'MOBILE', None, None, None),
+    (4, 3, h('SIM-DEVICE-SARI-1'), 'TRUSTED', ts('2026-03-06 02:30:00'), 'MOBILE', 'HP Sari', ts('2026-02-21 04:01:00'), None),
 ])
-S('device_verification', 'device_verification_id device_id user_id purpose method challenge_reference expires_at status attempt_count verified_at', [
-    (1, 2, 1, 'NEW_DEVICE_SIGN_IN', 'OTP_SMS', 'SIM-CHL-0001', ts('2026-03-06 01:15:00'), 'VERIFIED', 1, ts('2026-03-06 01:11:30')),
-    (2, 3, 2, 'NEW_DEVICE_SIGN_IN', 'OTP_SMS', 'SIM-CHL-0002', ts('2026-03-05 12:05:00'), 'EXPIRED', 0, None),
-    (3, 3, 2, 'NEW_DEVICE_SIGN_IN', 'OTP_EMAIL', 'SIM-CHL-0003', ts('2026-03-06 12:05:00'), 'PENDING', 1, None),
-    (4, 4, 3, 'SENSITIVE_ACTION', 'PUSH', 'SIM-CHL-0004', ts('2026-03-04 03:05:00'), 'FAILED', 5, None),
+S('device_verification', 'device_verification_id device_id user_id purpose method challenge_reference code_hash client_type expires_at status attempt_count verified_at', [
+    (1, 2, 1, 'NEW_DEVICE_SIGN_IN', 'OTP_SMS', 'SIM-CHL-0001', h('SIM-CODE-0001'), 'MOBILE', ts('2026-03-06 01:15:00'), 'VERIFIED', 1, ts('2026-03-06 01:11:30')),
+    (2, 3, 2, 'NEW_DEVICE_SIGN_IN', 'OTP_SMS', 'SIM-CHL-0002', h('SIM-CODE-0002'), 'MOBILE', ts('2026-03-05 12:05:00'), 'EXPIRED', 0, None),
+    (3, 3, 2, 'NEW_DEVICE_SIGN_IN', 'OTP_EMAIL', 'SIM-CHL-0003', h('SIM-CODE-0003'), 'MOBILE', ts('2026-03-06 12:05:00'), 'PENDING', 1, None),
+    (4, 4, 3, 'SENSITIVE_ACTION', 'PUSH', 'SIM-CHL-0004', h('SIM-CODE-0004'), 'MOBILE', ts('2026-03-04 03:05:00'), 'FAILED', 5, None),
+])
+# One push token for Budi's phone (slice E1). Not a real FCM token: nothing is ever sent to it.
+S('push_registration', 'push_registration_id user_id device_id provider platform token token_hash status registered_at last_seen_at revoked_at revoke_reason', [
+    (1, 1, 2, 'FCM', 'ANDROID', 'SIM-FCM-TOKEN-0001', h('SIM-FCM-TOKEN-0001'), 'ACTIVE', ts('2026-03-06 01:12:30'), ts('2026-03-06 01:12:30'), None, None),
 ])
 S('user_preference', 'user_preference_id user_id language_code hide_balances text_scale theme updated_at', [
     (1, 1, 'id', 0, 1.00, 'SYSTEM', ts('2026-03-01 02:00:00')),
@@ -633,7 +639,8 @@ NT = [(1, 'ORDER_FILLED', 'ORDER', 'REQUIRED_SERVICE', None), (2, 'ORDER_EXPIRED
       (5, 'SETTLEMENT_COMPLETED', 'CASH', 'REQUIRED_SERVICE', None), (6, 'RESEARCH_PUBLISHED', 'RESEARCH', 'OPTIONAL', None),
       (7, 'PROMO_WEBINAR', 'MARKETING', 'OPTIONAL', 'MARKETING_COMMUNICATIONS'), (8, 'ACCOUNT_APPROVED', 'ACCOUNT', 'REQUIRED_SERVICE', None),
       (9, 'DOCUMENT_READY', 'ACCOUNT', 'REQUIRED_SERVICE', None),
-      (10, 'COMMUNITY_REPLY', 'COMMUNITY', 'OPTIONAL', None), (11, 'CONTENT_MODERATED', 'COMMUNITY', 'REQUIRED_SERVICE', None)]
+      (10, 'COMMUNITY_REPLY', 'COMMUNITY', 'OPTIONAL', None), (11, 'CONTENT_MODERATED', 'COMMUNITY', 'REQUIRED_SERVICE', None),
+      (12, 'NEW_DEVICE_SIGN_IN', 'SECURITY', 'REQUIRED_SERVICE', None)]
 # Channels per type. SIM-NOTIF-2 (backend slice C2): e-mail for account notices, support replies and ready documents;
 # order and cash notices stay in-app and push only. A type that changed in SIM-NOTIF-2 carries that version.
 NT_CHANNELS = {'PROMO_WEBINAR': ('["IN_APP", "EMAIL"]', 'SIM-NOTIF-1'),
@@ -642,7 +649,9 @@ NT_CHANNELS = {'PROMO_WEBINAR': ('["IN_APP", "EMAIL"]', 'SIM-NOTIF-1'),
                'DOCUMENT_READY': ('["IN_APP", "EMAIL"]', 'SIM-NOTIF-2'),
                # SIM-NOTIF-3 (backend slice D1): a reply to your post, and a moderation decision on your post.
                'COMMUNITY_REPLY': ('["IN_APP", "PUSH"]', 'SIM-NOTIF-3'),
-               'CONTENT_MODERATED': ('["IN_APP", "EMAIL"]', 'SIM-NOTIF-3')}
+               'CONTENT_MODERATED': ('["IN_APP", "EMAIL"]', 'SIM-NOTIF-3'),
+               # SIM-NOTIF-4 (backend slice E1): a new device signed in to your account.
+               'NEW_DEVICE_SIGN_IN': ('["IN_APP", "PUSH", "EMAIL"]', 'SIM-NOTIF-4')}
 S('notification_type', 'notification_type_id code category delivery_requirement required_consent_purpose allowed_channels policy_version',
   [(i, c, cat, dr, rc, *NT_CHANNELS.get(c, ('["IN_APP", "PUSH"]', 'SIM-NOTIF-1'))) for i, c, cat, dr, rc in NT])
 S('notification_preference', 'notification_preference_id user_id category channel enabled', [

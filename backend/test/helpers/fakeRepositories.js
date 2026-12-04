@@ -7,19 +7,26 @@
  */
 import { conflict } from '../../src/shared/errors.js';
 
-/** A fresh store with demo data: two customers, one staff admin, accounts, instruments, quotes. */
+/**
+ * A fresh store with demo data: two customers, one staff admin, accounts, instruments, quotes.
+ * Users have an e-mail address, because a new device (and every staff sign-in) needs an e-mailed code.
+ */
 export function createStore() {
   return {
     data: {
       nextId: 1000,
       users: [
-        { userId: 1, username: 'budi', passwordHash: null, role: 'CUSTOMER', status: 'ACTIVE', email: null, emailVerifiedAt: null, failedLoginCount: 0, lockedUntil: null },
-        { userId: 2, username: 'sari', passwordHash: null, role: 'CUSTOMER', status: 'ACTIVE', email: null, emailVerifiedAt: null, failedLoginCount: 0, lockedUntil: null },
-        { userId: 3, username: 'admin', passwordHash: null, role: 'STAFF', status: 'ACTIVE', email: null, emailVerifiedAt: null, failedLoginCount: 0, lockedUntil: null },
+        { userId: 1, username: 'budi', passwordHash: null, role: 'CUSTOMER', status: 'ACTIVE', email: 'budi@bions.test', emailVerifiedAt: null, failedLoginCount: 0, lockedUntil: null },
+        { userId: 2, username: 'sari', passwordHash: null, role: 'CUSTOMER', status: 'ACTIVE', email: 'sari@bions.test', emailVerifiedAt: null, failedLoginCount: 0, lockedUntil: null },
+        { userId: 3, username: 'admin', passwordHash: null, role: 'STAFF', status: 'ACTIVE', email: 'admin@bions.test', emailVerifiedAt: null, failedLoginCount: 0, lockedUntil: null },
         { userId: 4, username: 'system', passwordHash: null, role: 'SYSTEM', status: 'ACTIVE', email: null, emailVerifiedAt: null, failedLoginCount: 0, lockedUntil: null },
       ],
       sessions: [],
       refreshTokens: [],
+      devices: [],
+      verifications: [],
+      pushRegistrations: [],
+      outboxEvents: [],
       roleGrants: [{ userId: 3, code: 'ADMIN', validFrom: '2026-01-01T00:00:00.000Z', expiresAt: null, revokedAt: null }],
       accounts: [
         { accountId: 11, userId: 1, label: 'Budi paper', mode: 'PAPER', currency: 'IDR', status: 'ACTIVE', createdAt: '2026-03-01T00:00:00.000Z' },
@@ -104,9 +111,9 @@ export function createFakeRepositories(store) {
       user.failedLoginCount = 0;
       user.lockedUntil = null;
     },
-    async createSession(_c, { userId, clientType, issuedAt, expiresAt }) {
+    async createSession(_c, { userId, clientType, deviceId = null, mfaVerifiedAt = null, issuedAt, expiresAt }) {
       const sessionId = newId();
-      d().sessions.push({ sessionId, userId, clientType, status: 'ACTIVE', issuedAt, expiresAt, lastSeenAt: issuedAt, mfaVerifiedAt: null, revokedAt: null, revokeReason: null });
+      d().sessions.push({ sessionId, userId, clientType, deviceId, status: 'ACTIVE', issuedAt, expiresAt, lastSeenAt: issuedAt, mfaVerifiedAt, revokedAt: null, revokeReason: null });
       return sessionId;
     },
     async findSessionWithUser(_c, sessionId) {
@@ -159,6 +166,143 @@ export function createFakeRepositories(store) {
       return d()
         .roleGrants.filter((g) => g.userId === userId && !g.revokedAt && !later(g.validFrom, now) && (!g.expiresAt || later(g.expiresAt, now)))
         .map((g) => ({ code: g.code, expiresAt: g.expiresAt }));
+    },
+  };
+
+  // Devices, sign-in code challenges and push tokens (same rules as device.repository.js).
+  const deviceView = ({ keyHash: _k, ...device }) => ({ ...device });
+  const pushView = ({ tokenHash: _t, revokedAt: _r, revokeReason: _w, ...push }) => ({ ...push });
+  const endPushRows = (rows, { reason, now }) => {
+    for (const push of rows) Object.assign(push, { status: 'REVOKED', revokedAt: now, revokeReason: reason });
+    return rows.length > 0;
+  };
+  const device = {
+    async findDeviceByKey(_c, { userId, keyHash }) {
+      const found = d().devices.find((x) => x.userId === userId && x.keyHash === keyHash);
+      return found ? deviceView(found) : null;
+    },
+    async insertDevice(_c, { userId, keyHash, clientType, label, now }) {
+      if (d().devices.some((x) => x.userId === userId && x.keyHash === keyHash)) return null;
+      const deviceId = newId();
+      d().devices.push({ deviceId, userId, keyHash, status: 'PENDING', clientType, label, createdAt: now, lastSeenAt: now, trustedAt: null, revokedAt: null });
+      return deviceId;
+    },
+    async findDevice(_c, { userId, deviceId }) {
+      const found = d().devices.find((x) => x.deviceId === deviceId && x.userId === userId);
+      return found ? deviceView(found) : null;
+    },
+    async listDevices(_c, userId) {
+      return d()
+        .devices.filter((x) => x.userId === userId && x.status !== 'REVOKED')
+        .sort((a, b) => (later(a.lastSeenAt, b.lastSeenAt) ? -1 : later(b.lastSeenAt, a.lastSeenAt) ? 1 : b.deviceId - a.deviceId))
+        .map((x) => ({ ...deviceView(x), pushRegistered: d().pushRegistrations.some((p) => p.deviceId === x.deviceId && p.status === 'ACTIVE') }));
+    },
+    async touchDevice(_c, { deviceId, now, label = null }) {
+      const found = d().devices.find((x) => x.deviceId === deviceId);
+      found.lastSeenAt = now;
+      if (label !== null) found.label = label;
+    },
+    async trustDevice(_c, { deviceId, now }) {
+      const found = d().devices.find((x) => x.deviceId === deviceId && x.status !== 'REVOKED');
+      if (!found) return false;
+      Object.assign(found, { status: 'TRUSTED', trustedAt: now, lastSeenAt: now });
+      return true;
+    },
+    async setLabel(_c, { deviceId, label }) {
+      d().devices.find((x) => x.deviceId === deviceId).label = label;
+    },
+    async revokeDevice(_c, { deviceId, now }) {
+      const found = d().devices.find((x) => x.deviceId === deviceId && x.status !== 'REVOKED');
+      if (!found) return false;
+      Object.assign(found, { status: 'REVOKED', revokedAt: now });
+      return true;
+    },
+    async sessionDeviceId(_c, sessionId) {
+      return d().sessions.find((s) => s.sessionId === sessionId)?.deviceId ?? null;
+    },
+    async revokeDeviceSessions(_c, { deviceId, now }) {
+      const sessions = d().sessions.filter((s) => s.deviceId === deviceId && s.status === 'ACTIVE');
+      for (const session of sessions) {
+        Object.assign(session, { status: 'REVOKED', revokedAt: now, revokeReason: 'DEVICE_REVOKED' });
+        for (const token of d().refreshTokens) {
+          if (token.sessionId === session.sessionId && token.status === 'ACTIVE') Object.assign(token, { status: 'REVOKED', revokedAt: now });
+        }
+      }
+      return sessions.length;
+    },
+    async countCodesSince(_c, { userId, since }) {
+      return d().verifications.filter((v) => v.userId === userId && !later(since, v.createdAt)).length;
+    },
+    async cancelPendingCodes(_c, { deviceId }) {
+      for (const v of d().verifications) if (v.deviceId === deviceId && v.status === 'PENDING') v.status = 'CANCELED';
+    },
+    async insertChallenge(_c, { deviceId, userId, purpose, reference, codeHash, clientType, expiresAt, now }) {
+      const verificationId = newId();
+      d().verifications.push({ verificationId, deviceId, userId, purpose, reference, codeHash, clientType, expiresAt, status: 'PENDING', attemptCount: 0, createdAt: now, verifiedAt: null });
+      return verificationId;
+    },
+    async findChallenge(_c, reference) {
+      const v = d().verifications.find((x) => x.reference === reference);
+      if (!v) return null;
+      const dev = d().devices.find((x) => x.deviceId === v.deviceId);
+      const user = d().users.find((u) => u.userId === v.userId);
+      return {
+        verificationId: v.verificationId, deviceId: v.deviceId, userId: v.userId, purpose: v.purpose, codeHash: v.codeHash,
+        clientType: v.clientType, status: v.status, attemptCount: v.attemptCount, expiresAt: v.expiresAt,
+        deviceKeyHash: dev.keyHash, deviceStatus: dev.status, deviceLabel: dev.label,
+        username: user.username, role: user.role, userStatus: user.status, email: user.email, emailVerifiedAt: user.emailVerifiedAt,
+      };
+    },
+    async recordWrongCode(_c, { verificationId, attemptCount, failed }) {
+      const v = d().verifications.find((x) => x.verificationId === verificationId && x.status === 'PENDING');
+      if (v) Object.assign(v, { attemptCount, status: failed ? 'FAILED' : v.status });
+    },
+    async setChallengeStatus(_c, { verificationId, status }) {
+      const v = d().verifications.find((x) => x.verificationId === verificationId && x.status === 'PENDING');
+      if (v) v.status = status;
+    },
+    async markVerified(_c, { verificationId, attemptCount, now }) {
+      const v = d().verifications.find((x) => x.verificationId === verificationId && x.status === 'PENDING');
+      if (v) Object.assign(v, { status: 'VERIFIED', verifiedAt: now, attemptCount });
+    },
+    async markEmailVerified(_c, { userId, now }) {
+      const user = d().users.find((u) => u.userId === userId);
+      if (!user.emailVerifiedAt) user.emailVerifiedAt = now;
+    },
+    async findActivePushForDevice(_c, deviceId) {
+      const push = d().pushRegistrations.find((p) => p.deviceId === deviceId && p.status === 'ACTIVE');
+      return push ? pushView(push) : null;
+    },
+    async findActivePushByToken(_c, tokenHash) {
+      const push = d().pushRegistrations.find((p) => p.tokenHash === tokenHash && p.status === 'ACTIVE');
+      return push ? pushView(push) : null;
+    },
+    async insertPush(_c, { userId, deviceId, provider, platform, token, tokenHash, now }) {
+      // Same rules as the partial unique indexes: one ACTIVE row per device and per token.
+      if (d().pushRegistrations.some((p) => p.status === 'ACTIVE' && (p.deviceId === deviceId || p.tokenHash === tokenHash))) {
+        throw new Error('ORA-00001 UX_BNS_PUSH_REGISTRATION_ACTIVE');
+      }
+      const pushRegistrationId = newId();
+      d().pushRegistrations.push({ pushRegistrationId, userId, deviceId, provider, platform, token, tokenHash, status: 'ACTIVE', registeredAt: now, lastSeenAt: now, revokedAt: null, revokeReason: null });
+      return pushRegistrationId;
+    },
+    async touchPush(_c, { pushRegistrationId, now }) {
+      d().pushRegistrations.find((p) => p.pushRegistrationId === pushRegistrationId).lastSeenAt = now;
+    },
+    async endPush(_c, { pushRegistrationId, reason, now }) {
+      endPushRows(d().pushRegistrations.filter((p) => p.pushRegistrationId === pushRegistrationId && p.status === 'ACTIVE'), { reason, now });
+    },
+    async endPushForDevice(_c, { deviceId, reason, now }) {
+      return endPushRows(d().pushRegistrations.filter((p) => p.deviceId === deviceId && p.status === 'ACTIVE'), { reason, now });
+    },
+  };
+
+  const outbox = {
+    async addEvent(_c, event) {
+      if (d().outboxEvents.some((e) => e.dedupeKey === event.dedupeKey)) return null;
+      const id = newId();
+      d().outboxEvents.push({ id, ...event });
+      return id;
     },
   };
 
@@ -244,5 +388,5 @@ export function createFakeRepositories(store) {
     countValidationViolations: async () => d().validationViolations,
   };
 
-  return { auth, accounts, market, serviceControls, audit, opsStatus };
+  return { auth, device, outbox, accounts, market, serviceControls, audit, opsStatus };
 }

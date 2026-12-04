@@ -1,7 +1,7 @@
 openapi: 3.1.0
 info:
   title: BIONS API
-  version: 0.9.0
+  version: 0.10.0
   description: |
     Paper-trading API for BIONS. All money and prices are simulated.
 
@@ -18,6 +18,8 @@ info:
 
     Signing in: `POST /api/v1/auth/login` returns a 15-minute access token. Send it as
     `Authorization: Bearer <token>`. Get a new one with `POST /api/v1/auth/refresh`.
+    On a device the account has not used before, and at every staff sign-in, login answers
+    `202 CODE_REQUIRED` instead and e-mails a 6-digit code; send it to `POST /api/v1/auth/login/verify`.
 servers:
   - url: /
     description: The server that shows these docs (any port)
@@ -25,6 +27,11 @@ servers:
 tags:
   - name: Health
   - name: Auth
+  - name: Devices
+    description: |
+      My devices and the push token of this device (slice E1). A device is known by a random key that
+      only the client keeps: the app sends it as `deviceKey`, a browser keeps it in the HttpOnly
+      `bions_device` cookie. Removing a device ends its sessions and its push token at once.
   - name: Me
     description: My display preferences and my consent and terms decisions.
   - name: Accounts
@@ -133,6 +140,11 @@ components:
       in: path
       required: true
       schema: { type: integer, minimum: 1 }
+    DeviceId:
+      name: deviceId
+      in: path
+      required: true
+      schema: { type: integer, minimum: 1 }
     PaperRunQuery:
       name: paperRunId
       in: query
@@ -205,6 +217,41 @@ components:
           type: string
           description: Only for MOBILE clients. WEB clients get it as the HttpOnly cookie `bions_refresh`.
         user: { $ref: '#/components/schemas/User' }
+
+    CodeRequired:
+      type: object
+      description: The password was right, but this sign-in needs the code that was just e-mailed.
+      properties:
+        status: { type: string, const: CODE_REQUIRED }
+        challengeId: { type: string, description: 'Send it back with the code to POST /api/v1/auth/login/verify (43 characters).' }
+        purpose: { type: string, enum: [NEW_DEVICE_SIGN_IN, STAFF_SIGN_IN] }
+        method: { type: string, const: EMAIL }
+        sentTo: { type: string, description: 'The masked e-mail address, e.g. b*******@example.com.' }
+        expiresAt: { type: string, format: date-time }
+        attemptsLeft: { type: integer, example: 5 }
+
+    Device:
+      type: object
+      properties:
+        deviceId: { type: integer }
+        label: { type: [string, 'null'], description: The user's name for the device, e.g. "Pixel 8". }
+        clientType: { type: [string, 'null'], enum: [WEB, MOBILE, null] }
+        status: { type: string, enum: [PENDING, TRUSTED] }
+        current: { type: boolean, description: True for the device of this session. }
+        pushRegistered: { type: boolean }
+        createdAt: { type: string, format: date-time }
+        lastSeenAt: { type: [string, 'null'], format: date-time }
+        trustedAt: { type: [string, 'null'], format: date-time }
+
+    PushRegistration:
+      type: object
+      description: The push token itself is never returned; `tokenEnding` helps to recognise it.
+      properties:
+        provider: { type: string, const: FCM }
+        platform: { type: string, enum: [ANDROID, IOS, WEB] }
+        tokenEnding: { type: string, description: The last 6 characters of the token. }
+        registeredAt: { type: string, format: date-time }
+        lastSeenAt: { type: string, format: date-time }
 
     Run:
       type: object
@@ -1039,11 +1086,11 @@ paths:
             schema:
               type: object
               additionalProperties: false
-              required: [username, password]
+              required: [username, password, email]
               properties:
                 username: { type: string, pattern: '^[a-z0-9._]{3,50}$' }
                 password: { type: string, description: 'At least PASSWORD_MIN_LENGTH characters (15 by default), at most 72 bytes.' }
-                email: { type: string, format: email }
+                email: { type: string, format: email, description: Required since slice E1. Sign-in codes are sent here. }
       responses:
         '201': { description: Created, content: { application/json: { schema: { $ref: '#/components/schemas/User' } } } }
         '400': { $ref: '#/components/responses/BadRequest' }
@@ -1055,8 +1102,13 @@ paths:
       tags: [Auth]
       summary: Sign in with username and password
       description: |
-        Every failure returns the same 401 INVALID_CREDENTIALS. After LOGIN_MAX_FAILED_ATTEMPTS wrong passwords
-        the account is locked for LOGIN_LOCK_SECONDS.
+        Every password failure returns the same 401 INVALID_CREDENTIALS. After LOGIN_MAX_FAILED_ATTEMPTS wrong
+        passwords the account is locked for LOGIN_LOCK_SECONDS.
+
+        Then the device (slice E1): a customer on a trusted device gets the tokens (200). A device the
+        account has not used before, and every staff sign-in, get 202 CODE_REQUIRED: a 6-digit code was
+        e-mailed (valid SIGN_IN_CODE_TTL_SECONDS, 5 tries). MOBILE sends its `deviceKey` (32 random bytes
+        in base64url, kept in secure storage); WEB sends none and gets the HttpOnly `bions_device` cookie.
       security: []
       requestBody:
         required: true
@@ -1066,6 +1118,8 @@ paths:
               username: tester01
               password: my-long-test-password
               clientType: MOBILE
+              deviceKey: Zm9vYmFyLWRldmljZS1rZXktZXhhbXBsZS0xMjM0NTY
+              deviceLabel: Pixel 8
             schema:
               type: object
               additionalProperties: false
@@ -1074,10 +1128,51 @@ paths:
                 username: { type: string }
                 password: { type: string }
                 clientType: { type: string, enum: [WEB, MOBILE], default: WEB }
+                deviceKey: { type: string, pattern: '^[A-Za-z0-9_-]{43}$', description: Required for MOBILE, refused for WEB. }
+                deviceLabel: { type: string, maxLength: 60, description: 'A name for a new device, e.g. "Pixel 8".' }
+      responses:
+        '200': { description: Signed in (trusted device), content: { application/json: { schema: { $ref: '#/components/schemas/TokenResponse' } } } }
+        '202': { description: A code was e-mailed; finish with POST /api/v1/auth/login/verify, content: { application/json: { schema: { $ref: '#/components/schemas/CodeRequired' } } } }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { description: 'DEVICE_REVOKED (this device was removed) or VERIFICATION_UNAVAILABLE (no e-mail address)', content: { application/json: { schema: { $ref: '#/components/schemas/Error' } } } }
+        '429': { description: 'Too many attempts (see Retry-After), or TOO_MANY_CODES (SIGN_IN_CODES_PER_15_MIN)', content: { application/json: { schema: { $ref: '#/components/schemas/Error' } } } }
+        '503': { description: CODE_NOT_SENT (the e-mail could not be sent; sign in again), content: { application/json: { schema: { $ref: '#/components/schemas/Error' } } } }
+
+  /api/v1/auth/login/verify:
+    post:
+      tags: [Auth]
+      summary: Finish a sign-in with the e-mailed code
+      description: |
+        Must come from the same device: MOBILE sends the same `deviceKey`, a browser sends its `bions_device`
+        cookie. A right code trusts the device, marks the e-mail address verified and starts the session (for
+        staff it also counts as the MFA step). A new code replaces the older one of the same device.
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            example:
+              challengeId: 3q2-7wAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA
+              code: '004211'
+              deviceKey: Zm9vYmFyLWRldmljZS1rZXktZXhhbXBsZS0xMjM0NTY
+            schema:
+              type: object
+              additionalProperties: false
+              required: [challengeId, code]
+              properties:
+                challengeId: { type: string, pattern: '^[A-Za-z0-9_-]{43}$' }
+                code: { type: string, pattern: '^[0-9]{6}$' }
+                deviceKey: { type: string, pattern: '^[A-Za-z0-9_-]{43}$', description: MOBILE only. }
       responses:
         '200': { description: Signed in, content: { application/json: { schema: { $ref: '#/components/schemas/TokenResponse' } } } }
         '400': { $ref: '#/components/responses/BadRequest' }
-        '401': { $ref: '#/components/responses/Unauthorized' }
+        '401':
+          description: |
+            CODE_INVALID (error.details.attemptsLeft), TOO_MANY_ATTEMPTS, CODE_EXPIRED, CODE_CHALLENGE_ENDED
+            or CODE_CHALLENGE_INVALID (unknown, or from another device). Except for CODE_INVALID, sign in again.
+          content: { application/json: { schema: { $ref: '#/components/schemas/Error' } } }
+        '403': { description: DEVICE_REVOKED, content: { application/json: { schema: { $ref: '#/components/schemas/Error' } } } }
         '429': { $ref: '#/components/responses/TooManyRequests' }
 
   /api/v1/auth/refresh:
@@ -1105,7 +1200,7 @@ paths:
     post:
       tags: [Auth]
       summary: End this session
-      description: The access token stops working at once, and all refresh tokens of the session are revoked.
+      description: The access token stops working at once, all refresh tokens of the session are revoked, and the push token of this device ends. The device stays trusted.
       responses:
         '204': { description: Signed out }
         '401': { $ref: '#/components/responses/Unauthorized' }
@@ -1116,6 +1211,138 @@ paths:
       summary: The signed-in user
       responses:
         '200': { description: OK, content: { application/json: { schema: { $ref: '#/components/schemas/Profile' } } } }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+
+  /api/v1/me/devices:
+    get:
+      tags: [Devices]
+      summary: My devices (removed ones are not listed)
+      responses:
+        '200':
+          description: OK, the most recently used first
+          content:
+            application/json:
+              schema: { type: object, properties: { data: { type: array, items: { $ref: '#/components/schemas/Device' } } } }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+
+  /api/v1/me/devices/{deviceId}:
+    patch:
+      tags: [Devices]
+      summary: Rename a device
+      parameters: [{ $ref: '#/components/parameters/DeviceId' }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            example: { label: Pixel 8 }
+            schema:
+              type: object
+              additionalProperties: false
+              required: [label]
+              properties:
+                label: { type: string, minLength: 1, maxLength: 60, description: Control and invisible characters are removed. }
+      responses:
+        '200': { description: Renamed, content: { application/json: { schema: { $ref: '#/components/schemas/Device' } } } }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '404': { description: DEVICE_NOT_FOUND (also for another user's or a removed device), content: { application/json: { schema: { $ref: '#/components/schemas/Error' } } } }
+
+  /api/v1/me/devices/{deviceId}/revoke:
+    post:
+      tags: [Devices]
+      summary: Remove a device ("this is not my device")
+      description: |
+        The device becomes REVOKED for good: its sessions and refresh tokens end, its push token ends, and the
+        next sign-in with its key is refused with 403 DEVICE_REVOKED. Audited as DEVICE_REVOKED. Removing the
+        current device also ends this session.
+      parameters: [{ $ref: '#/components/parameters/DeviceId' }]
+      requestBody:
+        content: { application/json: { schema: { type: object, additionalProperties: false } } }
+      responses:
+        '200':
+          description: Removed
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  deviceId: { type: integer }
+                  status: { type: string, const: REVOKED }
+                  sessionsEnded: { type: integer }
+                  currentSessionEnded: { type: boolean }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '404': { description: DEVICE_NOT_FOUND, content: { application/json: { schema: { $ref: '#/components/schemas/Error' } } } }
+
+  /api/v1/me/push-registration:
+    get:
+      tags: [Devices]
+      summary: The push token of this device
+      responses:
+        '200': { description: OK, content: { application/json: { schema: { $ref: '#/components/schemas/PushRegistration' } } } }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '404': { description: PUSH_NOT_REGISTERED, content: { application/json: { schema: { $ref: '#/components/schemas/Error' } } } }
+        '409': { description: NO_DEVICE (a session from before slice E1; sign in again), content: { application/json: { schema: { $ref: '#/components/schemas/Error' } } } }
+    put:
+      tags: [Devices]
+      summary: Register the push token of this device
+      description: |
+        The same token again only updates lastSeenAt (200). A new token replaces this device's old one, and a token
+        that was active on another device moves here (201). Only FCM tokens; nothing is pushed yet in this slice.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            example: { provider: FCM, platform: ANDROID, token: TOKEN_FROM_THE_FIREBASE_SDK }
+            schema:
+              type: object
+              additionalProperties: false
+              required: [provider, platform, token]
+              properties:
+                provider: { type: string, const: FCM }
+                platform: { type: string, enum: [ANDROID, IOS, WEB] }
+                token: { type: string, pattern: '^[A-Za-z0-9:_.-]{32,1000}$' }
+      responses:
+        '200': { description: Already registered, content: { application/json: { schema: { $ref: '#/components/schemas/PushRegistration' } } } }
+        '201': { description: Registered, content: { application/json: { schema: { $ref: '#/components/schemas/PushRegistration' } } } }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '409': { description: NO_DEVICE, content: { application/json: { schema: { $ref: '#/components/schemas/Error' } } } }
+    delete:
+      tags: [Devices]
+      summary: Remove the push token of this device
+      responses:
+        '204': { description: Removed (also when there was none) }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '409': { description: NO_DEVICE, content: { application/json: { schema: { $ref: '#/components/schemas/Error' } } } }
+
+  /api/v1/me/deep-links/check:
+    post:
+      tags: [Devices]
+      summary: May the app open this link for me?
+      description: |
+        Notifications carry in-app links such as `/orders/42`. Only these paths are allowed (ids are positive
+        numbers, no query, no host): /home, /portfolio, /orders, /orders/{id}, /accounts/{id}, /documents/{id},
+        /support/cases/{id}, /posts/{id}, /research/{id}, /notifications, /settings/devices, /security.
+        `allowed` is false when the thing does not exist or belongs to someone else.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            example: { link: /orders/42 }
+            schema: { type: object, additionalProperties: false, required: [link], properties: { link: { type: string, maxLength: 400 } } }
+      responses:
+        '200':
+          description: The link is on the list
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  link: { type: string }
+                  route: { type: string, example: order }
+                  params: { type: object, additionalProperties: { type: integer }, example: { orderId: 42 } }
+                  allowed: { type: boolean }
+        '400': { description: DEEP_LINK_NOT_ALLOWED or VALIDATION_FAILED, content: { application/json: { schema: { $ref: '#/components/schemas/Error' } } } }
         '401': { $ref: '#/components/responses/Unauthorized' }
 
   /api/v1/accounts:
@@ -1318,7 +1545,7 @@ paths:
     get:
       tags: [Staff]
       summary: Current state of each service switch
-      description: Needs the STAFF login and an active TRADING_OPS, SECURITY_OPS or ADMIN grant (plus the OTP step when STAFF_MFA_REQUIRED is on).
+      description: Needs the STAFF login and an active TRADING_OPS, SECURITY_OPS or ADMIN grant (and a session started with the e-mailed sign-in code, which every staff sign-in needs).
       responses:
         '200':
           description: OK
