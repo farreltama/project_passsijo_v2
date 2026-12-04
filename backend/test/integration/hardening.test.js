@@ -29,6 +29,7 @@ import { createFixedClock } from '../../src/shared/clock.js';
 import { addSeconds, sqlTimestampParam, toDbTimestamp } from '../../src/shared/time.js';
 import { createWorkerJobs, runJobsOnce } from '../../src/workerJobs.js';
 import { apiClient, createOracleTestApp, demoPassword, describeOracle, newCustomer } from '../helpers/oracleTestApp.js';
+import { signIn, startSignIn } from '../helpers/signIn.js';
 
 const BNSA = 1;
 const TLNK = 3;
@@ -59,7 +60,7 @@ describeOracle('Hard cases on Oracle (slices B3 and B4)', () => {
 
   /** Signs a user in at the current test clock time (access tokens live 15 minutes). */
   async function as(user) {
-    const login = await request(app).post('/api/v1/auth/login').send({ username: user.username, password: user.password, clientType: 'MOBILE' }).expect(200);
+    const login = await signIn(app, { username: user.username, password: user.password });
     return apiClient(app, login.body.accessToken);
   }
 
@@ -207,7 +208,7 @@ describeOracle('Hard cases on Oracle (slices B3 and B4)', () => {
     expect(JSON.parse(audit.METADATA_REDACTED)).toMatchObject({ previousPaperRunId: trader.runId, paperRunId: reset.body.paperRunId });
 
     for (let attempt = 1; attempt <= config.auth.maxFailedLogins; attempt += 1) {
-      await request(app).post('/api/v1/auth/login').send({ username: trader.username, password: 'a-wrong-passphrase-123', clientType: 'MOBILE' }).expect(401);
+      await startSignIn(app, { username: trader.username, password: 'a-wrong-passphrase-123' }).expect(401);
     }
     const locks = await sql(`SELECT metadata_redacted FROM bns_audit_event WHERE action = 'ACCOUNT_LOCKED' AND resource_key = :key`, { key: String(trader.userId) });
     expect(locks).toHaveLength(1);
@@ -513,7 +514,7 @@ describeOracle('Hard cases on Oracle (slices B3 and B4)', () => {
     // 3. Every pooled connection busy: 503 DATABASE_BUSY with Retry-After, nothing else breaks.
     const small = await createOracleTestApp({ envOverrides: { DB_POOL_MIN: '0', DB_POOL_MAX: '1', DB_QUEUE_TIMEOUT_MS: '300', LOGIN_RATE_LIMIT_PER_15_MIN: '1000' }, clock });
     try {
-      const login = await request(small.app).post('/api/v1/auth/login').send({ username: trader.username, password: trader.password, clientType: 'MOBILE' }).expect(200);
+      const login = await signIn(small.app, { username: trader.username, password: trader.password });
       let release;
       const busy = small.db.withConnection(() => new Promise((resolve) => { release = resolve; }));
       const res = await request(small.app).get('/api/v1/accounts').set('Authorization', `Bearer ${login.body.accessToken}`);

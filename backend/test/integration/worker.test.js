@@ -22,8 +22,8 @@ import { simulatorRepository } from '../../src/modules/simulator/simulator.repos
 import { settlementDueAt } from '../../src/modules/simulator/simulator.rules.js';
 import { addSeconds, toDbTimestamp } from '../../src/shared/time.js';
 import { createNotificationHandlers, createWorkerJobs, runJobsOnce } from '../../src/workerJobs.js';
-import request from 'supertest';
 import { apiClient, createOracleTestApp, describeOracle, newCustomer } from '../helpers/oracleTestApp.js';
+import { signIn } from '../helpers/signIn.js';
 
 const BNSA = 1;
 const SURY = 5;
@@ -48,7 +48,7 @@ describeOracle('Slice B2 worker on Oracle', () => {
   const at = async (iso) => {
     clock.advance(new Date(iso).getTime() - clock.now().getTime());
     if (customer) {
-      const login = await request(app).post('/api/v1/auth/login').send({ username: customer.username, password: customer.password, clientType: 'MOBILE' }).expect(200);
+      const login = await signIn(app, { username: customer.username, password: customer.password });
       api = apiClient(app, login.body.accessToken);
     }
   };

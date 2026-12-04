@@ -24,6 +24,7 @@ import { createFileStorage } from '../../src/shared/fileStorage.js';
 import { createSilentLogger } from '../../src/shared/logger.js';
 import { toDbTimestamp } from '../../src/shared/time.js';
 import { apiClient, createOracleTestApp, describeOracle, newCustomer } from '../helpers/oracleTestApp.js';
+import { signIn } from '../helpers/signIn.js';
 
 /** A tiny but real PDF header; `marker` makes every file different. */
 const pdf = (marker) => Buffer.from(`%PDF-1.4\n% BIONS test ${marker}\n1 0 obj << /Type /Catalog >> endobj\n%%EOF\n`, 'latin1');
@@ -50,6 +51,7 @@ describeOracle('Slice D2 uploads and research on Oracle', () => {
     await db.withTransaction((c) =>
       provisionStaffUser(c, {
         username,
+        email: `${username}@it.bions.test`,
         passwordHash,
         roleCodes: [role],
         reason: `Integration test ${role}`,
@@ -58,7 +60,7 @@ describeOracle('Slice D2 uploads and research on Oracle', () => {
         operator: 'jest',
       }),
     );
-    const login = await request(app).post('/api/v1/auth/login').send({ username, password, clientType: 'MOBILE' }).expect(200);
+    const login = await signIn(app, { username, password });
     return { userId: login.body.user.userId, token: login.body.accessToken, api: apiClient(app, login.body.accessToken) };
   }
 

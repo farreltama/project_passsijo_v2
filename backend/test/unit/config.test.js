@@ -25,9 +25,14 @@ describe('loadConfig', () => {
     expect(() => loadConfig({ ...TEST_ENV, CORS_ORIGINS: '*' })).toThrow(/exact origins/);
   });
 
-  test('PAPER_PROD must use production mode and staff MFA', () => {
-    expect(() => loadConfig({ ...TEST_ENV, BIONS_ENV: 'PAPER_PROD', NODE_ENV: 'production', STAFF_MFA_REQUIRED: 'false' })).toThrow(/STAFF_MFA_REQUIRED/);
-    expect(() => loadConfig({ ...TEST_ENV, BIONS_ENV: 'PAPER_PROD', NODE_ENV: 'development', STAFF_MFA_REQUIRED: 'true' })).toThrow(/NODE_ENV=production/);
+  test('PAPER_PROD must use production mode', () => {
+    expect(() => loadConfig({ ...TEST_ENV, BIONS_ENV: 'PAPER_PROD', NODE_ENV: 'development' })).toThrow(/NODE_ENV=production/);
+  });
+
+  test('sign-in code settings have safe defaults and limits', () => {
+    const config = loadConfig(TEST_ENV);
+    expect(config.auth).toMatchObject({ codeTtlSeconds: 600, codesPer15Min: 5 });
+    expect(() => loadConfig({ ...TEST_ENV, SIGN_IN_CODE_TTL_SECONDS: '30' })).toThrow(/SIGN_IN_CODE_TTL_SECONDS/);
   });
 
   test('production turns off API docs and turns on secure cookies', () => {

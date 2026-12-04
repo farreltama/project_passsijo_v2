@@ -19,6 +19,7 @@ import { createFixedClock } from '../../src/shared/clock.js';
 import { toDbTimestamp } from '../../src/shared/time.js';
 import { createNotificationHandlers } from '../../src/workerJobs.js';
 import { acceptCurrentTerms, apiClient, createOracleTestApp, describeOracle, TEST_CUSTOMER_PASSWORD } from '../helpers/oracleTestApp.js';
+import { signIn } from '../helpers/signIn.js';
 
 /** A mail server stand-in: records what it accepted; `failNext(error)` makes the next send fail. */
 function fakeMailer() {
@@ -51,12 +52,13 @@ describeOracle('Slice C2 e-mail on Oracle', () => {
     const email = `${username}@example.com`;
     const password = TEST_CUSTOMER_PASSWORD;
     await request(app).post('/api/v1/auth/register').send({ username, password, email }).expect(201);
-    const login = await request(app).post('/api/v1/auth/login').send({ username, password, clientType: 'MOBILE' }).expect(200);
+    const login = await signIn(app, { username, password });
     const { userId } = login.body.user;
     await acceptCurrentTerms(app, login.body.accessToken);
-    if (verified) {
-      // There is no verification flow yet (planned), so the test marks the address verified.
-      await db.withTransaction((c) => c.execute('UPDATE bns_app_users SET email_verified_at = SYS_EXTRACT_UTC(SYSTIMESTAMP) WHERE user_id = :userId', { userId }));
+    // The first sign-in code proves the address works, so it is verified now (slice E1). For a
+    // customer whose address must count as unverified, the test clears that again.
+    if (!verified) {
+      await db.withTransaction((c) => c.execute('UPDATE bns_app_users SET email_verified_at = NULL WHERE user_id = :userId', { userId }));
     }
     const api = apiClient(app, login.body.accessToken);
     const opened = await api.post('/api/v1/accounts', {}).expect(201);

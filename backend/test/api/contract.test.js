@@ -3,7 +3,8 @@
  * Matches acceptance cases API-01 and the error rules in the developer guide.
  */
 import request from 'supertest';
-import { buildTestApp } from '../helpers/buildTestApp.js';
+import { buildTestApp, DEMO_PASSWORD } from '../helpers/buildTestApp.js';
+import { signIn } from '../helpers/signIn.js';
 
 describe('health checks', () => {
   test('live is always ok', async () => {
@@ -52,7 +53,7 @@ describe('error format', () => {
 
   test('unknown fields are rejected with field details', async () => {
     const { app } = await buildTestApp();
-    const res = await request(app).post('/api/v1/auth/register').send({ username: 'newuser', password: 'a-long-enough-passphrase', role: 'ADMIN' }).expect(400);
+    const res = await request(app).post('/api/v1/auth/register').send({ username: 'newuser', password: 'a-long-enough-passphrase', email: 'newuser@example.com', role: 'ADMIN' }).expect(400);
     expect(res.body.error.code).toBe('VALIDATION_FAILED');
     expect(res.body.error.details).toEqual([expect.objectContaining({ location: 'body', issue: 'UNKNOWN_FIELD:role' })]);
   });
@@ -62,7 +63,7 @@ describe('error format', () => {
     services.market.listInstruments = async () => {
       throw new Error('ORA-00942: table or view does not exist SELECT secret FROM x');
     };
-    const login = await request(app).post('/api/v1/auth/login').send({ username: 'budi', password: 'correct-horse-battery-staple' });
+    const login = await signIn(app, { username: 'budi', password: DEMO_PASSWORD });
     const res = await request(app).get('/api/v1/instruments').set('Authorization', `Bearer ${login.body.accessToken}`).expect(500);
     expect(res.body.error.code).toBe('INTERNAL_ERROR');
     expect(JSON.stringify(res.body)).not.toMatch(/ORA-|SELECT|stack/);
@@ -70,7 +71,7 @@ describe('error format', () => {
 
   test('a full connection pool -> 503 DATABASE_BUSY with Retry-After; an outage -> 503 with a longer wait (OPS-01)', async () => {
     const { app, db } = await buildTestApp();
-    const login = await request(app).post('/api/v1/auth/login').send({ username: 'budi', password: 'correct-horse-battery-staple' });
+    const login = await signIn(app, { username: 'budi', password: DEMO_PASSWORD });
     const auth = { Authorization: `Bearer ${login.body.accessToken}` };
     const failWith = (code) => {
       db.withConnection = async () => {

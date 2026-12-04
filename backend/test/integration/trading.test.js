@@ -11,6 +11,7 @@
 import { randomUUID } from 'node:crypto';
 import request from 'supertest';
 import { apiClient, createOracleTestApp, demoPassword, describeOracle, newCustomer } from '../helpers/oracleTestApp.js';
+import { signIn } from '../helpers/signIn.js';
 
 const BNSA = 1; // instrument id; seed reference price 5,400, price step 25, lot 100
 const DGTL = 6; // suspended in the seed data
@@ -211,7 +212,7 @@ describeOracle('Slice B1 trading loop on Oracle', () => {
   });
 
   test('two sells at the same moment cannot sell the same shares (TRADE-02)', async () => {
-    const login = await request(app).post('/api/v1/auth/login').send({ username: 'sim.budi', password: demoPassword(), clientType: 'MOBILE' }).expect(200);
+    const login = await signIn(app, { username: 'sim.budi', password: demoPassword() });
     const budi = apiClient(app, login.body.accessToken);
     const account = (await budi.get('/api/v1/accounts').expect(200)).body.data[0];
     const positions = (await budi.get(`/api/v1/accounts/${account.accountId}/positions`).expect(200)).body.data;

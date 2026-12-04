@@ -11,11 +11,11 @@
  * Run with: npm run test:integration (see oracleTestApp.js for the safety switch).
  */
 import { randomUUID } from 'node:crypto';
-import request from 'supertest';
 import { provisionStaffUser } from '../../src/modules/identity/staffProvisioning.js';
 import { createNotificationHandlers } from '../../src/workerJobs.js';
 import { toDbTimestamp } from '../../src/shared/time.js';
 import { acceptCurrentTerms, apiClient, createOracleTestApp, describeOracle, newCustomer } from '../helpers/oracleTestApp.js';
+import { signIn } from '../helpers/signIn.js';
 
 describeOracle('Slice C1 account experience on Oracle', () => {
   let app;
@@ -281,9 +281,9 @@ describeOracle('Slice C1 account experience on Oracle', () => {
       const password = `agent-${randomUUID()}`;
       const passwordHash = await services.passwords.hash(password);
       await db.withTransaction((c) =>
-        provisionStaffUser(c, { username, passwordHash, roleCodes: ['SUPPORT'], reason: 'Integration test support agent', now: toDbTimestamp(new Date()), correlationId: `it-${username}`, operator: 'jest' }),
+        provisionStaffUser(c, { username, email: `${username}@it.bions.test`, passwordHash, roleCodes: ['SUPPORT'], reason: 'Integration test support agent', now: toDbTimestamp(new Date()), correlationId: `it-${username}`, operator: 'jest' }),
       );
-      const login = await request(app).post('/api/v1/auth/login').send({ username, password, clientType: 'MOBILE' }).expect(200);
+      const login = await signIn(app, { username, password });
       return { username, userId: login.body.user.userId, api: apiClient(app, login.body.accessToken) };
     }
     const openCase = (api, extra = {}) =>

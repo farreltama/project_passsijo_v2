@@ -21,16 +21,17 @@ import { createPasswordService } from '../../src/modules/identity/passwords.js';
 import { provisionStaffUser } from '../../src/modules/identity/staffProvisioning.js';
 import { toDbTimestamp } from '../../src/shared/time.js';
 import { createOracleTestApp, demoPassword, describeOracle } from '../helpers/oracleTestApp.js';
+import { signIn as signInWithCode } from '../helpers/signIn.js';
 
 describeOracle('Oracle integration', () => {
   let db;
   let app;
   let close;
-  let config;
+
   const password = demoPassword();
 
   beforeAll(async () => {
-    ({ app, db, close, config } = await createOracleTestApp());
+    ({ app, db, close } = await createOracleTestApp());
   });
 
   afterAll(async () => {
@@ -38,7 +39,7 @@ describeOracle('Oracle integration', () => {
   });
 
   const signIn = async (username) => {
-    const res = await request(app).post('/api/v1/auth/login').send({ username, password, clientType: 'MOBILE' }).expect(200);
+    const res = await signInWithCode(app, { username, password });
     return res.body;
   };
 
@@ -155,7 +156,7 @@ describeOracle('Oracle integration', () => {
     const username = `it.staff.${Date.now().toString(36)}`;
     const staffPassword = randomBytes(15).toString('base64url');
     const passwordHash = await createPasswordService({ cost: 4, minLength: 8 }).hash(staffPassword);
-    const base = { username, passwordHash, reason: 'Integration test operator', now: toDbTimestamp(new Date()), correlationId: `it-${username}`, operator: 'jest' };
+    const base = { username, email: `${username}@it.bions.test`, passwordHash, reason: 'Integration test operator', now: toDbTimestamp(new Date()), correlationId: `it-${username}`, operator: 'jest' };
     const countUsers = async () =>
       (await db.withConnection((c) => c.execute('SELECT COUNT(*) AS n FROM bns_app_users WHERE username = :username', { username }))).rows[0].N;
 
@@ -176,9 +177,9 @@ describeOracle('Oracle integration', () => {
     expect(audit.rows[0].METADATA_REDACTED).not.toContain(staffPassword);
     expect(audit.rows[0].METADATA_REDACTED).not.toContain(passwordHash);
 
-    // The new operator signs in and, with MFA off in TEST, reaches a staff route.
-    const login = await request(app).post('/api/v1/auth/login').send({ username, password: staffPassword, clientType: 'WEB' }).expect(200);
-    const status = await request(app).get('/api/v1/staff/ops/status').set('Authorization', `Bearer ${login.body.accessToken}`);
-    expect(status.status).toBe(config.auth.staffMfaRequired ? 403 : 200);
+    // The new operator signs in with the e-mailed code (every staff sign-in needs one) and reaches a staff route.
+    const login = await signInWithCode(app, { username, password: staffPassword, clientType: 'WEB' });
+    expect(login.codeRequired).toBe(true);
+    await request(app).get('/api/v1/staff/ops/status').set('Authorization', `Bearer ${login.body.accessToken}`).expect(200);
   });
 });

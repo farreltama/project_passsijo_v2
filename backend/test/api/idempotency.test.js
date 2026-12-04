@@ -5,13 +5,14 @@
  */
 import request from 'supertest';
 import { buildTestApp, DEMO_PASSWORD } from '../helpers/buildTestApp.js';
+import { signIn } from '../helpers/signIn.js';
 
 const KEY = '3f2c8a3e-6a8b-4c1e-9a0e-5c5f2d1b7e44';
 const ORDER = { accountId: 11, paperRunId: 101, instrumentId: 1, side: 'BUY', orderType: 'LIMIT', quantity: 100, limitPrice: '5400.00', timeInForce: 'DAY' };
 
 async function setup() {
   const t = await buildTestApp();
-  const login = await request(t.app).post('/api/v1/auth/login').send({ username: 'budi', password: DEMO_PASSWORD }).expect(200);
+  const login = await signIn(t.app, { username: 'budi', password: DEMO_PASSWORD });
   return { ...t, auth: { Authorization: `Bearer ${login.body.accessToken}` } };
 }
 

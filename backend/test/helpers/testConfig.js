@@ -17,7 +17,6 @@ export const TEST_ENV = Object.freeze({
   LOGIN_LOCK_SECONDS: '600',
   LOGIN_RATE_LIMIT_PER_15_MIN: '1000',
   CORS_ORIGINS: 'http://localhost:5173',
-  STAFF_MFA_REQUIRED: 'false',
 });
 
 /** A test config, optionally with some variables changed. */

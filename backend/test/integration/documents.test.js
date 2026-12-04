@@ -17,13 +17,13 @@
 import { mkdtemp, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import request from 'supertest';
 import { formatDecimal } from '../../src/modules/notification/notification.rules.js';
 import { simulatorRepository } from '../../src/modules/simulator/simulator.repository.js';
 import { createFixedClock } from '../../src/shared/clock.js';
 import { addSeconds } from '../../src/shared/time.js';
 import { createOutboxHandlers, createWorkerJobs, runJobsOnce } from '../../src/workerJobs.js';
 import { apiClient, createOracleTestApp, describeOracle, newCustomer } from '../helpers/oracleTestApp.js';
+import { signIn as signInWithCode } from '../helpers/signIn.js';
 import { pageTexts } from '../helpers/pdfText.js';
 
 const BNSA = 1;
@@ -51,7 +51,7 @@ describeOracle('Slice C2 documents on Oracle', () => {
   let statementId;
 
   const signIn = async (who) => {
-    const login = await request(app).post('/api/v1/auth/login').send({ username: who.username, password: who.password, clientType: 'MOBILE' }).expect(200);
+    const login = await signInWithCode(app, { username: who.username, password: who.password });
     return apiClient(app, login.body.accessToken);
   };
   /** Moves the test clock, then signs in again (access tokens only live 15 minutes). */
