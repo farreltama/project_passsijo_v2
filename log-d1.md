@@ -7,7 +7,7 @@
 | Commits | 5 commits + 1 commit for this log |
 | Size | 33 files changed (10 new, 23 changed), 3,865 lines added, 81 removed (without this log) |
 | Scope | Public profiles, posts and replies with revisions, feed, follows, blocks, reactions, automated screening, reports, the moderation queue and decisions, restrictions |
-| Schema | One generator change (unique keys on existing tables: two keys and nine indexes) and one reference-data change (`COMMUNITY_REPLY`, `CONTENT_MODERATED`). No new table or column. TEST was rebuilt with `db:build:test`; DEV was not rebuilt yet (see section 6) |
+| Schema | One generator change (unique keys on existing tables: two keys and nine indexes) and one reference-data change (`COMMUNITY_REPLY`, `CONTENT_MODERATED`). No new table or column. TEST and DEV were rebuilt with `db:build` |
 | Earlier logs | `log.md` (slice A), `log-b1.md` … `log-b4.md`, `log-c1.md`, `log-c2.md`, all unchanged |
 
 To see every change of this slice:
@@ -110,7 +110,9 @@ D1 is the first half of slice D in the developer guide (section 1.3): "posting w
 | `npm run check:openapi` | 82 operations = 82 routes, passed |
 | `PASSSIJO_TEST` objects | 116 tables, 57,851 rows, 211 FKs, 98 unique keys (was 96), 231 indexes (was 220), every index and object VALID, both new keys ENABLED and VALIDATED, 11 notification types |
 | Generator | 116 tables, 211 FKs, 0 errors |
-| Secret scan | run directly before each of the 5 commits: no findings |
+| `PASSSIJO_DEV` rebuild (`db:build`, `seed:dev`, `check:data`) | 116 tables, 57,851 rows, no ORA/SP2 errors, data check passed; the same object counts as TEST (98 unique keys, 231 indexes, all VALID), and the same two duplicates refused with `ORA-00001` (rolled back) |
+| API and worker on `PASSSIJO_DEV`, with Mailpit | `sim.budi` posted "BNSA pasti naik … dijamin untung" with `<b>` in the title: `HELD_FOR_REVIEW`, the title returned as typed, a SYSTEM `HIDE`; `sim.sari` got 404. `sim.moderator` saw it first in the queue with its `SIM-GUARANTEE` flag, chose `KEEP` (published), then after Sari's report `HIDE` (404 for Sari, Budi still sees it with the reason). A second report gave `409 ALREADY_REPORTED`. Sari's reply gave `403 BLOCKED`, as expected: the seed has Budi blocking Sari. Budi got three `CONTENT_MODERATED` notices (being reviewed, visible again, hidden) and three e-mails in Mailpit with `[SIMULASI]` subjects. A clean post by Budi, replied to by `sim.rina`: `COMMUNITY_REPLY` "@rina_sim membalas postingan Anda", without the reply text, and the topic feed shows `replyCount` 1 |
+| Secret scan | run directly before each commit: no findings |
 
 No new dependency was added.
 
@@ -128,7 +130,6 @@ No new dependency was added.
 
 ## 6. Still to do by hand
 
-- **Rebuild DEV** (`npm run db:build -- --yes && npm run seed:dev`, then restart the API and worker). DEV still has the C2 schema: without the two new notification types, a moderation decision or a reply notice fails there. The rebuild deletes DEV data.
 - **Change the DEV secrets** (from B3, still open): the `PASSSIJO_DEV` password, `JWT_SECRET_HEX` and `DEV_DEMO_PASSWORD`.
 - **Dev-tool advisories** (from C2): update ESLint and Jest dependencies in a separate change.
 - **Open the D1 pull request** after review.
