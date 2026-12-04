@@ -13,28 +13,42 @@
  * Posts
  *   GET    /api/v1/community/topics               active topics
  *   GET    /api/v1/feed?scope=all|following&topic=&page=&pageSize=
- *   POST   /api/v1/posts                          body: post content + topics? + symbols?
+ *   POST   /api/v1/posts                          body: post content + topics? + symbols? + attachments? + researchLinks?
  *   GET    /api/v1/posts/:postId
+ *   GET    /api/v1/posts/:postId/attachments/:attachmentId   an attached image (shown inline) or PDF (download)
  *   PUT    /api/v1/posts/:postId                  body: { expectedRevisionNo, ...content }   a new revision
  *   GET    /api/v1/posts/:postId/revisions        every revision, oldest first
  *   GET    /api/v1/posts/:postId/replies          oldest first
  *   POST   /api/v1/posts/:postId/replies          body: { body, conflictDisclosure }
  *   PUT    /api/v1/posts/:postId/reaction         body: { type: LIKE | USEFUL }   DELETE: remove mine
  *   POST   /api/v1/posts/:postId/reports          body: { revisionNo, reasonCode, detail? }
+ *
+ * Attachments (slice D2): upload the file first (POST /api/v1/uploads), then send its id in
+ * `attachments`. `researchLinks`: [{ documentId, versionNo, relationship: SUPPORTS | DISCUSSES | DISPUTES }].
  */
 import { Router } from 'express';
 import { z } from 'zod';
 import { validate } from '../../middleware/validate.js';
 import { pageQuerySchema, pageResponse } from '../../shared/pagination.js';
-import { idParam } from '../../shared/schemas.js';
+import { idParam, safeId } from '../../shared/schemas.js';
+import { LINK_RELATIONSHIPS } from '../research/research.rules.js';
 import { REPORT_REASONS } from '../moderation/moderation.rules.js';
-import { cleanText, MAX_SYMBOLS_PER_POST, MAX_TOPICS_PER_POST, REACTION_TYPES, utf8Bytes } from './community.rules.js';
+import {
+  cleanText,
+  MAX_ATTACHMENTS_PER_POST,
+  MAX_RESEARCH_LINKS_PER_POST,
+  MAX_SYMBOLS_PER_POST,
+  MAX_TOPICS_PER_POST,
+  REACTION_TYPES,
+  utf8Bytes,
+} from './community.rules.js';
 
 /**
  * Plain text: cleaned first (cleanText), then checked in characters AND in bytes, because the
  * Oracle columns count bytes (an emoji takes 4). Optional text that is empty after cleaning is null.
+ * Also used by the research routes.
  */
-function plainText({ max, maxBytes = 4000, required = false }) {
+export function plainText({ max, maxBytes = 4000, required = false }) {
   const cleaned = z
     .string()
     .max(max * 4)
@@ -58,6 +72,11 @@ const symbols = z
   .array(z.string().regex(/^[A-Z0-9]{1,12}$/, 'Use a stock code, for example "BNSA".'))
   .max(MAX_SYMBOLS_PER_POST)
   .refine(unique, 'Each stock once.');
+const attachments = z.array(safeId).max(MAX_ATTACHMENTS_PER_POST).refine(unique, 'Each file once.');
+const researchLinks = z
+  .array(z.object({ documentId: safeId, versionNo: safeId, relationship: z.enum(LINK_RELATIONSHIPS) }).strict())
+  .max(MAX_RESEARCH_LINKS_PER_POST)
+  .refine((links) => unique(links.map((l) => `${l.documentId}/${l.versionNo}`)), 'Each research version once.');
 
 const body = plainText({ max: 3000, required: true });
 const conflictDisclosure = plainText({ max: 500, required: true });
@@ -72,6 +91,8 @@ const postFields = {
   sponsorName: plainText({ max: 100, maxBytes: 200 }),
   topics: topics.optional(),
   symbols: symbols.optional(),
+  attachments: attachments.optional(),
+  researchLinks: researchLinks.optional(),
 };
 const createBody = z.object(postFields).strict();
 const editBody = z.object({ ...postFields, expectedRevisionNo: z.number().int().min(1).max(1000000) }).strict();
@@ -98,9 +119,28 @@ const feedQuery = pageQuerySchema
   .extend({ scope: z.enum(['all', 'following']).default('all'), topic: z.string().regex(/^[a-z0-9-]{1,60}$/).optional() })
   .strict();
 
-/** Splits a validated post body into the revision content and the tags. */
-function splitPost({ topics: postTopics, symbols: postSymbols, expectedRevisionNo, ...content }) {
-  return { content, topics: postTopics, symbols: postSymbols, expectedRevisionNo };
+const attachmentParams = z.object({ postId: idParam, attachmentId: idParam }).strict();
+
+/** Splits a validated post body into the revision content, the tags and the attached things. */
+function splitPost({ topics: postTopics, symbols: postSymbols, attachments: files, researchLinks: links, expectedRevisionNo, ...content }) {
+  return { content, topics: postTopics, symbols: postSymbols, attachments: files, researchLinks: links, expectedRevisionNo };
+}
+
+/**
+ * Sends an attachment. Images are shown inline, but with a CSP that allows nothing and a sandbox,
+ * so even a crafted file cannot run anything; PDFs are always a download.
+ */
+function sendAttachment(res, file) {
+  const isImage = file.type.startsWith('image/');
+  res.set({
+    'Content-Type': file.type,
+    'Content-Disposition': isImage ? 'inline' : 'attachment; filename="lampiran.pdf"',
+    'Content-Security-Policy': "default-src 'none'; sandbox",
+    'Cache-Control': 'private, no-store',
+    'X-Content-Type-Options': 'nosniff',
+    'X-Document-SHA256': file.sha256,
+  });
+  res.send(file.content);
 }
 
 export function createCommunityRouter({ communityService, moderationService, authenticate }) {
@@ -160,6 +200,10 @@ export function createCommunityRouter({ communityService, moderationService, aut
 
   router.get('/posts/:postId', authenticate, validate({ params: postParams }), async (req, res) => {
     res.json(await communityService.getPost({ ...who(req), ...req.valid.params }));
+  });
+
+  router.get('/posts/:postId/attachments/:attachmentId', authenticate, validate({ params: attachmentParams }), async (req, res) => {
+    sendAttachment(res, await communityService.downloadAttachment({ ...who(req), ...req.valid.params }));
   });
 
   router.put('/posts/:postId', authenticate, validate({ params: postParams, body: editBody }), async (req, res) => {

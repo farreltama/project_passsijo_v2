@@ -14,6 +14,9 @@
 export const MAX_POSTS_PER_HOUR = 10;
 export const MAX_TOPICS_PER_POST = 3;
 export const MAX_SYMBOLS_PER_POST = 5;
+/** Slice D2: uploaded files and research links per post. */
+export const MAX_ATTACHMENTS_PER_POST = 4;
+export const MAX_RESEARCH_LINKS_PER_POST = 3;
 export const REACTION_TYPES = Object.freeze(['LIKE', 'USEFUL']);
 
 /** Oracle VARCHAR2 columns here count BYTES (UTF-8): an emoji takes 4 of them. */

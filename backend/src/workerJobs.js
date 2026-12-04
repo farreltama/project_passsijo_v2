@@ -9,7 +9,10 @@
  *   4. write new quotes           8. dispatch outbox events (notifications, confirmation requests)
  *                                 9. make due documents (PDF confirmations and statements)
  *                                10. send due e-mails (only when EMAIL_ENABLED=true)
- *                                11. data check (only every DATA_CHECK_EVERY_MINUTES)
+ *                                11. scan uploads with ClamAV (only when CLAMAV_HOST is set)
+ *                                12. delete abandoned uploads (every 10 minutes)
+ *                                13. publish scheduled research versions
+ *                                14. data check (only every DATA_CHECK_EVERY_MINUTES)
  * Settling before matching means shares and cash that settle this morning can already be used
  * by orders in the same tick.
  */
@@ -36,7 +39,15 @@ import { createOrderLifecycleJobs } from './modules/simulator/orderLifecycle.job
 import { createSettlementJob } from './modules/simulator/settlement.job.js';
 import { simulatorRepository } from './modules/simulator/simulator.repository.js';
 import { tradingRepository } from './modules/trading/trading.repository.js';
+import { createFileScanJob, createUploadCleanupJob } from './modules/files/files.job.js';
+import { filesRepository } from './modules/files/files.repository.js';
+import { createFilesService } from './modules/files/files.service.js';
+import { auditRepository } from './modules/ops/audit.repository.js';
+import { createResearchPublishJob } from './modules/research/research.job.js';
+import { researchRepository } from './modules/research/research.repository.js';
+import { createResearchService } from './modules/research/research.service.js';
 import { createFileStorage } from './shared/fileStorage.js';
+import { createClamdScanner } from './shared/virusScanner.js';
 import { createMailer } from './shared/mailer.js';
 
 /** Order events after which an order may need a trade confirmation (it ended with fills). */
@@ -53,6 +64,7 @@ const CONFIRMATION_EVENT_TYPES = Object.freeze(['order.filled', 'order.canceled'
  *        fails on purpose to prove a fill rolls back completely (TRADE-14)
  * @param {object} [deps.storage] tests only: the file storage for documents (default: FILE_STORAGE_DIR)
  * @param {object} [deps.mailer]  tests only: the e-mail sender (default: SMTP from the config)
+ * @param {object} [deps.scanner] tests only: the virus scanner (default: ClamAV when CLAMAV_HOST is set)
  * @returns {{ name: string, run: () => Promise<object> }[]} the jobs, in tick order
  */
 export function createWorkerJobs({
@@ -64,6 +76,7 @@ export function createWorkerJobs({
   repositories = {},
   storage = createFileStorage({ root: config.storage.root }),
   mailer = config.email.enabled ? createMailer(config.email) : null,
+  scanner = config.scanner ? createClamdScanner(config.scanner) : null,
 }) {
   const shared = {
     db,
@@ -96,6 +109,25 @@ export function createWorkerJobs({
     ? createEmailDeliveryService({ db, repository: repositories.notification ?? notificationRepository, consent, mailer, clock, logger })
     : null;
 
+  const files = createFilesService({
+    db,
+    repository: repositories.files ?? filesRepository,
+    storage,
+    scanner,
+    serviceControls,
+    config,
+    clock,
+    logger,
+  });
+  const research = createResearchService({
+    db,
+    repository: repositories.research ?? researchRepository,
+    filesService: files,
+    auditRepository: repositories.audit ?? auditRepository,
+    clock,
+    logger,
+  });
+
   return [
     { name: 'reconcile_unknown', run: lifecycle.reconcileUnknown },
     { name: 'expire_orders', run: lifecycle.expire },
@@ -107,6 +139,9 @@ export function createWorkerJobs({
     createOutboxDispatcherJob({ db, repository: outboxRepository, clock, logger, workerConfig: config.worker, handlers }),
     createDocumentJob({ service: documents }),
     ...(email ? [createEmailDeliveryJob({ service: email })] : []),
+    ...(scanner ? [createFileScanJob({ service: files })] : []),
+    createUploadCleanupJob({ service: files, clock }),
+    createResearchPublishJob({ service: research }),
     createDataCheckJob({ db, clock, logger, everyMinutes: config.worker.dataCheckEveryMinutes }),
   ];
 }

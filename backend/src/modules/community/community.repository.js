@@ -450,4 +450,124 @@ export const communityRepository = {
   async removeReaction(connection, { profileId, postId }) {
     await connection.execute('DELETE FROM bns_post_reaction WHERE profile_id = :profileId AND post_id = :postId', { profileId, postId });
   },
+
+  // ---------------------------------------------------------------- attachments and research links (slice D2)
+
+  /**
+   * Attachments and research links of revisions: Map postRevisionId -> { attachments, researchLinks }.
+   * Attachments carry their file's state; links carry what the reader needs to decide whether the
+   * linked research may be shown (document status and access class, version state).
+   */
+  async revisionExtras(connection, revisionIds) {
+    const extras = new Map(revisionIds.map((id) => [id, { attachments: [], researchLinks: [] }]));
+    if (revisionIds.length === 0) return extras;
+    const list = inList('r', revisionIds);
+    const attachments = await connection.execute(
+      `SELECT a.post_attachment_id, a.post_revision_id, a.mime_type, a.sha256, a.scan_status, a.stored_file_id,
+              f.size_bytes, f.status AS file_status, CASE WHEN f.purged_at IS NULL THEN 0 ELSE 1 END AS purged
+         FROM bns_post_attachment a LEFT JOIN bns_stored_file f ON f.stored_file_id = a.stored_file_id
+        WHERE a.post_revision_id IN (${list.sql}) ORDER BY a.post_revision_id, a.post_attachment_id`,
+      list.binds,
+    );
+    for (const r of attachments.rows) {
+      extras.get(toId(r.POST_REVISION_ID)).attachments.push({
+        attachmentId: toId(r.POST_ATTACHMENT_ID),
+        fileId: r.STORED_FILE_ID === null ? null : toId(r.STORED_FILE_ID),
+        type: r.MIME_TYPE,
+        sha256: r.SHA256,
+        // The file's own state wins; rows from before slice D2 have only scan_status.
+        status: toBoolean(r.PURGED) ? 'DELETED' : (r.FILE_STATUS ?? r.SCAN_STATUS),
+        sizeBytes: r.SIZE_BYTES === null ? null : toCount(r.SIZE_BYTES),
+      });
+    }
+    const links = await connection.execute(
+      `SELECT l.post_revision_id, l.relationship_type, l.document_version_id, v.document_id, v.version_no, v.workflow_status,
+              d.title, d.access_class, d.status AS document_status
+         FROM bns_post_research_link l
+         JOIN bns_document_version v ON v.document_version_id = l.document_version_id
+         JOIN bns_research_document d ON d.document_id = v.document_id
+        WHERE l.post_revision_id IN (${list.sql}) ORDER BY l.post_revision_id, l.post_research_link_id`,
+      list.binds,
+    );
+    for (const r of links.rows) {
+      extras.get(toId(r.POST_REVISION_ID)).researchLinks.push({
+        versionId: toId(r.DOCUMENT_VERSION_ID),
+        documentId: toId(r.DOCUMENT_ID),
+        versionNo: toCount(r.VERSION_NO),
+        relationship: r.RELATIONSHIP_TYPE,
+        title: r.TITLE,
+        accessClass: r.ACCESS_CLASS,
+        documentStatus: r.DOCUMENT_STATUS,
+        versionStatus: r.WORKFLOW_STATUS,
+      });
+    }
+    return extras;
+  },
+
+  /** Attaches uploaded files to a revision. `files` are stored_file rows (locked by the caller). */
+  async insertAttachments(connection, { postRevisionId, files, createdAt }) {
+    for (const file of files) {
+      await connection.execute(
+        `INSERT INTO bns_post_attachment (post_revision_id, storage_key, mime_type, sha256, scan_status, stored_file_id, created_at)
+         VALUES (:postRevisionId, :storageKey, :mimeType, :sha256, :scanStatus, :fileId, ${tsParam('createdAt')})`,
+        {
+          postRevisionId,
+          storageKey: file.storageKey,
+          mimeType: file.detectedType,
+          sha256: file.sha256,
+          scanStatus: file.status === 'CLEAN' ? 'CLEAN' : 'PENDING',
+          fileId: file.fileId,
+          createdAt,
+        },
+      );
+    }
+  },
+
+  async insertResearchLinks(connection, { postRevisionId, links, createdAt }) {
+    for (const link of links) {
+      await connection.execute(
+        `INSERT INTO bns_post_research_link (post_revision_id, document_version_id, relationship_type, created_at)
+         VALUES (:postRevisionId, :versionId, :relationship, ${tsParam('createdAt')})`,
+        { postRevisionId, versionId: link.versionId, relationship: link.relationship, createdAt },
+      );
+    }
+  },
+
+  /** An edit keeps the attachments of the revision it replaces (when it sends no new list). */
+  async copyAttachments(connection, { fromRevisionId, toRevisionId, createdAt }) {
+    await connection.execute(
+      `INSERT INTO bns_post_attachment (post_revision_id, storage_key, mime_type, sha256, scan_status, stored_file_id, created_at)
+       SELECT :toRevisionId, storage_key, mime_type, sha256, scan_status, stored_file_id, ${tsParam('createdAt')}
+         FROM bns_post_attachment WHERE post_revision_id = :fromRevisionId ORDER BY post_attachment_id`,
+      { fromRevisionId, toRevisionId, createdAt },
+    );
+  },
+
+  /** An edit keeps the research links of the revision it replaces (when it sends no new list). */
+  async copyResearchLinks(connection, { fromRevisionId, toRevisionId, createdAt }) {
+    await connection.execute(
+      `INSERT INTO bns_post_research_link (post_revision_id, document_version_id, relationship_type, created_at)
+       SELECT :toRevisionId, document_version_id, relationship_type, ${tsParam('createdAt')}
+         FROM bns_post_research_link WHERE post_revision_id = :fromRevisionId`,
+      { fromRevisionId, toRevisionId, createdAt },
+    );
+  },
+
+  /**
+   * Research versions a post may cite: PUBLISHED or SUPERSEDED versions of APPROVED PUBLIC documents.
+   * @returns {Promise<Map<string, number>>} "documentId/versionNo" -> document_version_id
+   */
+  async findCitableVersions(connection, refs) {
+    const found = new Map();
+    for (const { documentId, versionNo } of refs) {
+      const result = await connection.execute(
+        `SELECT v.document_version_id FROM bns_document_version v JOIN bns_research_document d ON d.document_id = v.document_id
+          WHERE v.document_id = :documentId AND v.version_no = :versionNo AND v.workflow_status IN ('PUBLISHED', 'SUPERSEDED')
+            AND d.status = 'APPROVED' AND d.access_class = 'PUBLIC'`,
+        { documentId, versionNo },
+      );
+      if (result.rows[0]) found.set(`${documentId}/${versionNo}`, toId(result.rows[0].DOCUMENT_VERSION_ID));
+    }
+    return found;
+  },
 };

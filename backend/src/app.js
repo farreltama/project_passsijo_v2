@@ -6,7 +6,7 @@
  *  1. request id               every request gets an id
  *  2. request logger           one log line when the request ends
  *  3. security headers, CORS   helmet + exact origin allow-list
- *  4. body parsing             JSON only, size-limited
+ *  4. body parsing             JSON only, size-limited (upload routes read a raw file instead)
  *  5. public routes            health checks, API docs, register/login/refresh
  *  6. protected routes         each route adds `authenticate` (and staff checks) itself
  *  7. 404 for unknown routes
@@ -37,6 +37,8 @@ import { createDocumentsRouter } from './modules/documents/documents.routes.js';
 import { createSupportRouter } from './modules/support/support.routes.js';
 import { createCommunityRouter } from './modules/community/community.routes.js';
 import { createModerationRouter } from './modules/moderation/moderation.routes.js';
+import { createFilesRouter, UPLOAD_PATHS } from './modules/files/files.routes.js';
+import { createResearchRouter } from './modules/research/research.routes.js';
 import { createMarketController } from './modules/market/market.controller.js';
 import { createMarketRouter } from './modules/market/market.routes.js';
 import { createWatchlistsRouter } from './modules/market/watchlists.routes.js';
@@ -71,7 +73,7 @@ export function createApp({ config, logger, db, readiness, services }) {
   app.use(cors({ origin: config.http.corsOrigins, credentials: true, exposedHeaders: ['X-Request-Id', 'Retry-After', 'Location', 'Idempotency-Replayed', 'Content-Disposition', 'X-Document-SHA256'], allowedHeaders: ['Authorization', 'Content-Type', 'Idempotency-Key'] }));
 
   // 4. Body parsing
-  app.use(requireJson());
+  app.use(requireJson({ rawBodyPaths: UPLOAD_PATHS }));
   app.use(express.json({ limit: config.http.jsonBodyLimit, type: 'application/json' }));
 
   // 5. Public routes
@@ -108,6 +110,10 @@ export function createApp({ config, logger, db, readiness, services }) {
   api.use(createSupportRouter({ supportService: services.support, authService: services.auth, authenticate, config }));
   api.use(createCommunityRouter({ communityService: services.community, moderationService: services.moderation, authenticate }));
   api.use(createModerationRouter({ moderationService: services.moderation, authService: services.auth, authenticate, config }));
+  api.use(createFilesRouter({ filesService: services.files, authenticate }));
+  api.use(
+    createResearchRouter({ researchService: services.research, filesService: services.files, authService: services.auth, authenticate, config }),
+  );
   api.use(createOpsStatusRouter({ opsStatusService: services.opsStatus, authService: services.auth, authenticate, config }));
   app.use('/api/v1', api);
 
