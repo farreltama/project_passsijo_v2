@@ -18,7 +18,15 @@ import { notificationRepository } from '../../src/modules/notification/notificat
 import { createFixedClock } from '../../src/shared/clock.js';
 import { toDbTimestamp } from '../../src/shared/time.js';
 import { createNotificationHandlers } from '../../src/workerJobs.js';
-import { acceptCurrentTerms, apiClient, createOracleTestApp, describeOracle, TEST_CUSTOMER_PASSWORD } from '../helpers/oracleTestApp.js';
+import {
+  acceptCurrentTerms,
+  apiClient,
+  completeRiskProfile,
+  createOracleTestApp,
+  describeOracle,
+  openPaperAccount,
+  TEST_CUSTOMER_PASSWORD,
+} from '../helpers/oracleTestApp.js';
 import { signIn } from '../helpers/signIn.js';
 
 /** A mail server stand-in: records what it accepted; `failNext(error)` makes the next send fail. */
@@ -55,14 +63,15 @@ describeOracle('Slice C2 e-mail on Oracle', () => {
     const login = await signIn(app, { username, password });
     const { userId } = login.body.user;
     await acceptCurrentTerms(app, login.body.accessToken);
+    await completeRiskProfile(app, login.body.accessToken);
     // The first sign-in code proves the address works, so it is verified now (slice E1). For a
     // customer whose address must count as unverified, the test clears that again.
     if (!verified) {
       await db.withTransaction((c) => c.execute('UPDATE bns_app_users SET email_verified_at = NULL WHERE user_id = :userId', { userId }));
     }
     const api = apiClient(app, login.body.accessToken);
-    const opened = await api.post('/api/v1/accounts', {}).expect(201);
-    return { userId, email, api, accountId: opened.body.accountId };
+    const opened = await openPaperAccount(api);
+    return { userId, email, api, accountId: opened.accountId };
   }
 
   /** Delivers the user's account.opened event to the notification handlers (like the dispatcher). */

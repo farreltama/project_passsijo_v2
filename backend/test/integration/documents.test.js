@@ -22,7 +22,7 @@ import { simulatorRepository } from '../../src/modules/simulator/simulator.repos
 import { createFixedClock } from '../../src/shared/clock.js';
 import { addSeconds } from '../../src/shared/time.js';
 import { createOutboxHandlers, createWorkerJobs, runJobsOnce } from '../../src/workerJobs.js';
-import { apiClient, createOracleTestApp, describeOracle, newCustomer } from '../helpers/oracleTestApp.js';
+import { apiClient, createOracleTestApp, describeOracle, newCustomer, openPaperAccount } from '../helpers/oracleTestApp.js';
 import { signIn as signInWithCode } from '../helpers/signIn.js';
 import { pageTexts } from '../helpers/pdfText.js';
 
@@ -108,13 +108,13 @@ describeOracle('Slice C2 documents on Oracle', () => {
     await at(phaseStart('PRE_OPENING'));
     owner = await newCustomer(app);
     api = apiClient(app, owner.accessToken);
-    const opened = await api.post('/api/v1/accounts', {}).expect(201);
-    accountId = opened.body.accountId;
-    runId = opened.body.activeRun.paperRunId;
+    const opened = await openPaperAccount(api);
+    accountId = opened.accountId;
+    runId = opened.activeRun.paperRunId;
 
     const other = await newCustomer(app);
     stranger = { ...other, api: apiClient(app, other.accessToken) };
-    await stranger.api.post('/api/v1/accounts', {}).expect(201);
+    await openPaperAccount(stranger.api);
 
     // The same handlers and generation service the worker uses, on this test's clock and storage.
     jobs = createWorkerJobs({ config, db, clock, logger, onlyAccountId: accountId }).filter((job) => !['outbox_dispatcher', 'document_generation', 'data_check'].includes(job.name));
