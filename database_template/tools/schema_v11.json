@@ -624,7 +624,7 @@
      "name": "device_key_hash",
      "type": "VARCHAR2(120)",
      "null": false,
-     "desc": "Hash of device registration identifier.",
+     "desc": "SHA-256 (hex) of the random device key that only the client keeps; the key itself is never stored.",
      "fk": null,
      "uq": false,
      "default": null,
@@ -663,6 +663,59 @@
      "json": false
     },
     {
+     "name": "client_type",
+     "type": "VARCHAR2(8)",
+     "null": true,
+     "desc": "WEB = browser (the key is in an HttpOnly cookie); MOBILE = app (the key is in secure storage). Empty for rows from before backend slice E1.",
+     "fk": null,
+     "uq": false,
+     "default": null,
+     "check": [
+      "WEB",
+      "MOBILE"
+     ],
+     "is_pk": false,
+     "json": false,
+     "ck_name": "ck_bns_device_client_type",
+     "check_sql": "client_type IN ('WEB', 'MOBILE')"
+    },
+    {
+     "name": "label",
+     "type": "VARCHAR2(60)",
+     "null": true,
+     "desc": "Name the owner gave the device, e.g. \"Pixel 8\". Plain text, shown only to the owner.",
+     "fk": null,
+     "uq": false,
+     "default": null,
+     "check": null,
+     "is_pk": false,
+     "json": false
+    },
+    {
+     "name": "trusted_at",
+     "type": "TIMESTAMP",
+     "null": true,
+     "desc": "When the device last passed verification.",
+     "fk": null,
+     "uq": false,
+     "default": null,
+     "check": null,
+     "is_pk": false,
+     "json": false
+    },
+    {
+     "name": "revoked_at",
+     "type": "TIMESTAMP",
+     "null": true,
+     "desc": "When the owner removed the device; its sessions and push registrations end at the same time.",
+     "fk": null,
+     "uq": false,
+     "default": null,
+     "check": null,
+     "is_pk": false,
+     "json": false
+    },
+    {
      "name": "created_at",
      "type": "TIMESTAMP",
      "null": false,
@@ -681,15 +734,25 @@
      "device_key_hash"
     ]
    ],
-   "checks": [],
+   "checks": [
+    [
+     "revoked",
+     "(status = 'REVOKED' AND revoked_at IS NOT NULL) OR (status <> 'REVOKED' AND revoked_at IS NULL)"
+    ]
+   ],
    "partial_uniques": [],
    "indexes": [],
-   "integrity": "UNIQUE(user_id, device_key_hash). Device trust is not a substitute for authentication.",
+   "integrity": "UNIQUE(user_id, device_key_hash). Device trust is not a substitute for authentication. A device becomes TRUSTED only through a VERIFIED device_verification. A REVOKED device never becomes trusted again: the client must make a new key.",
    "origin": "v1.0 (changed)",
    "changes": [
+    "Added client_type",
+    "Added label",
+    "Added trusted_at",
+    "Added revoked_at",
+    "Added row checks: revoked",
     "Stage PILOT \u2192 MVP"
    ],
-   "why": "New-device verification is an MVP screen (addendum \u00a713).",
+   "why": "New-device verification is an MVP screen (addendum \u00a713); device names and removal (backend slice E1).",
    "domain": "Identity & access",
    "physical": "BNS_DEVICE",
    "pk": "device_id",
@@ -704,7 +767,12 @@
      ]
     }
    ],
-   "table_checks": [],
+   "table_checks": [
+    {
+     "name": "ck_bns_device_revoked",
+     "expr": "(status = 'REVOKED' AND revoked_at IS NOT NULL) OR (status <> 'REVOKED' AND revoked_at IS NULL)"
+    }
+   ],
    "partial_unique_indexes": [],
    "plain_indexes": []
   },
@@ -757,19 +825,20 @@
      "name": "purpose",
      "type": "VARCHAR2(24)",
      "null": false,
-     "desc": "Why verification is required.",
+     "desc": "Why verification is required. STAFF_SIGN_IN = the code every staff sign-in needs (backend slice E1).",
      "fk": null,
      "uq": false,
      "default": null,
      "check": [
       "NEW_DEVICE_SIGN_IN",
+      "STAFF_SIGN_IN",
       "RECOVERY",
       "SENSITIVE_ACTION"
      ],
      "is_pk": false,
      "json": false,
      "ck_name": "ck_bns_device_verification_purpose",
-     "check_sql": "purpose IN ('NEW_DEVICE_SIGN_IN', 'RECOVERY', 'SENSITIVE_ACTION')"
+     "check_sql": "purpose IN ('NEW_DEVICE_SIGN_IN', 'STAFF_SIGN_IN', 'RECOVERY', 'SENSITIVE_ACTION')"
     },
     {
      "name": "method",
@@ -793,7 +862,7 @@
      "name": "challenge_reference",
      "type": "VARCHAR2(120)",
      "null": false,
-     "desc": "Opaque provider challenge handle; never the OTP itself.",
+     "desc": "SHA-256 (hex) of the random challenge id the client holds, or an opaque provider handle; never the OTP itself.",
      "fk": null,
      "uq": true,
      "default": null,
@@ -801,6 +870,37 @@
      "is_pk": false,
      "json": false,
      "uq_name": "uq_bns_device_verification_challenge_reference"
+    },
+    {
+     "name": "code_hash",
+     "type": "VARCHAR2(64)",
+     "null": false,
+     "desc": "SHA-256 (hex) of the challenge id and the one-time code together; the code itself is never stored.",
+     "fk": null,
+     "uq": false,
+     "default": null,
+     "check": "LENGTH(code_hash) = 64",
+     "is_pk": false,
+     "json": false,
+     "ck_name": "ck_bns_device_verification_code_hash",
+     "check_sql": "LENGTH(code_hash) = 64"
+    },
+    {
+     "name": "client_type",
+     "type": "VARCHAR2(8)",
+     "null": false,
+     "desc": "Client that asked to sign in; the session made after verification has the same type.",
+     "fk": null,
+     "uq": false,
+     "default": null,
+     "check": [
+      "WEB",
+      "MOBILE"
+     ],
+     "is_pk": false,
+     "json": false,
+     "ck_name": "ck_bns_device_verification_client_type",
+     "check_sql": "client_type IN ('WEB', 'MOBILE')"
     },
     {
      "name": "expires_at",
@@ -881,13 +981,28 @@
     ]
    ],
    "partial_uniques": [],
-   "indexes": [],
-   "integrity": "Device and user ownership must match. Single-use challenge, expiry and attempt limits enforced; no plaintext OTP storage. A challenge verified after expires_at is rejected.",
+   "indexes": [
+    [
+     "device",
+     [
+      "device_id",
+      "status"
+     ]
+    ],
+    [
+     "user",
+     [
+      "user_id",
+      "created_at"
+     ]
+    ]
+   ],
+   "integrity": "Device and user ownership must match. Single-use challenge, expiry and attempt limits enforced; no plaintext OTP storage. A challenge verified after expires_at is rejected. A new challenge for the same device cancels the older PENDING one.",
    "origin": "v1.1 (new)",
    "changes": [
     "New table"
    ],
-   "why": "New-device verification screen (addendum \u00a713).",
+   "why": "New-device verification screen (addendum \u00a713); staff codes and the e-mailed code (backend slice E1).",
    "domain": "Identity & access",
    "physical": "BNS_DEVICE_VERIFICATION",
    "pk": "device_verification_id",
@@ -901,7 +1016,22 @@
     }
    ],
    "partial_unique_indexes": [],
-   "plain_indexes": []
+   "plain_indexes": [
+    {
+     "name": "ix_bns_device_verification_device",
+     "cols": [
+      "device_id",
+      "status"
+     ]
+    },
+    {
+     "name": "ix_bns_device_verification_user",
+     "cols": [
+      "user_id",
+      "created_at"
+     ]
+    }
+   ]
   },
   {
    "name": "user_preference",
@@ -1112,7 +1242,7 @@
      "name": "device_id",
      "type": "NUMBER",
      "null": true,
-     "desc": "Registered device, when known (mobile app).",
+     "desc": "Device the session was started on. Every session from backend slice E1 on has one; older rows may be empty.",
      "fk": "device",
      "uq": false,
      "default": null,
@@ -1221,7 +1351,7 @@
      "name": "revoke_reason",
      "type": "VARCHAR2(20)",
      "null": true,
-     "desc": "Why the session was revoked.",
+     "desc": "Why the session was revoked. DEVICE_REVOKED = the owner removed the device it was started on.",
      "fk": null,
      "uq": false,
      "default": null,
@@ -1231,12 +1361,13 @@
       "ADMIN_REVOKED",
       "REFRESH_REUSE",
       "PASSWORD_CHANGED",
-      "ACCOUNT_DISABLED"
+      "ACCOUNT_DISABLED",
+      "DEVICE_REVOKED"
      ],
      "is_pk": false,
      "json": false,
      "ck_name": "ck_bns_auth_session_revoke_reason",
-     "check_sql": "revoke_reason IN ('LOGOUT', 'LOGOUT_ALL', 'ADMIN_REVOKED', 'REFRESH_REUSE', 'PASSWORD_CHANGED', 'ACCOUNT_DISABLED')"
+     "check_sql": "revoke_reason IN ('LOGOUT', 'LOGOUT_ALL', 'ADMIN_REVOKED', 'REFRESH_REUSE', 'PASSWORD_CHANGED', 'ACCOUNT_DISABLED', 'DEVICE_REVOKED')"
     },
     {
      "name": "created_at",
@@ -1267,7 +1398,15 @@
     ]
    ],
    "partial_uniques": [],
-   "indexes": [],
+   "indexes": [
+    [
+     "device",
+     [
+      "device_id",
+      "status"
+     ]
+    ]
+   ],
    "integrity": "Every protected request checks status = ACTIVE and expires_at > now, not only the JWT signature. Logout revokes the session and all its refresh tokens in one transaction. auth_identity and device must belong to user_id. No token values are stored.",
    "origin": "v1.1 (new)",
    "changes": [
@@ -1295,7 +1434,15 @@
     }
    ],
    "partial_unique_indexes": [],
-   "plain_indexes": []
+   "plain_indexes": [
+    {
+     "name": "ix_bns_auth_session_device",
+     "cols": [
+      "device_id",
+      "status"
+     ]
+    }
+   ]
   },
   {
    "name": "refresh_token",
@@ -1506,6 +1653,274 @@
     }
    ],
    "plain_indexes": []
+  },
+  {
+   "name": "push_registration",
+   "stage": "MVP",
+   "desc": "One push-notification token of a signed-in device (Firebase Cloud Messaging).",
+   "cols": [
+    {
+     "name": "push_registration_id",
+     "type": "NUMBER",
+     "null": false,
+     "desc": "Primary key (identity, starts at 1001; seed rows use explicit ids below 1000).",
+     "fk": null,
+     "uq": false,
+     "default": null,
+     "check": null,
+     "is_pk": true,
+     "json": false
+    },
+    {
+     "name": "user_id",
+     "type": "NUMBER",
+     "null": false,
+     "desc": "Owner; must equal device.user_id.",
+     "fk": "app_users",
+     "uq": false,
+     "default": null,
+     "check": null,
+     "is_pk": false,
+     "json": false,
+     "fk_col": "user_id",
+     "fk_name": "fk_bns_push_registration_user"
+    },
+    {
+     "name": "device_id",
+     "type": "NUMBER",
+     "null": false,
+     "desc": "Device that registered the token.",
+     "fk": "device",
+     "uq": false,
+     "default": null,
+     "check": null,
+     "is_pk": false,
+     "json": false,
+     "fk_col": "device_id",
+     "fk_name": "fk_bns_push_registration_device"
+    },
+    {
+     "name": "provider",
+     "type": "VARCHAR2(12)",
+     "null": false,
+     "desc": "Push service. FCM = Firebase Cloud Messaging.",
+     "fk": null,
+     "uq": false,
+     "default": null,
+     "check": [
+      "FCM"
+     ],
+     "is_pk": false,
+     "json": false,
+     "ck_name": "ck_bns_push_registration_provider",
+     "check_sql": "provider IN ('FCM')"
+    },
+    {
+     "name": "platform",
+     "type": "VARCHAR2(12)",
+     "null": false,
+     "desc": "Platform the token was made on.",
+     "fk": null,
+     "uq": false,
+     "default": null,
+     "check": [
+      "ANDROID",
+      "IOS",
+      "WEB"
+     ],
+     "is_pk": false,
+     "json": false,
+     "ck_name": "ck_bns_push_registration_platform",
+     "check_sql": "platform IN ('ANDROID', 'IOS', 'WEB')"
+    },
+    {
+     "name": "token",
+     "type": "VARCHAR2(1000)",
+     "null": false,
+     "desc": "Token from the push service. It only lets the server send to this app, so it is kept to send with; never shown again in full.",
+     "fk": null,
+     "uq": false,
+     "default": null,
+     "check": null,
+     "is_pk": false,
+     "json": false
+    },
+    {
+     "name": "token_hash",
+     "type": "VARCHAR2(64)",
+     "null": false,
+     "desc": "SHA-256 (hex) of the token, to find the same token again.",
+     "fk": null,
+     "uq": false,
+     "default": null,
+     "check": "LENGTH(token_hash) = 64",
+     "is_pk": false,
+     "json": false,
+     "ck_name": "ck_bns_push_registration_token_hash",
+     "check_sql": "LENGTH(token_hash) = 64"
+    },
+    {
+     "name": "status",
+     "type": "VARCHAR2(12)",
+     "null": false,
+     "desc": "ACTIVE = may be sent to; REVOKED = ended by logout, the device being removed or a newer token; INVALID = the push service refused it.",
+     "fk": null,
+     "uq": false,
+     "default": "'ACTIVE'",
+     "check": [
+      "ACTIVE",
+      "REVOKED",
+      "INVALID"
+     ],
+     "is_pk": false,
+     "json": false,
+     "ck_name": "ck_bns_push_registration_status",
+     "check_sql": "status IN ('ACTIVE', 'REVOKED', 'INVALID')"
+    },
+    {
+     "name": "registered_at",
+     "type": "TIMESTAMP",
+     "null": false,
+     "desc": "When the token was registered.",
+     "fk": null,
+     "uq": false,
+     "default": null,
+     "check": null,
+     "is_pk": false,
+     "json": false
+    },
+    {
+     "name": "last_seen_at",
+     "type": "TIMESTAMP",
+     "null": false,
+     "desc": "Last time the device registered this token again.",
+     "fk": null,
+     "uq": false,
+     "default": null,
+     "check": null,
+     "is_pk": false,
+     "json": false
+    },
+    {
+     "name": "revoked_at",
+     "type": "TIMESTAMP",
+     "null": true,
+     "desc": "When the token stopped being used.",
+     "fk": null,
+     "uq": false,
+     "default": null,
+     "check": null,
+     "is_pk": false,
+     "json": false
+    },
+    {
+     "name": "revoke_reason",
+     "type": "VARCHAR2(16)",
+     "null": true,
+     "desc": "Why the token stopped being used.",
+     "fk": null,
+     "uq": false,
+     "default": null,
+     "check": [
+      "LOGOUT",
+      "DEVICE_REVOKED",
+      "REPLACED",
+      "USER_REMOVED",
+      "INVALID_TOKEN"
+     ],
+     "is_pk": false,
+     "json": false,
+     "ck_name": "ck_bns_push_registration_revoke_reason",
+     "check_sql": "revoke_reason IN ('LOGOUT', 'DEVICE_REVOKED', 'REPLACED', 'USER_REMOVED', 'INVALID_TOKEN')"
+    },
+    {
+     "name": "created_at",
+     "type": "TIMESTAMP",
+     "null": false,
+     "desc": "UTC creation timestamp.",
+     "fk": null,
+     "uq": false,
+     "default": "SYS_EXTRACT_UTC(SYSTIMESTAMP)",
+     "check": null,
+     "is_pk": false,
+     "json": false
+    }
+   ],
+   "uniques": [],
+   "checks": [
+    [
+     "ended",
+     "(status = 'ACTIVE' AND revoked_at IS NULL AND revoke_reason IS NULL) OR (status <> 'ACTIVE' AND revoked_at IS NOT NULL AND revoke_reason IS NOT NULL)"
+    ]
+   ],
+   "partial_uniques": [
+    [
+     "active_device",
+     [
+      "device_id"
+     ],
+     "status = 'ACTIVE'"
+    ],
+    [
+     "active_token",
+     [
+      "token_hash"
+     ],
+     "status = 'ACTIVE'"
+    ]
+   ],
+   "indexes": [
+    [
+     "user",
+     [
+      "user_id",
+      "status"
+     ]
+    ]
+   ],
+   "integrity": "At most one ACTIVE token per device, and one ACTIVE row per token. Registering a new token replaces the old one (REPLACED). Logout and removing the device end the device token in the same transaction as the session. A push message only asks the app to fetch current data; it never proves that something happened.",
+   "origin": "v1.1 (new)",
+   "changes": [
+    "New table"
+   ],
+   "why": "Push registrations tied to the authenticated device and revoked on logout (developer guide 10.3 and 13.3; backend slice E1).",
+   "domain": "Identity & access",
+   "physical": "BNS_PUSH_REGISTRATION",
+   "pk": "push_registration_id",
+   "composite_fks": [],
+   "pk_name": "pk_bns_push_registration",
+   "unique_constraints": [],
+   "table_checks": [
+    {
+     "name": "ck_bns_push_registration_ended",
+     "expr": "(status = 'ACTIVE' AND revoked_at IS NULL AND revoke_reason IS NULL) OR (status <> 'ACTIVE' AND revoked_at IS NOT NULL AND revoke_reason IS NOT NULL)"
+    }
+   ],
+   "partial_unique_indexes": [
+    {
+     "name": "ux_bns_push_registration_active_device",
+     "cols": [
+      "device_id"
+     ],
+     "where": "status = 'ACTIVE'"
+    },
+    {
+     "name": "ux_bns_push_registration_active_token",
+     "cols": [
+      "token_hash"
+     ],
+     "where": "status = 'ACTIVE'"
+    }
+   ],
+   "plain_indexes": [
+    {
+     "name": "ix_bns_push_registration_user",
+     "cols": [
+      "user_id",
+      "status"
+     ]
+    }
+   ]
   },
   {
    "name": "consent_policy",
@@ -19480,9 +19895,14 @@
    "table": "device",
    "kind": "CHANGED",
    "changes": [
+    "Added client_type",
+    "Added label",
+    "Added trusted_at",
+    "Added revoked_at",
+    "Added row checks: revoked",
     "Stage PILOT \u2192 MVP"
    ],
-   "why": "New-device verification is an MVP screen (addendum \u00a713)."
+   "why": "New-device verification is an MVP screen (addendum \u00a713); device names and removal (backend slice E1)."
   },
   {
    "table": "consent_policy",
@@ -19879,7 +20299,7 @@
    "changes": [
     "New table"
    ],
-   "why": "New-device verification screen (addendum \u00a713)."
+   "why": "New-device verification screen (addendum \u00a713); staff codes and the e-mailed code (backend slice E1)."
   },
   {
    "table": "user_preference",
@@ -19904,6 +20324,14 @@
     "New table"
    ],
    "why": "Refresh-token rotation and reuse detection (developer guide D05, 2 Dec 2026)."
+  },
+  {
+   "table": "push_registration",
+   "kind": "NEW",
+   "changes": [
+    "New table"
+   ],
+   "why": "Push registrations tied to the authenticated device and revoked on logout (developer guide 10.3 and 13.3; backend slice E1)."
   },
   {
    "table": "account_application",
@@ -20302,13 +20730,13 @@
   "Integration (future)"
  ],
  "stats": {
-  "tables": 117,
-  "fks": 214,
-  "new": 50,
+  "tables": 118,
+  "fks": 216,
+  "new": 51,
   "changed": 42,
   "unchanged": 25,
   "stages": {
-   "MVP": 106,
+   "MVP": 107,
    "PILOT": 5,
    "FUTURE": 6
   }

@@ -215,6 +215,7 @@ INSERT INTO bns_notification_type (notification_type_id, code, category, deliver
 INSERT INTO bns_notification_type (notification_type_id, code, category, delivery_requirement, required_consent_purpose, allowed_channels, policy_version) VALUES (9, 'DOCUMENT_READY', 'ACCOUNT', 'REQUIRED_SERVICE', NULL, '["IN_APP", "EMAIL"]', 'SIM-NOTIF-2');
 INSERT INTO bns_notification_type (notification_type_id, code, category, delivery_requirement, required_consent_purpose, allowed_channels, policy_version) VALUES (10, 'COMMUNITY_REPLY', 'COMMUNITY', 'OPTIONAL', NULL, '["IN_APP", "PUSH"]', 'SIM-NOTIF-3');
 INSERT INTO bns_notification_type (notification_type_id, code, category, delivery_requirement, required_consent_purpose, allowed_channels, policy_version) VALUES (11, 'CONTENT_MODERATED', 'COMMUNITY', 'REQUIRED_SERVICE', NULL, '["IN_APP", "EMAIL"]', 'SIM-NOTIF-3');
+INSERT INTO bns_notification_type (notification_type_id, code, category, delivery_requirement, required_consent_purpose, allowed_channels, policy_version) VALUES (12, 'NEW_DEVICE_SIGN_IN', 'SECURITY', 'REQUIRED_SERVICE', NULL, '["IN_APP", "PUSH", "EMAIL"]', 'SIM-NOTIF-4');
 -- BNS_INTEGRATION_PROVIDER
 INSERT INTO bns_integration_provider (provider_id, code, provider_type, environment, status, credential_secret_ref) VALUES (1, 'SIM-BROKER', 'BROKER', 'SANDBOX', 'DISABLED', NULL);
 INSERT INTO bns_integration_provider (provider_id, code, provider_type, environment, status, credential_secret_ref) VALUES (2, 'SIM-BANK', 'BANK', 'SANDBOX', 'DISABLED', NULL);

@@ -2,7 +2,7 @@
 
 Lab 21 · dibuat otomatis dari satu definisi skema (`tools/schema_v11.json`), sama dengan `db/01-ddl.sql`, `docs/erd.drawio.png` dan PDF ERD v1.1. Jangan edit tabel di file ini secara manual: ubah `tools/changes_v11.py`, lalu jalankan ulang generator (lihat README).
 
-Group: `BIONS · awalan BNS_` · Tanggal: `2026-12-02` · ERD: `BIONS ERD v1.1` · 117 tabel · 214 foreign key
+Group: `BIONS · awalan BNS_` · Tanggal: `2026-12-02` · ERD: `BIONS ERD v1.1` · 118 tabel · 216 foreign key
 
 `cek-erd.mjs` (lab sesi 21) membaca file ini: judul bagian tetap berbentuk ``## Tabel: `NAMA_TABEL` `` (sama dengan judul tabel di ERD) dan nama kolom tabel markdown tidak diubah.
 
@@ -42,7 +42,7 @@ Domain: Identity & access · Tahap: MVP · Status v1.1: v1.0 (changed)
 | `password_changed_at` | `TIMESTAMP` | TIDAK |  |  | TIMESTAMP '2026-03-09 02:00:00' |
 | `created_at` | `TIMESTAMP` | YA |  | SYS_EXTRACT_UTC(SYSTIMESTAMP) | 2026-03-02 09:00:00 (otomatis) |
 
-Relasi dari tabel ini: `BNS_APP_USERS 1:N BNS_AUTH_IDENTITY` lewat kolom `user_id`; `BNS_APP_USERS 1:N BNS_USER_ROLE` lewat kolom `user_id`; `BNS_APP_USERS 1:N BNS_USER_ROLE` lewat kolom `granted_by_user_id`; `BNS_APP_USERS 1:N BNS_DEVICE` lewat kolom `user_id`; `BNS_APP_USERS 1:N BNS_DEVICE_VERIFICATION` lewat kolom `user_id`; `BNS_APP_USERS 1:0..1 BNS_USER_PREFERENCE` lewat kolom `user_id`; `BNS_APP_USERS 1:N BNS_AUTH_SESSION` lewat kolom `user_id`; `BNS_APP_USERS 1:N BNS_CONSENT_EVENT` lewat kolom `user_id`; `BNS_APP_USERS 1:N BNS_ACCOUNT_APPLICATION` lewat kolom `user_id`; `BNS_APP_USERS 1:N BNS_APPLICATION_EVENT` lewat kolom `actor_user_id`; `BNS_APP_USERS 1:N BNS_RISK_ASSESSMENT` lewat kolom `user_id`; `BNS_APP_USERS 1:N BNS_WATCHLIST` lewat kolom `user_id`; `BNS_APP_USERS 1:N BNS_INVESTMENT_ACCOUNT` lewat kolom `user_id`; `BNS_APP_USERS 1:N BNS_STORED_FILE` lewat kolom `uploaded_by_user_id`; `BNS_APP_USERS 1:0..1 BNS_PUBLIC_PROFILE` lewat kolom `user_id`; `BNS_APP_USERS 1:N BNS_PUBLIC_PROFILE` lewat kolom `badge_verified_by_user_id`; `BNS_APP_USERS 1:N BNS_POST_REVISION` lewat kolom `edited_by_user_id`; `BNS_APP_USERS 1:N BNS_POST_BOOKMARK` lewat kolom `user_id`; `BNS_APP_USERS 1:N BNS_TOPIC_FOLLOW` lewat kolom `user_id`; `BNS_APP_USERS 1:N BNS_CONTENT_REPORT` lewat kolom `reporter_user_id`; `BNS_APP_USERS 1:N BNS_MODERATION_ACTION` lewat kolom `moderator_user_id`; `BNS_APP_USERS 1:N BNS_USER_RESTRICTION_EVENT` lewat kolom `subject_user_id`; `BNS_APP_USERS 1:N BNS_USER_RESTRICTION_EVENT` lewat kolom `actor_user_id`; `BNS_APP_USERS 1:N BNS_DOCUMENT_VERSION` lewat kolom `approved_by_user_id`; `BNS_APP_USERS 1:N BNS_RESEARCH_ACCESS_GRANT` lewat kolom `user_id`; `BNS_APP_USERS 1:N BNS_RESEARCH_AUTHOR` lewat kolom `user_id`; `BNS_APP_USERS 1:N BNS_RESEARCH_WORKFLOW_EVENT` lewat kolom `actor_user_id`; `BNS_APP_USERS 1:N BNS_AI_CONVERSATION` lewat kolom `user_id`; `BNS_APP_USERS 1:N BNS_AI_FEEDBACK` lewat kolom `user_id`; `BNS_APP_USERS 1:N BNS_AI_FEEDBACK_REVIEW` lewat kolom `reviewer_user_id`; `BNS_APP_USERS 1:N BNS_AI_CAPABILITY_EVENT` lewat kolom `actor_user_id`; `BNS_APP_USERS 1:N BNS_NOTIFICATION_PREFERENCE` lewat kolom `user_id`; `BNS_APP_USERS 1:N BNS_NOTIFICATION` lewat kolom `user_id`; `BNS_APP_USERS 1:N BNS_SUPPORT_CASE` lewat kolom `user_id`; `BNS_APP_USERS 1:N BNS_SUPPORT_CASE` lewat kolom `assigned_user_id`; `BNS_APP_USERS 1:N BNS_SUPPORT_MESSAGE` lewat kolom `author_user_id`; `BNS_APP_USERS 1:N BNS_AUDIT_EVENT` lewat kolom `actor_user_id`; `BNS_APP_USERS 1:N BNS_API_IDEMPOTENCY` lewat kolom `user_id`; `BNS_APP_USERS 1:N BNS_SERVICE_CONTROL_EVENT` lewat kolom `actor_user_id`; `BNS_APP_USERS 1:N BNS_INCIDENT` lewat kolom `owner_user_id`; `BNS_APP_USERS 1:N BNS_INCIDENT_EVENT` lewat kolom `actor_user_id`; `BNS_APP_USERS 1:N BNS_EXTERNAL_ACCOUNT_LINK` lewat kolom `user_id`; `BNS_APP_USERS 1:N BNS_RECONCILIATION_ISSUE` lewat kolom `resolved_by_user_id`
+Relasi dari tabel ini: `BNS_APP_USERS 1:N BNS_AUTH_IDENTITY` lewat kolom `user_id`; `BNS_APP_USERS 1:N BNS_USER_ROLE` lewat kolom `user_id`; `BNS_APP_USERS 1:N BNS_USER_ROLE` lewat kolom `granted_by_user_id`; `BNS_APP_USERS 1:N BNS_DEVICE` lewat kolom `user_id`; `BNS_APP_USERS 1:N BNS_DEVICE_VERIFICATION` lewat kolom `user_id`; `BNS_APP_USERS 1:0..1 BNS_USER_PREFERENCE` lewat kolom `user_id`; `BNS_APP_USERS 1:N BNS_AUTH_SESSION` lewat kolom `user_id`; `BNS_APP_USERS 1:N BNS_PUSH_REGISTRATION` lewat kolom `user_id`; `BNS_APP_USERS 1:N BNS_CONSENT_EVENT` lewat kolom `user_id`; `BNS_APP_USERS 1:N BNS_ACCOUNT_APPLICATION` lewat kolom `user_id`; `BNS_APP_USERS 1:N BNS_APPLICATION_EVENT` lewat kolom `actor_user_id`; `BNS_APP_USERS 1:N BNS_RISK_ASSESSMENT` lewat kolom `user_id`; `BNS_APP_USERS 1:N BNS_WATCHLIST` lewat kolom `user_id`; `BNS_APP_USERS 1:N BNS_INVESTMENT_ACCOUNT` lewat kolom `user_id`; `BNS_APP_USERS 1:N BNS_STORED_FILE` lewat kolom `uploaded_by_user_id`; `BNS_APP_USERS 1:0..1 BNS_PUBLIC_PROFILE` lewat kolom `user_id`; `BNS_APP_USERS 1:N BNS_PUBLIC_PROFILE` lewat kolom `badge_verified_by_user_id`; `BNS_APP_USERS 1:N BNS_POST_REVISION` lewat kolom `edited_by_user_id`; `BNS_APP_USERS 1:N BNS_POST_BOOKMARK` lewat kolom `user_id`; `BNS_APP_USERS 1:N BNS_TOPIC_FOLLOW` lewat kolom `user_id`; `BNS_APP_USERS 1:N BNS_CONTENT_REPORT` lewat kolom `reporter_user_id`; `BNS_APP_USERS 1:N BNS_MODERATION_ACTION` lewat kolom `moderator_user_id`; `BNS_APP_USERS 1:N BNS_USER_RESTRICTION_EVENT` lewat kolom `subject_user_id`; `BNS_APP_USERS 1:N BNS_USER_RESTRICTION_EVENT` lewat kolom `actor_user_id`; `BNS_APP_USERS 1:N BNS_DOCUMENT_VERSION` lewat kolom `approved_by_user_id`; `BNS_APP_USERS 1:N BNS_RESEARCH_ACCESS_GRANT` lewat kolom `user_id`; `BNS_APP_USERS 1:N BNS_RESEARCH_AUTHOR` lewat kolom `user_id`; `BNS_APP_USERS 1:N BNS_RESEARCH_WORKFLOW_EVENT` lewat kolom `actor_user_id`; `BNS_APP_USERS 1:N BNS_AI_CONVERSATION` lewat kolom `user_id`; `BNS_APP_USERS 1:N BNS_AI_FEEDBACK` lewat kolom `user_id`; `BNS_APP_USERS 1:N BNS_AI_FEEDBACK_REVIEW` lewat kolom `reviewer_user_id`; `BNS_APP_USERS 1:N BNS_AI_CAPABILITY_EVENT` lewat kolom `actor_user_id`; `BNS_APP_USERS 1:N BNS_NOTIFICATION_PREFERENCE` lewat kolom `user_id`; `BNS_APP_USERS 1:N BNS_NOTIFICATION` lewat kolom `user_id`; `BNS_APP_USERS 1:N BNS_SUPPORT_CASE` lewat kolom `user_id`; `BNS_APP_USERS 1:N BNS_SUPPORT_CASE` lewat kolom `assigned_user_id`; `BNS_APP_USERS 1:N BNS_SUPPORT_MESSAGE` lewat kolom `author_user_id`; `BNS_APP_USERS 1:N BNS_AUDIT_EVENT` lewat kolom `actor_user_id`; `BNS_APP_USERS 1:N BNS_API_IDEMPOTENCY` lewat kolom `user_id`; `BNS_APP_USERS 1:N BNS_SERVICE_CONTROL_EVENT` lewat kolom `actor_user_id`; `BNS_APP_USERS 1:N BNS_INCIDENT` lewat kolom `owner_user_id`; `BNS_APP_USERS 1:N BNS_INCIDENT_EVENT` lewat kolom `actor_user_id`; `BNS_APP_USERS 1:N BNS_EXTERNAL_ACCOUNT_LINK` lewat kolom `user_id`; `BNS_APP_USERS 1:N BNS_RECONCILIATION_ISSUE` lewat kolom `resolved_by_user_id`
 
 Aturan integritas: Financial and audit records survive account closure under the approved retention schedule. Public profiles expose no private account identifiers. role decides which surface a user may sign in to; it never grants staff duties by itself. password_hash may only hold a bcrypt hash (enforced by CHECK); plaintext passwords, OTPs and tokens are never stored. Sign-in sessions live in auth_session and refresh tokens in refresh_token.
 
@@ -122,13 +122,17 @@ Domain: Identity & access · Tahap: MVP · Status v1.1: v1.0 (changed)
 | `device_key_hash` | `VARCHAR2(120)` | YA |  |  | '4b24b1775327ca1d7c570a96d40f979cff9efd0f99cce6ece10b195b74304c38' |
 | `status` | `VARCHAR2(24)` | YA | CK: status IN ('TRUSTED', 'REVOKED', 'PENDING') |  | 'TRUSTED' |
 | `last_seen_at` | `TIMESTAMP` | TIDAK |  |  | TIMESTAMP '2026-03-06 01:10:00' |
+| `client_type` | `VARCHAR2(8)` | TIDAK | CK: client_type IN ('WEB', 'MOBILE') |  | 'WEB' |
+| `label` | `VARCHAR2(60)` | TIDAK |  |  | 'Laptop kantor' |
+| `trusted_at` | `TIMESTAMP` | TIDAK |  |  | TIMESTAMP '2026-02-20 03:01:00' |
+| `revoked_at` | `TIMESTAMP` | TIDAK |  |  | TIMESTAMP '2026-03-09 02:00:00' |
 | `created_at` | `TIMESTAMP` | YA |  | SYS_EXTRACT_UTC(SYSTIMESTAMP) | 2026-03-02 09:00:00 (otomatis) |
 
-Aturan tingkat tabel: `UQ (user_id, device_key_hash)`
+Aturan tingkat tabel: `UQ (user_id, device_key_hash)`; `CK ck_bns_device_revoked: (status = 'REVOKED' AND revoked_at IS NOT NULL) OR (status <> 'REVOKED' AND revoked_at IS NULL)`
 
-Relasi dari tabel ini: `BNS_DEVICE 1:N BNS_DEVICE_VERIFICATION` lewat kolom `device_id`; `BNS_DEVICE 1:N BNS_AUTH_SESSION` lewat kolom `device_id`
+Relasi dari tabel ini: `BNS_DEVICE 1:N BNS_DEVICE_VERIFICATION` lewat kolom `device_id`; `BNS_DEVICE 1:N BNS_AUTH_SESSION` lewat kolom `device_id`; `BNS_DEVICE 1:N BNS_PUSH_REGISTRATION` lewat kolom `device_id`
 
-Aturan integritas: UNIQUE(user_id, device_key_hash). Device trust is not a substitute for authentication.
+Aturan integritas: UNIQUE(user_id, device_key_hash). Device trust is not a substitute for authentication. A device becomes TRUSTED only through a VERIFIED device_verification. A REVOKED device never becomes trusted again: the client must make a new key.
 
 ## Tabel: `BNS_DEVICE_VERIFICATION`
 
@@ -141,20 +145,22 @@ Domain: Identity & access · Tahap: MVP · Status v1.1: v1.1 (new)
 | `device_verification_id` | `NUMBER` | YA | PK | IDENTITY (mulai 1001) | 1 |
 | `device_id` | `NUMBER` | YA | FK -> BNS_DEVICE.device_id |  | 2 |
 | `user_id` | `NUMBER` | YA | FK -> BNS_APP_USERS.user_id |  | 1 |
-| `purpose` | `VARCHAR2(24)` | YA | CK: purpose IN ('NEW_DEVICE_SIGN_IN', 'RECOVERY', 'SENSITIVE_ACTION') |  | 'NEW_DEVICE_SIGN_IN' |
+| `purpose` | `VARCHAR2(24)` | YA | CK: purpose IN ('NEW_DEVICE_SIGN_IN', 'STAFF_SIGN_IN', 'RECOVERY', 'SENSITIVE_ACTION') |  | 'NEW_DEVICE_SIGN_IN' |
 | `method` | `VARCHAR2(12)` | YA | CK: method IN ('OTP_SMS', 'OTP_EMAIL', 'PUSH') |  | 'OTP_SMS' |
 | `challenge_reference` | `VARCHAR2(120)` | YA | UQ |  | 'SIM-CHL-0001' |
+| `code_hash` | `VARCHAR2(64)` | YA | CK: LENGTH(code_hash) = 64 |  | '3f060dd93439e52f15b6b4a4ab410a7515d8f638b773c01577bd45f9d32c14fe' |
+| `client_type` | `VARCHAR2(8)` | YA | CK: client_type IN ('WEB', 'MOBILE') |  | 'MOBILE' |
 | `expires_at` | `TIMESTAMP` | YA |  |  | TIMESTAMP '2026-03-06 01:15:00' |
 | `status` | `VARCHAR2(12)` | YA | CK: status IN ('PENDING', 'VERIFIED', 'EXPIRED', 'FAILED', 'CANCELED') | 'PENDING' | 'VERIFIED' |
 | `attempt_count` | `NUMBER(10)` | YA | CK: attempt_count BETWEEN 0 AND 5 | 0 | 1 |
 | `verified_at` | `TIMESTAMP` | TIDAK |  |  | TIMESTAMP '2026-03-06 01:11:30' |
 | `created_at` | `TIMESTAMP` | YA |  | SYS_EXTRACT_UTC(SYSTIMESTAMP) | 2026-03-02 09:00:00 (otomatis) |
 
-Aturan tingkat tabel: `CK ck_bns_device_verification_verified: (status = 'VERIFIED' AND verified_at IS NOT NULL AND verified_at <= expires_at) OR (status <> 'VERIFIED' AND verified_at IS NULL)`
+Aturan tingkat tabel: `CK ck_bns_device_verification_verified: (status = 'VERIFIED' AND verified_at IS NOT NULL AND verified_at <= expires_at) OR (status <> 'VERIFIED' AND verified_at IS NULL)`; `INDEX ix_bns_device_verification_device (device_id, status)`; `INDEX ix_bns_device_verification_user (user_id, created_at)`
 
 Relasi dari tabel ini: tidak menjadi parent; child dari `BNS_DEVICE` lewat `device_id`, `BNS_APP_USERS` lewat `user_id`
 
-Aturan integritas: Device and user ownership must match. Single-use challenge, expiry and attempt limits enforced; no plaintext OTP storage. A challenge verified after expires_at is rejected.
+Aturan integritas: Device and user ownership must match. Single-use challenge, expiry and attempt limits enforced; no plaintext OTP storage. A challenge verified after expires_at is rejected. A new challenge for the same device cancels the older PENDING one.
 
 ## Tabel: `BNS_USER_PREFERENCE`
 
@@ -197,10 +203,10 @@ Domain: Identity & access · Tahap: MVP · Status v1.1: v1.1 (new)
 | `last_seen_at` | `TIMESTAMP` | TIDAK |  |  | TIMESTAMP '2026-03-06 03:00:05' |
 | `mfa_verified_at` | `TIMESTAMP` | TIDAK |  |  | TIMESTAMP '2026-03-06 01:11:30' |
 | `revoked_at` | `TIMESTAMP` | TIDAK |  |  | TIMESTAMP '2026-03-05 12:30:00' |
-| `revoke_reason` | `VARCHAR2(20)` | TIDAK | CK: revoke_reason IN ('LOGOUT', 'LOGOUT_ALL', 'ADMIN_REVOKED', 'REFRESH_REUSE', 'PASSWORD_CHANGED', 'ACCOUNT_DISABLED') |  | 'LOGOUT' |
+| `revoke_reason` | `VARCHAR2(20)` | TIDAK | CK: revoke_reason IN ('LOGOUT', 'LOGOUT_ALL', 'ADMIN_REVOKED', 'REFRESH_REUSE', 'PASSWORD_CHANGED', 'ACCOUNT_DISABLED', 'DEVICE_REVOKED') |  | 'LOGOUT' |
 | `created_at` | `TIMESTAMP` | YA |  | SYS_EXTRACT_UTC(SYSTIMESTAMP) | 2026-03-02 09:00:00 (otomatis) |
 
-Aturan tingkat tabel: `CK ck_bns_auth_session_window: expires_at > issued_at`; `CK ck_bns_auth_session_revoked: (status = 'REVOKED' AND revoked_at IS NOT NULL AND revoke_reason IS NOT NULL) OR (status <> 'REVOKED' AND revoked_at IS NULL AND revoke_reason IS NULL)`; `CK ck_bns_auth_session_method: (auth_method = 'IDENTITY_PROVIDER' AND auth_identity_id IS NOT NULL) OR (auth_method = 'PASSWORD' AND auth_identity_id IS NULL)`
+Aturan tingkat tabel: `CK ck_bns_auth_session_window: expires_at > issued_at`; `CK ck_bns_auth_session_revoked: (status = 'REVOKED' AND revoked_at IS NOT NULL AND revoke_reason IS NOT NULL) OR (status <> 'REVOKED' AND revoked_at IS NULL AND revoke_reason IS NULL)`; `CK ck_bns_auth_session_method: (auth_method = 'IDENTITY_PROVIDER' AND auth_identity_id IS NOT NULL) OR (auth_method = 'PASSWORD' AND auth_identity_id IS NULL)`; `INDEX ix_bns_auth_session_device (device_id, status)`
 
 Relasi dari tabel ini: `BNS_AUTH_SESSION 1:N BNS_REFRESH_TOKEN` lewat kolom `auth_session_id`
 
@@ -230,6 +236,34 @@ Aturan tingkat tabel: `CK ck_bns_refresh_token_window: expires_at > issued_at`; 
 Relasi dari tabel ini: `BNS_REFRESH_TOKEN 1:N BNS_REFRESH_TOKEN` lewat kolom `parent_token_id`
 
 Aturan integritas: At most one ACTIVE token per session. Rotation marks the old token ROTATED and inserts its replacement in one transaction. Presenting a ROTATED or REVOKED token is reuse: revoke the whole session with REFRESH_REUSE.
+
+## Tabel: `BNS_PUSH_REGISTRATION`
+
+Fungsi tabel (satu kalimat): `One push-notification token of a signed-in device (Firebase Cloud Messaging).`
+
+Domain: Identity & access · Tahap: MVP · Status v1.1: v1.1 (new)
+
+| Kolom | Tipe Oracle | Wajib diisi? | Constraint | Default | Contoh nilai |
+| --- | --- | --- | --- | --- | --- |
+| `push_registration_id` | `NUMBER` | YA | PK | IDENTITY (mulai 1001) | 1 |
+| `user_id` | `NUMBER` | YA | FK -> BNS_APP_USERS.user_id |  | 1 |
+| `device_id` | `NUMBER` | YA | FK -> BNS_DEVICE.device_id |  | 2 |
+| `provider` | `VARCHAR2(12)` | YA | CK: provider IN ('FCM') |  | 'FCM' |
+| `platform` | `VARCHAR2(12)` | YA | CK: platform IN ('ANDROID', 'IOS', 'WEB') |  | 'ANDROID' |
+| `token` | `VARCHAR2(1000)` | YA |  |  | 'SIM-FCM-TOKEN-0001' |
+| `token_hash` | `VARCHAR2(64)` | YA | CK: LENGTH(token_hash) = 64 |  | '9732abd18feb068aff72fe73794ca342b551067143af904070e594b0723a2089' |
+| `status` | `VARCHAR2(12)` | YA | CK: status IN ('ACTIVE', 'REVOKED', 'INVALID') | 'ACTIVE' | 'ACTIVE' |
+| `registered_at` | `TIMESTAMP` | YA |  |  | TIMESTAMP '2026-03-06 01:12:30' |
+| `last_seen_at` | `TIMESTAMP` | YA |  |  | TIMESTAMP '2026-03-06 01:12:30' |
+| `revoked_at` | `TIMESTAMP` | TIDAK |  |  | TIMESTAMP '2026-03-09 02:00:00' |
+| `revoke_reason` | `VARCHAR2(16)` | TIDAK | CK: revoke_reason IN ('LOGOUT', 'DEVICE_REVOKED', 'REPLACED', 'USER_REMOVED', 'INVALID_TOKEN') |  | 'SIM-CONTOH' |
+| `created_at` | `TIMESTAMP` | YA |  | SYS_EXTRACT_UTC(SYSTIMESTAMP) | 2026-03-02 09:00:00 (otomatis) |
+
+Aturan tingkat tabel: `CK ck_bns_push_registration_ended: (status = 'ACTIVE' AND revoked_at IS NULL AND revoke_reason IS NULL) OR (status <> 'ACTIVE' AND revoked_at IS NOT NULL AND revoke_reason IS NOT NULL)`; `UQ bersyarat (device_id) WHERE status = 'ACTIVE'`; `UQ bersyarat (token_hash) WHERE status = 'ACTIVE'`; `INDEX ix_bns_push_registration_user (user_id, status)`
+
+Relasi dari tabel ini: tidak menjadi parent; child dari `BNS_APP_USERS` lewat `user_id`, `BNS_DEVICE` lewat `device_id`
+
+Aturan integritas: At most one ACTIVE token per device, and one ACTIVE row per token. Registering a new token replaces the old one (REPLACED). Logout and removing the device end the device token in the same transaction as the session. A push message only asks the app to fetch current data; it never proves that something happened.
 
 <!-- Domain: Consent & onboarding -->
 
@@ -1451,21 +1485,21 @@ Domain: Generated documents · Tahap: MVP · Status v1.1: v1.1 (new)
 | Kolom | Tipe Oracle | Wajib diisi? | Constraint | Default | Contoh nilai |
 | --- | --- | --- | --- | --- | --- |
 | `stored_file_id` | `NUMBER` | YA | PK | IDENTITY (mulai 1001) | 1 |
-| `purpose` | `VARCHAR2(20)` | YA | CK: purpose IN ('RESEARCH_VERSION', 'POST_ATTACHMENT') |  | 'SIM-CONTOH' |
-| `uploaded_by_user_id` | `NUMBER` | YA | FK -> BNS_APP_USERS.user_id |  | 1 |
-| `storage_key` | `VARCHAR2(500)` | YA | UQ |  | 'SIM-CONTOH' |
-| `declared_type` | `VARCHAR2(120)` | YA |  |  | 'SIM-CONTOH' |
-| `detected_type` | `VARCHAR2(120)` | YA | CK: detected_type IN ('application/pdf', 'image/png', 'image/jpeg', 'image/webp') |  | 'SIM-CONTOH' |
-| `size_bytes` | `NUMBER(12)` | YA | CK: size_bytes > 0 |  | 1 |
-| `sha256` | `VARCHAR2(64)` | YA | CK: LENGTH(sha256) = 64 |  | 'SIM-CONTOH' |
-| `status` | `VARCHAR2(12)` | YA | CK: status IN ('PENDING', 'CLEAN', 'BLOCKED', 'FAILED') | 'PENDING' | 'SIM-CONTOH' |
+| `purpose` | `VARCHAR2(20)` | YA | CK: purpose IN ('RESEARCH_VERSION', 'POST_ATTACHMENT') |  | 'POST_ATTACHMENT' |
+| `uploaded_by_user_id` | `NUMBER` | YA | FK -> BNS_APP_USERS.user_id |  | 6 |
+| `storage_key` | `VARCHAR2(500)` | YA | UQ |  | 'sim/uploads/bnsa-chart.png' |
+| `declared_type` | `VARCHAR2(120)` | YA |  |  | 'image/png' |
+| `detected_type` | `VARCHAR2(120)` | YA | CK: detected_type IN ('application/pdf', 'image/png', 'image/jpeg', 'image/webp') |  | 'image/png' |
+| `size_bytes` | `NUMBER(12)` | YA | CK: size_bytes > 0 |  | 48213 |
+| `sha256` | `VARCHAR2(64)` | YA | CK: LENGTH(sha256) = 64 |  | '35143e7a5239313ee73b81f2f99b785aaed42d9572d1f797dc19fa14aa6b081f' |
+| `status` | `VARCHAR2(12)` | YA | CK: status IN ('PENDING', 'CLEAN', 'BLOCKED', 'FAILED') | 'PENDING' | 'CLEAN' |
 | `scan_attempts` | `NUMBER(10)` | YA | CK: scan_attempts BETWEEN 0 AND 10 | 0 | 1 |
-| `next_scan_at` | `TIMESTAMP` | TIDAK |  |  | TIMESTAMP '2026-03-09 02:00:00' |
-| `scanner` | `VARCHAR2(120)` | TIDAK |  |  | 'SIM-CONTOH' |
-| `scan_result` | `VARCHAR2(200)` | TIDAK |  |  | 'SIM-CONTOH' |
-| `scanned_at` | `TIMESTAMP` | TIDAK |  |  | TIMESTAMP '2026-03-09 02:00:00' |
-| `purged_at` | `TIMESTAMP` | TIDAK |  |  | TIMESTAMP '2026-03-09 02:00:00' |
-| `purge_reason` | `VARCHAR2(12)` | TIDAK | CK: purge_reason IN ('BLOCKED', 'ABANDONED') |  | 'SIM-CONTOH' |
+| `next_scan_at` | `TIMESTAMP` | TIDAK |  |  | TIMESTAMP '2026-03-02 04:50:00' |
+| `scanner` | `VARCHAR2(120)` | TIDAK |  |  | 'SIM-SEED (contoh, tanpa pemindaian)' |
+| `scan_result` | `VARCHAR2(200)` | TIDAK |  |  | 'SIM.Test.Signature (contoh)' |
+| `scanned_at` | `TIMESTAMP` | TIDAK |  |  | TIMESTAMP '2026-02-25 03:55:00' |
+| `purged_at` | `TIMESTAMP` | TIDAK |  |  | TIMESTAMP '2026-03-03 02:56:00' |
+| `purge_reason` | `VARCHAR2(12)` | TIDAK | CK: purge_reason IN ('BLOCKED', 'ABANDONED') |  | 'BLOCKED' |
 | `created_at` | `TIMESTAMP` | YA |  | SYS_EXTRACT_UTC(SYSTIMESTAMP) | 2026-03-02 09:00:00 (otomatis) |
 
 Aturan tingkat tabel: `CK ck_bns_stored_file_scanned: status NOT IN ('CLEAN', 'BLOCKED') OR (scanned_at IS NOT NULL AND scanner IS NOT NULL)`; `CK ck_bns_stored_file_blocked: status <> 'BLOCKED' OR purged_at IS NOT NULL`; `CK ck_bns_stored_file_purged: (purged_at IS NULL AND purge_reason IS NULL) OR (purged_at IS NOT NULL AND purge_reason IS NOT NULL)`; `INDEX ix_bns_stored_file_scan_queue (status, next_scan_at)`; `INDEX ix_bns_stored_file_uploader (uploaded_by_user_id, created_at)`
@@ -2825,9 +2859,9 @@ Aturan integritas: Order must belong to linked account. Resolution uses controll
 
 ## Pemeriksaan sebelum sesi 22
 
-- [x] Setiap tabel di ERD punya satu bagian di data dictionary ini (117 tabel).
+- [x] Setiap tabel di ERD punya satu bagian di data dictionary ini (118 tabel).
 - [x] Setiap tabel punya tepat satu `PK`.
-- [x] Setiap `FK` menyebut tabel dan kolom yang ditunjuk (214 FK, semua tervalidasi).
+- [x] Setiap `FK` menyebut tabel dan kolom yang ditunjuk (216 FK, semua tervalidasi).
 - [x] Kolom uang memakai `NUMBER(15,2)`, bukan `FLOAT`.
 - [x] Kolom yang nilainya dibatasi (status, jenis, kategori) punya `CK` dengan daftar nilainya.
 - [x] Setiap kolom punya satu contoh nilai simulasi.

@@ -57,9 +57,13 @@ Table bns_user_role [headercolor: #0B6E79] {
 Table bns_device [headercolor: #0B6E79] {
   device_id "NUMBER" [pk, increment, not null, note: 'Primary key (identity, starts at 1001; seed rows use explicit ids below 1000).']
   user_id "NUMBER" [not null, note: 'Owner.']
-  device_key_hash "VARCHAR2(120)" [not null, note: 'Hash of device registration identifier.']
+  device_key_hash "VARCHAR2(120)" [not null, note: 'SHA-256 (hex) of the random device key that only the client keeps; the key itself is never stored.']
   status "VARCHAR2(24)" [not null, note: 'TRUSTED / REVOKED / PENDING. CHECK (status IN (\'TRUSTED\', \'REVOKED\', \'PENDING\'))']
   last_seen_at "TIMESTAMP" [note: 'Last observed use.']
+  client_type "VARCHAR2(8)" [note: 'WEB = browser (the key is in an HttpOnly cookie); MOBILE = app (the key is in secure storage). Empty for rows from before backend slice E1. CHECK (client_type IN (\'WEB\', \'MOBILE\'))']
+  label "VARCHAR2(60)" [note: 'Name the owner gave the device, e.g. "Pixel 8". Plain text, shown only to the owner.']
+  trusted_at "TIMESTAMP" [note: 'When the device last passed verification.']
+  revoked_at "TIMESTAMP" [note: 'When the owner removed the device; its sessions and push registrations end at the same time.']
   created_at "TIMESTAMP" [not null, default: `SYS_EXTRACT_UTC(SYSTIMESTAMP)`, note: 'UTC creation timestamp.']
   indexes {
     (user_id, device_key_hash) [unique, name: 'uq_bns_device_user_id_device_key_hash']
@@ -70,14 +74,20 @@ Table bns_device_verification [headercolor: #0B6E79] {
   device_verification_id "NUMBER" [pk, increment, not null, note: 'Primary key (identity, starts at 1001; seed rows use explicit ids below 1000).']
   device_id "NUMBER" [not null, note: 'Device being verified.']
   user_id "NUMBER" [not null, note: 'Owner; must equal device.user_id.']
-  purpose "VARCHAR2(24)" [not null, note: 'Why verification is required. CHECK (purpose IN (\'NEW_DEVICE_SIGN_IN\', \'RECOVERY\', \'SENSITIVE_ACTION\'))']
+  purpose "VARCHAR2(24)" [not null, note: 'Why verification is required. STAFF_SIGN_IN = the code every staff sign-in needs (backend slice E1). CHECK (purpose IN (\'NEW_DEVICE_SIGN_IN\', \'STAFF_SIGN_IN\', \'RECOVERY\', \'SENSITIVE_ACTION\'))']
   method "VARCHAR2(12)" [not null, note: 'Verification channel. CHECK (method IN (\'OTP_SMS\', \'OTP_EMAIL\', \'PUSH\'))']
-  challenge_reference "VARCHAR2(120)" [not null, unique, note: 'Opaque provider challenge handle; never the OTP itself.']
+  challenge_reference "VARCHAR2(120)" [not null, unique, note: 'SHA-256 (hex) of the random challenge id the client holds, or an opaque provider handle; never the OTP itself.']
+  code_hash "VARCHAR2(64)" [not null, note: 'SHA-256 (hex) of the challenge id and the one-time code together; the code itself is never stored. CHECK (LENGTH(code_hash) = 64)']
+  client_type "VARCHAR2(8)" [not null, note: 'Client that asked to sign in; the session made after verification has the same type. CHECK (client_type IN (\'WEB\', \'MOBILE\'))']
   expires_at "TIMESTAMP" [not null, note: 'Challenge expiry.']
   status "VARCHAR2(12)" [not null, default: `'PENDING'`, note: 'Challenge state. CHECK (status IN (\'PENDING\', \'VERIFIED\', \'EXPIRED\', \'FAILED\', \'CANCELED\'))']
   attempt_count "NUMBER(10)" [not null, default: `0`, note: 'Attempts used (limit 5). CHECK (attempt_count BETWEEN 0 AND 5)']
   verified_at "TIMESTAMP" [note: 'Successful verification time.']
   created_at "TIMESTAMP" [not null, default: `SYS_EXTRACT_UTC(SYSTIMESTAMP)`, note: 'UTC creation timestamp.']
+  indexes {
+    (device_id, status) [name: 'ix_bns_device_verification_device']
+    (user_id, created_at) [name: 'ix_bns_device_verification_user']
+  }
   Note: 'Identity & access | MVP | v1.1 (new) | Single-use verification challenge for a new device or sensitive action.'
 }
 Table bns_user_preference [headercolor: #0B6E79] {
@@ -96,7 +106,7 @@ Table bns_auth_session [headercolor: #0B6E79] {
   user_id "NUMBER" [not null, note: 'Signed-in user.']
   auth_method "VARCHAR2(20)" [not null, note: 'How the user proved identity. PASSWORD = local bcrypt sign-in; IDENTITY_PROVIDER = external sign-in through auth_identity. CHECK (auth_method IN (\'PASSWORD\', \'IDENTITY_PROVIDER\'))']
   auth_identity_id "NUMBER" [note: 'External identity used; required for IDENTITY_PROVIDER.']
-  device_id "NUMBER" [note: 'Registered device, when known (mobile app).']
+  device_id "NUMBER" [note: 'Device the session was started on. Every session from backend slice E1 on has one; older rows may be empty.']
   client_type "VARCHAR2(8)" [not null, note: 'WEB = browser (refresh token in an HttpOnly cookie); MOBILE = app (refresh token in secure storage). CHECK (client_type IN (\'WEB\', \'MOBILE\'))']
   status "VARCHAR2(12)" [not null, default: `'ACTIVE'`, note: 'ACTIVE = usable; REVOKED = ended by logout or a security action; EXPIRED = lifetime ended. CHECK (status IN (\'ACTIVE\', \'REVOKED\', \'EXPIRED\'))']
   issued_at "TIMESTAMP" [not null, note: 'Sign-in time.']
@@ -104,8 +114,11 @@ Table bns_auth_session [headercolor: #0B6E79] {
   last_seen_at "TIMESTAMP" [note: 'Last authenticated request or refresh.']
   mfa_verified_at "TIMESTAMP" [note: 'When the OTP or new-device step succeeded for this session; staff routes require it.']
   revoked_at "TIMESTAMP" [note: 'Revocation time.']
-  revoke_reason "VARCHAR2(20)" [note: 'Why the session was revoked. CHECK (revoke_reason IN (\'LOGOUT\', \'LOGOUT_ALL\', \'ADMIN_REVOKED\', \'REFRESH_REUSE\', \'PASSWORD_CHANGED\', \'ACCOUNT_DISABLED\'))']
+  revoke_reason "VARCHAR2(20)" [note: 'Why the session was revoked. DEVICE_REVOKED = the owner removed the device it was started on. CHECK (revoke_reason IN (\'LOGOUT\', \'LOGOUT_ALL\', \'ADMIN_REVOKED\', \'REFRESH_REUSE\', \'PASSWORD_CHANGED\', \'ACCOUNT_DISABLED\', \'DEVICE_REVOKED\'))']
   created_at "TIMESTAMP" [not null, default: `SYS_EXTRACT_UTC(SYSTIMESTAMP)`, note: 'UTC creation timestamp.']
+  indexes {
+    (device_id, status) [name: 'ix_bns_auth_session_device']
+  }
   Note: 'Identity & access | MVP | v1.1 (new) | Server-side sign-in session; the JWT sid claim points here so logout and revocation take effect immediately.'
 }
 Table bns_refresh_token [headercolor: #0B6E79] {
@@ -123,6 +136,27 @@ Table bns_refresh_token [headercolor: #0B6E79] {
     (auth_session_id) [unique, name: 'ux_bns_refresh_token_active', note: 'WHERE status = 'ACTIVE'']
   }
   Note: 'Identity & access | MVP | v1.1 (new) | One opaque refresh token of a session, stored only as a hash and replaced on every use.'
+}
+Table bns_push_registration [headercolor: #0B6E79] {
+  push_registration_id "NUMBER" [pk, increment, not null, note: 'Primary key (identity, starts at 1001; seed rows use explicit ids below 1000).']
+  user_id "NUMBER" [not null, note: 'Owner; must equal device.user_id.']
+  device_id "NUMBER" [not null, note: 'Device that registered the token.']
+  provider "VARCHAR2(12)" [not null, note: 'Push service. FCM = Firebase Cloud Messaging. CHECK (provider IN (\'FCM\'))']
+  platform "VARCHAR2(12)" [not null, note: 'Platform the token was made on. CHECK (platform IN (\'ANDROID\', \'IOS\', \'WEB\'))']
+  token "VARCHAR2(1000)" [not null, note: 'Token from the push service. It only lets the server send to this app, so it is kept to send with; never shown again in full.']
+  token_hash "VARCHAR2(64)" [not null, note: 'SHA-256 (hex) of the token, to find the same token again. CHECK (LENGTH(token_hash) = 64)']
+  status "VARCHAR2(12)" [not null, default: `'ACTIVE'`, note: 'ACTIVE = may be sent to; REVOKED = ended by logout, the device being removed or a newer token; INVALID = the push service refused it. CHECK (status IN (\'ACTIVE\', \'REVOKED\', \'INVALID\'))']
+  registered_at "TIMESTAMP" [not null, note: 'When the token was registered.']
+  last_seen_at "TIMESTAMP" [not null, note: 'Last time the device registered this token again.']
+  revoked_at "TIMESTAMP" [note: 'When the token stopped being used.']
+  revoke_reason "VARCHAR2(16)" [note: 'Why the token stopped being used. CHECK (revoke_reason IN (\'LOGOUT\', \'DEVICE_REVOKED\', \'REPLACED\', \'USER_REMOVED\', \'INVALID_TOKEN\'))']
+  created_at "TIMESTAMP" [not null, default: `SYS_EXTRACT_UTC(SYSTIMESTAMP)`, note: 'UTC creation timestamp.']
+  indexes {
+    (device_id) [unique, name: 'ux_bns_push_registration_active_device', note: 'WHERE status = 'ACTIVE'']
+    (token_hash) [unique, name: 'ux_bns_push_registration_active_token', note: 'WHERE status = 'ACTIVE'']
+    (user_id, status) [name: 'ix_bns_push_registration_user']
+  }
+  Note: 'Identity & access | MVP | v1.1 (new) | One push-notification token of a signed-in device (Firebase Cloud Messaging).'
 }
 Table bns_consent_policy [headercolor: #0B6E79] {
   consent_policy_id "NUMBER" [pk, increment, not null, note: 'Primary key (identity, starts at 1001; seed rows use explicit ids below 1000).']
@@ -1679,6 +1713,8 @@ Ref fk_bns_auth_session_auth_identity: bns_auth_session.auth_identity_id > bns_a
 Ref fk_bns_auth_session_device: bns_auth_session.device_id > bns_device.device_id
 Ref fk_bns_refresh_token_auth_session: bns_refresh_token.auth_session_id > bns_auth_session.auth_session_id
 Ref fk_bns_refresh_token_parent_token: bns_refresh_token.parent_token_id > bns_refresh_token.refresh_token_id
+Ref fk_bns_push_registration_user: bns_push_registration.user_id > bns_app_users.user_id
+Ref fk_bns_push_registration_device: bns_push_registration.device_id > bns_device.device_id
 Ref fk_bns_consent_event_user: bns_consent_event.user_id > bns_app_users.user_id
 Ref fk_bns_consent_event_consent_policy: bns_consent_event.consent_policy_id > bns_consent_policy.consent_policy_id
 Ref fk_bns_account_application_user: bns_account_application.user_id > bns_app_users.user_id
