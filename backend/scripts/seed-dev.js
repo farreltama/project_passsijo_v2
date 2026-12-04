@@ -10,14 +10,22 @@
  * - Runs only when BIONS_ENV is DEV or TEST and NODE_ENV is not production.
  * - Prints how many users changed, never the password or the hash.
  * - Safe to run again (for example after rebuilding the database).
+ *
+ * DEV only (slice D2): the seeded research versions also get a small generated PDF, recorded as a
+ * PENDING upload, and the seeded post attachments get a generated file under their seed key (back
+ * to PENDING with the true size and hash). The worker scans them with ClamAV; after a CLEAN result
+ * they can be downloaded. TEST keeps them without a file (the integration tests expect that).
  */
 import { loadConfig } from '../src/config.js';
 import { createDatabase } from '../src/db/oracle.js';
+import { attachSeedUploadFiles } from '../src/modules/files/files.fixtures.js';
 import { createPasswordService } from '../src/modules/identity/passwords.js';
+import { attachSeedResearchPdfs } from '../src/modules/research/research.fixtures.js';
+import { createFileStorage } from '../src/shared/fileStorage.js';
 import { createSilentLogger } from '../src/shared/logger.js';
 
 // Demo users from database_template/tools/seed_v11.py (sim.sistem is a SYSTEM actor and never signs in).
-const DEMO_USERNAMES = ['sim.budi', 'sim.rina', 'sim.sari', 'sim.support', 'sim.moderator', 'sim.analis', 'sim.admin'];
+const DEMO_USERNAMES = ['sim.budi', 'sim.rina', 'sim.sari', 'sim.support', 'sim.moderator', 'sim.analis', 'sim.editor', 'sim.admin'];
 
 async function main() {
   const config = loadConfig(process.env);
@@ -50,6 +58,13 @@ async function main() {
       return result.rowsAffected;
     });
     console.log(`Demo password set for ${changed} active demo user(s): ${DEMO_USERNAMES.join(', ')}.`);
+    if (config.bionsEnv === 'DEV') {
+      const storage = createFileStorage({ root: config.storage.root });
+      const attached = await attachSeedResearchPdfs({ db, storage });
+      console.log(`Research PDFs added for ${attached} seeded version(s); the worker scans them (needs CLAMAV_HOST).`);
+      const files = await attachSeedUploadFiles({ db, storage });
+      console.log(`Files written for ${files} seeded post attachment(s); they wait for the scan too.`);
+    }
   } finally {
     await db.close(0);
   }

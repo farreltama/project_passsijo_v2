@@ -4,7 +4,9 @@
  *
  *   GET  /api/v1/staff/moderation/queue                              revisions waiting for a decision
  *   GET  /api/v1/staff/moderation/revisions/:postRevisionId          one revision with reports, flags,
- *                                                                    decisions and the author's restrictions
+ *                                                                    decisions, the author's restrictions,
+ *                                                                    attachments and research links
+ *   GET  /api/v1/staff/moderation/revisions/:postRevisionId/attachments/:attachmentId   a CLEAN attachment
  *   POST /api/v1/staff/moderation/revisions/:postRevisionId/actions  body: { action, reason, reportId?,
  *                                                                    restriction?: { scope, durationDays? } }
  *   GET  /api/v1/staff/moderation/users/:userId/restrictions
@@ -45,6 +47,7 @@ const revokeBody = z.object({ reason }).strict();
 const revisionParams = z.object({ postRevisionId: idParam }).strict();
 const userParams = z.object({ userId: idParam }).strict();
 const restrictionParams = z.object({ restrictionId: idParam }).strict();
+const attachmentParams = z.object({ postRevisionId: idParam, attachmentId: idParam }).strict();
 
 export function createModerationRouter({ moderationService, authService, authenticate, config }) {
   const router = Router();
@@ -60,6 +63,26 @@ export function createModerationRouter({ moderationService, authService, authent
   router.get('/staff/moderation/revisions/:postRevisionId', authenticate, moderator, validate({ params: revisionParams }), async (req, res) => {
     res.json(await moderationService.getRevision(req.valid.params));
   });
+
+  router.get(
+    '/staff/moderation/revisions/:postRevisionId/attachments/:attachmentId',
+    authenticate,
+    moderator,
+    validate({ params: attachmentParams }),
+    async (req, res) => {
+      const file = await moderationService.downloadAttachment(req.valid.params);
+      // Always a download for staff: the browser never renders user content inside the staff tools.
+      res.set({
+        'Content-Type': file.type,
+        'Content-Disposition': 'attachment',
+        'Content-Security-Policy': "default-src 'none'; sandbox",
+        'Cache-Control': 'private, no-store',
+        'X-Content-Type-Options': 'nosniff',
+        'X-Document-SHA256': file.sha256,
+      });
+      res.send(file.content);
+    },
+  );
 
   router.post(
     '/staff/moderation/revisions/:postRevisionId/actions',

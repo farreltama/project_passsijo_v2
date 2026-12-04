@@ -67,6 +67,12 @@ What is built so far:
 - Reports that name the exact revision the reader saw, a moderation queue, decisions (KEEP, HIDE, REMOVE, WARN, RESTRICT) with an audit record, and time-bound restrictions that end by themselves.
 - Notifications for a reply to my post and for a moderation decision on it.
 
+**Slice D2: uploads and published research**
+- Controlled uploads: the file is streamed into private storage, its type is checked from its first bytes, and it waits in quarantine until the worker has scanned it with ClamAV. Only CLEAN files are ever shown or downloaded; a threat is deleted at once.
+- Published research for readers: PUBLIC documents for everyone, ENTITLED ones with an access grant, INTERNAL ones for staff. Downloads are checked against their SHA-256.
+- A research workflow for staff with four eyes: one publisher submits, another approves or asks for changes. Publishing supersedes the previous version; a scheduled version is published by the worker. Every step is audited.
+- Posts can carry up to 4 images or PDFs and cite up to 3 public research versions.
+
 ---
 
 ## 1. What you need
@@ -91,6 +97,7 @@ Open `.env` and fill in the values marked as required:
 - `JWT_SECRET_HEX`: a new random secret. Create one with:
   `node -e "process.stdout.write(require('node:crypto').randomBytes(32).toString('hex'))"`
 - `DEV_DEMO_PASSWORD`: a password of at least 15 characters for the demo users.
+- Optional (slice D2): `UPLOADS_ENABLED=true` and `CLAMAV_HOST=127.0.0.1` once ClamAV runs (see [6i](#6i-uploads-and-published-research-slice-d2)). Without them uploads answer `503 UPLOADS_DISABLED`.
 
 Then:
 
@@ -115,7 +122,7 @@ Open http://localhost:3000/docs to try the API in the browser.
 | `npm run worker:dev` | Start the background worker and restart it when a file changes. Reads `.env`. |
 | `npm run worker` | Start the background worker (production style). |
 | `npm run db:check` | Check the database connection and schema version, then exit. |
-| `npm run seed:dev` | Set the demo users' password. Only runs when `BIONS_ENV=DEV` or `TEST`. |
+| `npm run seed:dev` | Set the demo users' password. Only runs when `BIONS_ENV=DEV` or `TEST`. In DEV it also gives the seeded research versions a small PDF and the seeded post attachments a generated file, which the worker then scans (D2). |
 | `npm run seed:test` | The same for the test schema (reads `.env.test`). |
 | `npm run db:build -- --yes` | Rebuild `PASSSIJO_DEV` from `database_template/db` (deletes its data). |
 | `npm run db:build:test` | Rebuild the test schema (reads `.env.test`). |
@@ -165,6 +172,10 @@ backend/
                          and blocks; text cleaning, handles and visibility in community.rules.js
       moderation/        screening, reports, the moderation queue and decisions, restrictions;
                          detectors, decision effects and restriction timing in moderation.rules.js
+      files/             uploads: type and scan rules (files.rules.js), quarantine, the scan and
+                         cleanup jobs, POST /uploads, DEV files for seeded attachments (files.fixtures.js)
+      research/          published research: access and workflow rules (research.rules.js), reader
+                         and staff routes, the scheduled-publish job, DEV research PDFs (research.fixtures.js)
       accounts/          open account, cash view, run reset; runContext.js locks a run
       ledger/            double-entry rules (ledger.rules.js) and journal / balance SQL
       transfers/         virtual top-up and withdrawal
@@ -179,7 +190,8 @@ backend/
                          audit records, the staff status page, the worker health port,
                          the scheduled data check (dataCheck.job.js)
     shared/              small helpers: errors, logger, clock, time, money, ids, pagination;
-                         fileStorage.js (private files), mailer.js (SMTP with Nodemailer)
+                         fileStorage.js (private files), mailer.js (SMTP with Nodemailer),
+                         virusScanner.js (ClamAV's clamd protocol over TCP)
   docs/openapi.yaml      the API contract (served at /docs)
   scripts/               db-check.js, db-build.js, db-upgrade.js, seed-dev.js, staff-create.js,
                          check-data.js, check-openapi.js
@@ -188,7 +200,7 @@ backend/
     api/                 the real app with in-memory fake repositories
     integration/         real Oracle
     helpers/             fake database, fake repositories, test config, pdfText.js (reads PDF text)
-  var/files/             generated documents (FILE_STORAGE_DIR); git-ignored, never served directly
+  var/files/             generated documents and uploads (FILE_STORAGE_DIR); git-ignored, never served directly
 ```
 
 ### How a request flows through the layers
@@ -612,6 +624,53 @@ Replies have one level and only a body and a conflict disclosure. A published re
 - `COMMUNITY_REPLY` (category COMMUNITY, optional, in-app and push);
 - `CONTENT_MODERATED` (required, in-app and e-mail): "your post is being reviewed / was hidden / was removed / is visible again", a warning, or a restriction. The reason is shown in the app, not in the notification.
 
+## 6i. Uploads and published research (slice D2)
+
+D2 adds one table, `bns_stored_file`, and a `stored_file_id` column on `document_version` and `post_attachment` (see the database README). Decision D12 in the guide: uploads are scanned before anyone else sees them.
+
+**Start ClamAV** (once; the image is about 400 MB, and the first start downloads the virus signatures, which takes a few minutes until the container is `healthy`):
+
+```bash
+docker run -d --name bions-clamav -p 127.0.0.1:3310:3310 clamav/clamav:1.5.5
+```
+
+Then set `UPLOADS_ENABLED=true` and `CLAMAV_HOST=127.0.0.1` in `.env` and restart the API and the worker. Without a scanner, uploads are switched off (`503 UPLOADS_DISABLED`) and the worker scans nothing; the setting check refuses `UPLOADS_ENABLED=true` without `CLAMAV_HOST`.
+
+**An upload, step by step** (`files.service.js`):
+1. **Receive.** `POST /uploads` (customers, post attachments) or `POST /staff/research/uploads` (research PDFs). The body is the raw file with its real `Content-Type`, not JSON and not a form; `requireJson` lets exactly these two paths through. Checked first: the type is allowed for the purpose (`415 UNSUPPORTED_FILE_TYPE`; never SVG or HTML), the declared size (`413 FILE_TOO_LARGE`: 10 MiB for PDFs, 5 MiB for images), the `UPLOADS` switch, and at most 20 uploads per hour.
+2. **Quarantine.** The body is streamed into private storage under a key the server makes, while its size (stopped at the limit) and SHA-256 are counted. The type is then checked from the first bytes: a body that is not what it claims to be is deleted (`415 FILE_TYPE_MISMATCH`). The row starts as `PENDING`, and the answer is `202` with the file id.
+3. **Scan.** The worker job `file_scan` claims due files (`SKIP LOCKED`), streams each one to clamd, and records the scanner version and result in a second short transaction, fenced by the attempt number, so no database lock is held during a scan. `CLEAN`, or `BLOCKED` (the content is deleted before the row says so), or a retry after 1, 2, 4, … minutes; after 5 failed attempts the file is `FAILED`. An error is never treated as clean.
+4. **Use.** Only `CLEAN` files are published, shown to others or downloaded. A download checks the reader's right first, then that the content still matches its SHA-256.
+5. **Clean up.** `upload_cleanup` (every 10 minutes) deletes files never attached within `UPLOAD_RETENTION_HOURS` (24) and temporary files left by a crash. The rows stay as evidence (`purged_at`, `purge_reason`).
+
+ClamAV only reports EICAR (the standard test virus) at the very start of a file, so a real upload of it is already refused by the type check. The integration test puts it into quarantine directly to prove the BLOCKED path.
+
+**Reading research.** `GET /research` lists documents I may read with their current version, newest first, filtered by type or stock:
+- `PUBLIC`: everyone; `ENTITLED`: with an active access grant (from, until, not revoked); `INTERNAL`: staff only.
+- Only documents with a published version, and only `PUBLISHED` and `SUPERSEDED` versions. Anything else is `404 RESEARCH_NOT_FOUND`, so the API does not reveal which documents exist.
+- A version shows its authors (with conflict disclosures) and trading ideas (prices as money strings). The PDF downloads as `research-<id>-v<n>.pdf`. Seeded versions without a file answer `409 FILE_NOT_AVAILABLE` (in DEV, `seed:dev` gives them a PDF).
+
+**The research workflow** (role `RESEARCH_PUBLISHER`; demo users `sim.analis` and `sim.editor`):
+
+```text
+DRAFT --submit--> IN_REVIEW --approve--> APPROVED --publish--> PUBLISHED --withdraw--> WITHDRAWN
+  ^                  |                                            |
+  +-- CHANGES_REQUESTED <--requestChanges                         +-- SUPERSEDED (a newer version was published)
+```
+
+- A document has at most one version in preparation (`409 VERSION_IN_PROGRESS`). A version is one uploaded PDF (a file belongs to one version), 1-10 authors with exactly one `LEAD`, and up to 10 trading ideas whose prices pass the same checks as the database.
+- **Four eyes:** approve and requestChanges must come from another publisher than the one who last submitted (`403 SECOND_PERSON_REQUIRED`).
+- submit, approve and publish need a `CLEAN` file (`409 FILE_NOT_CLEAN`). Content can only change in `DRAFT` or `CHANGES_REQUESTED`.
+- Publishing supersedes the version published before it and records which one it replaced. Withdrawing the last published version withdraws the document.
+- `approve` can take `scheduledPublishAt`. The worker job `research_publish` publishes the version when it is due, in the approver's name; a manual publish before then is `409 NOT_YET_DUE`.
+- Each step locks the document row and writes a workflow event and an audit record (`RESEARCH_VERSION_SUBMITTED`, `…_APPROVED`, …) in one transaction. Grants (`RESEARCH_ACCESS_GRANTED` / `_REVOKED`), documents and authors are audited too.
+
+**Attachments and research links on posts** (top-level posts only):
+- `attachments`: up to 4 ids of my own `POST_ATTACHMENT` uploads. A file still being scanned can be attached; others see it once it is `CLEAN`, the author sees every attachment with its state. A file belongs to one post.
+- `researchLinks`: up to 3 `{ documentId, versionNo, relationship }`. A post is public, so it can only cite `PUBLISHED` or `SUPERSEDED` versions of `PUBLIC` documents (`400 RESEARCH_NOT_CITABLE`). If the research is withdrawn later, the link shows `available: false` without its title.
+- An edit keeps both lists unless it sends new ones (an empty list removes them).
+- `GET /posts/{postId}/attachments/{attachmentId}` serves images inline with `Content-Security-Policy: default-src 'none'; sandbox` and `nosniff`, PDFs as a download. Moderators see every attachment of a revision with its scan state and can download the `CLEAN` ones.
+
 ## 7. Endpoints
 
 | Method and path | Who | Purpose |
@@ -700,6 +759,25 @@ Replies have one level and only a body and a conflict disclosure. A published re
 | `POST /api/v1/staff/moderation/revisions/{postRevisionId}/actions` | staff: MODERATOR | KEEP, HIDE, REMOVE, WARN or RESTRICT (audited) |
 | `GET`/`POST /api/v1/staff/moderation/users/{userId}/restrictions` | staff: MODERATOR | List / grant a restriction (audited) |
 | `POST /api/v1/staff/moderation/restrictions/{restrictionId}/revoke` | staff: MODERATOR | End a restriction now (audited) |
+| **Slice D2** | | |
+| `POST /api/v1/uploads` | customer | Upload a post image or PDF (raw body; 202, quarantined until scanned) |
+| `GET /api/v1/uploads/{fileId}` | the uploader | Scan state of my upload |
+| `GET /api/v1/posts/{postId}/attachments/{attachmentId}` | who may see the post | A CLEAN attachment (images inline, PDFs as a download) |
+| `GET /api/v1/research?documentType=&symbol=` | signed in | Research I may read, newest first |
+| `GET /api/v1/research/{documentId}` | signed in, may read | Document, current version with authors and ideas, version list |
+| `GET /api/v1/research/{documentId}/versions/{versionNo}` | signed in, may read | One published or superseded version |
+| `GET /api/v1/research/{documentId}/versions/{versionNo}/download` | signed in, may read | The PDF (CLEAN only, SHA-256 checked) |
+| `POST /api/v1/staff/research/uploads` | staff: RESEARCH_PUBLISHER | Upload a research PDF (raw body) |
+| `GET`/`POST /api/v1/staff/research/documents` | staff: RESEARCH_PUBLISHER | List / create documents |
+| `GET`/`PATCH /api/v1/staff/research/documents/{documentId}` | staff: RESEARCH_PUBLISHER | Everything about a document / change its details |
+| `POST /api/v1/staff/research/documents/{documentId}/versions` | staff: RESEARCH_PUBLISHER | Start a version from an upload |
+| `PATCH /api/v1/staff/research/documents/{documentId}/versions/{versionNo}` | staff: RESEARCH_PUBLISHER | Change a DRAFT or CHANGES_REQUESTED version |
+| `POST /api/v1/staff/research/documents/{documentId}/versions/{versionNo}/workflow` | staff: RESEARCH_PUBLISHER (four eyes) | submit, requestChanges, approve, publish, withdraw (audited) |
+| `GET /api/v1/staff/research/documents/{documentId}/versions/{versionNo}/download` | staff: RESEARCH_PUBLISHER | Review copy of the PDF |
+| `GET`/`POST /api/v1/staff/research/documents/{documentId}/grants` | staff: RESEARCH_PUBLISHER | Access grants (audited) |
+| `POST /api/v1/staff/research/documents/{documentId}/grants/{grantId}/revoke` | staff: RESEARCH_PUBLISHER | End a grant now (audited) |
+| `GET`/`POST /api/v1/staff/research/authors` | staff: RESEARCH_PUBLISHER | Research authors |
+| `GET /api/v1/staff/moderation/revisions/{postRevisionId}/attachments/{attachmentId}` | staff: MODERATOR | Download a CLEAN attachment for review |
 
 The full contract, with request and response shapes, is in `docs/openapi.yaml`.
 
@@ -713,6 +791,7 @@ The full contract, with request and response shapes, is in `docs/openapi.yaml`.
   - (C1) consent standing and allowed actions, notification switches, templates and number formats, support SLA deadlines, case numbers and staff access, and the data-check schedule;
   - (C2) statement periods in WIB, exact confirmation and statement totals, retry waits, file names, text the PDF fonts cannot show; a 150-trade statement (banner and "page X of Y" on every page, header repeated, identical bytes twice) and an English confirmation; the file storage (no overwrite, no temporary file left, bad keys and junctions refused); e-mail error kinds, retries, the e-mail text, and the send step with a fake mailer;
   - (D1) text cleaning (HTML kept as text, invisible and control characters removed, bytes counted), handles, visibility, the screening detectors (holds, weak hits, whole words, accents, links), restriction timing and revokes, every moderation decision, and the two new notification texts.
+  - (D2) file signatures (SVG and programs refused), scan decisions and back-off, streaming into storage (size, hash, first bytes; nothing left after a size stop or a broken client), temporary-file cleanup, the clamd client against a fake clamd (clean, found, error, timeout, unreachable, unreadable file), the raw-body exception of `requireJson`; research access, grants, every workflow step with four eyes and scheduling, authors and trading-idea prices.
 - **API** (`test/api`): the real Express app and real services, with in-memory fake repositories and a fixed clock. Covers:
   - the error format, body rules, CORS, docs;
   - every sign-in flow, ownership, market data and staff checks;
@@ -720,6 +799,7 @@ The full contract, with request and response shapes, is in `docs/openapi.yaml`.
   - (B4) bars (defaults and range checks), indices (stale flag), and the staff status page (calm, busy, customer refused);
   - (C2) the document routes need a signed-in user and refuse bad months, filters and ids;
   - (D1) the community and moderation routes need a signed-in user, refuse bad posts (empty after cleaning, too many characters or bytes, unknown fields), replies, reactions and reports, and moderation needs MODERATOR (ADMIN alone is refused).
+  - (D2) upload and research routes need a signed-in user; research tools need RESEARCH_PUBLISHER; uploads are off without a scanner; types and declared sizes are refused before storing; bad documents, versions, workflow steps, grants, attachments and research links are refused.
 - **Integration** (`test/integration`): the same flows against real Oracle, plus rollback and database constraint checks. For B1:
   - open account, cash, transfers and limits;
   - order rules, holds, cancel, reset and replays;
@@ -770,6 +850,12 @@ The full contract, with request and response shapes, is in `docs/openapi.yaml`.
   - follows, the following feed, replies (one level, `COMMUNITY_REPLY` without the text), reactions, and blocks;
   - the hourly limit (10 then 429) and the `COMMUNITY_POSTING` switch (503 while reading goes on).
 
+  For D2 (`research.test.js`, with the real ClamAV; the four scanner tests are skipped without `CLAMAV_HOST`):
+  - FILE-01: an upload is quarantined, scanned and becomes CLEAN with the scanner version saved; another user cannot see it; EICAR is BLOCKED, deleted from storage and cannot be used; a wrong type, bytes that do not match the type, an oversized body and the wrong kind of user are refused before storing;
+  - the workflow: no submit before the scan, four eyes on approve and requestChanges, publish, an ENTITLED document invisible without a grant and readable with one (download with SHA-256), one version in preparation at a time, changes requested and fixed, a scheduled approval published by the job in the approver's name and superseding version 1, revoking a grant, withdrawing the document, and the audit rows;
+  - post attachments and research links: only public research can be cited, someone else's file cannot be attached, a file belongs to one post, others see the image only after the scan (inline, locked-down headers), an edit keeps or removes the lists, the moderator's view and download, a withdrawn study shown as unavailable;
+  - INTERNAL research for staff only, and seeded versions without a file answer 409.
+
   They only run when `.env.test` exists, `INTEGRATION_DB_CONFIRM` equals `DB_USER`, and `DB_USER` ends with `_test`, so they never hit the DEV schema by accident.
 
 ## 9. Known limits
@@ -789,12 +875,19 @@ The full contract, with request and response shapes, is in `docs/openapi.yaml`.
 - Support cases: every case starts as `NORMAL`; staff cannot change the priority, reopen or close a case yet (`CLOSED` is not used), and customers cannot file an `APPEAL`.
 - Community (D1):
   - No appeals of moderation decisions yet. The schema has them: a support case of category `APPEAL` and a new decision that supersedes the old one.
-  - No attachments, research links, bookmarks or topic follows yet (the tables exist; uploads come with slice D2).
+  - No bookmarks or topic follows yet (the tables exist). Replies cannot carry attachments or research links.
   - Staff cannot set profile badges (`OFFICIAL`, `APPROVED_ANALYST`) yet.
   - Restrictions cover `POSTING` and `COMMENTING`; `ACCOUNT_ACCESS` is not checked at sign-in, so it is not offered.
   - A reply that was held and later published by a moderator does not send a `COMMUNITY_REPLY` notification.
   - The phrase detectors are simple lists: they catch the obvious cases and help moderators, but they are not a classifier. Their version is saved with every flag.
   - Authors cannot delete their own posts yet.
+- Uploads and research (D2):
+  - No research search, no notification when new research is published, and no RAG indexing yet (the guide's later slices). `ARCHIVED` versions are not used.
+  - Customers cannot ask for access to ENTITLED research; a publisher grants it.
+  - Uploaded files live on the local disk of one machine, like the documents. A file is scanned once; files are not scanned again when the signatures update.
+  - Attachments of older revisions are not served; only the current revision's attachments (moderators can see every revision's).
+  - A refused upload (413 from `Content-Length`) is answered before the body is read; a client still sending may see the connection close instead of the 413.
+  - Images are served as uploaded: no resizing and no removal of EXIF data (such as camera location) yet.
 - The newest-quote index (`ix_bns_market_quote_newest`, C2) exists, but on the small seed table Oracle still reads the whole table; it pays off once the worker has written many quotes.
 - Daily price limits use the session's daily bar when there is one; otherwise the newest quote. The worker writes the bar from pre-opening; an order placed earlier in the day (or with the worker off) is checked against the newest quote.
 - Integration tests leave their test customers (`it.*`) and orders in `PASSSIJO_TEST`. Rebuild it with `npm run db:build:test` and `npm run seed:test` for clean data.

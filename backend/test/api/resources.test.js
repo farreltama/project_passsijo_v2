@@ -171,6 +171,99 @@ describe('community and moderation (input checks; the Oracle test covers the res
   });
 });
 
+describe('uploads and research (input checks; the Oracle test covers the rest)', () => {
+  /** The demo admin also becomes a research publisher (the fake store only knows ADMIN). */
+  async function publisherApp(configOverrides) {
+    const built = await buildTestApp({ configOverrides });
+    built.store.data.roleGrants.push({ userId: 3, code: 'RESEARCH_PUBLISHER', validFrom: '2026-01-01T00:00:00.000Z', expiresAt: null, revokedAt: null });
+    return { ...built, staff: await signIn(built.app, 'admin') };
+  }
+
+  test('every upload and research route needs a signed-in user', async () => {
+    const { app } = await buildTestApp();
+    await request(app).post('/api/v1/uploads').set('Content-Type', 'image/png').send(Buffer.from('x')).expect(401);
+    await request(app).get('/api/v1/uploads/1').expect(401);
+    await request(app).get('/api/v1/research').expect(401);
+    await request(app).get('/api/v1/research/1/versions/1/download').expect(401);
+    await request(app).post('/api/v1/staff/research/uploads').set('Content-Type', 'application/pdf').send(Buffer.from('%PDF-')).expect(401);
+    await request(app).get('/api/v1/staff/research/documents').expect(401);
+    await request(app).get('/api/v1/posts/1/attachments/1').expect(401);
+  });
+
+  test('research tools need the RESEARCH_PUBLISHER role; uploads are off unless a scanner is configured', async () => {
+    const { app } = await buildTestApp();
+    const customer = await signIn(app, 'budi');
+    expect((await request(app).get('/api/v1/staff/research/documents').set(customer).expect(403)).body.error.code).toBe('STAFF_ONLY');
+    expect((await request(app).get('/api/v1/staff/research/documents').set(await signIn(app, 'admin')).expect(403)).body.error.code).toBe('ROLE_REQUIRED');
+    // The raw body passes requireJson (no 415 UNSUPPORTED_MEDIA_TYPE) and is refused by the switch.
+    const off = await request(app).post('/api/v1/uploads').set(customer).set('Content-Type', 'image/png').send(Buffer.from('x')).expect(503);
+    expect(off.body.error.code).toBe('UPLOADS_DISABLED');
+    // A JSON body to a normal route is still required.
+    await request(app).post('/api/v1/posts').set(customer).set('Content-Type', 'image/png').send(Buffer.from('x')).expect(415);
+  });
+
+  test('types and declared sizes are refused before anything is stored', async () => {
+    const { app } = await buildTestApp({ configOverrides: { UPLOADS_ENABLED: 'true', CLAMAV_HOST: '127.0.0.1', UPLOAD_IMAGE_MAX_BYTES: '2048' } });
+    const customer = await signIn(app, 'budi');
+    const send = (type, body) => request(app).post('/api/v1/uploads').set(customer).set('Content-Type', type).send(body);
+    expect((await send('image/svg+xml', Buffer.from('<svg/>')).expect(415)).body.error.code).toBe('UNSUPPORTED_FILE_TYPE');
+    expect((await send('text/html', Buffer.from('<p>')).expect(415)).body.error.code).toBe('UNSUPPORTED_FILE_TYPE');
+    expect((await send('image/png', Buffer.alloc(2049)).expect(413)).body.error).toMatchObject({ code: 'FILE_TOO_LARGE', details: { maxBytes: 2048 } });
+    await request(app).post('/api/v1/uploads?purpose=RESEARCH_VERSION').set(customer).set('Content-Type', 'image/png').send(Buffer.from('x')).expect(400);
+  });
+
+  test('bad research requests are refused before any data is read', async () => {
+    const { app, staff } = await publisherApp();
+    const doc = { title: 'Riset', publisher: 'BIONS Riset', accessClass: 'PUBLIC', licenseReference: 'SIM-LIC', documentType: 'COMPANY' };
+    for (const body of [
+      { ...doc, accessClass: 'SECRET' },
+      { ...doc, documentType: 'RUMOUR' },
+      { ...doc, canonicalUrl: 'http://insecure.example/x' }, // https only
+      { ...doc, symbols: ['BNSA', 'BNSA'] },
+      { ...doc, status: 'APPROVED' },
+    ]) {
+      expect((await request(app).post('/api/v1/staff/research/documents').set(staff).send(body).expect(400)).body.error.code).toBe('VALIDATION_FAILED');
+    }
+    const author = { authorId: 1, role: 'LEAD', conflictDisclosure: 'Tidak ada.' };
+    const idea = { symbol: 'BNSA', direction: 'BUY', entryLow: 4500, validFrom: '2026-12-01T00:00:00Z', validUntil: '2027-01-01T00:00:00Z', investmentHorizon: '1 bulan', riskStatement: 'Simulasi.' };
+    for (const body of [
+      { authors: [author] }, // no file
+      { fileId: 1, authors: [] },
+      { fileId: 1, authors: [{ ...author, conflictDisclosure: '' }] },
+      { fileId: 1, authors: [author], tradingIdeas: [idea] }, // money as a number
+      { fileId: '1', authors: [author] },
+    ]) {
+      expect((await request(app).post('/api/v1/staff/research/documents/1/versions').set(staff).send(body).expect(400)).body.error.code).toBe('VALIDATION_FAILED');
+    }
+    const workflow = (body) => request(app).post('/api/v1/staff/research/documents/1/versions/1/workflow').set(staff).send(body);
+    await workflow({ action: 'archive' }).expect(400);
+    await workflow({ action: 'withdraw' }).expect(400); // needs a reason
+    await workflow({ action: 'requestChanges', reason: 'short' }).expect(400);
+    await workflow({ action: 'publish', scheduledPublishAt: '2027-01-01T00:00:00Z' }).expect(400); // only approve schedules
+    await workflow({ action: 'approve', scheduledPublishAt: '2027-01-01 00:00' }).expect(400); // needs a zone
+    await request(app).post('/api/v1/staff/research/documents/1/grants').set(staff).send({ userId: 'budi' }).expect(400);
+    await request(app).patch('/api/v1/staff/research/documents/1').set(staff).send({}).expect(400);
+    await request(app).get('/api/v1/research?documentType=GOSSIP').set(staff).expect(400);
+  });
+
+  test('bad attachments and research links on posts are refused', async () => {
+    const { app } = await buildTestApp();
+    const auth = await signIn(app, 'budi');
+    const post = { body: 'Analisis BNSA', conflictDisclosure: 'Tidak memiliki saham BNSA' };
+    for (const body of [
+      { ...post, attachments: [1, 2, 3, 4, 5] },
+      { ...post, attachments: [1, 1] },
+      { ...post, attachments: ['1'] },
+      { ...post, researchLinks: [{ documentId: 1, versionNo: 1, relationship: 'LIKES' }] },
+      { ...post, researchLinks: [1, 2, 3, 4].map((documentId) => ({ documentId, versionNo: 1, relationship: 'SUPPORTS' })) },
+      { ...post, researchLinks: [1, 1].map((documentId) => ({ documentId, versionNo: 1, relationship: 'SUPPORTS' })) },
+    ]) {
+      expect((await request(app).post('/api/v1/posts').set(auth).send(body).expect(400)).body.error.code).toBe('VALIDATION_FAILED');
+    }
+    await request(app).get('/api/v1/posts/1/attachments/abc').set(auth).expect(400);
+  });
+});
+
 describe('staff service controls', () => {
   test('customers are refused', async () => {
     const { app } = await buildTestApp();

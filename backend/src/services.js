@@ -45,7 +45,12 @@ import { tradingRepository } from './modules/trading/trading.repository.js';
 import { createTradingService } from './modules/trading/trading.service.js';
 import { transfersRepository } from './modules/transfers/transfers.repository.js';
 import { createTransfersService } from './modules/transfers/transfers.service.js';
+import { filesRepository } from './modules/files/files.repository.js';
+import { createFilesService } from './modules/files/files.service.js';
+import { researchRepository } from './modules/research/research.repository.js';
+import { createResearchService } from './modules/research/research.service.js';
 import { createFileStorage } from './shared/fileStorage.js';
+import { createClamdScanner } from './shared/virusScanner.js';
 
 /** The Oracle repositories used in real runs. */
 export const oracleRepositories = Object.freeze({
@@ -69,6 +74,8 @@ export const oracleRepositories = Object.freeze({
   idempotency: idempotencyRepository,
   trading: tradingRepository,
   transfers: transfersRepository,
+  files: filesRepository,
+  research: researchRepository,
 });
 
 /**
@@ -78,9 +85,18 @@ export const oracleRepositories = Object.freeze({
  * @param {object} deps.clock
  * @param {object} deps.logger
  * @param {object} [deps.repositories] defaults to the Oracle repositories
- * @param {object} [deps.storage]      where generated documents are kept (default: FILE_STORAGE_DIR)
+ * @param {object} [deps.storage]      where generated documents and uploads are kept (default: FILE_STORAGE_DIR)
+ * @param {object} [deps.scanner]      virus scanner (default: ClamAV when CLAMAV_HOST is set, else none)
  */
-export function createServices({ config, db, clock, logger, repositories = oracleRepositories, storage = createFileStorage({ root: config.storage.root }) }) {
+export function createServices({
+  config,
+  db,
+  clock,
+  logger,
+  repositories = oracleRepositories,
+  storage = createFileStorage({ root: config.storage.root }),
+  scanner = config.scanner ? createClamdScanner(config.scanner) : null,
+}) {
   const repos = { ...oracleRepositories, ...repositories };
   const passwords = createPasswordService({ cost: config.auth.bcryptCost, minLength: config.auth.passwordMinLength });
   const tokens = createTokenService({
@@ -100,6 +116,8 @@ export function createServices({ config, db, clock, logger, repositories = oracl
   });
   const idempotency = createIdempotencyService({ db, repository: repos.idempotency, clock, logger });
   const consent = createConsentService({ db, repository: repos.consent, clock });
+  // Uploads: research, community and moderation use files inside their own transactions.
+  const files = createFilesService({ db, repository: repos.files, storage, scanner, serviceControls, config, clock, logger });
   // The community service uses moderation inside its own transactions (screening, restrictions).
   const moderation = createModerationService({
     db,
@@ -107,6 +125,7 @@ export function createServices({ config, db, clock, logger, repositories = oracl
     communityRepository: repos.community,
     outboxRepository: repos.outbox,
     auditRepository: repos.audit,
+    filesService: files,
     clock,
   });
 
@@ -131,7 +150,9 @@ export function createServices({ config, db, clock, logger, repositories = oracl
     notifications: createNotificationService({ db, repository: repos.notification, consent, clock, emailEnabled: config.email.enabled }),
     documents: createDocumentsService({ db, repository: repos.documents, outboxRepository: repos.outbox, storage, clock, logger }),
     moderation,
-    community: createCommunityService({ db, repository: repos.community, moderation, serviceControls, outboxRepository: repos.outbox, clock }),
+    files,
+    research: createResearchService({ db, repository: repos.research, filesService: files, auditRepository: repos.audit, clock, logger }),
+    community: createCommunityService({ db, repository: repos.community, moderation, serviceControls, outboxRepository: repos.outbox, filesService: files, clock }),
     support: createSupportService({ db, repository: repos.support, outboxRepository: repos.outbox, auditRepository: repos.audit, clock }),
     auth: createAuthService({ db, repository: repos.auth, auditRepository: repos.audit, passwords, tokens, clock, authConfig: config.auth, logger }),
     accounts: createAccountsService({ ...moneyDeps, repository: repos.accounts, marketConfig: config.market, consent }),

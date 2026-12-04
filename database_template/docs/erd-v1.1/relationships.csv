@@ -97,6 +97,7 @@ fk_bns_generated_document_paper_run,BNS_GENERATED_DOCUMENT,paper_run_id,BNS_PAPE
 fk_bns_generated_document_order,BNS_GENERATED_DOCUMENT,order_id,BNS_TRADE_ORDER,order_id,NO,1 to 0..N,Generated documents,Orders & execution,NO
 fk_bns_generated_document_supersedes_document,BNS_GENERATED_DOCUMENT,supersedes_document_id,BNS_GENERATED_DOCUMENT,generated_document_id,NO,1 to 0..N,Generated documents,Generated documents,YES
 fk_bns_document_generation_event_generated_document,BNS_DOCUMENT_GENERATION_EVENT,generated_document_id,BNS_GENERATED_DOCUMENT,generated_document_id,YES,1 to 0..N,Generated documents,Generated documents,NO
+fk_bns_stored_file_uploaded_by_user,BNS_STORED_FILE,uploaded_by_user_id,BNS_APP_USERS,user_id,YES,1 to 0..N,Generated documents,Identity & access,NO
 fk_bns_public_profile_user,BNS_PUBLIC_PROFILE,user_id,BNS_APP_USERS,user_id,YES,1 to 0..1,Community,Identity & access,NO
 fk_bns_public_profile_badge_verified_by_user,BNS_PUBLIC_PROFILE,badge_verified_by_user_id,BNS_APP_USERS,user_id,NO,1 to 0..N,Community,Identity & access,NO
 fk_bns_community_post_author_profile,BNS_COMMUNITY_POST,author_profile_id,BNS_PUBLIC_PROFILE,profile_id,YES,1 to 0..N,Community,Community,NO
@@ -107,6 +108,7 @@ fk_bns_post_revision_edited_by_user,BNS_POST_REVISION,edited_by_user_id,BNS_APP_
 fk_bns_post_instrument_post,BNS_POST_INSTRUMENT,post_id,BNS_COMMUNITY_POST,post_id,YES,1 to 0..N,Community,Community,NO
 fk_bns_post_instrument_instrument,BNS_POST_INSTRUMENT,instrument_id,BNS_INSTRUMENT,instrument_id,YES,1 to 0..N,Community,Market reference,NO
 fk_bns_post_attachment_post_revision,BNS_POST_ATTACHMENT,post_revision_id,BNS_POST_REVISION,post_revision_id,YES,1 to 0..N,Community,Community,NO
+fk_bns_post_attachment_stored_file,BNS_POST_ATTACHMENT,stored_file_id,BNS_STORED_FILE,stored_file_id,NO,1 to 0..N,Community,Generated documents,NO
 fk_bns_post_reaction_profile,BNS_POST_REACTION,profile_id,BNS_PUBLIC_PROFILE,profile_id,YES,1 to 0..N,Community,Community,NO
 fk_bns_post_reaction_post,BNS_POST_REACTION,post_id,BNS_COMMUNITY_POST,post_id,YES,1 to 0..N,Community,Community,NO
 fk_bns_post_bookmark_user,BNS_POST_BOOKMARK,user_id,BNS_APP_USERS,user_id,YES,1 to 0..N,Community,Identity & access,NO
@@ -134,6 +136,7 @@ fk_bns_user_restriction_event_source_action,BNS_USER_RESTRICTION_EVENT,source_ac
 fk_bns_user_restriction_event_revokes_event,BNS_USER_RESTRICTION_EVENT,revokes_event_id,BNS_USER_RESTRICTION_EVENT,restriction_event_id,NO,1 to 0..1,Moderation,Moderation,YES
 fk_bns_document_version_document,BNS_DOCUMENT_VERSION,document_id,BNS_RESEARCH_DOCUMENT,document_id,YES,1 to 0..N,Research,Research,NO
 fk_bns_document_version_approved_by_user,BNS_DOCUMENT_VERSION,approved_by_user_id,BNS_APP_USERS,user_id,NO,1 to 0..N,Research,Identity & access,NO
+fk_bns_document_version_stored_file,BNS_DOCUMENT_VERSION,stored_file_id,BNS_STORED_FILE,stored_file_id,NO,1 to 0..1,Research,Generated documents,NO
 fk_bns_document_chunk_document_version,BNS_DOCUMENT_CHUNK,document_version_id,BNS_DOCUMENT_VERSION,document_version_id,YES,1 to 0..N,Research,Research,NO
 fk_bns_document_instrument_document,BNS_DOCUMENT_INSTRUMENT,document_id,BNS_RESEARCH_DOCUMENT,document_id,YES,1 to 0..N,Research,Research,NO
 fk_bns_document_instrument_instrument,BNS_DOCUMENT_INSTRUMENT,instrument_id,BNS_INSTRUMENT,instrument_id,YES,1 to 0..N,Research,Market reference,NO

@@ -67,6 +67,7 @@ S('app_users', 'user_id username password_hash role status email_normalized emai
     (7, 'sim.admin', None, 'STAFF', 'ACTIVE', 'admin.sim@example.com', ts('2026-01-05 02:00:00'), None),
     (8, 'sim.sistem', None, 'SYSTEM', 'ACTIVE', None, None, None),
     (9, 'sim.lama', None, 'CUSTOMER', 'CLOSED', 'lama.sim@example.com', ts('2025-06-01 02:00:00'), ts('2025-12-01 02:00:00')),
+    (10, 'sim.editor', None, 'STAFF', 'ACTIVE', 'editor.sim@example.com', ts('2026-01-05 02:00:00'), None),
 ])
 S('auth_identity', 'auth_identity_id user_id issuer subject last_authenticated_at', [
     (1, 1, 'https://idp.sim.example.com', 'SIM-SUB-0001', ts('2026-03-06 01:10:00')),
@@ -86,6 +87,7 @@ S('user_role', 'user_role_id user_id role_id granted_by_user_id revoked_at valid
     (4, 7, 9, None, None, ts('2026-01-05 02:00:00'), None, 'Admin awal (grant sistem)', None),
     (5, 5, 7, 7, None, ts('2026-03-03 02:00:00'), ts('2026-03-10 02:00:00'), 'Akses sementara menyelidiki jawaban AI', 'SIM-AR-0007'),
     (6, 4, 6, 7, ts('2026-02-28 09:00:00'), ts('2026-02-01 02:00:00'), ts('2026-03-31 02:00:00'), 'Bantuan sementara trading ops', 'SIM-AR-0005'),
+    (7, 10, 4, 7, None, ts('2026-01-05 02:00:00'), None, 'Editor riset: peninjau kedua (empat mata)', 'SIM-AR-0008'),
 ])
 S('device', 'device_id user_id device_key_hash status last_seen_at', [
     (1, 1, h('SIM-DEVICE-BUDI-1'), 'TRUSTED', ts('2026-03-06 01:10:00')),
@@ -512,10 +514,17 @@ UPDATES += ["UPDATE bns_community_post SET current_revision_no = 2, status = 'PU
 S('post_instrument', 'post_instrument_id post_id instrument_id', [(1, 1, 1), (2, 3, 5), (3, 5, 4)])
 S('post_topic', 'post_topic_id post_id topic_id', [(1, 1, 2), (2, 3, 3), (3, 2, 2), (4, 5, 1)])
 S('post_research_link', 'post_research_link_id post_revision_id document_version_id relationship_type', [(1, 1, 1, 'SUPPORTS'), (2, 5, 4, 'SUPPORTS'), (3, 4, 2, 'DISCUSSES')])
-S('post_attachment', 'post_attachment_id post_revision_id storage_key mime_type sha256 scan_status', [
-    (1, 1, 'sim/uploads/bnsa-chart.png', 'image/png', h('att1'), 'CLEAN'),
-    (2, 3, 'sim/uploads/vip.png', 'image/png', h('att2'), 'BLOCKED'),
-    (3, 4, 'sim/uploads/webinar.pdf', 'application/pdf', h('att3'), 'PENDING'),
+# Example rows only: there are no real files behind these keys and no real scan was made (scanner 'SIM-SEED').
+# Real uploads are scanned by the worker with ClamAV (backend slice D2).
+S('stored_file', 'stored_file_id purpose uploaded_by_user_id storage_key declared_type detected_type size_bytes sha256 status scan_attempts next_scan_at scanner scan_result scanned_at purged_at purge_reason', [
+    (1, 'POST_ATTACHMENT', 6, 'sim/uploads/bnsa-chart.png', 'image/png', 'image/png', 48213, h('att1'), 'CLEAN', 1, None, 'SIM-SEED (contoh, tanpa pemindaian)', None, ts('2026-02-25 03:55:00'), None, None),
+    (2, 'POST_ATTACHMENT', 3, 'sim/uploads/vip.png', 'image/png', 'image/png', 30551, h('att2'), 'BLOCKED', 1, None, 'SIM-SEED (contoh, tanpa pemindaian)', 'SIM.Test.Signature (contoh)', ts('2026-03-03 02:56:00'), ts('2026-03-03 02:56:00'), 'BLOCKED'),
+    (3, 'POST_ATTACHMENT', 6, 'sim/uploads/webinar.pdf', 'application/pdf', 'application/pdf', 152004, h('att3'), 'PENDING', 0, ts('2026-03-02 04:50:00'), None, None, None, None, None),
+])
+S('post_attachment', 'post_attachment_id post_revision_id storage_key mime_type sha256 scan_status stored_file_id', [
+    (1, 1, 'sim/uploads/bnsa-chart.png', 'image/png', h('att1'), 'CLEAN', 1),
+    (2, 3, 'sim/uploads/vip.png', 'image/png', h('att2'), 'BLOCKED', 2),
+    (3, 4, 'sim/uploads/webinar.pdf', 'application/pdf', h('att3'), 'PENDING', 3),
 ])
 S('post_reaction', 'post_reaction_id profile_id post_id reaction_type', [(1, 1, 1, 'USEFUL'), (2, 2, 1, 'LIKE'), (3, 4, 5, 'LIKE')])
 S('post_bookmark', 'post_bookmark_id user_id post_id', [(1, 1, 1), (2, 2, 1), (3, 3, 5)])

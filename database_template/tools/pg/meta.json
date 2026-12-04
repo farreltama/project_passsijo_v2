@@ -54,6 +54,7 @@
   "trade_settlement",
   "generated_document",
   "document_generation_event",
+  "stored_file",
   "public_profile",
   "community_post",
   "post_revision",

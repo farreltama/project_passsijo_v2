@@ -58,7 +58,7 @@ function restrictionView(events, now) {
     }));
 }
 
-export function createModerationService({ db, repository, communityRepository, outboxRepository, auditRepository, clock }) {
+export function createModerationService({ db, repository, communityRepository, outboxRepository, auditRepository, filesService = null, clock }) {
   async function tellAuthor(connection, { actionId, postId, outcome, now }) {
     await outboxRepository.addEvent(connection, {
       aggregateType: 'community_post',
@@ -197,8 +197,15 @@ export function createModerationService({ db, repository, communityRepository, o
         const revision = await repository.findRevision(connection, postRevisionId);
         if (!revision) throw notFound('REVISION_NOT_FOUND', 'Revision not found.');
         const events = await repository.listRestrictionEvents(connection, { userId: revision.author.userId });
+        // Slice D2: what the revision carries. Moderators see every attachment with its scan state.
+        const files = (await communityRepository.revisionExtras(connection, [postRevisionId])).get(postRevisionId);
         return {
           ...revision,
+          attachments: files.attachments.map((a) => ({
+            ...a,
+            url: `/api/v1/staff/moderation/revisions/${postRevisionId}/attachments/${a.attachmentId}`,
+          })),
+          researchLinks: files.researchLinks,
           isCurrentRevision: revision.revisionNo === revision.post.currentRevisionNo,
           textFormat: 'PLAIN',
           revisions: await repository.listRevisionIds(connection, revision.postId),
@@ -207,6 +214,19 @@ export function createModerationService({ db, repository, communityRepository, o
           actions: await repository.listActions(connection, postRevisionId),
           authorRestrictions: restrictionView(events, clock.now()),
         };
+      });
+    },
+
+    /**
+     * GET /staff/moderation/revisions/{id}/attachments/{attachmentId}: an attachment of any
+     * revision, for review. Only CLEAN files are served; nothing unscanned reaches a moderator.
+     */
+    async downloadAttachment({ postRevisionId, attachmentId }) {
+      return db.withConnection(async (connection) => {
+        const files = (await communityRepository.revisionExtras(connection, [postRevisionId])).get(postRevisionId);
+        const attachment = files.attachments.find((a) => a.attachmentId === attachmentId);
+        if (!attachment || attachment.fileId === null) throw notFound('ATTACHMENT_NOT_FOUND', 'Attachment not found.');
+        return filesService.readClean(connection, attachment.fileId);
       });
     },
 

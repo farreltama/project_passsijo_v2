@@ -2,7 +2,7 @@
 
 Lab 21 · dibuat otomatis dari satu definisi skema (`tools/schema_v11.json`), sama dengan `db/01-ddl.sql`, `docs/erd.drawio.png` dan PDF ERD v1.1. Jangan edit tabel di file ini secara manual: ubah `tools/changes_v11.py`, lalu jalankan ulang generator (lihat README).
 
-Group: `BIONS · awalan BNS_` · Tanggal: `2026-12-02` · ERD: `BIONS ERD v1.1` · 116 tabel · 211 foreign key
+Group: `BIONS · awalan BNS_` · Tanggal: `2026-12-02` · ERD: `BIONS ERD v1.1` · 117 tabel · 214 foreign key
 
 `cek-erd.mjs` (lab sesi 21) membaca file ini: judul bagian tetap berbentuk ``## Tabel: `NAMA_TABEL` `` (sama dengan judul tabel di ERD) dan nama kolom tabel markdown tidak diubah.
 
@@ -42,7 +42,7 @@ Domain: Identity & access · Tahap: MVP · Status v1.1: v1.0 (changed)
 | `password_changed_at` | `TIMESTAMP` | TIDAK |  |  | TIMESTAMP '2026-03-09 02:00:00' |
 | `created_at` | `TIMESTAMP` | YA |  | SYS_EXTRACT_UTC(SYSTIMESTAMP) | 2026-03-02 09:00:00 (otomatis) |
 
-Relasi dari tabel ini: `BNS_APP_USERS 1:N BNS_AUTH_IDENTITY` lewat kolom `user_id`; `BNS_APP_USERS 1:N BNS_USER_ROLE` lewat kolom `user_id`; `BNS_APP_USERS 1:N BNS_USER_ROLE` lewat kolom `granted_by_user_id`; `BNS_APP_USERS 1:N BNS_DEVICE` lewat kolom `user_id`; `BNS_APP_USERS 1:N BNS_DEVICE_VERIFICATION` lewat kolom `user_id`; `BNS_APP_USERS 1:0..1 BNS_USER_PREFERENCE` lewat kolom `user_id`; `BNS_APP_USERS 1:N BNS_AUTH_SESSION` lewat kolom `user_id`; `BNS_APP_USERS 1:N BNS_CONSENT_EVENT` lewat kolom `user_id`; `BNS_APP_USERS 1:N BNS_ACCOUNT_APPLICATION` lewat kolom `user_id`; `BNS_APP_USERS 1:N BNS_APPLICATION_EVENT` lewat kolom `actor_user_id`; `BNS_APP_USERS 1:N BNS_RISK_ASSESSMENT` lewat kolom `user_id`; `BNS_APP_USERS 1:N BNS_WATCHLIST` lewat kolom `user_id`; `BNS_APP_USERS 1:N BNS_INVESTMENT_ACCOUNT` lewat kolom `user_id`; `BNS_APP_USERS 1:0..1 BNS_PUBLIC_PROFILE` lewat kolom `user_id`; `BNS_APP_USERS 1:N BNS_PUBLIC_PROFILE` lewat kolom `badge_verified_by_user_id`; `BNS_APP_USERS 1:N BNS_POST_REVISION` lewat kolom `edited_by_user_id`; `BNS_APP_USERS 1:N BNS_POST_BOOKMARK` lewat kolom `user_id`; `BNS_APP_USERS 1:N BNS_TOPIC_FOLLOW` lewat kolom `user_id`; `BNS_APP_USERS 1:N BNS_CONTENT_REPORT` lewat kolom `reporter_user_id`; `BNS_APP_USERS 1:N BNS_MODERATION_ACTION` lewat kolom `moderator_user_id`; `BNS_APP_USERS 1:N BNS_USER_RESTRICTION_EVENT` lewat kolom `subject_user_id`; `BNS_APP_USERS 1:N BNS_USER_RESTRICTION_EVENT` lewat kolom `actor_user_id`; `BNS_APP_USERS 1:N BNS_DOCUMENT_VERSION` lewat kolom `approved_by_user_id`; `BNS_APP_USERS 1:N BNS_RESEARCH_ACCESS_GRANT` lewat kolom `user_id`; `BNS_APP_USERS 1:N BNS_RESEARCH_AUTHOR` lewat kolom `user_id`; `BNS_APP_USERS 1:N BNS_RESEARCH_WORKFLOW_EVENT` lewat kolom `actor_user_id`; `BNS_APP_USERS 1:N BNS_AI_CONVERSATION` lewat kolom `user_id`; `BNS_APP_USERS 1:N BNS_AI_FEEDBACK` lewat kolom `user_id`; `BNS_APP_USERS 1:N BNS_AI_FEEDBACK_REVIEW` lewat kolom `reviewer_user_id`; `BNS_APP_USERS 1:N BNS_AI_CAPABILITY_EVENT` lewat kolom `actor_user_id`; `BNS_APP_USERS 1:N BNS_NOTIFICATION_PREFERENCE` lewat kolom `user_id`; `BNS_APP_USERS 1:N BNS_NOTIFICATION` lewat kolom `user_id`; `BNS_APP_USERS 1:N BNS_SUPPORT_CASE` lewat kolom `user_id`; `BNS_APP_USERS 1:N BNS_SUPPORT_CASE` lewat kolom `assigned_user_id`; `BNS_APP_USERS 1:N BNS_SUPPORT_MESSAGE` lewat kolom `author_user_id`; `BNS_APP_USERS 1:N BNS_AUDIT_EVENT` lewat kolom `actor_user_id`; `BNS_APP_USERS 1:N BNS_API_IDEMPOTENCY` lewat kolom `user_id`; `BNS_APP_USERS 1:N BNS_SERVICE_CONTROL_EVENT` lewat kolom `actor_user_id`; `BNS_APP_USERS 1:N BNS_INCIDENT` lewat kolom `owner_user_id`; `BNS_APP_USERS 1:N BNS_INCIDENT_EVENT` lewat kolom `actor_user_id`; `BNS_APP_USERS 1:N BNS_EXTERNAL_ACCOUNT_LINK` lewat kolom `user_id`; `BNS_APP_USERS 1:N BNS_RECONCILIATION_ISSUE` lewat kolom `resolved_by_user_id`
+Relasi dari tabel ini: `BNS_APP_USERS 1:N BNS_AUTH_IDENTITY` lewat kolom `user_id`; `BNS_APP_USERS 1:N BNS_USER_ROLE` lewat kolom `user_id`; `BNS_APP_USERS 1:N BNS_USER_ROLE` lewat kolom `granted_by_user_id`; `BNS_APP_USERS 1:N BNS_DEVICE` lewat kolom `user_id`; `BNS_APP_USERS 1:N BNS_DEVICE_VERIFICATION` lewat kolom `user_id`; `BNS_APP_USERS 1:0..1 BNS_USER_PREFERENCE` lewat kolom `user_id`; `BNS_APP_USERS 1:N BNS_AUTH_SESSION` lewat kolom `user_id`; `BNS_APP_USERS 1:N BNS_CONSENT_EVENT` lewat kolom `user_id`; `BNS_APP_USERS 1:N BNS_ACCOUNT_APPLICATION` lewat kolom `user_id`; `BNS_APP_USERS 1:N BNS_APPLICATION_EVENT` lewat kolom `actor_user_id`; `BNS_APP_USERS 1:N BNS_RISK_ASSESSMENT` lewat kolom `user_id`; `BNS_APP_USERS 1:N BNS_WATCHLIST` lewat kolom `user_id`; `BNS_APP_USERS 1:N BNS_INVESTMENT_ACCOUNT` lewat kolom `user_id`; `BNS_APP_USERS 1:N BNS_STORED_FILE` lewat kolom `uploaded_by_user_id`; `BNS_APP_USERS 1:0..1 BNS_PUBLIC_PROFILE` lewat kolom `user_id`; `BNS_APP_USERS 1:N BNS_PUBLIC_PROFILE` lewat kolom `badge_verified_by_user_id`; `BNS_APP_USERS 1:N BNS_POST_REVISION` lewat kolom `edited_by_user_id`; `BNS_APP_USERS 1:N BNS_POST_BOOKMARK` lewat kolom `user_id`; `BNS_APP_USERS 1:N BNS_TOPIC_FOLLOW` lewat kolom `user_id`; `BNS_APP_USERS 1:N BNS_CONTENT_REPORT` lewat kolom `reporter_user_id`; `BNS_APP_USERS 1:N BNS_MODERATION_ACTION` lewat kolom `moderator_user_id`; `BNS_APP_USERS 1:N BNS_USER_RESTRICTION_EVENT` lewat kolom `subject_user_id`; `BNS_APP_USERS 1:N BNS_USER_RESTRICTION_EVENT` lewat kolom `actor_user_id`; `BNS_APP_USERS 1:N BNS_DOCUMENT_VERSION` lewat kolom `approved_by_user_id`; `BNS_APP_USERS 1:N BNS_RESEARCH_ACCESS_GRANT` lewat kolom `user_id`; `BNS_APP_USERS 1:N BNS_RESEARCH_AUTHOR` lewat kolom `user_id`; `BNS_APP_USERS 1:N BNS_RESEARCH_WORKFLOW_EVENT` lewat kolom `actor_user_id`; `BNS_APP_USERS 1:N BNS_AI_CONVERSATION` lewat kolom `user_id`; `BNS_APP_USERS 1:N BNS_AI_FEEDBACK` lewat kolom `user_id`; `BNS_APP_USERS 1:N BNS_AI_FEEDBACK_REVIEW` lewat kolom `reviewer_user_id`; `BNS_APP_USERS 1:N BNS_AI_CAPABILITY_EVENT` lewat kolom `actor_user_id`; `BNS_APP_USERS 1:N BNS_NOTIFICATION_PREFERENCE` lewat kolom `user_id`; `BNS_APP_USERS 1:N BNS_NOTIFICATION` lewat kolom `user_id`; `BNS_APP_USERS 1:N BNS_SUPPORT_CASE` lewat kolom `user_id`; `BNS_APP_USERS 1:N BNS_SUPPORT_CASE` lewat kolom `assigned_user_id`; `BNS_APP_USERS 1:N BNS_SUPPORT_MESSAGE` lewat kolom `author_user_id`; `BNS_APP_USERS 1:N BNS_AUDIT_EVENT` lewat kolom `actor_user_id`; `BNS_APP_USERS 1:N BNS_API_IDEMPOTENCY` lewat kolom `user_id`; `BNS_APP_USERS 1:N BNS_SERVICE_CONTROL_EVENT` lewat kolom `actor_user_id`; `BNS_APP_USERS 1:N BNS_INCIDENT` lewat kolom `owner_user_id`; `BNS_APP_USERS 1:N BNS_INCIDENT_EVENT` lewat kolom `actor_user_id`; `BNS_APP_USERS 1:N BNS_EXTERNAL_ACCOUNT_LINK` lewat kolom `user_id`; `BNS_APP_USERS 1:N BNS_RECONCILIATION_ISSUE` lewat kolom `resolved_by_user_id`
 
 Aturan integritas: Financial and audit records survive account closure under the approved retention schedule. Public profiles expose no private account identifiers. role decides which surface a user may sign in to; it never grants staff duties by itself. password_hash may only hold a bcrypt hash (enforced by CHECK); plaintext passwords, OTPs and tokens are never stored. Sign-in sessions live in auth_session and refresh tokens in refresh_token.
 
@@ -1442,6 +1442,38 @@ Relasi dari tabel ini: tidak menjadi parent; child dari `BNS_GENERATED_DOCUMENT`
 
 Aturan integritas: Append-only.
 
+## Tabel: `BNS_STORED_FILE`
+
+Fungsi tabel (satu kalimat): `One uploaded file: where it is kept, what it really is, and the result of its virus scan.`
+
+Domain: Generated documents · Tahap: MVP · Status v1.1: v1.1 (new)
+
+| Kolom | Tipe Oracle | Wajib diisi? | Constraint | Default | Contoh nilai |
+| --- | --- | --- | --- | --- | --- |
+| `stored_file_id` | `NUMBER` | YA | PK | IDENTITY (mulai 1001) | 1 |
+| `purpose` | `VARCHAR2(20)` | YA | CK: purpose IN ('RESEARCH_VERSION', 'POST_ATTACHMENT') |  | 'SIM-CONTOH' |
+| `uploaded_by_user_id` | `NUMBER` | YA | FK -> BNS_APP_USERS.user_id |  | 1 |
+| `storage_key` | `VARCHAR2(500)` | YA | UQ |  | 'SIM-CONTOH' |
+| `declared_type` | `VARCHAR2(120)` | YA |  |  | 'SIM-CONTOH' |
+| `detected_type` | `VARCHAR2(120)` | YA | CK: detected_type IN ('application/pdf', 'image/png', 'image/jpeg', 'image/webp') |  | 'SIM-CONTOH' |
+| `size_bytes` | `NUMBER(12)` | YA | CK: size_bytes > 0 |  | 1 |
+| `sha256` | `VARCHAR2(64)` | YA | CK: LENGTH(sha256) = 64 |  | 'SIM-CONTOH' |
+| `status` | `VARCHAR2(12)` | YA | CK: status IN ('PENDING', 'CLEAN', 'BLOCKED', 'FAILED') | 'PENDING' | 'SIM-CONTOH' |
+| `scan_attempts` | `NUMBER(10)` | YA | CK: scan_attempts BETWEEN 0 AND 10 | 0 | 1 |
+| `next_scan_at` | `TIMESTAMP` | TIDAK |  |  | TIMESTAMP '2026-03-09 02:00:00' |
+| `scanner` | `VARCHAR2(120)` | TIDAK |  |  | 'SIM-CONTOH' |
+| `scan_result` | `VARCHAR2(200)` | TIDAK |  |  | 'SIM-CONTOH' |
+| `scanned_at` | `TIMESTAMP` | TIDAK |  |  | TIMESTAMP '2026-03-09 02:00:00' |
+| `purged_at` | `TIMESTAMP` | TIDAK |  |  | TIMESTAMP '2026-03-09 02:00:00' |
+| `purge_reason` | `VARCHAR2(12)` | TIDAK | CK: purge_reason IN ('BLOCKED', 'ABANDONED') |  | 'SIM-CONTOH' |
+| `created_at` | `TIMESTAMP` | YA |  | SYS_EXTRACT_UTC(SYSTIMESTAMP) | 2026-03-02 09:00:00 (otomatis) |
+
+Aturan tingkat tabel: `CK ck_bns_stored_file_scanned: status NOT IN ('CLEAN', 'BLOCKED') OR (scanned_at IS NOT NULL AND scanner IS NOT NULL)`; `CK ck_bns_stored_file_blocked: status <> 'BLOCKED' OR purged_at IS NOT NULL`; `CK ck_bns_stored_file_purged: (purged_at IS NULL AND purge_reason IS NULL) OR (purged_at IS NOT NULL AND purge_reason IS NOT NULL)`; `INDEX ix_bns_stored_file_scan_queue (status, next_scan_at)`; `INDEX ix_bns_stored_file_uploader (uploaded_by_user_id, created_at)`
+
+Relasi dari tabel ini: `BNS_STORED_FILE 1:N BNS_POST_ATTACHMENT` lewat kolom `stored_file_id`; `BNS_STORED_FILE 1:0..1 BNS_DOCUMENT_VERSION` lewat kolom `stored_file_id`
+
+Aturan integritas: Only CLEAN, not purged files can be downloaded, published or indexed. The status is set by the scan worker from the scanner result, never by the uploader. A scanner error or timeout keeps the file quarantined (PENDING, then FAILED).
+
 <!-- Domain: Community -->
 
 ## Tabel: `BNS_PUBLIC_PROFILE`
@@ -1539,7 +1571,7 @@ Aturan integritas: UNIQUE(post_id, instrument_id).
 
 Fungsi tabel (satu kalimat): `Controlled uploaded media; no public raw storage credentials.`
 
-Domain: Community · Tahap: PILOT · Status v1.1: v1.0
+Domain: Community · Tahap: PILOT · Status v1.1: v1.0 (changed)
 
 | Kolom | Tipe Oracle | Wajib diisi? | Constraint | Default | Contoh nilai |
 | --- | --- | --- | --- | --- | --- |
@@ -1549,11 +1581,14 @@ Domain: Community · Tahap: PILOT · Status v1.1: v1.0
 | `mime_type` | `VARCHAR2(120)` | YA |  |  | 'image/png' |
 | `sha256` | `VARCHAR2(64)` | YA |  |  | '35143e7a5239313ee73b81f2f99b785aaed42d9572d1f797dc19fa14aa6b081f' |
 | `scan_status` | `VARCHAR2(16)` | YA | CK: scan_status IN ('PENDING', 'CLEAN', 'BLOCKED') |  | 'CLEAN' |
+| `stored_file_id` | `NUMBER` | TIDAK | FK -> BNS_STORED_FILE.stored_file_id |  | 1 |
 | `created_at` | `TIMESTAMP` | YA |  | SYS_EXTRACT_UTC(SYSTIMESTAMP) | 2026-03-02 09:00:00 (otomatis) |
 
-Relasi dari tabel ini: tidak menjadi parent; child dari `BNS_POST_REVISION` lewat `post_revision_id`
+Aturan tingkat tabel: `INDEX ix_bns_post_attachment_revision (post_revision_id)`; `INDEX ix_bns_post_attachment_file (stored_file_id)`
 
-Aturan integritas: Serve only authorized, scanned content; file size/type limits and malware scanning required.
+Relasi dari tabel ini: tidak menjadi parent; child dari `BNS_POST_REVISION` lewat `post_revision_id`, `BNS_STORED_FILE` lewat `stored_file_id`
+
+Aturan integritas: Serve only authorized, scanned content; file size/type limits and malware scanning required. scan_status mirrors stored_file.status (PENDING, CLEAN, BLOCKED; a FAILED scan stays PENDING). Only CLEAN attachments are shown or downloadable.
 
 ## Tabel: `BNS_POST_REACTION`
 
@@ -1837,9 +1872,10 @@ Domain: Research · Tahap: MVP · Status v1.1: v1.0 (changed)
 | `workflow_status` | `VARCHAR2(20)` | YA | CK: workflow_status IN ('DRAFT', 'IN_REVIEW', 'CHANGES_REQUESTED', 'APPROVED', 'PUBLISHED', 'WITHDRAWN', 'ARCHIVED', 'SUPERSEDED') |  | 'SUPERSEDED' |
 | `scheduled_publish_at` | `TIMESTAMP` | TIDAK |  |  | TIMESTAMP '2026-03-10 01:00:00' |
 | `archived_at` | `TIMESTAMP` | TIDAK |  |  | TIMESTAMP '2026-03-09 02:00:00' |
+| `stored_file_id` | `NUMBER` | TIDAK | FK -> BNS_STORED_FILE.stored_file_id, UQ |  | 1 |
 | `created_at` | `TIMESTAMP` | YA |  | SYS_EXTRACT_UTC(SYSTIMESTAMP) | 2026-03-02 09:00:00 (otomatis) |
 
-Aturan tingkat tabel: `UQ (document_id, version_no)`; `CK ck_bns_document_version_published: workflow_status NOT IN ('PUBLISHED', 'SUPERSEDED') OR published_at IS NOT NULL`
+Aturan tingkat tabel: `UQ (document_id, version_no)`; `CK ck_bns_document_version_published: workflow_status NOT IN ('PUBLISHED', 'SUPERSEDED') OR published_at IS NOT NULL`; `INDEX ix_bns_document_version_workflow (document_id, workflow_status)`
 
 Relasi dari tabel ini: `BNS_DOCUMENT_VERSION 1:N BNS_COMPANY_FINANCIAL_SNAPSHOT` lewat kolom `document_version_id`; `BNS_DOCUMENT_VERSION 1:N BNS_POST_RESEARCH_LINK` lewat kolom `document_version_id`; `BNS_DOCUMENT_VERSION 1:N BNS_DOCUMENT_CHUNK` lewat kolom `document_version_id`; `BNS_DOCUMENT_VERSION 1:N BNS_DOCUMENT_AUTHOR` lewat kolom `document_version_id`; `BNS_DOCUMENT_VERSION 1:N BNS_RESEARCH_WORKFLOW_EVENT` lewat kolom `document_version_id`; `BNS_DOCUMENT_VERSION 1:N BNS_RESEARCH_WORKFLOW_EVENT` lewat kolom `supersedes_version_id`; `BNS_DOCUMENT_VERSION 1:N BNS_TRADING_IDEA` lewat kolom `document_version_id`
 
@@ -1891,7 +1927,7 @@ Aturan integritas: UNIQUE(document_id, instrument_id).
 
 Fungsi tabel (satu kalimat): `Explicit entitlement for restricted customer research.`
 
-Domain: Research · Tahap: PILOT · Status v1.1: v1.0
+Domain: Research · Tahap: PILOT · Status v1.1: v1.0 (changed)
 
 | Kolom | Tipe Oracle | Wajib diisi? | Constraint | Default | Contoh nilai |
 | --- | --- | --- | --- | --- | --- |
@@ -1902,6 +1938,8 @@ Domain: Research · Tahap: PILOT · Status v1.1: v1.0
 | `valid_until` | `TIMESTAMP` | TIDAK |  |  | TIMESTAMP '2026-12-31 00:00:00' |
 | `revoked_at` | `TIMESTAMP` | TIDAK |  |  | TIMESTAMP '2026-03-04 00:00:00' |
 | `created_at` | `TIMESTAMP` | YA |  | SYS_EXTRACT_UTC(SYSTIMESTAMP) | 2026-03-02 09:00:00 (otomatis) |
+
+Aturan tingkat tabel: `INDEX ix_bns_research_access_grant_user_document (user_id, document_id)`
 
 Relasi dari tabel ini: tidak menjadi parent; child dari `BNS_APP_USERS` lewat `user_id`, `BNS_RESEARCH_DOCUMENT` lewat `document_id`
 
@@ -1968,7 +2006,7 @@ Domain: Research · Tahap: MVP · Status v1.1: v1.1 (new)
 | `supersedes_version_id` | `NUMBER` | TIDAK | FK -> BNS_DOCUMENT_VERSION.document_version_id |  | 1 |
 | `created_at` | `TIMESTAMP` | YA |  | SYS_EXTRACT_UTC(SYSTIMESTAMP) | 2026-03-02 09:00:00 (otomatis) |
 
-Aturan tingkat tabel: `CK ck_bns_research_workflow_event_not_self: supersedes_version_id IS NULL OR supersedes_version_id <> document_version_id`
+Aturan tingkat tabel: `CK ck_bns_research_workflow_event_not_self: supersedes_version_id IS NULL OR supersedes_version_id <> document_version_id`; `INDEX ix_bns_research_workflow_event_version (document_version_id, occurred_at)`
 
 Relasi dari tabel ini: tidak menjadi parent; child dari `BNS_DOCUMENT_VERSION` lewat `document_version_id`, `BNS_APP_USERS` lewat `actor_user_id`, `BNS_DOCUMENT_VERSION` lewat `supersedes_version_id`
 
@@ -2787,9 +2825,9 @@ Aturan integritas: Order must belong to linked account. Resolution uses controll
 
 ## Pemeriksaan sebelum sesi 22
 
-- [x] Setiap tabel di ERD punya satu bagian di data dictionary ini (116 tabel).
+- [x] Setiap tabel di ERD punya satu bagian di data dictionary ini (117 tabel).
 - [x] Setiap tabel punya tepat satu `PK`.
-- [x] Setiap `FK` menyebut tabel dan kolom yang ditunjuk (211 FK, semua tervalidasi).
+- [x] Setiap `FK` menyebut tabel dan kolom yang ditunjuk (214 FK, semua tervalidasi).
 - [x] Kolom uang memakai `NUMBER(15,2)`, bukan `FLOAT`.
 - [x] Kolom yang nilainya dibatasi (status, jenis, kategori) punya `CK` dengan daftar nilainya.
 - [x] Setiap kolom punya satu contoh nilai simulasi.

@@ -4,7 +4,7 @@ Ide: `BIONS — Invest, Learn, Connect` · Tema: `Perbankan` · Awalan tabel: `B
 
 Repo ini berisi database ALP group dari sesi 21–23. Database dipresentasikan di akhir sesi 24, lalu diserahkan ke pengajar backend (Node.js/Express).
 
-Titik awalnya adalah ERD starter lab dan **BIONS ERD v1.0**. Versi di repo ini adalah **ERD v1.1**: 116 tabel dan 211 foreign key. Empat tabel terakhir (`BNS_AUTH_SESSION`, `BNS_REFRESH_TOKEN`, `BNS_API_IDEMPOTENCY`, `BNS_SIMULATION_POLICY`) serta kolom login, outbox dan jatuh tempo settlement ditambahkan 2 Desember 2026 untuk kebutuhan backend; lihat bagian "Perubahan untuk backend" di `docs/starter-changes.md`. Keputusan di baliknya ada di `docs/keputusan-backend.md`.
+Titik awalnya adalah ERD starter lab dan **BIONS ERD v1.0**. Versi di repo ini adalah **ERD v1.1**: 117 tabel dan 214 foreign key (tabel ke-117, `BNS_STORED_FILE`, ditambahkan di slice D2 untuk unggahan). Empat tabel terakhir (`BNS_AUTH_SESSION`, `BNS_REFRESH_TOKEN`, `BNS_API_IDEMPOTENCY`, `BNS_SIMULATION_POLICY`) serta kolom login, outbox dan jatuh tempo settlement ditambahkan 2 Desember 2026 untuk kebutuhan backend; lihat bagian "Perubahan untuk backend" di `docs/starter-changes.md`. Keputusan di baliknya ada di `docs/keputusan-backend.md`.
 
 Semua data simulasi: kode bertanda `SIM` atau `UJI`, email `example.com`, tanpa data nasabah atau data internal bank.
 
@@ -85,14 +85,14 @@ Integrasi disimulasikan di database group dengan data `SIM`, tanpa API atau data
 2. Buka `db/00-run-all.sql` di VS Code, pasang koneksi `PASSSIJO_DEV @ FREEPDB1` (skema yang dipakai backend), tekan **F5**.
    - Belum punya container atau user `PASSSIJO_DEV`, atau ingin lewat command line tanpa VS Code? Ikuti langkah 2–4 di [`README.md`](../README.md) di folder utama (sudah diuji dari nol).
    - Lewat SQL\*Plus, selalu pakai `NLS_LANG=AMERICAN_AMERICA.AL32UTF8`. Tanpa itu skrip tetap jalan tanpa error, tetapi teks seperti `—` tersimpan rusak (`���`).
-3. Hasil akhir: 116 tabel BNS_ dengan total **57.851 baris**. Angka ini sudah dicocokkan di Oracle (4 Desember 2026, lihat [Bukti cek](#bukti-cek)). Ringkasan:
+3. Hasil akhir: 117 tabel BNS_ dengan total **57.856 baris**. Angka ini sudah dicocokkan di Oracle (4 Desember 2026, lihat [Bukti cek](#bukti-cek)). Ringkasan:
    - `BNS_TRADE_ORDER`: 50.009 baris (9 SIM + 50.000 UJI).
-   - `BNS_APP_USERS`: 509; `BNS_INVESTMENT_ACCOUNT`: 503; `BNS_PAPER_RUN`: 504.
+   - `BNS_APP_USERS`: 510; `BNS_INVESTMENT_ACCOUNT`: 503; `BNS_PAPER_RUN`: 504.
    - `BNS_TRADING_SESSION`: 1.095 (kalender 2025–2027).
    - `BNS_SESSION_PHASE`: 4.656 (6 fase untuk setiap 776 hari bursa).
    - Setiap tabel lain: 3–28 baris.
 4. Test aturan data: `db/03-test-invalid.sql`, **F5**. Semua 15 perintah harus ditolak (13 oleh constraint, 2 oleh trigger jurnal `ORA-20101` dan `ORA-20103`).
-5. Test transaksi: `db/06-transaksi.sql`, **F5**. Skenario A di-COMMIT, skenario B ditolak `ORA-02290` lalu di-ROLLBACK. Skenario A menambah 3 baris (order, event, reservasi), jadi total menjadi 57.854 baris. Skrip ini juga bisa dijalankan dengan SQL\*Plus.
+5. Test transaksi: `db/06-transaksi.sql`, **F5**. Skenario A di-COMMIT, skenario B ditolak `ORA-02290` lalu di-ROLLBACK. Skenario A menambah 3 baris (order, event, reservasi), jadi total menjadi 57.859 baris. Skrip ini juga bisa dijalankan dengan SQL\*Plus.
 
 ### Data referensi dan data demo (panduan developer D17)
 
@@ -105,7 +105,7 @@ Data contoh sekarang dibagi menjadi dua file:
 
 - Daftar tabel referensi ada di `tools/seed_v11.py` (`REFERENCE_TABLES`). Tabel lain otomatis masuk data demo.
 - Generator menolak membuat file bila ada baris referensi yang menunjuk tabel demo, jadi `02a-reference.sql` selalu bisa dimuat sendiri.
-- `00-run-all.sql` memuat kedua file, jadi hasilnya sama seperti dulu: 116 tabel, **57.851 baris** (57.848 sebelum tipe notifikasi `DOCUMENT_READY` di slice C2, 57.849 sebelum dua tipe notifikasi komunitas di slice D1), pernyataan INSERT yang sama persis.
+- `00-run-all.sql` memuat kedua file, jadi hasilnya sama seperti dulu: 117 tabel, **57.856 baris** (57.848 sebelum tipe notifikasi `DOCUMENT_READY` di slice C2, 57.849 sebelum dua tipe notifikasi komunitas di slice D1, 57.851 sebelum data demo unggahan di slice D2), pernyataan INSERT yang sama persis.
 - `00-run-reference.sql` hanya memuat data referensi (tanpa `02b` dan tanpa data uji `04`): **5.895 baris**, tanpa pengguna, akun atau order. Pengguna staf pertama dibuat dari backend dengan `npm run staff:create` (bukan dari file SQL). Dari backend: `npm run db:build -- --yes --reference`.
 
 ### Upgrade tanpa menghapus data
@@ -254,7 +254,7 @@ config:
 ---
 flowchart TB
   run["00-run-all.sql · F5"]
-  run -->|1| f01["01-ddl.sql<br/>116 tabel + constraint · sesi 22"]
+  run -->|1| f01["01-ddl.sql<br/>117 tabel + constraint · sesi 22"]
   run -->|2| f02["02a-reference.sql<br/>data referensi: peran, kalender, saham · sesi 22"]
   run -->|3| f02b["02b-demo.sql<br/>data contoh SIM (pengguna, order) · sesi 22"]
   run -->|4| f04["04-test-data.sql<br/>50.000 order UJI · sesi 23"]
@@ -287,7 +287,7 @@ Dokumen lengkap ada di `docs/erd-v1.1/BIONS_ERD_and_Data_Dictionary_v1.1.pdf`: 1
 
 ![ERD](docs/erd.drawio.png)
 
-Relasi utama (seluruh 211 relasi ada di `docs/erd-v1.1/relationships.csv` dan di bagian "Relasi dari tabel ini" pada `docs/data-dictionary.md`):
+Relasi utama (seluruh 214 relasi ada di `docs/erd-v1.1/relationships.csv` dan di bagian "Relasi dari tabel ini" pada `docs/data-dictionary.md`):
 
 | Relasi | Arti |
 | --- | --- |
@@ -515,6 +515,30 @@ Perubahan data referensi di `tools/seed_v11.py` (tabel `bns_notification_type`),
 `COMMUNITY_REPLY` memberi tahu penulis bahwa ada balasan (tanpa isi balasan). `CONTENT_MODERATED` memberi tahu penulis keputusan moderasi atas postingannya (sedang ditinjau, disembunyikan, dihapus, tampil lagi, peringatan, pembatasan).
 
 Hasil di `PASSSIJO_TEST` (dibangun ulang dengan `db:build:test`, lalu `seed:test`): tanpa error ORA/SP2, 116 tabel, **57.851 baris**, 211 FK, **98 unique** (sebelumnya 96), **231 index** (sebelumnya 220: 9 index baru dan 2 index untuk unique key), semua index dan objek VALID, kedua unique key ENABLED dan VALIDATED, 11 tipe notifikasi. Uji yang di-ROLLBACK: laporan kedua dari nasabah yang sama untuk revisi yang sama, dan pencabutan kedua untuk pembatasan yang sama, keduanya ditolak `ORA-00001`. Generator: 116 tabel, 211 FK, 0 error.
+
+### Unggahan dan riset terbit (slice D2, 4 Desember 2026)
+
+Slice D2 menambah satu tabel, `BNS_STORED_FILE` (domain "Generated documents"), dan satu kolom `stored_file_id` di dua tabel yang sudah ada. Setiap file yang diunggah (lampiran postingan, PDF riset) punya satu baris di `BNS_STORED_FILE`. File masuk karantina (`PENDING`), dipindai ClamAV oleh worker, lalu menjadi `CLEAN`, `BLOCKED` (ancaman ditemukan, isinya langsung dihapus) atau `FAILED` (tidak bisa dipindai). Hanya file `CLEAN` yang boleh ditampilkan atau diunduh.
+
+| Objek | Isi | Gunanya |
+| --- | --- | --- |
+| `bns_stored_file` (tabel baru) | `purpose`, pengunggah, `storage_key` (unik, dibuat server), tipe yang dikirim dan tipe dari isi file, ukuran, SHA-256, `status`, `scan_attempts`, `next_scan_at`, versi pemindai, hasil, `purged_at` dan `purge_reason` | Bukti untuk setiap unggahan. Baris tetap ada setelah isinya dihapus. CHECK: `BLOCKED` wajib `purged_at`; `purged_at` dan `purge_reason` diisi bersama |
+| `document_version.stored_file_id` | FK ke `bns_stored_file`, **unique** | Satu file hanya untuk satu versi riset |
+| `post_attachment.stored_file_id` | FK ke `bns_stored_file` | Lampiran menunjuk file unggahan; `scan_status` di lampiran mengikuti status file |
+| `ix_bns_stored_file_scan_queue` | index `(status, next_scan_at)` | Worker mengambil file `PENDING` yang sudah waktunya dipindai |
+| `ix_bns_stored_file_uploader` | index `(uploaded_by_user_id, created_at)` | Batas unggahan per jam per pengguna |
+| `ix_bns_document_version_workflow` | index `(document_id, workflow_status)` | Versi `PUBLISHED` sebuah dokumen, dan cek "satu versi dalam proses" |
+| `ix_bns_post_attachment_revision`, `ix_bns_post_attachment_file` | index `(post_revision_id)` dan `(stored_file_id)` | Lampiran sebuah revisi; lampiran yang statusnya ikut berubah setelah pemindaian |
+| `ix_bns_research_access_grant_user_document` | index `(user_id, document_id)` | Cek hak baca dokumen `ENTITLED` |
+| `ix_bns_research_workflow_event_version` | index `(document_version_id, occurred_at)` | Riwayat alur kerja sebuah versi, dan siapa yang terakhir mengajukan (prinsip empat mata) |
+
+Perubahan data demo di `tools/seed_v11.py`:
+- pengguna staf `sim.editor` (id 10) dengan peran `RESEARCH_PUBLISHER` (`SIM-AR-0008`): penerbit riset kedua, karena persetujuan riset harus dari orang lain selain yang mengajukan;
+- tiga baris `bns_stored_file` untuk tiga lampiran contoh (`CLEAN`, `BLOCKED`, `PENDING`), dengan pemindai `SIM-SEED (contoh, tanpa pemindaian)`.
+
+Versi riset contoh tetap tanpa file (kunci penyimpanan dan hash contoh). Di DEV, `npm run seed:dev` membuat PDF kecil untuk setiap versi tersebut dan mencatatnya sebagai unggahan `PENDING`, lalu worker memindainya. Di TEST versi contoh sengaja dibiarkan tanpa file.
+
+Hasil di `PASSSIJO_TEST` (dibangun ulang dengan `db:build:test`, lalu `seed:test`): tanpa error ORA/SP2, **117 tabel**, **57.856 baris**, **214 FK**, **100 unique** (sebelumnya 98), **241 index** (sebelumnya 231: 7 index baru, PK tabel baru, dan 2 index untuk unique key), semua index dan objek VALID. Generator: 117 tabel, 214 FK, 0 error. Data referensi tidak berubah (5.895 baris).
 
 Skor cek resmi di bawah masih harus diisi setelah menjalankan cek resmi di Oracle:
 

@@ -1,7 +1,7 @@
 openapi: 3.1.0
 info:
   title: BIONS API
-  version: 0.8.0
+  version: 0.9.0
   description: |
     Paper-trading API for BIONS. All money and prices are simulated.
 
@@ -40,6 +40,16 @@ tags:
     description: Public profiles, posts and replies with revisions, the feed, reactions, follows, blocks and reports. Text is plain text.
   - name: Moderation
     description: Moderation queue, decisions on exact revisions, and time-bound restrictions. Staff routes need the MODERATOR role.
+  - name: Uploads
+    description: |
+      Files sent by users (post images and PDFs, research PDFs). The body is the raw file, not JSON and
+      not a form. Every file waits in quarantine (PENDING) until the worker has scanned it with ClamAV;
+      only CLEAN files are ever shown or downloaded. Uploads are off unless a scanner is configured.
+  - name: Research
+    description: |
+      Published research. Readers see APPROVED documents they may read (PUBLIC; ENTITLED with an access
+      grant; INTERNAL for staff) and only PUBLISHED or SUPERSEDED versions. Staff routes need the
+      RESEARCH_PUBLISHER role; approving needs a second publisher (four eyes).
   - name: Transfers
   - name: Portfolio
   - name: Orders
@@ -96,6 +106,27 @@ components:
       in: path
       required: true
       description: The id of one revision (from the moderation queue), not its number.
+      schema: { type: integer, minimum: 1 }
+    VersionNo:
+      name: versionNo
+      in: path
+      required: true
+      description: The version number within the document (1, 2, ...).
+      schema: { type: integer, minimum: 1 }
+    FileId:
+      name: fileId
+      in: path
+      required: true
+      schema: { type: integer, minimum: 1 }
+    GrantId:
+      name: grantId
+      in: path
+      required: true
+      schema: { type: integer, minimum: 1 }
+    AttachmentId:
+      name: attachmentId
+      in: path
+      required: true
       schema: { type: integer, minimum: 1 }
     UserId:
       name: userId
@@ -601,6 +632,24 @@ components:
         sponsorName: { type: [string, 'null'], maxLength: 100, description: At most 200 bytes. }
         topics: { type: array, maxItems: 3, uniqueItems: true, items: { type: string, examples: [perbankan] }, description: Active topic slugs (GET /community/topics). }
         symbols: { type: array, maxItems: 5, uniqueItems: true, items: { type: string, pattern: '^[A-Z0-9]{1,12}$', examples: [BNSA] } }
+        attachments:
+          type: array
+          maxItems: 4
+          uniqueItems: true
+          items: { type: integer }
+          description: Ids of my POST_ATTACHMENT uploads (POST /uploads). A file still being scanned can be attached; others see it once it is CLEAN.
+        researchLinks:
+          type: array
+          maxItems: 3
+          description: Research this post cites. Only PUBLISHED or SUPERSEDED versions of PUBLIC documents (a post is public).
+          items:
+            type: object
+            additionalProperties: false
+            required: [documentId, versionNo, relationship]
+            properties:
+              documentId: { type: integer }
+              versionNo: { type: integer }
+              relationship: { type: string, enum: [SUPPORTS, DISCUSSES, DISPUTES] }
 
     ReplyRequest:
       type: object
@@ -637,6 +686,8 @@ components:
         sponsorship: { type: object, properties: { sponsored: { type: boolean }, sponsorName: { type: [string, 'null'] } } }
         topics: { type: array, items: { type: object, properties: { slug: { type: string }, name: { type: string } } } }
         symbols: { type: array, items: { type: string } }
+        attachments: { type: array, items: { $ref: '#/components/schemas/PostAttachment' } }
+        researchLinks: { type: array, items: { $ref: '#/components/schemas/ResearchLink' } }
         replyCount: { type: integer, description: Published replies. }
         reactions: { type: object, properties: { LIKE: { type: integer }, USEFUL: { type: integer } } }
         myReaction: { type: [string, 'null'], enum: [LIKE, USEFUL, null] }
@@ -686,6 +737,242 @@ components:
         reportReasons: { type: array, items: { type: string } }
         flags: { type: array, items: { type: object, properties: { reasonCode: { type: string }, detectorCode: { type: string } } } }
         waitingSince: { type: string, format: date-time }
+
+    StoredFile:
+      type: object
+      description: One upload as its uploader sees it.
+      properties:
+        fileId: { type: integer }
+        purpose: { type: string, enum: [POST_ATTACHMENT, RESEARCH_VERSION] }
+        status:
+          type: string
+          enum: [PENDING, CLEAN, BLOCKED, FAILED]
+          description: PENDING = waiting for the scan (quarantine); BLOCKED = a threat was found and the file deleted; FAILED = could not be scanned.
+        usable: { type: boolean, description: True only when CLEAN and still stored. }
+        type: { type: string, enum: [application/pdf, image/png, image/jpeg, image/webp], description: Found from the file's first bytes. }
+        sizeBytes: { type: integer }
+        sha256: { type: string }
+        uploadedAt: { type: string, format: date-time }
+        scan:
+          type: object
+          properties:
+            scanner: { type: [string, 'null'], examples: [ClamAV 1.5.5/28196] }
+            result: { type: [string, 'null'], description: The signature name when BLOCKED, or an error code. }
+            scannedAt: { type: [string, 'null'], format: date-time }
+            attempts: { type: integer }
+        purgedAt: { type: [string, 'null'], format: date-time, description: When the content was deleted (BLOCKED, or never attached within the retention time). }
+
+    PostAttachment:
+      type: object
+      properties:
+        attachmentId: { type: integer }
+        type: { type: string }
+        sizeBytes: { type: [integer, 'null'] }
+        url: { type: string, examples: [/api/v1/posts/1001/attachments/1002] }
+        fileId: { type: integer, description: Author only. }
+        status: { type: string, enum: [PENDING, CLEAN, BLOCKED, FAILED, DELETED], description: Author only. Others see CLEAN attachments only. }
+
+    ResearchLink:
+      type: object
+      description: When the research is withdrawn or no longer public, only relationship and available false are shown.
+      properties:
+        relationship: { type: string, enum: [SUPPORTS, DISCUSSES, DISPUTES] }
+        available: { type: boolean }
+        documentId: { type: integer }
+        versionNo: { type: integer }
+        title: { type: string }
+
+    ResearchFile:
+      type: object
+      properties:
+        available: { type: boolean, description: The PDF passed the virus scan and can be downloaded. }
+        sizeBytes: { type: [integer, 'null'] }
+
+    ResearchAuthor:
+      type: object
+      properties:
+        authorId: { type: integer }
+        displayName: { type: string }
+        organization: { type: [string, 'null'] }
+        authorType: { type: string, enum: [INTERNAL_ANALYST, EXTERNAL_ANALYST, EDITORIAL] }
+        role: { type: string, enum: [LEAD, CO_AUTHOR, REVIEWER] }
+        conflictDisclosure: { type: string }
+
+    TradingIdea:
+      type: object
+      properties:
+        symbol: { type: string }
+        direction: { type: string, enum: [BUY, SELL] }
+        currency: { type: string, enum: [IDR] }
+        entryLow: { $ref: '#/components/schemas/Money' }
+        entryHigh: { $ref: '#/components/schemas/Money' }
+        targetPrice: { $ref: '#/components/schemas/Money' }
+        stopPrice: { $ref: '#/components/schemas/Money' }
+        validFrom: { type: string, format: date-time }
+        validUntil: { type: string, format: date-time }
+        investmentHorizon: { type: string }
+        riskStatement: { type: string }
+
+    ResearchVersion:
+      type: object
+      properties:
+        versionNo: { type: integer }
+        status: { type: string, enum: [PUBLISHED, SUPERSEDED] }
+        publishedAt: { type: string, format: date-time }
+        reportingPeriod: { type: [string, 'null'] }
+        sha256: { type: string, description: SHA-256 of the PDF. }
+        file: { $ref: '#/components/schemas/ResearchFile' }
+
+    ResearchVersionDetail:
+      allOf:
+        - $ref: '#/components/schemas/ResearchVersion'
+        - type: object
+          properties:
+            authors: { type: array, items: { $ref: '#/components/schemas/ResearchAuthor' } }
+            tradingIdeas: { type: array, items: { $ref: '#/components/schemas/TradingIdea' } }
+
+    ResearchListItem:
+      type: object
+      properties:
+        documentId: { type: integer }
+        title: { type: string }
+        publisher: { type: string }
+        documentType: { type: string, enum: [TRADING_IDEA, MARKET_BRIEF, COMPANY, SECTOR, DISCLOSURE, EDUCATION] }
+        accessClass: { type: string, enum: [PUBLIC, ENTITLED, INTERNAL] }
+        symbols: { type: array, items: { type: string } }
+        currentVersion: { $ref: '#/components/schemas/ResearchVersion' }
+
+    ResearchDocument:
+      type: object
+      properties:
+        documentId: { type: integer }
+        title: { type: string }
+        publisher: { type: string }
+        documentType: { type: string }
+        accessClass: { type: string, enum: [PUBLIC, ENTITLED, INTERNAL] }
+        canonicalUrl: { type: [string, 'null'] }
+        licenseReference: { type: string }
+        symbols: { type: array, items: { type: string } }
+        currentVersion: { oneOf: [{ $ref: '#/components/schemas/ResearchVersionDetail' }, { type: 'null' }] }
+        versions: { type: array, items: { $ref: '#/components/schemas/ResearchVersion' }, description: Newest first. }
+
+    StaffResearchDocument:
+      type: object
+      description: The whole document for research publishers, with every version in any state.
+      properties:
+        documentId: { type: integer }
+        title: { type: string }
+        publisher: { type: string }
+        documentType: { type: string }
+        accessClass: { type: string }
+        canonicalUrl: { type: [string, 'null'] }
+        licenseReference: { type: string }
+        symbols: { type: array, items: { type: string } }
+        status: { type: string, enum: [DRAFT, APPROVED, WITHDRAWN], description: APPROVED while a version is published. }
+        createdAt: { type: string, format: date-time }
+        versions:
+          type: array
+          items:
+            type: object
+            properties:
+              versionNo: { type: integer }
+              status: { type: string, enum: [DRAFT, IN_REVIEW, CHANGES_REQUESTED, APPROVED, PUBLISHED, SUPERSEDED, WITHDRAWN] }
+              reportingPeriod: { type: [string, 'null'] }
+              publishedAt: { type: [string, 'null'], format: date-time }
+              scheduledPublishAt: { type: [string, 'null'], format: date-time }
+              approvedByUserId: { type: [integer, 'null'] }
+              sha256: { type: string }
+              file: { type: [object, 'null'], properties: { fileId: { type: integer }, status: { type: string }, sizeBytes: { type: integer } } }
+              createdAt: { type: string, format: date-time }
+              authors: { type: array, items: { $ref: '#/components/schemas/ResearchAuthor' } }
+              tradingIdeas: { type: array, items: { $ref: '#/components/schemas/TradingIdea' } }
+              events:
+                type: array
+                items:
+                  type: object
+                  properties:
+                    eventType: { type: string, enum: [DRAFT_CREATED, SUBMITTED, CHANGES_REQUESTED, APPROVED, PUBLISHED, WITHDRAWN, SUPERSEDED] }
+                    actorUserId: { type: integer }
+                    actorUsername: { type: string }
+                    occurredAt: { type: string, format: date-time }
+                    reason: { type: [string, 'null'] }
+                    supersedesVersionId: { type: [integer, 'null'] }
+
+    ResearchDocumentRequest:
+      type: object
+      additionalProperties: false
+      required: [title, publisher, accessClass, licenseReference, documentType]
+      properties:
+        title: { type: string, maxLength: 200 }
+        publisher: { type: string, maxLength: 200 }
+        canonicalUrl: { type: [string, 'null'], format: uri, description: https only. }
+        accessClass: { type: string, enum: [PUBLIC, ENTITLED, INTERNAL] }
+        licenseReference: { type: string, maxLength: 500 }
+        documentType: { type: string, enum: [TRADING_IDEA, MARKET_BRIEF, COMPANY, SECTOR, DISCLOSURE, EDUCATION] }
+        symbols: { type: array, maxItems: 10, uniqueItems: true, items: { type: string, pattern: '^[A-Z0-9]{1,12}$' } }
+
+    TradingIdeaRequest:
+      type: object
+      additionalProperties: false
+      required: [symbol, direction, validFrom, validUntil, investmentHorizon, riskStatement]
+      description: 'Prices must make sense (BUY: stop below entryLow, target above entryHigh; SELL the other way round).'
+      properties:
+        symbol: { type: string }
+        direction: { type: string, enum: [BUY, SELL] }
+        entryLow: { $ref: '#/components/schemas/Money' }
+        entryHigh: { $ref: '#/components/schemas/Money' }
+        targetPrice: { $ref: '#/components/schemas/Money' }
+        stopPrice: { $ref: '#/components/schemas/Money' }
+        validFrom: { type: string, format: date-time }
+        validUntil: { type: string, format: date-time }
+        investmentHorizon: { type: string, maxLength: 200 }
+        riskStatement: { type: string, maxLength: 1000 }
+
+    ResearchVersionRequest:
+      type: object
+      additionalProperties: false
+      properties:
+        fileId: { type: integer, description: A RESEARCH_VERSION upload of mine that no other version uses. }
+        reportingPeriod: { type: [string, 'null'], maxLength: 48 }
+        authors:
+          type: array
+          minItems: 1
+          maxItems: 10
+          description: Each author once, exactly one LEAD, all ACTIVE.
+          items:
+            type: object
+            additionalProperties: false
+            required: [authorId, role, conflictDisclosure]
+            properties:
+              authorId: { type: integer }
+              role: { type: string, enum: [LEAD, CO_AUTHOR, REVIEWER] }
+              conflictDisclosure: { type: string, maxLength: 1000 }
+        tradingIdeas: { type: array, maxItems: 10, items: { $ref: '#/components/schemas/TradingIdeaRequest' }, description: One per stock. }
+
+    AccessGrant:
+      type: object
+      properties:
+        grantId: { type: integer }
+        userId: { type: integer }
+        username: { type: string }
+        documentId: { type: integer }
+        validFrom: { type: string, format: date-time }
+        validUntil: { type: [string, 'null'], format: date-time }
+        revokedAt: { type: [string, 'null'], format: date-time }
+        createdAt: { type: string, format: date-time }
+        active: { type: boolean }
+
+    Author:
+      type: object
+      properties:
+        authorId: { type: integer }
+        userId: { type: [integer, 'null'] }
+        displayName: { type: string }
+        organization: { type: [string, 'null'] }
+        authorType: { type: string, enum: [INTERNAL_ANALYST, EXTERNAL_ANALYST, EDITORIAL] }
+        credentialReference: { type: [string, 'null'] }
+        credentialVerifiedAt: { type: [string, 'null'], format: date-time }
+        status: { type: string, enum: [ACTIVE, INACTIVE] }
 
   responses:
     Conflict:
@@ -2157,10 +2444,11 @@ paths:
             schema: { $ref: '#/components/schemas/PostRequest' }
       responses:
         '201': { description: Written (PUBLISHED or HELD_FOR_REVIEW), content: { application/json: { schema: { $ref: '#/components/schemas/CommunityPost' } } } }
-        '400': { description: VALIDATION_FAILED or UNKNOWN_TAG (details name the unknown topics or stocks) }
+        '400': { description: 'VALIDATION_FAILED, UNKNOWN_TAG (details name the unknown topics or stocks) or RESEARCH_NOT_CITABLE' }
         '401': { $ref: '#/components/responses/Unauthorized' }
         '403': { description: CUSTOMERS_ONLY or COMMUNITY_RESTRICTED }
-        '409': { description: PROFILE_REQUIRED }
+        '404': { description: FILE_NOT_FOUND (an attachment id that is not my upload) }
+        '409': { description: 'PROFILE_REQUIRED, FILE_WRONG_PURPOSE, FILE_NOT_USABLE (BLOCKED, FAILED or deleted) or FILE_ALREADY_USED (attached to another post)' }
         '429': { description: TOO_MANY_POSTS }
         '503': { description: SERVICE_PAUSED (COMMUNITY_POSTING is switched off) }
 
@@ -2178,7 +2466,8 @@ paths:
       tags: [Community]
       summary: Edit my post (adds a revision)
       description: |
-        Replaces the content (fields left out become null). `topics` and `symbols` are kept when left out.
+        Replaces the content (fields left out become null). `topics`, `symbols`, `attachments` and
+        `researchLinks` are kept when left out; an empty list removes them.
         `expectedRevisionNo` is the revision I edited from; if the post changed since, 409 REVISION_CONFLICT
         with details.currentRevisionNo. Only while PUBLISHED or HELD_FOR_REVIEW. The new revision is screened
         again; older revisions are kept. A reply accepts only body and conflictDisclosure.
@@ -2203,6 +2492,31 @@ paths:
         '404': { description: POST_NOT_FOUND }
         '409': { description: PROFILE_REQUIRED, POST_NOT_EDITABLE or REVISION_CONFLICT }
         '503': { description: SERVICE_PAUSED }
+
+  /api/v1/posts/{postId}/attachments/{attachmentId}:
+    get:
+      tags: [Community, Uploads]
+      summary: An attachment of a post's current revision
+      description: |
+        For anyone who may see the post. Others get CLEAN files only. Images are sent inline with
+        `Content-Security-Policy: default-src 'none'; sandbox` and `nosniff`; PDFs always as a download.
+      parameters:
+        - $ref: '#/components/parameters/PostId'
+        - $ref: '#/components/parameters/AttachmentId'
+      responses:
+        '200':
+          description: The file
+          headers:
+            X-Document-SHA256: { schema: { type: string } }
+          content:
+            image/png: { schema: { type: string, format: binary } }
+            image/jpeg: { schema: { type: string, format: binary } }
+            image/webp: { schema: { type: string, format: binary } }
+            application/pdf: { schema: { type: string, format: binary } }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '404': { description: 'POST_NOT_FOUND or ATTACHMENT_NOT_FOUND (also while it is not CLEAN, for anyone but the author)' }
+        '409': { description: FILE_NOT_AVAILABLE (the author asking for a file that is not CLEAN) }
+        '503': { description: FILE_UNAVAILABLE (the stored file is missing or does not match its SHA-256) }
 
   /api/v1/posts/{postId}/revisions:
     get:
@@ -2400,9 +2714,29 @@ paths:
                     items: { type: object }
                   actions: { type: array, items: { type: object } }
                   authorRestrictions: { type: array, items: { $ref: '#/components/schemas/Restriction' } }
+                  attachments:
+                    type: array
+                    description: Every attachment of this revision, with its scan state and a staff download url.
+                    items: { type: object, properties: { attachmentId: { type: integer }, fileId: { type: [integer, 'null'] }, type: { type: string }, status: { type: string }, sizeBytes: { type: [integer, 'null'] }, url: { type: string } } }
+                  researchLinks: { type: array, items: { type: object } }
         '401': { $ref: '#/components/responses/Unauthorized' }
         '403': { $ref: '#/components/responses/Forbidden' }
         '404': { description: REVISION_NOT_FOUND }
+
+  /api/v1/staff/moderation/revisions/{postRevisionId}/attachments/{attachmentId}:
+    get:
+      tags: [Staff, Moderation]
+      summary: Download an attachment of a revision for review
+      description: Only CLEAN files; always sent as a download with a locked-down CSP.
+      parameters:
+        - $ref: '#/components/parameters/PostRevisionId'
+        - $ref: '#/components/parameters/AttachmentId'
+      responses:
+        '200': { description: The file, content: { application/octet-stream: { schema: { type: string, format: binary } } } }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { description: ATTACHMENT_NOT_FOUND }
+        '409': { description: FILE_NOT_AVAILABLE (not CLEAN) }
 
   /api/v1/staff/moderation/revisions/{postRevisionId}/actions:
     post:
@@ -2535,3 +2869,364 @@ paths:
         '403': { $ref: '#/components/responses/Forbidden' }
         '404': { description: RESTRICTION_NOT_FOUND }
         '409': { description: ALREADY_REVOKED or RESTRICTION_NOT_ACTIVE }
+
+  /api/v1/uploads:
+    post:
+      tags: [Uploads, Community]
+      summary: Upload a post attachment (customers)
+      description: An image (PNG, JPEG, WebP; 5 MiB by default) or a PDF (10 MiB). Attach it to a post with `attachments`.
+      requestBody:
+        required: true
+        description: The raw file. Content-Type must be the file's real type; it is checked against the first bytes.
+        content:
+          image/png: { schema: { type: string, format: binary } }
+          image/jpeg: { schema: { type: string, format: binary } }
+          image/webp: { schema: { type: string, format: binary } }
+          application/pdf: { schema: { type: string, format: binary } }
+      responses:
+        '202':
+          description: Stored in quarantine (status PENDING); the worker scans it. Poll GET /uploads/{fileId}.
+          headers:
+            Location: { schema: { type: string, examples: [/api/v1/uploads/1001] } }
+          content: { application/json: { schema: { $ref: '#/components/schemas/StoredFile' } } }
+        '400': { description: UPLOAD_INCOMPLETE (the body did not arrive completely) or EMPTY_FILE }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '413': { description: FILE_TOO_LARGE (details.maxBytes; UPLOAD_PDF_MAX_BYTES or UPLOAD_IMAGE_MAX_BYTES) }
+        '415': { description: 'UNSUPPORTED_FILE_TYPE, or FILE_TYPE_MISMATCH (the bytes are not the declared type)' }
+        '429': { description: TOO_MANY_UPLOADS (UPLOADS_PER_HOUR) }
+        '503': { description: UPLOADS_DISABLED (no virus scanner configured) or SERVICE_PAUSED (the UPLOADS switch is off) }
+        '403': { description: CUSTOMERS_ONLY }
+
+  /api/v1/uploads/{fileId}:
+    get:
+      tags: [Uploads]
+      summary: The scan state of one of my uploads
+      parameters: [{ $ref: '#/components/parameters/FileId' }]
+      responses:
+        '200': { description: OK, content: { application/json: { schema: { $ref: '#/components/schemas/StoredFile' } } } }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '404': { description: FILE_NOT_FOUND (also for another user's file) }
+
+  /api/v1/research:
+    get:
+      tags: [Research]
+      summary: Research I may read, newest publication first
+      parameters:
+        - $ref: '#/components/parameters/Page'
+        - $ref: '#/components/parameters/PageSize'
+        - { name: documentType, in: query, schema: { type: string, enum: [TRADING_IDEA, MARKET_BRIEF, COMPANY, SECTOR, DISCLOSURE, EDUCATION] } }
+        - { name: symbol, in: query, schema: { type: string, examples: [BNSA] } }
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data: { type: array, items: { $ref: '#/components/schemas/ResearchListItem' } }
+                  page: { type: integer }
+                  pageSize: { type: integer }
+                  total: { type: integer }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+
+  /api/v1/research/{documentId}:
+    get:
+      tags: [Research]
+      summary: One research document with its current version
+      parameters:
+        - $ref: '#/components/parameters/DocumentId'
+      responses:
+        '200': { description: OK, content: { application/json: { schema: { $ref: '#/components/schemas/ResearchDocument' } } } }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '404': { description: 'RESEARCH_NOT_FOUND (also when I may not read it, or it is withdrawn)' }
+
+  /api/v1/research/{documentId}/versions/{versionNo}:
+    get:
+      tags: [Research]
+      summary: One published or superseded version with authors and trading ideas
+      parameters:
+        - $ref: '#/components/parameters/DocumentId'
+        - $ref: '#/components/parameters/VersionNo'
+      responses:
+        '200': { description: OK, content: { application/json: { schema: { $ref: '#/components/schemas/ResearchVersionDetail' } } } }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '404': { description: RESEARCH_NOT_FOUND or VERSION_NOT_FOUND }
+
+  /api/v1/research/{documentId}/versions/{versionNo}/download:
+    get:
+      tags: [Research]
+      summary: Download the PDF of a version
+      description: Only a CLEAN file whose content still matches its SHA-256. Sent as an attachment, never cached.
+      parameters:
+        - $ref: '#/components/parameters/DocumentId'
+        - $ref: '#/components/parameters/VersionNo'
+      responses:
+        '200':
+          description: The PDF
+          headers:
+            Content-Disposition: { schema: { type: string, examples: ['attachment; filename="research-1001-v1.pdf"'] } }
+            X-Document-SHA256: { schema: { type: string } }
+          content: { application/pdf: { schema: { type: string, format: binary } } }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '404': { description: RESEARCH_NOT_FOUND or VERSION_NOT_FOUND }
+        '409': { description: 'FILE_NOT_AVAILABLE (no file, or not CLEAN)' }
+        '503': { description: FILE_UNAVAILABLE }
+
+  /api/v1/staff/research/uploads:
+    post:
+      tags: [Staff, Research, Uploads]
+      summary: Upload a research PDF
+      description: The file can be used for a version at once; it must be CLEAN before the version is submitted.
+      requestBody:
+        required: true
+        description: The raw file. Content-Type must be the file's real type; it is checked against the first bytes.
+        content:
+          application/pdf: { schema: { type: string, format: binary } }
+      responses:
+        '202':
+          description: Stored in quarantine (status PENDING); the worker scans it. Poll GET /uploads/{fileId}.
+          headers:
+            Location: { schema: { type: string, examples: [/api/v1/uploads/1001] } }
+          content: { application/json: { schema: { $ref: '#/components/schemas/StoredFile' } } }
+        '400': { description: UPLOAD_INCOMPLETE (the body did not arrive completely) or EMPTY_FILE }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '413': { description: FILE_TOO_LARGE (details.maxBytes; UPLOAD_PDF_MAX_BYTES or UPLOAD_IMAGE_MAX_BYTES) }
+        '415': { description: 'UNSUPPORTED_FILE_TYPE, or FILE_TYPE_MISMATCH (the bytes are not the declared type)' }
+        '429': { description: TOO_MANY_UPLOADS (UPLOADS_PER_HOUR) }
+        '503': { description: UPLOADS_DISABLED (no virus scanner configured) or SERVICE_PAUSED (the UPLOADS switch is off) }
+        '403': { description: 'STAFF_ONLY, MFA_REQUIRED or ROLE_REQUIRED (RESEARCH_PUBLISHER)' }
+
+  /api/v1/staff/research/documents:
+    get:
+      tags: [Staff, Research]
+      summary: Every research document with its newest version
+      parameters:
+        - $ref: '#/components/parameters/Page'
+        - $ref: '#/components/parameters/PageSize'
+        - { name: status, in: query, schema: { type: string, enum: [DRAFT, APPROVED, WITHDRAWN] } }
+      responses:
+        '200': { description: OK, content: { application/json: { schema: { type: object, properties: { data: { type: array, items: { type: object } }, page: { type: integer }, pageSize: { type: integer }, total: { type: integer } } } } } }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { description: 'STAFF_ONLY, MFA_REQUIRED or ROLE_REQUIRED (RESEARCH_PUBLISHER)' }
+    post:
+      tags: [Staff, Research]
+      summary: Create a research document (status DRAFT, no version yet)
+      requestBody:
+        required: true
+        content:
+          application/json:
+            example: { title: Prospek BNSA 2027, publisher: BIONS Riset, accessClass: ENTITLED, licenseReference: SIM-LIC-01, documentType: COMPANY, symbols: [BNSA] }
+            schema: { $ref: '#/components/schemas/ResearchDocumentRequest' }
+      responses:
+        '201': { description: Created, content: { application/json: { schema: { $ref: '#/components/schemas/StaffResearchDocument' } } } }
+        '400': { description: VALIDATION_FAILED or UNKNOWN_SYMBOL }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { description: 'STAFF_ONLY, MFA_REQUIRED or ROLE_REQUIRED (RESEARCH_PUBLISHER)' }
+
+  /api/v1/staff/research/documents/{documentId}:
+    get:
+      tags: [Staff, Research]
+      summary: A document with every version, author, trading idea and workflow event
+      parameters:
+        - $ref: '#/components/parameters/DocumentId'
+      responses:
+        '200': { description: OK, content: { application/json: { schema: { $ref: '#/components/schemas/StaffResearchDocument' } } } }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { description: 'STAFF_ONLY, MFA_REQUIRED or ROLE_REQUIRED (RESEARCH_PUBLISHER)' }
+        '404': { description: RESEARCH_NOT_FOUND }
+    patch:
+      tags: [Staff, Research]
+      summary: Change a document's details or stocks
+      description: Fields left out stay as they are. A change of access class applies to every version at once.
+      parameters:
+        - $ref: '#/components/parameters/DocumentId'
+      requestBody:
+        required: true
+        content: { application/json: { schema: { type: object, additionalProperties: false, minProperties: 1, properties: { title: { type: string }, publisher: { type: string }, canonicalUrl: { type: [string, 'null'] }, accessClass: { type: string }, licenseReference: { type: string }, documentType: { type: string }, symbols: { type: array, items: { type: string } } } } } }
+      responses:
+        '200': { description: Changed, content: { application/json: { schema: { $ref: '#/components/schemas/StaffResearchDocument' } } } }
+        '400': { description: VALIDATION_FAILED or UNKNOWN_SYMBOL }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { description: 'STAFF_ONLY, MFA_REQUIRED or ROLE_REQUIRED (RESEARCH_PUBLISHER)' }
+        '404': { description: RESEARCH_NOT_FOUND }
+
+  /api/v1/staff/research/documents/{documentId}/versions:
+    post:
+      tags: [Staff, Research]
+      summary: Start a new version (DRAFT) from an uploaded PDF
+      description: A document has at most one version in preparation (DRAFT, IN_REVIEW, CHANGES_REQUESTED or APPROVED).
+      parameters:
+        - $ref: '#/components/parameters/DocumentId'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              allOf:
+                - $ref: '#/components/schemas/ResearchVersionRequest'
+                - { type: object, required: [fileId, authors] }
+      responses:
+        '201': { description: Created, content: { application/json: { schema: { $ref: '#/components/schemas/StaffResearchDocument' } } } }
+        '400': { description: 'VALIDATION_FAILED, INVALID_AUTHORS, INVALID_IDEAS or UNKNOWN_SYMBOL' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { description: 'STAFF_ONLY, MFA_REQUIRED or ROLE_REQUIRED (RESEARCH_PUBLISHER)' }
+        '404': { description: RESEARCH_NOT_FOUND or FILE_NOT_FOUND }
+        '409': { description: 'VERSION_IN_PROGRESS, FILE_WRONG_PURPOSE, FILE_NOT_USABLE or FILE_ALREADY_USED' }
+
+  /api/v1/staff/research/documents/{documentId}/versions/{versionNo}:
+    patch:
+      tags: [Staff, Research]
+      summary: Change a DRAFT or CHANGES_REQUESTED version
+      description: Fields left out stay as they are; a list sent replaces the old one.
+      parameters:
+        - $ref: '#/components/parameters/DocumentId'
+        - $ref: '#/components/parameters/VersionNo'
+      requestBody:
+        required: true
+        content: { application/json: { schema: { $ref: '#/components/schemas/ResearchVersionRequest' } } }
+      responses:
+        '200': { description: Changed, content: { application/json: { schema: { $ref: '#/components/schemas/StaffResearchDocument' } } } }
+        '400': { description: 'VALIDATION_FAILED, INVALID_AUTHORS, INVALID_IDEAS or UNKNOWN_SYMBOL' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { description: 'STAFF_ONLY, MFA_REQUIRED or ROLE_REQUIRED (RESEARCH_PUBLISHER)' }
+        '404': { description: 'RESEARCH_NOT_FOUND, VERSION_NOT_FOUND or FILE_NOT_FOUND' }
+        '409': { description: 'INVALID_WORKFLOW_STATE, FILE_NOT_USABLE or FILE_ALREADY_USED' }
+
+  /api/v1/staff/research/documents/{documentId}/versions/{versionNo}/workflow:
+    post:
+      tags: [Staff, Research]
+      summary: One workflow step
+      description: |
+        submit (DRAFT or CHANGES_REQUESTED -> IN_REVIEW), requestChanges (-> CHANGES_REQUESTED, reason needed),
+        approve (-> APPROVED, optionally with `scheduledPublishAt`), publish (APPROVED -> PUBLISHED; the
+        version published before becomes SUPERSEDED), withdraw (PUBLISHED -> WITHDRAWN, reason needed; the
+        document is withdrawn when no version is published any more).
+        Four eyes: approve and requestChanges must come from another publisher than the one who submitted.
+        submit, approve and publish need a CLEAN file. A scheduled version is published by the worker
+        in the approver's name when it is due.
+      parameters:
+        - $ref: '#/components/parameters/DocumentId'
+        - $ref: '#/components/parameters/VersionNo'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            example: { action: approve, scheduledPublishAt: '2026-12-05T01:00:00Z' }
+            schema:
+              type: object
+              additionalProperties: false
+              required: [action]
+              properties:
+                action: { type: string, enum: [submit, requestChanges, approve, publish, withdraw] }
+                reason: { type: [string, 'null'], maxLength: 400, description: At least 10 characters for requestChanges and withdraw. }
+                scheduledPublishAt: { type: string, format: date-time, description: approve only; in the future. }
+      responses:
+        '200': { description: Done, content: { application/json: { schema: { $ref: '#/components/schemas/StaffResearchDocument' } } } }
+        '400': { description: VALIDATION_FAILED or SCHEDULE_IN_PAST }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { description: 'STAFF_ONLY, MFA_REQUIRED or ROLE_REQUIRED (RESEARCH_PUBLISHER), or SECOND_PERSON_REQUIRED (four eyes)' }
+        '404': { description: RESEARCH_NOT_FOUND or VERSION_NOT_FOUND }
+        '409': { description: 'INVALID_WORKFLOW_STATE, FILE_NOT_CLEAN or NOT_YET_DUE' }
+
+  /api/v1/staff/research/documents/{documentId}/versions/{versionNo}/download:
+    get:
+      tags: [Staff, Research]
+      summary: Download a version's PDF for review (any state, CLEAN files only)
+      parameters:
+        - $ref: '#/components/parameters/DocumentId'
+        - $ref: '#/components/parameters/VersionNo'
+      responses:
+        '200': { description: The PDF, content: { application/pdf: { schema: { type: string, format: binary } } } }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { description: 'STAFF_ONLY, MFA_REQUIRED or ROLE_REQUIRED (RESEARCH_PUBLISHER)' }
+        '404': { description: VERSION_NOT_FOUND }
+        '409': { description: FILE_NOT_AVAILABLE }
+        '503': { description: FILE_UNAVAILABLE }
+
+  /api/v1/staff/research/documents/{documentId}/grants:
+    get:
+      tags: [Staff, Research]
+      summary: Access grants of a document
+      parameters:
+        - $ref: '#/components/parameters/DocumentId'
+      responses:
+        '200': { description: OK, content: { application/json: { schema: { type: object, properties: { data: { type: array, items: { $ref: '#/components/schemas/AccessGrant' } } } } } } }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { description: 'STAFF_ONLY, MFA_REQUIRED or ROLE_REQUIRED (RESEARCH_PUBLISHER)' }
+        '404': { description: RESEARCH_NOT_FOUND }
+    post:
+      tags: [Staff, Research]
+      summary: Give a user access to an ENTITLED document
+      description: At most one current or future grant per user and document. validFrom defaults to now.
+      parameters:
+        - $ref: '#/components/parameters/DocumentId'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [userId]
+              properties:
+                userId: { type: integer }
+                validFrom: { type: string, format: date-time }
+                validUntil: { type: string, format: date-time }
+      responses:
+        '201': { description: Granted, content: { application/json: { schema: { $ref: '#/components/schemas/AccessGrant' } } } }
+        '400': { description: VALIDATION_FAILED or INVALID_PERIOD }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { description: 'STAFF_ONLY, MFA_REQUIRED or ROLE_REQUIRED (RESEARCH_PUBLISHER)' }
+        '404': { description: RESEARCH_NOT_FOUND or USER_NOT_FOUND }
+        '409': { description: NOT_ENTITLED_DOCUMENT or GRANT_EXISTS }
+
+  /api/v1/staff/research/documents/{documentId}/grants/{grantId}/revoke:
+    post:
+      tags: [Staff, Research]
+      summary: Revoke an access grant (effective at once)
+      parameters:
+        - $ref: '#/components/parameters/DocumentId'
+        - $ref: '#/components/parameters/GrantId'
+      requestBody:
+        required: true
+        content: { application/json: { schema: { type: object, additionalProperties: false, required: [reason], properties: { reason: { type: string, maxLength: 400 } } } } }
+      responses:
+        '200': { description: Revoked, content: { application/json: { schema: { $ref: '#/components/schemas/AccessGrant' } } } }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { description: 'STAFF_ONLY, MFA_REQUIRED or ROLE_REQUIRED (RESEARCH_PUBLISHER)' }
+        '404': { description: GRANT_NOT_FOUND }
+        '409': { description: GRANT_ALREADY_REVOKED }
+
+  /api/v1/staff/research/authors:
+    get:
+      tags: [Staff, Research]
+      summary: Research authors
+      responses:
+        '200': { description: OK, content: { application/json: { schema: { type: object, properties: { data: { type: array, items: { $ref: '#/components/schemas/Author' } } } } } } }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { description: 'STAFF_ONLY, MFA_REQUIRED or ROLE_REQUIRED (RESEARCH_PUBLISHER)' }
+    post:
+      tags: [Staff, Research]
+      summary: Add a research author
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [displayName, authorType]
+              properties:
+                userId: { type: integer, description: Optional link to a staff user. }
+                displayName: { type: string, maxLength: 200 }
+                organization: { type: [string, 'null'], maxLength: 200 }
+                authorType: { type: string, enum: [INTERNAL_ANALYST, EXTERNAL_ANALYST, EDITORIAL] }
+                credentialReference: { type: [string, 'null'], maxLength: 200 }
+      responses:
+        '201': { description: Added, content: { application/json: { schema: { $ref: '#/components/schemas/Author' } } } }
+        '400': { description: VALIDATION_FAILED or INVALID_AUTHOR_USER }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { description: 'STAFF_ONLY, MFA_REQUIRED or ROLE_REQUIRED (RESEARCH_PUBLISHER)' }

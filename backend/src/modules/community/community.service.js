@@ -18,6 +18,14 @@
  * a profile that blocked the viewer or that the viewer blocked. A post that is not published is
  * visible to its author only (404 POST_NOT_FOUND for everyone else), with the latest moderation
  * decision so the author knows why.
+ *
+ * Attachments and research links (slice D2), on top-level posts only:
+ * - up to 4 of the author's own POST_ATTACHMENT uploads (images or PDFs). A file still being
+ *   scanned can be attached; others see it only once it is CLEAN, the author sees its state.
+ *   A file belongs to one post (its later revisions may keep it).
+ * - up to 3 links to research. A post is public, so it may only cite PUBLISHED or SUPERSEDED
+ *   versions of PUBLIC documents; a link whose research is withdrawn later shows as unavailable.
+ * - an edit keeps both lists of the revision it replaces unless it sends new ones.
  */
 import { isUniqueViolation, violatedConstraint } from '../../db/oracleErrors.js';
 import { AppError, badRequest, conflict, forbidden, notFound } from '../../shared/errors.js';
@@ -29,14 +37,34 @@ const postNotFound = () => notFound('POST_NOT_FOUND', 'Post not found.');
 const profileNotFound = () => notFound('PROFILE_NOT_FOUND', 'Profile not found.');
 
 /** Fields only a top-level post has; a reply has a body and a conflict disclosure. */
-const POST_ONLY_FIELDS = ['title', 'thesis', 'riskStatement', 'evidenceText', 'investmentHorizon', 'sponsorName', 'topics', 'symbols'];
+const POST_ONLY_FIELDS = ['title', 'thesis', 'riskStatement', 'evidenceText', 'investmentHorizon', 'sponsorName', 'topics', 'symbols', 'attachments', 'researchLinks'];
+
+/** Attachments as a viewer sees them: others only CLEAN ones, the author all of them with their state. */
+function attachmentsView(postId, attachments, isMine) {
+  return attachments
+    .filter((a) => isMine || a.status === 'CLEAN')
+    .map((a) => ({
+      attachmentId: a.attachmentId,
+      type: a.type,
+      sizeBytes: a.sizeBytes,
+      ...(isMine && { fileId: a.fileId, status: a.status }),
+      url: `/api/v1/posts/${postId}/attachments/${a.attachmentId}`,
+    }));
+}
+
+/** A research link is shown only while its research is still public and readable. */
+function researchLinkView(link) {
+  const available = link.documentStatus === 'APPROVED' && link.accessClass === 'PUBLIC' && ['PUBLISHED', 'SUPERSEDED'].includes(link.versionStatus);
+  if (!available) return { relationship: link.relationship, available: false };
+  return { relationship: link.relationship, available: true, documentId: link.documentId, versionNo: link.versionNo, title: link.title };
+}
 
 function ownProfileView(p) {
   return { handle: p.handle, displayName: p.displayName, bio: p.bio, badge: p.badge, createdAt: p.createdAt };
 }
 
 /** What everyone may see about a post. `extras` from postExtras; `decision` only for the author. */
-function postView(post, extras, viewerProfileId, decision = null) {
+function postView(post, extras, viewerProfileId, decision = null, files = { attachments: [], researchLinks: [] }) {
   const r = post.revision;
   const isMine = viewerProfileId !== null && post.authorProfileId === viewerProfileId;
   return {
@@ -62,6 +90,8 @@ function postView(post, extras, viewerProfileId, decision = null) {
     sponsorship: { sponsored: r.sponsored, sponsorName: r.sponsorName },
     topics: extras.topics,
     symbols: extras.symbols,
+    attachments: attachmentsView(post.postId, files.attachments, isMine),
+    researchLinks: files.researchLinks.map(researchLinkView),
     replyCount: extras.replyCount,
     reactions: extras.reactions,
     myReaction: extras.myReaction,
@@ -85,7 +115,7 @@ const revisionView = (r) => ({
   sponsorship: { sponsored: r.sponsored, sponsorName: r.sponsorName },
 });
 
-export function createCommunityService({ db, repository, moderation, serviceControls, outboxRepository, clock }) {
+export function createCommunityService({ db, repository, moderation, serviceControls, outboxRepository, filesService, clock }) {
   const requireCustomer = (role) => {
     if (role !== 'CUSTOMER') throw forbidden('CUSTOMERS_ONLY', 'The community is for customers. Staff use the moderation tools.');
   };
@@ -101,7 +131,8 @@ export function createCommunityService({ db, repository, moderation, serviceCont
 
   async function viewMany(connection, posts, viewer) {
     const extras = await repository.postExtras(connection, { postIds: posts.map((p) => p.postId), viewerProfileId: viewer });
-    return posts.map((p) => postView(p, extras.get(p.postId), viewer));
+    const files = await repository.revisionExtras(connection, posts.map((p) => p.revision.postRevisionId));
+    return posts.map((p) => postView(p, extras.get(p.postId), viewer, null, files.get(p.revision.postRevisionId)));
   }
 
   async function viewOne(connection, postId, viewer) {
@@ -109,7 +140,40 @@ export function createCommunityService({ db, repository, moderation, serviceCont
     if (!post || !canView(post, viewer)) throw postNotFound();
     const extras = (await repository.postExtras(connection, { postIds: [postId], viewerProfileId: viewer })).get(postId);
     const isMine = post.authorProfileId === viewer;
-    return postView(post, extras, viewer, isMine ? await moderation.latestDecision(connection, postId) : null);
+    const files = (await repository.revisionExtras(connection, [post.revision.postRevisionId])).get(post.revision.postRevisionId);
+    return postView(post, extras, viewer, isMine ? await moderation.latestDecision(connection, postId) : null, files);
+  }
+
+  /**
+   * Attaches files and research links to a new revision (inside the caller's transaction).
+   * Each file must be the author's own POST_ATTACHMENT upload, usable, and not used by another post.
+   */
+  async function attachToRevision(connection, { userId, postId, postRevisionId, attachments, researchLinks, createdAt }) {
+    if (attachments?.length) {
+      const files = [];
+      for (const fileId of attachments) {
+        const file = await filesService.lockForAttach(connection, { userId, fileId, purpose: 'POST_ATTACHMENT' });
+        const usage = await filesService.usage(connection, fileId);
+        if (usage.postId !== null && usage.postId !== postId) {
+          throw conflict('FILE_ALREADY_USED', `File ${fileId} is attached to another post.`, { fileId });
+        }
+        files.push(file);
+      }
+      await repository.insertAttachments(connection, { postRevisionId, files, createdAt });
+    }
+    if (researchLinks?.length) {
+      const found = await repository.findCitableVersions(connection, researchLinks);
+      const missing = researchLinks.filter((l) => !found.has(`${l.documentId}/${l.versionNo}`));
+      if (missing.length) {
+        throw badRequest(
+          'RESEARCH_NOT_CITABLE',
+          'A post can only cite published research that everyone may read.',
+          missing.map((l) => ({ location: 'body', field: 'researchLinks', issue: 'NOT_CITABLE', message: `Research ${l.documentId} version ${l.versionNo} cannot be cited.` })),
+        );
+      }
+      const links = researchLinks.map((l) => ({ versionId: found.get(`${l.documentId}/${l.versionNo}`), relationship: l.relationship }));
+      await repository.insertResearchLinks(connection, { postRevisionId, links, createdAt });
+    }
   }
 
   /** Topic slugs and stock symbols to ids; unknown ones are a 400 that names them. */
@@ -153,7 +217,7 @@ export function createCommunityService({ db, repository, moderation, serviceCont
    * Writes a new post or reply (inside the caller's transaction): the checks, the post row,
    * revision 1, the screening, the status, the tags and, for a reply, the author's notification.
    */
-  async function writeNew(connection, { userId, profile, parent, content, tags }) {
+  async function writeNew(connection, { userId, profile, parent, content, tags, attachments = [], researchLinks = [] }) {
     const kind = parent ? 'REPLY' : 'POST';
     await serviceControls.assertEnabled(connection, 'COMMUNITY_POSTING');
     await moderation.assertMayWrite(connection, { userId, kind });
@@ -168,6 +232,7 @@ export function createCommunityService({ db, repository, moderation, serviceCont
     const createdAt = toDbTimestamp(now);
     const postId = await repository.insertPost(connection, { authorProfileId: profile.profileId, parentPostId: parent?.postId ?? null, createdAt });
     const postRevisionId = await repository.insertRevision(connection, { postId, revisionNo: 1, editedByUserId: userId, createdAt, content });
+    await attachToRevision(connection, { userId, postId, postRevisionId, attachments, researchLinks, createdAt });
     const screening = await moderation.screenRevision(connection, { postId, postRevisionId, content, now });
     const status = screening.held ? 'HELD_FOR_REVIEW' : 'PUBLISHED';
     await repository.setCurrentRevision(connection, { postId, revisionNo: 1, status, publishedAt: createdAt });
@@ -338,11 +403,11 @@ export function createCommunityService({ db, repository, moderation, serviceCont
     // ---------------------------------------------------------------- writing
 
     /** POST /posts */
-    async createPost({ userId, role, content, topics, symbols }) {
+    async createPost({ userId, role, content, topics, symbols, attachments, researchLinks }) {
       requireCustomer(role);
       return db.withTransaction(async (connection) => {
         const profile = await requireOwnProfile(connection, userId);
-        return writeNew(connection, { userId, profile, parent: null, content, tags: { topics, symbols } });
+        return writeNew(connection, { userId, profile, parent: null, content, tags: { topics, symbols }, attachments, researchLinks });
       });
     },
 
@@ -359,7 +424,7 @@ export function createCommunityService({ db, repository, moderation, serviceCont
     },
 
     /** PUT /posts/{id}: a new revision, from the revision the author last saw. */
-    async editPost({ userId, role, postId, expectedRevisionNo, content, topics, symbols }) {
+    async editPost({ userId, role, postId, expectedRevisionNo, content, topics, symbols, attachments, researchLinks }) {
       requireCustomer(role);
       return db.withTransaction(async (connection) => {
         const profile = await requireOwnProfile(connection, userId);
@@ -367,7 +432,7 @@ export function createCommunityService({ db, repository, moderation, serviceCont
         if (!post || !canView(post, profile.profileId)) throw postNotFound();
         if (post.authorProfileId !== profile.profileId) throw forbidden('NOT_YOUR_POST', 'Only the author can edit a post.');
         const kind = post.parentPostId === null ? 'POST' : 'REPLY';
-        if (kind === 'REPLY') rejectPostOnlyFields({ ...content, topics, symbols });
+        if (kind === 'REPLY') rejectPostOnlyFields({ ...content, topics, symbols, attachments, researchLinks });
         if (!authorCanEdit(post.status)) throw conflict('POST_NOT_EDITABLE', 'A hidden or removed post cannot be edited.', { status: post.status });
         if (post.currentRevisionNo !== expectedRevisionNo) {
           throw conflict('REVISION_CONFLICT', 'The post changed since you opened it. Reload it and edit again.', { currentRevisionNo: post.currentRevisionNo });
@@ -379,6 +444,11 @@ export function createCommunityService({ db, repository, moderation, serviceCont
         const createdAt = toDbTimestamp(now);
         const revisionNo = post.currentRevisionNo + 1;
         const postRevisionId = await repository.insertRevision(connection, { postId, revisionNo, editedByUserId: userId, createdAt, content });
+        // Lists the edit does not send are kept from the revision it replaces.
+        const fromRevisionId = post.revision.postRevisionId;
+        if (attachments === undefined) await repository.copyAttachments(connection, { fromRevisionId, toRevisionId: postRevisionId, createdAt });
+        if (researchLinks === undefined) await repository.copyResearchLinks(connection, { fromRevisionId, toRevisionId: postRevisionId, createdAt });
+        await attachToRevision(connection, { userId, postId, postRevisionId, attachments, researchLinks, createdAt });
         const screening = await moderation.screenRevision(connection, { postId, postRevisionId, content, now });
         await repository.setCurrentRevision(connection, { postId, revisionNo, status: screening.held ? 'HELD_FOR_REVIEW' : post.status, publishedAt: createdAt });
         if (kind === 'POST' && (topics !== undefined || symbols !== undefined)) {
@@ -387,6 +457,26 @@ export function createCommunityService({ db, repository, moderation, serviceCont
           await repository.replaceTags(connection, { postId, ...resolved, createdAt });
         }
         return viewOne(connection, postId, profile.profileId);
+      });
+    },
+
+    /**
+     * GET /posts/{id}/attachments/{attachmentId}: a file of the post's current revision, for anyone
+     * who may see the post. Others get only CLEAN files (404 otherwise); the author gets 409 while
+     * the file is not usable.
+     */
+    async downloadAttachment({ userId, postId, attachmentId }) {
+      return db.withConnection(async (connection) => {
+        const viewer = await viewerProfileId(connection, userId);
+        const post = await repository.findPost(connection, postId);
+        if (!post || !canView(post, viewer)) throw postNotFound();
+        const files = (await repository.revisionExtras(connection, [post.revision.postRevisionId])).get(post.revision.postRevisionId);
+        const attachment = files.attachments.find((a) => a.attachmentId === attachmentId);
+        const isMine = post.authorProfileId === viewer;
+        if (!attachment || attachment.fileId === null || (!isMine && attachment.status !== 'CLEAN')) {
+          throw notFound('ATTACHMENT_NOT_FOUND', 'Attachment not found.');
+        }
+        return filesService.readClean(connection, attachment.fileId);
       });
     },
 

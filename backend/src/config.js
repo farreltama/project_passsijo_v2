@@ -79,6 +79,17 @@ const envSchema = z.object({
   SMTP_PORT: int(1, 65535, 1025),
   SMTP_SECURE: bool(false),
   MAIL_FROM: z.string().trim().min(3).default('BIONS Simulasi <no-reply@bions.example>'),
+
+  // Uploads (slice D2). Off by default, and only allowed with a virus scanner (ClamAV's clamd).
+  UPLOADS_ENABLED: bool(false),
+  CLAMAV_HOST: z.string().trim().default(''),
+  CLAMAV_PORT: int(1, 65535, 3310),
+  SCAN_TIMEOUT_MS: int(1000, 300000, 60000),
+  UPLOAD_PDF_MAX_BYTES: int(1024, 50 * 1024 * 1024, 10 * 1024 * 1024),
+  UPLOAD_IMAGE_MAX_BYTES: int(1024, 20 * 1024 * 1024, 5 * 1024 * 1024),
+  UPLOADS_PER_HOUR: int(1, 1000, 20),
+  // Files never attached to a post or research version are deleted after this many hours.
+  UPLOAD_RETENTION_HOURS: int(1, 720, 24),
 });
 
 /** Turns "a, b" into ["a", "b"] and drops empty items. */
@@ -124,6 +135,9 @@ export function loadConfig(env) {
   if (e.DB_POOL_MIN > e.DB_POOL_MAX) problems.push('DB_POOL_MIN must not be larger than DB_POOL_MAX');
   if (e.ACCESS_TOKEN_TTL_SECONDS >= e.SESSION_TTL_SECONDS) {
     problems.push('ACCESS_TOKEN_TTL_SECONDS must be shorter than SESSION_TTL_SECONDS');
+  }
+  if (e.UPLOADS_ENABLED && !e.CLAMAV_HOST) {
+    problems.push('UPLOADS_ENABLED=true needs CLAMAV_HOST: uploads are only allowed with a virus scanner');
   }
   let trustProxy = false;
   try {
@@ -195,5 +209,15 @@ export function loadConfig(env) {
       smtp: Object.freeze({ host: e.SMTP_HOST, port: e.SMTP_PORT, secure: e.SMTP_SECURE }),
       from: e.MAIL_FROM,
     }),
+    uploads: Object.freeze({
+      enabled: e.UPLOADS_ENABLED,
+      maxBytes: Object.freeze({ pdf: e.UPLOAD_PDF_MAX_BYTES, image: e.UPLOAD_IMAGE_MAX_BYTES }),
+      perHour: e.UPLOADS_PER_HOUR,
+      retentionHours: e.UPLOAD_RETENTION_HOURS,
+    }),
+    // null when no scanner is configured: then the worker scans nothing and every upload stays quarantined.
+    scanner: e.CLAMAV_HOST
+      ? Object.freeze({ host: e.CLAMAV_HOST, port: e.CLAMAV_PORT, timeoutMs: e.SCAN_TIMEOUT_MS })
+      : null,
   });
 }
