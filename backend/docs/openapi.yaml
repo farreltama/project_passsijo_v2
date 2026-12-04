@@ -1,7 +1,7 @@
 openapi: 3.1.0
 info:
   title: BIONS API
-  version: 0.10.0
+  version: 0.11.0
   description: |
     Paper-trading API for BIONS. All money and prices are simulated.
 
@@ -34,6 +34,12 @@ tags:
       `bions_device` cookie. Removing a device ends its sessions and its push token at once.
   - name: Me
     description: My display preferences and my consent and terms decisions.
+  - name: Onboarding
+    description: |
+      The risk profile and the application that opens a paper account (slice C3). Order: accept the
+      current terms (`POST /me/consents`), answer the questionnaire (`POST /risk-assessments`), then
+      apply (`POST /applications`). The system decides at once; approval only means "may use the
+      simulator", never a real brokerage approval, and the risk band does not limit trading.
   - name: Accounts
   - name: Market
   - name: Watchlists
@@ -280,6 +286,70 @@ components:
             startedAt: { type: string, format: date-time }
             rulesVersion: { type: string }
             cashAvailabilityPolicy: { type: string }
+
+    RiskQuestionnaire:
+      type: object
+      properties:
+        questionnaireVersion: { type: string, examples: [SIM-RQ-3] }
+        scoringVersion: { type: string, examples: [SIM-RS-3] }
+        validityMonths: { type: integer, example: 12 }
+        disclaimer: { type: string }
+        questions:
+          type: array
+          items:
+            type: object
+            properties:
+              id: { type: string, examples: [q1] }
+              text: { type: string }
+              options:
+                type: array
+                items:
+                  type: object
+                  properties:
+                    code: { type: string, examples: [A] }
+                    text: { type: string }
+
+    RiskAssessment:
+      type: object
+      properties:
+        assessmentId: { type: integer }
+        questionnaireVersion: { type: string }
+        scoringVersion: { type: string }
+        answers: { type: object, additionalProperties: { type: string }, examples: [{ q1: B, q2: B, q3: C, q4: A, q5: B }] }
+        score: { type: [number, 'null'], description: 0 to 100, at most two decimals. }
+        riskBand: { type: string, enum: [CONSERVATIVE, MODERATE, AGGRESSIVE] }
+        completedAt: { type: string, format: date-time }
+        validUntil: { type: [string, 'null'], format: date-time }
+        status: { type: string, enum: [CURRENT, EXPIRED, SUPERSEDED] }
+        supersedesAssessmentId: { type: [integer, 'null'] }
+
+    Application:
+      type: object
+      properties:
+        applicationId: { type: integer }
+        applicationNumber: { type: string, examples: [APP-20261204-7K3QX9] }
+        mode: { type: string, const: DEMO }
+        status: { type: string, enum: [DRAFT, SUBMITTED, UNDER_REVIEW, ACTION_REQUIRED, APPROVED, REJECTED, WITHDRAWN] }
+        submittedAt: { type: [string, 'null'], format: date-time }
+        decisionAt: { type: [string, 'null'], format: date-time }
+        decisionReason: { type: [string, 'null'] }
+        accountId: { type: [integer, 'null'] }
+        createdAt: { type: string, format: date-time }
+        riskAssessment:
+          type: [object, 'null']
+          properties:
+            assessmentId: { type: integer }
+            riskBand: { type: string, enum: [CONSERVATIVE, MODERATE, AGGRESSIVE] }
+            questionnaireVersion: { type: string }
+
+    ApplicationEvent:
+      type: object
+      properties:
+        sequenceNo: { type: integer }
+        eventType: { type: string, enum: [CREATED, SUBMITTED, REVIEW_STARTED, ACTION_REQUESTED, INFO_PROVIDED, APPROVED, REJECTED, WITHDRAWN] }
+        actorType: { type: string, enum: [CUSTOMER, STAFF, SYSTEM] }
+        occurredAt: { type: string, format: date-time }
+        reason: { type: [string, 'null'] }
 
     Instrument:
       type: object
@@ -1349,6 +1419,7 @@ paths:
     get:
       tags: [Accounts]
       summary: My paper accounts
+      description: An account is opened by an approved application (`POST /applications`).
       responses:
         '200':
           description: OK
@@ -1359,30 +1430,6 @@ paths:
                 properties:
                   data: { type: array, items: { $ref: '#/components/schemas/Account' } }
         '401': { $ref: '#/components/responses/Unauthorized' }
-    post:
-      tags: [Accounts]
-      summary: Open my paper account
-      description: |
-        Customers only, one open account each. Creates the account, its first simulation run and the
-        starting cash from the active simulator rules (Rp100,000,000 in SIM-RULES-1.2), all at once.
-        The customer must first accept the current terms (`POST /me/consents` with TERMS_ACCEPTANCE);
-        otherwise 403 TERMS_NOT_ACCEPTED. That refusal is not stored, so the same key works after accepting.
-      parameters: [{ $ref: '#/components/parameters/IdempotencyKey' }]
-      requestBody:
-        content:
-          application/json:
-            example:
-              label: Akun Simulasi
-            schema:
-              type: object
-              additionalProperties: false
-              properties:
-                label: { type: string, maxLength: 80, default: Akun Simulasi }
-      responses:
-        '201': { description: Opened, content: { application/json: { schema: { $ref: '#/components/schemas/Account' } } } }
-        '400': { $ref: '#/components/responses/BadRequest' }
-        '403': { description: CUSTOMERS_ONLY or TERMS_NOT_ACCEPTED }
-        '409': { description: ACCOUNT_ALREADY_EXISTS or IDEMPOTENCY_KEY_REUSED }
 
   /api/v1/accounts/{accountId}:
     get:
@@ -1403,6 +1450,139 @@ paths:
                       runs: { type: array, items: { $ref: '#/components/schemas/Run' } }
         '401': { $ref: '#/components/responses/Unauthorized' }
         '404': { $ref: '#/components/responses/NotFound' }
+
+  /api/v1/risk-questionnaire:
+    get:
+      tags: [Onboarding]
+      summary: The current risk questionnaire
+      description: The questions and their options, without points. Send the version back with the answers.
+      responses:
+        '200': { description: OK, content: { application/json: { schema: { $ref: '#/components/schemas/RiskQuestionnaire' } } } }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+
+  /api/v1/risk-assessments:
+    get:
+      tags: [Onboarding]
+      summary: My risk profile results, newest first
+      description: The newest result is CURRENT until `validUntil` (12 months), then EXPIRED; older ones are SUPERSEDED.
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data: { type: array, items: { $ref: '#/components/schemas/RiskAssessment' } }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+    post:
+      tags: [Onboarding]
+      summary: Answer the risk questionnaire
+      description: |
+        Customers only. The server scores the answers (0 to 100) and gives the band: below 40
+        CONSERVATIVE, below 70 MODERATE, otherwise AGGRESSIVE. Only the option codes are stored.
+        The same answers while the result is still current change nothing (200 with that result);
+        other answers add a new result that supersedes the previous one (201).
+      requestBody:
+        required: true
+        content:
+          application/json:
+            example:
+              questionnaireVersion: SIM-RQ-3
+              answers: { q1: B, q2: B, q3: C, q4: A, q5: B }
+            schema:
+              type: object
+              additionalProperties: false
+              required: [questionnaireVersion, answers]
+              properties:
+                questionnaireVersion: { type: string, maxLength: 30 }
+                answers:
+                  type: object
+                  description: One option code for every question id, and nothing else.
+                  additionalProperties: { type: string, pattern: '^[A-Z]$' }
+      responses:
+        '200': { description: The same answers are already my current result, content: { application/json: { schema: { $ref: '#/components/schemas/RiskAssessment' } } } }
+        '201': { description: New result, content: { application/json: { schema: { $ref: '#/components/schemas/RiskAssessment' } } } }
+        '400': { description: 'VALIDATION_FAILED: a question is missing (MISSING), unknown (UNKNOWN_QUESTION) or has an unknown option (UNKNOWN_OPTION)' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { description: CUSTOMERS_ONLY }
+        '409': { description: 'QUESTIONNAIRE_OUTDATED: the questions changed; details.currentVersion names the current one' }
+
+  /api/v1/applications:
+    get:
+      tags: [Onboarding]
+      summary: My account applications, newest first
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data: { type: array, items: { $ref: '#/components/schemas/Application' } }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+    post:
+      tags: [Onboarding]
+      summary: Apply for my paper account (approved at once)
+      description: |
+        Customers only, one open account each. Needs the current terms accepted and a current risk
+        profile. The system then approves the application and, in the same transaction, opens the
+        PAPER account with its first simulation run and the starting cash from the active simulator
+        rules (Rp100,000,000 in SIM-RULES-1.2). The history gets CREATED and SUBMITTED (customer) and
+        APPROVED (system). A 403 is not stored for the Idempotency-Key, so the same key works after
+        accepting the terms or answering the questionnaire. Replaces `POST /accounts` (before 0.11.0).
+      parameters: [{ $ref: '#/components/parameters/IdempotencyKey' }]
+      requestBody:
+        content:
+          application/json:
+            example:
+              accountLabel: Akun Simulasi
+            schema:
+              type: object
+              additionalProperties: false
+              properties:
+                accountLabel: { type: string, maxLength: 80, default: Akun Simulasi }
+      responses:
+        '201':
+          description: Approved; the account is open. Header Location points to the application.
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/Application'
+                  - type: object
+                    properties:
+                      account:
+                        allOf:
+                          - $ref: '#/components/schemas/Account'
+                          - type: object
+                            properties:
+                              startingCash: { $ref: '#/components/schemas/Money' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { description: CUSTOMERS_ONLY, TERMS_NOT_ACCEPTED, RISK_PROFILE_REQUIRED or RISK_PROFILE_EXPIRED }
+        '409': { description: ACCOUNT_ALREADY_EXISTS (stored for the key) or IDEMPOTENCY_KEY_REUSED }
+
+  /api/v1/applications/{applicationId}:
+    get:
+      tags: [Onboarding]
+      summary: One of my applications, with its history
+      parameters:
+        - { name: applicationId, in: path, required: true, schema: { type: integer, minimum: 1 } }
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/Application'
+                  - type: object
+                    properties:
+                      events: { type: array, items: { $ref: '#/components/schemas/ApplicationEvent' } }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '404': { description: APPLICATION_NOT_FOUND (also for another customer's application) }
 
   /api/v1/instruments:
     get:

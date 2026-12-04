@@ -6,7 +6,7 @@ BIONS is a paper-trading app (all money and trades are simulated) built on **Ora
 | --- | --- | --- |
 | `database_template/` | The database: 118 `BNS_` tables, sample data, reports, tests (SQL), and the generator that writes them | [`database_template/README.md`](database_template/README.md) (Indonesian) |
 | `backend/` | The API and the background worker (prices, matching, settlement) | [`backend/README.md`](backend/README.md) |
-| `log*.md` | What was built in each backend slice, commit by commit | `log.md`, `log-b1.md`, `log-b2.md`, `log-b3.md`, `log-b4.md`, `log-c1.md`, `log-c2.md`, `log-d1.md`, `log-d2.md`, `log-e1.md` |
+| `log*.md` | What was built in each backend slice, commit by commit | `log.md`, `log-b1.md`, `log-b2.md`, `log-b3.md`, `log-b4.md`, `log-c1.md`, `log-c2.md`, `log-d1.md`, `log-d2.md`, `log-e1.md`, `log-c3.md` |
 
 This page takes you from an empty computer to a running app in about 30 minutes; most of that is the first Oracle download. Steps 3–7 were tested from zero in a brand-new schema on Windows 11 with PowerShell 7 (3 December 2026). The `docker run` command in step 2 uses the same image and settings as the tested container.
 
@@ -147,7 +147,7 @@ npm run worker:dev
 - The worker reports its own health at http://localhost:3101/health/ready (and `/health/worker` for the last tick).
 - The worker writes prices and fills orders during IDX trading hours (Mon–Thu 09:00–12:00 and 13:30–15:50 WIB; Friday 09:00–11:30 and 14:00–15:50). Outside those hours new orders wait as `QUEUED`.
 - Signing in on a new device (and every staff sign-in) answers `202 CODE_REQUIRED`: open the inbox at **http://localhost:8025**, then send the `challengeId` and the 6-digit code to `POST /api/v1/auth/login/verify`. In Swagger the browser keeps the device cookie, so the next customer sign-in from it needs no code.
-- To try a buy in Swagger: register (with an e-mail address), log in, click **Authorize** and paste the `accessToken`, then accept the terms with `POST /api/v1/me/consents` (`{ "purposeCode": "TERMS_ACCEPTANCE", "version": <the version from GET /api/v1/me/consents>, "action": "ACCEPT" }`), then `POST /api/v1/accounts` and `POST /api/v1/orders`. Opening an account, transfers, orders, cancel and reset need a new `Idempotency-Key` each time (create one with `[guid]::NewGuid()`). The endpoints and the worker are explained in `backend/README.md`.
+- To try a buy in Swagger: register (with an e-mail address), log in, click **Authorize** and paste the `accessToken`, then accept the terms with `POST /api/v1/me/consents` (`{ "purposeCode": "TERMS_ACCEPTANCE", "version": <the version from GET /api/v1/me/consents>, "action": "ACCEPT" }`), answer the risk questionnaire (`GET /api/v1/risk-questionnaire`, then `POST /api/v1/risk-assessments` with `{ "questionnaireVersion": "SIM-RQ-3", "answers": { "q1": "B", "q2": "B", "q3": "B", "q4": "B", "q5": "B" } }`), apply with `POST /api/v1/applications` (approved at once; the answer contains your new account), then `POST /api/v1/orders`. The application, transfers, orders, cancel and reset need a new `Idempotency-Key` each time (create one with `[guid]::NewGuid()`). The endpoints and the worker are explained in `backend/README.md`.
 
 ## 7. Run the tests
 
@@ -159,7 +159,7 @@ npm run lint
 npm test
 ```
 
-`npm test` needs no database. Expected: 218 unit and 90 API tests pass.
+`npm test` needs no database. Expected: 225 unit and 95 API tests pass.
 
 **Oracle tests** run in their own schema, `PASSSIJO_TEST`, never in `PASSSIJO_DEV`: they add users and orders and change shared data such as the calendar and the fee schedule. Create that schema once, with a different password from the DEV one:
 
@@ -189,7 +189,7 @@ npm run seed:test
 npm run test:integration
 ```
 
-Expected: 101 integration tests pass. Four of them (uploads and research, slice D2) need ClamAV: start it as shown in `backend/README.md` section 6i and set `UPLOADS_ENABLED=true` and `CLAMAV_HOST=127.0.0.1` in `.env.test`. Without it those four are skipped and 97 pass. Sign-in codes are read from a fake mailer, so the tests need no Mailpit. Run `db:build:test` and `seed:test` again whenever you want clean test data.
+Expected: 108 integration tests pass. Four of them (uploads and research, slice D2) need ClamAV: start it as shown in `backend/README.md` section 6i and set `UPLOADS_ENABLED=true` and `CLAMAV_HOST=127.0.0.1` in `.env.test`. Without it those four are skipped and 104 pass. Sign-in codes are read from a fake mailer, so the tests need no Mailpit. Run `db:build:test` and `seed:test` again whenever you want clean test data.
 
 **Checks** (read-only):
 
