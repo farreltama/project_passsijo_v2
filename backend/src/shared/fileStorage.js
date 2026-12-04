@@ -6,10 +6,14 @@
  *
  *   newKey(folder, extension)   a fresh, server-made key such as "documents/2026/12/3f2a….pdf"
  *   put(key, data)              write a whole file; returns { size, sha256 }
+ *   putStream(key, source, { maxBytes })
+ *                               write a stream (an upload) with a size limit; returns
+ *                               { size, sha256, head } where head is the first bytes, to check the type
  *   openReadStream(key)         read a file as a stream (for downloads)
  *   read(key)                   read a whole file into a Buffer (small files, tests)
  *   head(key)                   { size } or null when the file does not exist
  *   delete(key)                 remove a file; removing a missing file is not an error
+ *   removeOldTemp(maxAgeMs)     remove temporary files left by a crash; returns how many
  *
  * Safety rules:
  * - Keys are always made by the server (`newKey`), never taken from a request. Every key is still
@@ -24,14 +28,24 @@
  * - Authorization is the caller's job and happens before the storage is touched.
  */
 import { createHash, randomUUID } from 'node:crypto';
-import { createReadStream } from 'node:fs';
-import { link, lstat, mkdir, readFile, rm, unlink, writeFile } from 'node:fs/promises';
+import { createReadStream, createWriteStream } from 'node:fs';
+import { link, lstat, mkdir, readdir, readFile, rm, unlink, writeFile } from 'node:fs/promises';
 import { dirname, join, resolve, sep } from 'node:path';
+import { Transform } from 'node:stream';
+import { pipeline } from 'node:stream/promises';
 
 // Lowercase folders and one file name with an extension: "documents/2026/12/<uuid>.pdf".
 const KEY_PATTERN = /^[a-z0-9][a-z0-9_-]*(\/[a-z0-9][a-z0-9_-]*)*\.[a-z0-9]{1,8}$/;
 const MAX_KEY_LENGTH = 400; // bns_generated_document.storage_key is VARCHAR2(500)
 const TEMP_FOLDER = '.tmp';
+const HEAD_BYTES = 16; // enough for every file signature we check (see files.rules.js)
+
+/** Error for a stream that is longer than allowed. The caller turns it into HTTP 413. */
+function tooLarge(maxBytes) {
+  const error = new Error(`File is larger than ${maxBytes} bytes`);
+  error.code = 'FILE_TOO_LARGE';
+  return error;
+}
 
 /** Error for a key that is not allowed. It means a bug in the caller, never a user mistake. */
 function badKey(key) {
@@ -102,6 +116,37 @@ export function createFileStorage({ root }) {
       return { size: buffer.length, sha256: createHash('sha256').update(buffer).digest('hex') };
     },
 
+    async putStream(key, source, { maxBytes }) {
+      const full = pathOf(key);
+      await refuseLinks(full);
+      const tempFolder = join(rootPath, TEMP_FOLDER);
+      await mkdir(tempFolder, { recursive: true });
+      await mkdir(dirname(full), { recursive: true });
+      const temp = join(tempFolder, `${randomUUID()}.part`);
+      const hash = createHash('sha256');
+      let size = 0;
+      let head = Buffer.alloc(0);
+      // Counts, hashes and keeps the first bytes while the data passes; stops at maxBytes.
+      const inspect = new Transform({
+        transform(chunk, _encoding, done) {
+          size += chunk.length;
+          if (size > maxBytes) return done(tooLarge(maxBytes));
+          hash.update(chunk);
+          if (head.length < HEAD_BYTES) head = Buffer.concat([head, chunk.subarray(0, HEAD_BYTES - head.length)]);
+          return done(null, chunk);
+        },
+      });
+      try {
+        // pipeline handles back-pressure, and destroys every stream when one fails or the
+        // client disconnects, so no file handle is left open.
+        await pipeline(source, inspect, createWriteStream(temp, { flags: 'wx' }));
+        await link(temp, full);
+      } finally {
+        await rm(temp, { force: true });
+      }
+      return { size, sha256: hash.digest('hex'), head };
+    },
+
     async openReadStream(key) {
       const full = pathOf(key);
       await refuseLinks(full);
@@ -135,6 +180,28 @@ export function createFileStorage({ root }) {
       } catch (error) {
         if (error.code !== 'ENOENT') throw error;
       }
+    },
+
+    async removeOldTemp(maxAgeMs) {
+      const tempFolder = join(rootPath, TEMP_FOLDER);
+      let names;
+      try {
+        names = await readdir(tempFolder);
+      } catch (error) {
+        if (error.code === 'ENOENT') return 0;
+        throw error;
+      }
+      let removed = 0;
+      for (const name of names) {
+        if (!name.endsWith('.part')) continue;
+        const full = join(tempFolder, name);
+        const info = await lstat(full).catch(() => null);
+        if (info?.isFile() && Date.now() - info.mtimeMs > maxAgeMs) {
+          await rm(full, { force: true });
+          removed += 1;
+        }
+      }
+      return removed;
     },
   };
 }
