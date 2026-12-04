@@ -4,10 +4,10 @@
 | --- | --- |
 | Date | 4 December 2026 |
 | Branch | `feat/backend-slice-c3`, created from `feat/backend-slice-e1` at `a9fc9b6` (E1 is still open as pull request #13, so C3 is built on top of it) |
-| Commits | 4 commits, and 1 commit for this log (commit 5) |
+| Commits | 4 commits, 1 commit for this log (commit 5) and this log's update with the DEV results |
 | Size | 32 files changed (6 new, 26 changed), 1,478 lines added, 164 removed (without this log) |
 | Scope | A versioned risk questionnaire scored on the server, account applications approved by the system, and the paper account opened inside the application. `POST /accounts` is removed |
-| Schema | No new table or column. Two unique keys and two indexes on the onboarding tables. TEST was rebuilt with `db:build:test`; **DEV is not rebuilt yet** (see section 6) |
+| Schema | No new table or column. Two unique keys and two indexes on the onboarding tables. TEST was rebuilt with `db:build:test`; DEV was rebuilt with the user's permission (section 4) |
 | Earlier logs | `log.md` (slice A), `log-b1.md` … `log-b4.md`, `log-c1.md`, `log-c2.md`, `log-d1.md`, `log-d2.md`, `log-e1.md`, all unchanged |
 
 To see every change of this slice:
@@ -100,7 +100,9 @@ What was built:
 | `npm run check:openapi` | 117 operations = 117 routes, passed |
 | `PASSSIJO_TEST` objects | 118 tables, 57,858 rows after the build, 216 FKs, 118 primary keys, 102 unique keys (was 100), 252 indexes (was 248), every index and object VALID; the four new objects VALID |
 | Generator | 118 tables, 216 FKs, 0 errors; reference data unchanged (5,896 rows) |
-| Secret scan | run directly before each commit; all four passed without changes |
+| Secret scan | run directly before each commit; all passed without changes |
+| DEV rebuild (with the user's permission) | `db:build -- --yes`: 118 tables, 57,858 rows, no `ORA-` or `SP2-`; `seed:dev`: 8 demo users, 6 research PDFs, 2 seed attachment files re-recorded (the E1 fix working after a rebuild); `check:data` and `db:check` passed; 102 unique keys, 252 indexes, the four new objects VALID |
+| API on the rebuilt DEV (port 3999, stopped afterwards) | `sim.budi` signs in with the code from Mailpit; `GET /risk-questionnaire` gives `SIM-RQ-3` with 5 questions; `GET /risk-assessments` shows `SIM-RQ-2` CURRENT and `SIM-RQ-1` SUPERSEDED; `GET /applications` shows `SIM-APP-0001` APPROVED with CREATED > SUBMITTED > APPROVED; a new application is `409 ACCOUNT_ALREADY_EXISTS` (budi has an account); `POST /accounts` is `404 ROUTE_NOT_FOUND`; no errors in the server log |
 
 No new npm dependency and no new container image.
 
@@ -116,7 +118,7 @@ No new npm dependency and no new container image.
 
 ## 6. Still to do by hand
 
-- **Rebuild DEV** (`npm run db:build -- --yes`, then `npm run seed:dev`, then `npm run check:data`). This deletes DEV data, so it waits for the user's permission. The API works on the current DEV schema (no new column), but without the two new unique keys and two indexes.
+- **Restart the API that runs on port 3000** (an older `node src/server.js` was running during the DEV rebuild), so it uses the C3 code. Restart the worker too if it runs.
 - **Merge E1 (#13) first**, then open the C3 pull request; C3 is built on top of E1.
 - **Change the DEV secrets** (from B3, still open), and the dev-tool advisories (from C2).
 - Clients that used `POST /accounts` must switch to `POST /risk-assessments` and `POST /applications`.
