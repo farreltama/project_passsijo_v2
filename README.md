@@ -4,9 +4,9 @@ BIONS is a paper-trading app (all money and trades are simulated) built on **Ora
 
 | Folder | What is inside | Read more |
 | --- | --- | --- |
-| `database_template/` | The database: 117 `BNS_` tables, sample data, reports, tests (SQL), and the generator that writes them | [`database_template/README.md`](database_template/README.md) (Indonesian) |
+| `database_template/` | The database: 118 `BNS_` tables, sample data, reports, tests (SQL), and the generator that writes them | [`database_template/README.md`](database_template/README.md) (Indonesian) |
 | `backend/` | The API and the background worker (prices, matching, settlement) | [`backend/README.md`](backend/README.md) |
-| `log*.md` | What was built in each backend slice, commit by commit | `log.md`, `log-b1.md`, `log-b2.md`, `log-b3.md`, `log-b4.md`, `log-c1.md`, `log-c2.md`, `log-d1.md`, `log-d2.md` |
+| `log*.md` | What was built in each backend slice, commit by commit | `log.md`, `log-b1.md`, `log-b2.md`, `log-b3.md`, `log-b4.md`, `log-c1.md`, `log-c2.md`, `log-d1.md`, `log-d2.md`, `log-e1.md` |
 
 This page takes you from an empty computer to a running app in about 30 minutes; most of that is the first Oracle download. Steps 3–7 were tested from zero in a brand-new schema on Windows 11 with PowerShell 7 (3 December 2026). The `docker run` command in step 2 uses the same image and settings as the tested container.
 
@@ -53,7 +53,7 @@ Expected output: `Session altered.`, `User created.`, `Grant succeeded.`. `CONNE
 
 ## 4. Build the database
 
-This creates all 117 tables, the sample data, the reports and the ledger triggers (a posted journal can never be changed). It is safe to run again at any time: it drops and rebuilds everything in the schema (your own test data is lost).
+This creates all 118 tables, the sample data, the reports and the ledger triggers (a posted journal can never be changed). It is safe to run again at any time: it drops and rebuilds everything in the schema (your own test data is lost).
 
 **Option A: command line** (no extra tools). From the project folder:
 
@@ -71,7 +71,7 @@ docker cp database_template/db oracle-alp:/tmp/bns_db
 
 - The first command removes an older copy; without it, `docker cp` would put the new files in a subfolder and you would run the old ones.
 - **Keep `NLS_LANG=AMERICAN_AMERICA.AL32UTF8`.** Without it the script still runs without errors, but text such as `—` is silently stored as `���`.
-- It takes a few seconds and ends with a table of row counts: **117 tables, 57,856 rows** in total. Search the output for `ORA-` or `SP2-`: there should be none.
+- It takes a few seconds and ends with a table of row counts: **118 tables, 57,858 rows** in total. Search the output for `ORA-` or `SP2-`: there should be none.
 
 **Option B: VS Code.** Open `database_template/db/00-run-all.sql`, connect as `PASSSIJO_DEV @ localhost:1521/FREEPDB1`, press **F5**.
 
@@ -123,11 +123,17 @@ npm run db:check
 npm run seed:dev
 ```
 
-`db:check` must say `BNS_ tables found: 117` and `Schema check passed.` `seed:dev` sets the password of `sim.budi`, `sim.sari`, `sim.admin` and the other demo users (and unlocks them). Run it again after every database rebuild.
+`db:check` must say `BNS_ tables found: 118` and `Schema check passed.` `seed:dev` sets the password of `sim.budi`, `sim.sari`, `sim.admin` and the other demo users (and unlocks them). Run it again after every database rebuild.
 
 ## 6. Run the app
 
-Open two terminals in `backend`:
+Sign-in codes (slice E1) are sent by e-mail, so start the local test inbox Mailpit first (once; nothing leaves your machine). `.env` already has `EMAIL_ENABLED=true`; the API refuses to start without it.
+
+```powershell
+docker run -d --name bions-mailpit -p 127.0.0.1:1025:1025 -p 127.0.0.1:8025:8025 axllent/mailpit:v1.34.0
+```
+
+Then open two terminals in `backend`:
 
 ```powershell
 npm run dev
@@ -140,7 +146,8 @@ npm run worker:dev
 - The API runs on http://localhost:3000. Try it in the browser at **http://localhost:3000/docs** (Swagger).
 - The worker reports its own health at http://localhost:3101/health/ready (and `/health/worker` for the last tick).
 - The worker writes prices and fills orders during IDX trading hours (Mon–Thu 09:00–12:00 and 13:30–15:50 WIB; Friday 09:00–11:30 and 14:00–15:50). Outside those hours new orders wait as `QUEUED`.
-- To try a buy in Swagger: register, log in, click **Authorize** and paste the `accessToken`, then accept the terms with `POST /api/v1/me/consents` (`{ "purposeCode": "TERMS_ACCEPTANCE", "version": <the version from GET /api/v1/me/consents>, "action": "ACCEPT" }`), then `POST /api/v1/accounts` and `POST /api/v1/orders`. Opening an account, transfers, orders, cancel and reset need a new `Idempotency-Key` each time (create one with `[guid]::NewGuid()`). The endpoints and the worker are explained in `backend/README.md`.
+- Signing in on a new device (and every staff sign-in) answers `202 CODE_REQUIRED`: open the inbox at **http://localhost:8025**, then send the `challengeId` and the 6-digit code to `POST /api/v1/auth/login/verify`. In Swagger the browser keeps the device cookie, so the next customer sign-in from it needs no code.
+- To try a buy in Swagger: register (with an e-mail address), log in, click **Authorize** and paste the `accessToken`, then accept the terms with `POST /api/v1/me/consents` (`{ "purposeCode": "TERMS_ACCEPTANCE", "version": <the version from GET /api/v1/me/consents>, "action": "ACCEPT" }`), then `POST /api/v1/accounts` and `POST /api/v1/orders`. Opening an account, transfers, orders, cancel and reset need a new `Idempotency-Key` each time (create one with `[guid]::NewGuid()`). The endpoints and the worker are explained in `backend/README.md`.
 
 ## 7. Run the tests
 
@@ -152,7 +159,7 @@ npm run lint
 npm test
 ```
 
-`npm test` needs no database. Expected: 202 unit and 69 API tests pass.
+`npm test` needs no database. Expected: 217 unit and 90 API tests pass.
 
 **Oracle tests** run in their own schema, `PASSSIJO_TEST`, never in `PASSSIJO_DEV`: they add users and orders and change shared data such as the calendar and the fee schedule. Create that schema once, with a different password from the DEV one:
 
@@ -182,7 +189,7 @@ npm run seed:test
 npm run test:integration
 ```
 
-Expected: 94 integration tests pass. Four of them (uploads and research, slice D2) need ClamAV: start it as shown in `backend/README.md` section 6i and set `UPLOADS_ENABLED=true` and `CLAMAV_HOST=127.0.0.1` in `.env.test`. Without it those four are skipped and 90 pass. Run `db:build:test` and `seed:test` again whenever you want clean test data.
+Expected: 101 integration tests pass. Four of them (uploads and research, slice D2) need ClamAV: start it as shown in `backend/README.md` section 6i and set `UPLOADS_ENABLED=true` and `CLAMAV_HOST=127.0.0.1` in `.env.test`. Without it those four are skipped and 97 pass. Sign-in codes are read from a fake mailer, so the tests need no Mailpit. Run `db:build:test` and `seed:test` again whenever you want clean test data.
 
 **Checks** (read-only):
 
@@ -209,7 +216,7 @@ npm run check:openapi
 | Login gives 401 for a demo user | Wrong password, or the user is locked after 5 failed tries: run `npm run seed:dev` |
 | Register gives 400 `TOO_SHORT` | Passwords need at least 15 characters |
 | Text such as `—` shows as `���` | The database was built without `NLS_LANG`: rebuild with the command in step 4 |
-| `db:check` finds fewer than 117 tables | Build the database (step 4) |
+| `db:check` finds fewer than 118 tables | Build the database (step 4) |
 | `503 DATABASE_BUSY` | Every database connection is in use. Clients wait the `Retry-After` seconds and retry. If it happens often, raise `DB_POOL_MAX` in `.env` |
 | `503 SETTLEMENT_CALENDAR_MISSING` when ordering | The calendar has no settlement day for the order's trade date (the sample calendar ends in December 2027) |
 | `ORA-20101`, `ORA-20102` or `ORA-20103` | A ledger trigger refused to change a posted journal. Fix a mistake with a reversal journal, never with UPDATE or DELETE |
