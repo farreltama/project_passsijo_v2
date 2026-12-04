@@ -67,6 +67,7 @@ export function apiClient(app, accessToken) {
     get: (path) => request(app).get(path).set(auth),
     post: (path, body, key = randomUUID()) => request(app).post(path).set(auth).set('Idempotency-Key', key).send(body),
     put: (path, body) => request(app).put(path).set(auth).send(body),
+    patch: (path, body) => request(app).patch(path).set(auth).send(body),
     delete: (path) => request(app).delete(path).set(auth),
   };
 }

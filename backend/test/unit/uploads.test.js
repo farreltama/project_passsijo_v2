@@ -1,0 +1,214 @@
+/**
+ * Slice D2 uploads without a database: the type and scan rules, streaming into storage, the clamd
+ * client (against a small fake clamd on a local port) and the raw-body exception of requireJson.
+ * The real ClamAV is used by the Oracle integration test (FILE-01).
+ */
+import { createHash } from 'node:crypto';
+import { mkdtemp, readdir, rm, utimes, writeFile, mkdir } from 'node:fs/promises';
+import { createServer } from 'node:net';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { Readable } from 'node:stream';
+import { requireJson } from '../../src/middleware/requireJson.js';
+import {
+  ALLOWED_TYPES,
+  detectType,
+  fileView,
+  maxBytesFor,
+  nextScanDelayMs,
+  normalizeType,
+  SCAN_MAX_ATTEMPTS,
+  scanDecision,
+} from '../../src/modules/files/files.rules.js';
+import { createFileStorage } from '../../src/shared/fileStorage.js';
+import { createClamdScanner } from '../../src/shared/virusScanner.js';
+
+const PNG = Buffer.from('89504e470d0a1a0a0000000d', 'hex');
+const JPEG = Buffer.from('ffd8ffe000104a464946', 'hex');
+const WEBP = Buffer.from('RIFF\x10\x00\x00\x00WEBPVP8 ', 'latin1');
+const PDF = Buffer.from('%PDF-1.7\n', 'latin1');
+
+describe('upload rules', () => {
+  test('the type comes from the first bytes, never from the name or header alone', () => {
+    expect(detectType(PDF)).toBe('application/pdf');
+    expect(detectType(PNG)).toBe('image/png');
+    expect(detectType(JPEG)).toBe('image/jpeg');
+    expect(detectType(WEBP)).toBe('image/webp');
+    expect(detectType(Buffer.from('<svg xmlns="http://www.w3.org/2000/svg">'))).toBeNull();
+    expect(detectType(Buffer.from('MZ\x90\x00', 'latin1'))).toBeNull(); // a Windows program
+    expect(detectType(Buffer.alloc(0))).toBeNull();
+    expect(detectType(Buffer.from('%PD'))).toBeNull(); // too short
+  });
+
+  test('declared types are normalised; research takes PDFs only', () => {
+    expect(normalizeType('Image/PNG; charset=binary')).toBe('image/png');
+    expect(normalizeType(undefined)).toBe('');
+    expect(ALLOWED_TYPES.RESEARCH_VERSION).toEqual(['application/pdf']);
+    expect(ALLOWED_TYPES.POST_ATTACHMENT).not.toContain('image/svg+xml');
+    expect(maxBytesFor('application/pdf', { pdf: 10, image: 5 })).toBe(10);
+    expect(maxBytesFor('image/webp', { pdf: 10, image: 5 })).toBe(5);
+  });
+
+  test('scan results: CLEAN, BLOCKED, missing file, retries with back-off, then FAILED', () => {
+    expect(scanDecision({ result: { clean: true }, attemptNo: 1 })).toEqual({ status: 'CLEAN', scanResult: null, retry: false });
+    expect(scanDecision({ result: { clean: false, signature: 'Eicar-Test-Signature' }, attemptNo: 1 })).toEqual({
+      status: 'BLOCKED',
+      scanResult: 'Eicar-Test-Signature',
+      retry: false,
+    });
+    expect(scanDecision({ errorCode: 'ENOENT', attemptNo: 1 })).toMatchObject({ status: 'FAILED', scanResult: 'FILE_MISSING' });
+    expect(scanDecision({ errorCode: 'SCANNER_TIMEOUT', attemptNo: 1 })).toEqual({ status: 'PENDING', scanResult: 'SCANNER_TIMEOUT', retry: true });
+    // An unexpected error text is never stored as it is.
+    expect(scanDecision({ errorCode: 'weird <b>code</b>', attemptNo: 2 }).scanResult).toBe('SCANNER_ERROR');
+    expect(scanDecision({ errorCode: 'SCANNER_UNAVAILABLE', attemptNo: SCAN_MAX_ATTEMPTS })).toMatchObject({ status: 'FAILED', retry: false });
+    expect([1, 2, 3, 4, 5, 6, 9].map((n) => nextScanDelayMs(n) / 60000)).toEqual([1, 2, 4, 8, 16, 30, 30]);
+  });
+
+  test('a file is usable only when CLEAN and still stored', () => {
+    const base = { fileId: 1, purpose: 'POST_ATTACHMENT', detectedType: 'image/png', sizeBytes: 3, sha256: 'a', createdAt: 'x', purgedAt: null };
+    expect(fileView({ ...base, status: 'CLEAN' }).usable).toBe(true);
+    expect(fileView({ ...base, status: 'PENDING' }).usable).toBe(false);
+    expect(fileView({ ...base, status: 'CLEAN', purgedAt: '2026-12-04T00:00:00.000Z' }).usable).toBe(false);
+  });
+});
+
+describe('streaming into storage', () => {
+  let root;
+  let storage;
+
+  beforeEach(async () => {
+    root = await mkdtemp(join(tmpdir(), 'bions-upload-'));
+    storage = createFileStorage({ root });
+  });
+
+  afterEach(async () => {
+    await rm(root, { recursive: true, force: true });
+  });
+
+  test('counts, hashes and keeps the first bytes while storing', async () => {
+    const content = Buffer.concat([PDF, Buffer.alloc(200_000, 7)]);
+    const key = storage.newKey('uploads', 'pdf');
+    const stored = await storage.putStream(key, Readable.from([content.subarray(0, 3), content.subarray(3)]), { maxBytes: 1_000_000 });
+    expect(stored.size).toBe(content.length);
+    expect(stored.sha256).toBe(createHash('sha256').update(content).digest('hex'));
+    expect(detectType(stored.head)).toBe('application/pdf');
+    expect(Buffer.compare(await storage.read(key), content)).toBe(0);
+  });
+
+  test('stops at the size limit and leaves nothing behind', async () => {
+    const key = storage.newKey('uploads', 'pdf');
+    const big = Readable.from([Buffer.alloc(600), Buffer.alloc(600)]);
+    await expect(storage.putStream(key, big, { maxBytes: 1000 })).rejects.toMatchObject({ code: 'FILE_TOO_LARGE' });
+    await expect(storage.read(key)).rejects.toMatchObject({ code: 'ENOENT' });
+    expect(await readdir(join(root, '.tmp')).catch(() => [])).toEqual([]);
+  });
+
+  test('a broken client stream stores nothing', async () => {
+    const key = storage.newKey('uploads', 'png');
+    const broken = new Readable({
+      read() {
+        this.push(PNG);
+        this.destroy(Object.assign(new Error('client went away'), { code: 'ECONNRESET' }));
+      },
+    });
+    await expect(storage.putStream(key, broken, { maxBytes: 1000 })).rejects.toMatchObject({ code: 'ECONNRESET' });
+    await expect(storage.read(key)).rejects.toMatchObject({ code: 'ENOENT' });
+  });
+
+  test('old temporary files from a crash are removed, new ones kept', async () => {
+    const temp = join(root, '.tmp');
+    await mkdir(temp, { recursive: true });
+    await writeFile(join(temp, 'old.part'), 'x');
+    await writeFile(join(temp, 'new.part'), 'x');
+    const twoHoursAgo = new Date(Date.now() - 2 * 3600 * 1000);
+    await utimes(join(temp, 'old.part'), twoHoursAgo, twoHoursAgo);
+    expect(await storage.removeOldTemp(3600 * 1000)).toBe(1);
+    expect(await readdir(temp)).toEqual(['new.part']);
+  });
+});
+
+describe('clamd client (fake clamd)', () => {
+  let server;
+  let port;
+  let behaviour; // (request: Buffer, socket) => void
+
+  beforeAll(async () => {
+    server = createServer((socket) => {
+      const parts = [];
+      socket.on('data', (data) => {
+        parts.push(data);
+        const all = Buffer.concat(parts);
+        // A request is complete after zVERSION\0, or after the zero length that ends INSTREAM.
+        const done = all.toString('latin1') === 'zVERSION\0' || (all.length >= 14 && all.subarray(-4).equals(Buffer.alloc(4)));
+        if (done) behaviour(all, socket);
+      });
+      socket.on('error', () => {});
+    });
+    await new Promise((resolve) => server.listen(0, '127.0.0.1', resolve));
+    port = server.address().port;
+  });
+
+  afterAll(async () => {
+    await new Promise((resolve) => server.close(resolve));
+  });
+
+  const scanner = (timeoutMs = 2000) => createClamdScanner({ host: '127.0.0.1', port, timeoutMs });
+
+  test('version, clean and infected answers; the content is streamed in chunks', async () => {
+    let received = null;
+    behaviour = (request, socket) => {
+      if (request.toString('latin1') === 'zVERSION\0') return socket.end('ClamAV 1.5.5/28196/Thu Dec  3 09:25:02 2026\0');
+      // Strip "zINSTREAM\0" and the length prefixes to get the content back.
+      let offset = 10;
+      const chunks = [];
+      for (;;) {
+        const size = request.readUInt32BE(offset);
+        offset += 4;
+        if (size === 0) break;
+        chunks.push(request.subarray(offset, offset + size));
+        offset += size;
+      }
+      received = Buffer.concat(chunks);
+      return socket.end(received.includes('BAD') ? 'stream: Test-Signature FOUND\0' : 'stream: OK\0');
+    };
+    expect(await scanner().version()).toBe('ClamAV 1.5.5/28196');
+    const content = Buffer.alloc(150_000, 1);
+    expect(await scanner().scan(Readable.from([content]))).toEqual({ clean: true });
+    expect(Buffer.compare(received, content)).toBe(0);
+    expect(await scanner().scan(Readable.from([Buffer.from('BAD')]))).toEqual({ clean: false, signature: 'Test-Signature' });
+  });
+
+  test('errors are never "clean": clamd error, timeout, nothing listening, unreadable file', async () => {
+    behaviour = (_request, socket) => socket.end('INSTREAM size limit exceeded. ERROR\0');
+    await expect(scanner().scan(Readable.from([PDF]))).rejects.toMatchObject({ code: 'SCANNER_ERROR' });
+
+    behaviour = () => {}; // never answers
+    await expect(scanner(200).scan(Readable.from([PDF]))).rejects.toMatchObject({ code: 'SCANNER_TIMEOUT' });
+
+    const nobody = createClamdScanner({ host: '127.0.0.1', port: 1, timeoutMs: 2000 });
+    await expect(nobody.scan(Readable.from([PDF]))).rejects.toMatchObject({ code: 'SCANNER_UNAVAILABLE' });
+
+    behaviour = (_request, socket) => socket.end('stream: OK\0');
+    const missing = new Readable({
+      read() {
+        this.destroy(Object.assign(new Error('gone'), { code: 'ENOENT' }));
+      },
+    });
+    await expect(scanner().scan(missing)).rejects.toMatchObject({ code: 'ENOENT' });
+  });
+});
+
+describe('requireJson and raw uploads', () => {
+  const run = (middleware, req) =>
+    new Promise((resolve) => {
+      middleware({ headers: {}, is: () => false, ...req }, {}, (error) => resolve(error ?? null));
+    });
+
+  test('only a POST to an upload path may carry a non-JSON body', async () => {
+    const middleware = requireJson({ rawBodyPaths: ['/api/v1/uploads'] });
+    const body = { headers: { 'content-length': '10', 'content-type': 'image/png' } };
+    expect(await run(middleware, { method: 'POST', path: '/api/v1/uploads', ...body })).toBeNull();
+    expect((await run(middleware, { method: 'PUT', path: '/api/v1/uploads', ...body })).code).toBe('UNSUPPORTED_MEDIA_TYPE');
+    expect((await run(middleware, { method: 'POST', path: '/api/v1/posts', ...body })).code).toBe('UNSUPPORTED_MEDIA_TYPE');
+  });
+});
