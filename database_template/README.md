@@ -563,6 +563,26 @@ Perubahan data di `tools/seed_v11.py`:
 
 Hasil di `PASSSIJO_TEST` (dibangun ulang dengan `db:build:test`, lalu `seed:test`): tanpa error ORA/SP2, **118 tabel**, **57.858 baris**, **216 FK**, 100 unique (tidak berubah: unique sebagian dibuat sebagai index), **248 index** (sebelumnya 241: PK tabel baru, 2 unique sebagian, 4 index baru), semua index dan objek VALID. Generator: 118 tabel, 216 FK, 0 error. Data referensi: 5.896 baris.
 
+### Pengajuan akun dan profil risiko (slice C3, 4 Desember 2026)
+
+Slice C3 memakai tiga tabel yang sudah ada tetapi belum dipakai backend: `BNS_RISK_ASSESSMENT`, `BNS_ACCOUNT_APPLICATION` dan `BNS_APPLICATION_EVENT` (domain "Consent & onboarding"). Akun simulasi sekarang hanya dibuka lewat pengajuan: nasabah menyetujui syarat layanan, mengisi kuesioner profil risiko, lalu mengajukan. Sistem langsung menyetujui pengajuan dan membuka akun, run pertama dan saldo awal dalam satu transaksi. Persetujuan ini hanya berarti "boleh memakai simulator", bukan persetujuan broker sungguhan. Tidak ada tabel atau kolom baru; yang bertambah hanya kunci dan index:
+
+| Objek | Isi | Gunanya |
+| --- | --- | --- |
+| `uq_bns_account_application_account_id` | unique `(account_id)` | Satu akun berasal dari paling banyak satu pengajuan (NULL boleh berulang) |
+| `uq_bns_risk_assessment_supersedes_assessment_id` | unique `(supersedes_assessment_id)` | Setiap hasil hanya bisa digantikan satu kali, jadi riwayat profil risiko seorang nasabah selalu satu rantai |
+| `ix_bns_account_application_user` | index `(user_id, created_at)` | Daftar pengajuan seorang nasabah, terbaru dulu |
+| `ix_bns_risk_assessment_user` | index `(user_id, completed_at)` | Hasil profil risiko terbaru seorang nasabah (dicek setiap pengajuan) |
+
+Isi kolom yang dipakai backend:
+- `bns_risk_assessment`: `questionnaire_version` `SIM-RQ-3` dan `scoring_version` `SIM-RS-3` (pertanyaannya ada di kode backend, `onboarding.rules.js`); `answers_protected` hanya berisi kode pilihan, misalnya `{"q1": "B", "q2": "C", ...}`, tidak pernah teks bebas; `score` 0 sampai 100; `risk_band` di bawah 40 `CONSERVATIVE`, di bawah 70 `MODERATE`, selain itu `AGGRESSIVE`; `valid_until` 12 bulan setelah `completed_at`; `application_id` diisi dengan pengajuan yang memakai hasil itu.
+- `bns_account_application`: `status` `APPROVED`, `application_number` seperti `APP-20261204-7K3QX9`, `decision_reason` berisi alasan persetujuan otomatis, `account_id` akun yang dibuka.
+- `bns_application_event`: tiga baris per pengajuan, `CREATED` dan `SUBMITTED` (`CUSTOMER`) lalu `APPROVED` (`SYSTEM`, tanpa `actor_user_id`).
+
+Data contoh tidak berubah: empat pengajuan dan empat hasil profil risiko dari seed (`SIM-RQ-1` dan `SIM-RQ-2`) tetap ada dan bisa dibaca lewat API.
+
+Hasil di `PASSSIJO_TEST` (dibangun ulang dengan `db:build:test`, lalu `seed:test`): tanpa error ORA/SP2, **118 tabel**, **57.858 baris**, **216 FK**, **102 unique** (sebelumnya 100), **252 index** (sebelumnya 248: 2 unique baru dan 2 index baru), semua index dan objek VALID. Generator: 118 tabel, 216 FK, 0 error. Data referensi tidak berubah: 5.896 baris.
+
 Skor cek resmi di bawah masih harus diisi setelah menjalankan cek resmi di Oracle:
 
 | Cek | Skor |

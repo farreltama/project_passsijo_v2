@@ -17,12 +17,12 @@ fk_bns_push_registration_device,BNS_PUSH_REGISTRATION,device_id,BNS_DEVICE,devic
 fk_bns_consent_event_user,BNS_CONSENT_EVENT,user_id,BNS_APP_USERS,user_id,YES,1 to 0..N,Consent & onboarding,Identity & access,NO
 fk_bns_consent_event_consent_policy,BNS_CONSENT_EVENT,consent_policy_id,BNS_CONSENT_POLICY,consent_policy_id,YES,1 to 0..N,Consent & onboarding,Consent & onboarding,NO
 fk_bns_account_application_user,BNS_ACCOUNT_APPLICATION,user_id,BNS_APP_USERS,user_id,YES,1 to 0..N,Consent & onboarding,Identity & access,NO
-fk_bns_account_application_account,BNS_ACCOUNT_APPLICATION,account_id,BNS_INVESTMENT_ACCOUNT,account_id,NO,1 to 0..N,Consent & onboarding,Accounts & ledger,NO
+fk_bns_account_application_account,BNS_ACCOUNT_APPLICATION,account_id,BNS_INVESTMENT_ACCOUNT,account_id,NO,1 to 0..1,Consent & onboarding,Accounts & ledger,NO
 fk_bns_application_event_application,BNS_APPLICATION_EVENT,application_id,BNS_ACCOUNT_APPLICATION,application_id,YES,1 to 0..N,Consent & onboarding,Consent & onboarding,NO
 fk_bns_application_event_actor_user,BNS_APPLICATION_EVENT,actor_user_id,BNS_APP_USERS,user_id,NO,1 to 0..N,Consent & onboarding,Identity & access,NO
 fk_bns_risk_assessment_user,BNS_RISK_ASSESSMENT,user_id,BNS_APP_USERS,user_id,YES,1 to 0..N,Consent & onboarding,Identity & access,NO
 fk_bns_risk_assessment_application,BNS_RISK_ASSESSMENT,application_id,BNS_ACCOUNT_APPLICATION,application_id,NO,1 to 0..N,Consent & onboarding,Consent & onboarding,NO
-fk_bns_risk_assessment_supersedes_assessment,BNS_RISK_ASSESSMENT,supersedes_assessment_id,BNS_RISK_ASSESSMENT,assessment_id,NO,1 to 0..N,Consent & onboarding,Consent & onboarding,YES
+fk_bns_risk_assessment_supersedes_assessment,BNS_RISK_ASSESSMENT,supersedes_assessment_id,BNS_RISK_ASSESSMENT,assessment_id,NO,1 to 0..1,Consent & onboarding,Consent & onboarding,YES
 fk_bns_trading_session_venue,BNS_TRADING_SESSION,venue_id,BNS_VENUE,venue_id,YES,1 to 0..N,Market reference,Market reference,NO
 fk_bns_session_phase_session,BNS_SESSION_PHASE,session_id,BNS_TRADING_SESSION,session_id,YES,1 to 0..N,Market reference,Market reference,NO
 fk_bns_instrument_venue,BNS_INSTRUMENT,venue_id,BNS_VENUE,venue_id,YES,1 to 0..N,Market reference,Market reference,NO

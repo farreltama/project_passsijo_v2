@@ -330,11 +330,11 @@ Domain: Consent & onboarding · Tahap: MVP · Status v1.1: v1.1 (new)
 | `account_id` | `NUMBER` | TIDAK | FK -> BNS_INVESTMENT_ACCOUNT.account_id |  | 1 |
 | `created_at` | `TIMESTAMP` | YA |  | SYS_EXTRACT_UTC(SYSTIMESTAMP) | 2026-03-02 09:00:00 (otomatis) |
 
-Aturan tingkat tabel: `CK ck_bns_account_application_decision: status NOT IN ('APPROVED', 'REJECTED') OR decision_at IS NOT NULL`; `CK ck_bns_account_application_approved: status <> 'APPROVED' OR account_id IS NOT NULL`
+Aturan tingkat tabel: `UQ (account_id)`; `CK ck_bns_account_application_decision: status NOT IN ('APPROVED', 'REJECTED') OR decision_at IS NOT NULL`; `CK ck_bns_account_application_approved: status <> 'APPROVED' OR account_id IS NOT NULL`; `INDEX ix_bns_account_application_user (user_id, created_at)`
 
 Relasi dari tabel ini: `BNS_ACCOUNT_APPLICATION 1:N BNS_APPLICATION_EVENT` lewat kolom `application_id`; `BNS_ACCOUNT_APPLICATION 1:N BNS_RISK_ASSESSMENT` lewat kolom `application_id`
 
-Aturan integritas: Approval creates simulation eligibility, never real brokerage approval; screens say so.
+Aturan integritas: Approval creates simulation eligibility, never real brokerage approval; screens say so. An account comes from at most one application. From backend slice C3 the system approves a complete application at once and opens the account in the same transaction.
 
 ## Tabel: `BNS_APPLICATION_EVENT`
 
@@ -381,11 +381,11 @@ Domain: Consent & onboarding · Tahap: MVP · Status v1.1: v1.1 (new)
 | `supersedes_assessment_id` | `NUMBER` | TIDAK | FK -> BNS_RISK_ASSESSMENT.assessment_id |  | 1 |
 | `created_at` | `TIMESTAMP` | YA |  | SYS_EXTRACT_UTC(SYSTIMESTAMP) | 2026-03-02 09:00:00 (otomatis) |
 
-Aturan tingkat tabel: `CK ck_bns_risk_assessment_valid: valid_until IS NULL OR valid_until > completed_at`
+Aturan tingkat tabel: `UQ (supersedes_assessment_id)`; `CK ck_bns_risk_assessment_valid: valid_until IS NULL OR valid_until > completed_at`; `INDEX ix_bns_risk_assessment_user (user_id, completed_at)`
 
-Relasi dari tabel ini: `BNS_RISK_ASSESSMENT 1:N BNS_RISK_ASSESSMENT` lewat kolom `supersedes_assessment_id`
+Relasi dari tabel ini: `BNS_RISK_ASSESSMENT 1:0..1 BNS_RISK_ASSESSMENT` lewat kolom `supersedes_assessment_id`
 
-Aturan integritas: A demonstration score does not establish production suitability. Responses are protected.
+Aturan integritas: A demonstration score does not establish production suitability. Responses are protected: only the chosen option codes are stored, never free text. Each new assessment supersedes the previous one of the same user, so the history is one chain.
 
 <!-- Domain: Market reference -->
 
@@ -991,7 +991,7 @@ Domain: Accounts & ledger · Tahap: MVP · Status v1.1: v1.0 (changed)
 | `label` | `VARCHAR2(80)` | YA |  |  | 'Akun Simulasi Budi' |
 | `created_at` | `TIMESTAMP` | YA |  | SYS_EXTRACT_UTC(SYSTIMESTAMP) | 2026-03-02 09:00:00 (otomatis) |
 
-Relasi dari tabel ini: `BNS_INVESTMENT_ACCOUNT 1:N BNS_ACCOUNT_APPLICATION` lewat kolom `account_id`; `BNS_INVESTMENT_ACCOUNT 1:N BNS_PAPER_RUN` lewat kolom `account_id`; `BNS_INVESTMENT_ACCOUNT 1:N BNS_TRADE_ORDER` lewat kolom `account_id`; `BNS_INVESTMENT_ACCOUNT 1:N BNS_GENERATED_DOCUMENT` lewat kolom `account_id`; `BNS_INVESTMENT_ACCOUNT 1:N BNS_AI_CONVERSATION` lewat kolom `account_id`; `BNS_INVESTMENT_ACCOUNT 1:N BNS_API_IDEMPOTENCY` lewat kolom `account_id`; `BNS_INVESTMENT_ACCOUNT 1:N BNS_EXTERNAL_ACCOUNT_LINK` lewat kolom `investment_account_id`
+Relasi dari tabel ini: `BNS_INVESTMENT_ACCOUNT 1:0..1 BNS_ACCOUNT_APPLICATION` lewat kolom `account_id`; `BNS_INVESTMENT_ACCOUNT 1:N BNS_PAPER_RUN` lewat kolom `account_id`; `BNS_INVESTMENT_ACCOUNT 1:N BNS_TRADE_ORDER` lewat kolom `account_id`; `BNS_INVESTMENT_ACCOUNT 1:N BNS_GENERATED_DOCUMENT` lewat kolom `account_id`; `BNS_INVESTMENT_ACCOUNT 1:N BNS_AI_CONVERSATION` lewat kolom `account_id`; `BNS_INVESTMENT_ACCOUNT 1:N BNS_API_IDEMPOTENCY` lewat kolom `account_id`; `BNS_INVESTMENT_ACCOUNT 1:N BNS_EXTERNAL_ACCOUNT_LINK` lewat kolom `investment_account_id`
 
 Aturan integritas: Initial deployment CHECK(mode = PAPER). Live accounts are introduced only in a separately authorized deployment. No joint ownership in v1. Account mode is immutable.
 
