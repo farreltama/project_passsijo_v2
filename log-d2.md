@@ -4,7 +4,7 @@
 | --- | --- |
 | Date | 4 December 2026 |
 | Branch | `feat/backend-slice-d2`, created from `main` at `728a51f` (D1 is merged) |
-| Commits | 5 commits + 1 commit for this log |
+| Commits | 5 commits, 2 commits for this log, and 1 fix (commit 8, demo attachment files on DEV) |
 | Size | 52 files changed (15 new, 37 changed), 5,364 lines added, 102 removed (without this log) |
 | Scope | Quarantined uploads scanned by ClamAV, published research with a four-eyes workflow, access grants, scheduled publishing, post attachments and research links |
 | Schema | One new table (`bns_stored_file`), one new column on two existing tables, seven new indexes, one new unique key, and a second research publisher in the demo data. TEST and DEV were rebuilt with `db:build` |
@@ -97,6 +97,18 @@ D2 is the second half of slice D in the developer guide (section 1.3): "publishe
 | `backend/.env.test.example` | changed | 6 | 0 | ClamAV lines for the integration tests (commented out) |
 | `backend/package.json`, `backend/package-lock.json` | changed | 3 | 3 | Version 0.9.0 |
 
+### 8. Give the seeded post attachments real files on DEV
+
+Commits 6 and 7 are this log. Commit 8 came out of the DEV check in section 4.
+
+| File | Change | + | - | What it is |
+| --- | --- | ---: | ---: | --- |
+| `backend/src/modules/files/files.fixtures.js` | new | 138 | 0 | `renderSeedPdf`, `renderSeedPng` (a small bar-chart PNG made with zlib, no image library), `attachSeedUploadFiles`: for each seeded attachment row with a `sim/` key, not deleted and without a file, writes the file, records its true size and hash, and sets the row and the attachment back to `PENDING` |
+| `backend/src/modules/research/research.fixtures.js` | changed | 7 | 12 | Uses `renderSeedPdf` |
+| `backend/scripts/seed-dev.js` | changed | 8 | 3 | Runs `attachSeedUploadFiles` after the research PDFs (DEV only) |
+| `backend/test/unit/uploads.test.js` | changed | 24 | 0 | 1 test: the generated PNG and PDF have the right type, valid PNG chunks and the same bytes every time |
+| `README.md`, `backend/README.md` | changed | 8 | 8 | 117 tables and 57,856 rows (the root README was out of date since C2), 202 unit tests, `seed:dev` and the folder list |
+
 ## 3. Acceptance cases covered
 
 | Case | Where | What is proven |
@@ -117,7 +129,7 @@ D2 is the second half of slice D in the developer guide (section 1.3): "publishe
 | Check | Result |
 | --- | --- |
 | `npm run lint` | no problems |
-| `npm test` | 201 unit and 69 API tests pass |
+| `npm test` | 201 unit and 69 API tests pass (202 unit tests after commit 8) |
 | `npm run test:integration` (`PASSSIJO_TEST`, rebuilt with the new schema and seed, ClamAV running) | 94 of 94 pass (10 suites); without `CLAMAV_HOST` the 4 scanner tests are skipped and 90 pass |
 | `npm run check:openapi` | 104 operations = 104 routes, passed |
 | `npm run check:data:test` | passed |
@@ -125,7 +137,8 @@ D2 is the second half of slice D in the developer guide (section 1.3): "publishe
 | Generator | 117 tables, 214 FKs, 0 errors; reference data unchanged (5,895 rows) |
 | ClamAV | `clamav/clamav:1.5.5` in Docker on `127.0.0.1:3310`; Windows Defender did not interfere with the EICAR test |
 | `PASSSIJO_DEV` rebuild (`db:build -- --yes`, `seed:dev`, `check:data`) | 117 tables, 57,856 rows, no ORA/SP2 errors, data check passed; 214 FKs, 100 unique keys, 241 indexes, every index and object VALID. `seed:dev` stored a PDF for each of the 6 demo research versions as a `PENDING` upload |
-| Worker on `PASSSIJO_DEV` with ClamAV (one minute) | All 6 research PDFs (files 1001 to 1006, 1.8 KB each) scanned `CLEAN` on the first attempt by `ClamAV 1.5.5/28196`; every demo version now points at a `CLEAN` file (document 1: version 1 `SUPERSEDED`, version 2 `PUBLISHED`; documents 2 to 4 `PUBLISHED`; document 5 `IN_REVIEW`). The demo attachment file 3 (`PENDING` in the seed, but with no content on disk) became `FAILED` with `FILE_MISSING` and was not retried, as designed: a missing file is never "clean", and its attachment stays `PENDING`, so nobody else sees it. No errors in the worker log |
+| Worker on `PASSSIJO_DEV` with ClamAV (one minute, before the fix in commit 8) | All 6 research PDFs (files 1001 to 1006, 1.8 KB each) scanned `CLEAN` on the first attempt by `ClamAV 1.5.5/28196`; every demo version now points at a `CLEAN` file (document 1: version 1 `SUPERSEDED`, version 2 `PUBLISHED`; documents 2 to 4 `PUBLISHED`; document 5 `IN_REVIEW`). The demo attachment file 3 (`PENDING` in the seed, but with no content on disk) became `FAILED` with `FILE_MISSING` and was not retried, as designed: a missing file is never "clean", and its attachment stays `PENDING`, so nobody else sees it. No errors in the worker log |
+| Seeded attachment files on `PASSSIJO_DEV` (after commit 8) | `seed:dev` wrote a generated PNG (280 bytes) for file 1 and a generated PDF (1,760 bytes) for file 3 under their seed keys, recorded their true size and hash, and set both back to `PENDING`. A 30-second worker run scanned both `CLEAN` with `ClamAV 1.5.5/28196`, and both attachments are now `CLEAN`. The `BLOCKED` demo (file 2) was left alone. Running `seed:dev` again wrote nothing. `db:check`: 117 tables, schema check passed |
 | Secret scan | run directly before each commit: no findings |
 
 No new npm dependency was added. One new container image: `clamav/clamav:1.5.5`.
@@ -143,6 +156,8 @@ No new npm dependency was added. One new container image: `clamav/clamav:1.5.5`.
 | `openapi.yaml` would not parse ("nested mappings") | New descriptions with a colon or comma in a plain YAML value | Quoted those 28 new lines |
 | ESLint `no-useless-assignment` in `fileStorage.js` | A variable set before every path assigned it | `let names;` |
 | Version updates lost the storage key | `mapVersion` did not return it | Added `storageKey` to `mapVersion` |
+| On DEV the demo attachment file 3 became `FAILED` (`FILE_MISSING`), and the `CLEAN` demo file 1 could not be downloaded | The seed has rows for these files but no content, because SQL files carry no files | Commit 8: `files.fixtures.js` writes a generated PNG or PDF under each seed key that has no file, with its true size and hash, and puts it back in quarantine for the worker |
+| The root `README.md` still said 116 tables and 57,848 rows | It was not updated in C2, D1 or D2 | Commit 8: 117 tables, 57,856 rows |
 
 ## 6. Still to do by hand
 
@@ -158,4 +173,3 @@ No new npm dependency was added. One new container image: `clamav/clamav:1.5.5`.
 - Text extraction from research PDFs, and search over it (for the later RAG work).
 - Research notifications (new version of a followed document) and reader analytics.
 - Paid entitlements: grants are given by staff only.
-- A real file for the `PENDING` demo attachment (file 3). The seed only has its row, so on DEV the worker marks it `FAILED` (`FILE_MISSING`); the DEV fixture could store a small image for it, as it does for the research PDFs.

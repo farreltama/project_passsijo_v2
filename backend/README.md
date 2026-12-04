@@ -122,7 +122,7 @@ Open http://localhost:3000/docs to try the API in the browser.
 | `npm run worker:dev` | Start the background worker and restart it when a file changes. Reads `.env`. |
 | `npm run worker` | Start the background worker (production style). |
 | `npm run db:check` | Check the database connection and schema version, then exit. |
-| `npm run seed:dev` | Set the demo users' password. Only runs when `BIONS_ENV=DEV` or `TEST`. In DEV it also gives the seeded research versions a small PDF, which the worker then scans (D2). |
+| `npm run seed:dev` | Set the demo users' password. Only runs when `BIONS_ENV=DEV` or `TEST`. In DEV it also gives the seeded research versions a small PDF and the seeded post attachments a generated file, which the worker then scans (D2). |
 | `npm run seed:test` | The same for the test schema (reads `.env.test`). |
 | `npm run db:build -- --yes` | Rebuild `PASSSIJO_DEV` from `database_template/db` (deletes its data). |
 | `npm run db:build:test` | Rebuild the test schema (reads `.env.test`). |
@@ -173,7 +173,7 @@ backend/
       moderation/        screening, reports, the moderation queue and decisions, restrictions;
                          detectors, decision effects and restriction timing in moderation.rules.js
       files/             uploads: type and scan rules (files.rules.js), quarantine, the scan and
-                         cleanup jobs, POST /uploads
+                         cleanup jobs, POST /uploads, DEV files for seeded attachments (files.fixtures.js)
       research/          published research: access and workflow rules (research.rules.js), reader
                          and staff routes, the scheduled-publish job, DEV research PDFs (research.fixtures.js)
       accounts/          open account, cash view, run reset; runContext.js locks a run

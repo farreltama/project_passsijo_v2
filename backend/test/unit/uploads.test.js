@@ -9,7 +9,9 @@ import { createServer } from 'node:net';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { Readable } from 'node:stream';
+import { crc32, inflateSync } from 'node:zlib';
 import { requireJson } from '../../src/middleware/requireJson.js';
+import { renderSeedPdf, renderSeedPng } from '../../src/modules/files/files.fixtures.js';
 import {
   ALLOWED_TYPES,
   detectType,
@@ -69,6 +71,28 @@ describe('upload rules', () => {
     expect(fileView({ ...base, status: 'CLEAN' }).usable).toBe(true);
     expect(fileView({ ...base, status: 'PENDING' }).usable).toBe(false);
     expect(fileView({ ...base, status: 'CLEAN', purgedAt: '2026-12-04T00:00:00.000Z' }).usable).toBe(false);
+  });
+
+  test('DEV seed files are real files of their type, and always the same bytes', async () => {
+    const png = renderSeedPng({ width: 40, height: 20 });
+    expect(detectType(png)).toBe('image/png');
+    expect(renderSeedPng({ width: 40, height: 20 }).equals(png)).toBe(true);
+    // Walk the chunks: every CRC is right and the pixels have the size the header promises.
+    const chunks = [];
+    for (let at = 8; at < png.length; ) {
+      const length = png.readUInt32BE(at);
+      const typeAndData = png.subarray(at + 4, at + 8 + length);
+      expect(png.readUInt32BE(at + 8 + length)).toBe(crc32(typeAndData));
+      chunks.push({ type: typeAndData.subarray(0, 4).toString('latin1'), data: typeAndData.subarray(4) });
+      at += 12 + length;
+    }
+    expect(chunks.map((c) => c.type)).toEqual(['IHDR', 'IDAT', 'IEND']);
+    expect(inflateSync(chunks[1].data).length).toBe(20 * (1 + 40 * 3));
+
+    const input = { title: 'Lampiran contoh', body: 'Isi.', author: 'BIONS (simulasi)', createdAt: '2026-03-02T04:50:00Z' };
+    const pdf = await renderSeedPdf(input);
+    expect(detectType(pdf)).toBe('application/pdf');
+    expect((await renderSeedPdf(input)).equals(pdf)).toBe(true);
   });
 });
 

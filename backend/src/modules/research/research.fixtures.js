@@ -10,26 +10,21 @@
  * Safe to run again: versions that already have a file are left alone.
  */
 import { createHash } from 'node:crypto';
-import PDFDocument from 'pdfkit';
 import { toId } from '../../shared/ids.js';
 import { toDbTimestamp } from '../../shared/time.js';
+import { renderSeedPdf } from '../files/files.fixtures.js';
 import { filesRepository } from '../files/files.repository.js';
 
 const SEED_UPLOADER = 'sim.analis';
 
 /** A one-page PDF for one seeded version. The same input always gives the same bytes. */
 export function renderSeedResearchPdf({ title, publisher, versionNo, reportingPeriod, createdAt }) {
-  return new Promise((resolve, reject) => {
-    const doc = new PDFDocument({ size: 'A4', margin: 56, info: { Title: title, Author: publisher, CreationDate: new Date(createdAt) } });
-    const chunks = [];
-    doc.on('data', (chunk) => chunks.push(chunk));
-    doc.on('end', () => resolve(Buffer.concat(chunks)));
-    doc.on('error', reject);
-    doc.font('Helvetica-Bold').fontSize(9).text('SIMULASI - BUKAN RISET EFEK RESMI. Contoh data untuk lingkungan DEV.');
-    doc.moveDown(2).fontSize(18).text(title);
-    doc.moveDown(0.5).font('Helvetica').fontSize(11).text(`${publisher} - versi ${versionNo}${reportingPeriod ? ` - ${reportingPeriod}` : ''}`);
-    doc.moveDown(2).fontSize(11).text('Dokumen ini dibuat otomatis oleh seed:dev agar unduhan riset bisa dicoba. Isinya bukan analisis.');
-    doc.end();
+  return renderSeedPdf({
+    title,
+    subtitle: `${publisher} - versi ${versionNo}${reportingPeriod ? ` - ${reportingPeriod}` : ''}`,
+    body: 'Dokumen ini dibuat otomatis oleh seed:dev agar unduhan riset bisa dicoba. Isinya bukan analisis.',
+    author: publisher,
+    createdAt,
   });
 }
 

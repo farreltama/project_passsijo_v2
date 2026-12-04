@@ -4,7 +4,7 @@ BIONS is a paper-trading app (all money and trades are simulated) built on **Ora
 
 | Folder | What is inside | Read more |
 | --- | --- | --- |
-| `database_template/` | The database: 116 `BNS_` tables, sample data, reports, tests (SQL), and the generator that writes them | [`database_template/README.md`](database_template/README.md) (Indonesian) |
+| `database_template/` | The database: 117 `BNS_` tables, sample data, reports, tests (SQL), and the generator that writes them | [`database_template/README.md`](database_template/README.md) (Indonesian) |
 | `backend/` | The API and the background worker (prices, matching, settlement) | [`backend/README.md`](backend/README.md) |
 | `log*.md` | What was built in each backend slice, commit by commit | `log.md`, `log-b1.md`, `log-b2.md`, `log-b3.md`, `log-b4.md`, `log-c1.md`, `log-c2.md`, `log-d1.md`, `log-d2.md` |
 
@@ -53,7 +53,7 @@ Expected output: `Session altered.`, `User created.`, `Grant succeeded.`. `CONNE
 
 ## 4. Build the database
 
-This creates all 116 tables, the sample data, the reports and the ledger triggers (a posted journal can never be changed). It is safe to run again at any time: it drops and rebuilds everything in the schema (your own test data is lost).
+This creates all 117 tables, the sample data, the reports and the ledger triggers (a posted journal can never be changed). It is safe to run again at any time: it drops and rebuilds everything in the schema (your own test data is lost).
 
 **Option A: command line** (no extra tools). From the project folder:
 
@@ -71,7 +71,7 @@ docker cp database_template/db oracle-alp:/tmp/bns_db
 
 - The first command removes an older copy; without it, `docker cp` would put the new files in a subfolder and you would run the old ones.
 - **Keep `NLS_LANG=AMERICAN_AMERICA.AL32UTF8`.** Without it the script still runs without errors, but text such as `—` is silently stored as `���`.
-- It takes a few seconds and ends with a table of row counts: **116 tables, 57,848 rows** in total. Search the output for `ORA-` or `SP2-`: there should be none.
+- It takes a few seconds and ends with a table of row counts: **117 tables, 57,856 rows** in total. Search the output for `ORA-` or `SP2-`: there should be none.
 
 **Option B: VS Code.** Open `database_template/db/00-run-all.sql`, connect as `PASSSIJO_DEV @ localhost:1521/FREEPDB1`, press **F5**.
 
@@ -123,7 +123,7 @@ npm run db:check
 npm run seed:dev
 ```
 
-`db:check` must say `BNS_ tables found: 116` and `Schema check passed.` `seed:dev` sets the password of `sim.budi`, `sim.sari`, `sim.admin` and the other demo users (and unlocks them). Run it again after every database rebuild.
+`db:check` must say `BNS_ tables found: 117` and `Schema check passed.` `seed:dev` sets the password of `sim.budi`, `sim.sari`, `sim.admin` and the other demo users (and unlocks them). Run it again after every database rebuild.
 
 ## 6. Run the app
 
@@ -152,7 +152,7 @@ npm run lint
 npm test
 ```
 
-`npm test` needs no database. Expected: 201 unit and 69 API tests pass.
+`npm test` needs no database. Expected: 202 unit and 69 API tests pass.
 
 **Oracle tests** run in their own schema, `PASSSIJO_TEST`, never in `PASSSIJO_DEV`: they add users and orders and change shared data such as the calendar and the fee schedule. Create that schema once, with a different password from the DEV one:
 
@@ -209,7 +209,7 @@ npm run check:openapi
 | Login gives 401 for a demo user | Wrong password, or the user is locked after 5 failed tries: run `npm run seed:dev` |
 | Register gives 400 `TOO_SHORT` | Passwords need at least 15 characters |
 | Text such as `—` shows as `���` | The database was built without `NLS_LANG`: rebuild with the command in step 4 |
-| `db:check` finds fewer than 116 tables | Build the database (step 4) |
+| `db:check` finds fewer than 117 tables | Build the database (step 4) |
 | `503 DATABASE_BUSY` | Every database connection is in use. Clients wait the `Retry-After` seconds and retry. If it happens often, raise `DB_POOL_MAX` in `.env` |
 | `503 SETTLEMENT_CALENDAR_MISSING` when ordering | The calendar has no settlement day for the order's trade date (the sample calendar ends in December 2027) |
 | `ORA-20101`, `ORA-20102` or `ORA-20103` | A ledger trigger refused to change a posted journal. Fix a mistake with a reversal journal, never with UPDATE or DELETE |
