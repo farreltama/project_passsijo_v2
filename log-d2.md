@@ -7,7 +7,7 @@
 | Commits | 5 commits + 1 commit for this log |
 | Size | 52 files changed (15 new, 37 changed), 5,364 lines added, 102 removed (without this log) |
 | Scope | Quarantined uploads scanned by ClamAV, published research with a four-eyes workflow, access grants, scheduled publishing, post attachments and research links |
-| Schema | One new table (`bns_stored_file`), one new column on two existing tables, seven new indexes, one new unique key, and a second research publisher in the demo data. TEST was rebuilt with `db:build:test` |
+| Schema | One new table (`bns_stored_file`), one new column on two existing tables, seven new indexes, one new unique key, and a second research publisher in the demo data. TEST and DEV were rebuilt with `db:build` |
 | Earlier logs | `log.md` (slice A), `log-b1.md` … `log-b4.md`, `log-c1.md`, `log-c2.md`, `log-d1.md`, all unchanged |
 
 To see every change of this slice:
@@ -124,11 +124,12 @@ D2 is the second half of slice D in the developer guide (section 1.3): "publishe
 | `PASSSIJO_TEST` objects | 117 tables, 57,856 rows, 214 FKs, 117 primary keys, 100 unique keys (was 98), 241 indexes (was 231), every index and object VALID |
 | Generator | 117 tables, 214 FKs, 0 errors; reference data unchanged (5,895 rows) |
 | ClamAV | `clamav/clamav:1.5.5` in Docker on `127.0.0.1:3310`; Windows Defender did not interfere with the EICAR test |
+| `PASSSIJO_DEV` rebuild (`db:build -- --yes`, `seed:dev`, `check:data`) | 117 tables, 57,856 rows, no ORA/SP2 errors, data check passed; 214 FKs, 100 unique keys, 241 indexes, every index and object VALID. `seed:dev` stored a PDF for each of the 6 demo research versions as a `PENDING` upload |
+| Worker on `PASSSIJO_DEV` with ClamAV (one minute) | All 6 research PDFs (files 1001 to 1006, 1.8 KB each) scanned `CLEAN` on the first attempt by `ClamAV 1.5.5/28196`; every demo version now points at a `CLEAN` file (document 1: version 1 `SUPERSEDED`, version 2 `PUBLISHED`; documents 2 to 4 `PUBLISHED`; document 5 `IN_REVIEW`). The demo attachment file 3 (`PENDING` in the seed, but with no content on disk) became `FAILED` with `FILE_MISSING` and was not retried, as designed: a missing file is never "clean", and its attachment stays `PENDING`, so nobody else sees it. No errors in the worker log |
 | Secret scan | run directly before each commit: no findings |
 
 No new npm dependency was added. One new container image: `clamav/clamav:1.5.5`.
 
-`PASSSIJO_DEV` was not rebuilt in this slice yet: see section 6.
 
 ## 5. Problems met and how they were fixed
 
@@ -145,7 +146,6 @@ No new npm dependency was added. One new container image: `clamav/clamav:1.5.5`.
 
 ## 6. Still to do by hand
 
-- **Rebuild `PASSSIJO_DEV`** (needs your permission, because it deletes DEV data): `npm run db:build -- --yes`, `npm run seed:dev`, `npm run check:data`, then run the worker once with ClamAV to see the demo research PDFs become `CLEAN`.
 - **Change the DEV secrets** (from B3, still open): the `PASSSIJO_DEV` password, `JWT_SECRET_HEX` and `DEV_DEMO_PASSWORD`.
 - **Dev-tool advisories** (from C2): update ESLint and Jest dependencies in a separate change.
 - **Open the D2 pull request** after review.
@@ -158,3 +158,4 @@ No new npm dependency was added. One new container image: `clamav/clamav:1.5.5`.
 - Text extraction from research PDFs, and search over it (for the later RAG work).
 - Research notifications (new version of a followed document) and reader analytics.
 - Paid entitlements: grants are given by staff only.
+- A real file for the `PENDING` demo attachment (file 3). The seed only has its row, so on DEV the worker marks it `FAILED` (`FILE_MISSING`); the DEV fixture could store a small image for it, as it does for the research PDFs.
