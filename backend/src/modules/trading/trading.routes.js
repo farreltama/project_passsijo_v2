@@ -2,6 +2,7 @@
  * Order routes (signed-in owner).
  *
  *   POST /api/v1/orders                       place a LIMIT DAY order        (Idempotency-Key)
+ *   POST /api/v1/orders/preview               the same checks and estimate, nothing written
  *   GET  /api/v1/orders?accountId=&paperRunId=&status=&page=&pageSize=
  *   GET  /api/v1/orders/:orderId               order with history, reservation and fills
  *   POST /api/v1/orders/:orderId/cancel        cancel the open part           (Idempotency-Key)
@@ -42,6 +43,11 @@ export function createTradingRouter({ tradingService, authenticate }) {
   router.post('/orders', authenticate, idempotent, validate({ body: placeOrderBody }), async (req, res) => {
     const result = await tradingService.placeOrder({ userId: req.auth.userId, idempotencyKey: req.idempotencyKey, order: req.valid.body });
     sendIdempotentResult(req, res, result, result.body.orderId ? { Location: `/api/v1/orders/${result.body.orderId}` } : {});
+  });
+
+  // Same body as POST /orders; no Idempotency-Key, nothing is written.
+  router.post('/orders/preview', authenticate, validate({ body: placeOrderBody }), async (req, res) => {
+    res.json(await tradingService.previewOrder({ userId: req.auth.userId, order: req.valid.body }));
   });
 
   router.get('/orders', authenticate, validate({ query: listQuery }), async (req, res) => {

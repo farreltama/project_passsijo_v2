@@ -32,4 +32,29 @@ export const positionsRepository = {
       asOf: row.AS_OF,
     }));
   },
+
+  /**
+   * Trades of the run that have not settled yet, per instrument, side and due time (oldest first).
+   * A BUY here is why owned shares are not sellable yet; a SELL is why sale money is not spendable.
+   */
+  async listPendingSettlements(connection, paperRunId) {
+    const result = await connection.execute(
+      `SELECT o.instrument_id, o.side, ${tsText('st.due_at')} AS due_at,
+              SUM(f.quantity) AS quantity, SUM(f.quantity * f.price) AS gross_value
+         FROM bns_trade_settlement st
+         JOIN bns_execution_fill f ON f.fill_id = st.fill_id
+         JOIN bns_trade_order o ON o.order_id = f.order_id
+        WHERE o.paper_run_id = :paperRunId AND st.status = 'PENDING'
+        GROUP BY o.instrument_id, o.side, st.due_at
+        ORDER BY st.due_at, o.instrument_id, o.side`,
+      { paperRunId },
+    );
+    return result.rows.map((row) => ({
+      instrumentId: toId(row.INSTRUMENT_ID),
+      side: row.SIDE,
+      quantity: toCount(row.QUANTITY),
+      grossValue: normalizeDecimal(row.GROSS_VALUE),
+      dueAt: row.DUE_AT,
+    }));
+  },
 };

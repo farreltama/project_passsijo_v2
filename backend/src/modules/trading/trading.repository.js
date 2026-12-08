@@ -158,6 +158,20 @@ export const tradingRepository = {
       : null;
   },
 
+  /** Reads the run's position in one instrument WITHOUT locking it (order preview). Null if none. */
+  async findPosition(connection, { paperRunId, instrumentId }) {
+    const result = await connection.execute(
+      `SELECT position_id, total_quantity, settled_quantity
+         FROM bns_position
+        WHERE paper_run_id = :paperRunId AND instrument_id = :instrumentId`,
+      { paperRunId, instrumentId },
+    );
+    const row = result.rows[0];
+    return row
+      ? { positionId: toId(row.POSITION_ID), totalQuantity: toCount(row.TOTAL_QUANTITY), settledQuantity: toCount(row.SETTLED_QUANTITY) }
+      : null;
+  },
+
   /** Shares already held for open SELL orders on a position. */
   async sumActiveSellReservations(connection, positionId) {
     const result = await connection.execute(
@@ -293,10 +307,15 @@ export const tradingRepository = {
     };
   },
 
+  /** The order's fills with their settlement (T+2) row. A fill always gets one in the same transaction. */
   async listFills(connection, orderId) {
     const result = await connection.execute(
-      `SELECT fill_id, quantity, price, ${tsText('executed_at')} AS executed_at
-         FROM bns_execution_fill WHERE order_id = :orderId ORDER BY executed_at, fill_id`,
+      `SELECT f.fill_id, f.quantity, f.price, ${tsText('f.executed_at')} AS executed_at,
+              st.status AS settlement_status, ${tsText('st.due_at')} AS due_at, ${tsText('st.settled_at')} AS settled_at
+         FROM bns_execution_fill f
+         LEFT JOIN bns_trade_settlement st ON st.fill_id = f.fill_id
+        WHERE f.order_id = :orderId
+        ORDER BY f.executed_at, f.fill_id`,
       { orderId },
     );
     return result.rows.map((row) => ({
@@ -304,7 +323,23 @@ export const tradingRepository = {
       quantity: toCount(row.QUANTITY),
       price: normalizeDecimal(row.PRICE),
       executedAt: row.EXECUTED_AT,
+      settlement: row.SETTLEMENT_STATUS
+        ? { status: row.SETTLEMENT_STATUS, dueAt: row.DUE_AT, settledAt: row.SETTLED_AT ?? null }
+        : null,
     }));
+  },
+
+  /** The saved fee lines (BNS_FILL_CHARGE) of every fill of an order. Never recalculated. */
+  async listFillCharges(connection, orderId) {
+    const result = await connection.execute(
+      `SELECT c.fill_id, c.charge_code, c.amount
+         FROM bns_fill_charge c
+         JOIN bns_execution_fill f ON f.fill_id = c.fill_id
+        WHERE f.order_id = :orderId
+        ORDER BY c.fill_id, c.charge_code`,
+      { orderId },
+    );
+    return result.rows.map((row) => ({ fillId: toId(row.FILL_ID), code: row.CHARGE_CODE, amount: normalizeDecimal(row.AMOUNT) }));
   },
 
   /**

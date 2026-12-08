@@ -117,6 +117,47 @@ describeOracle('Slice B1 trading loop on Oracle', () => {
     expect(extraField.body.error.details[0].issue).toBe('UNKNOWN_FIELD:status');
   });
 
+  test('order preview: same checks and numbers as placing, nothing written, no key needed (mobile K1)', async () => {
+    const before = await cash();
+    const preview = (body) => request(app).post('/api/v1/orders/preview').set(api.auth).send(body);
+
+    const ok = await preview(buy(100)).expect(200);
+    expect(ok.body).toMatchObject({
+      canPlace: true,
+      issues: [],
+      symbol: 'BNSA',
+      grossValue: '540000.00',
+      estimatedFeeTotal: '810.00',
+      reservedCash: '540810.00',
+      buyingPower: before.buyingPower,
+      lotSize: 100,
+      priceStep: '25.00',
+      lowerLimit: '4320.00',
+      upperLimit: '6475.00',
+    });
+    expect(ok.body.estimatedFees.map((f) => [f.code, f.amount])).toEqual([['BROKER', '648.00'], ['EXCHANGE', '162.00']]);
+    expect(Number(ok.body.buyingPowerAfter)).toBeCloseTo(Number(before.buyingPower) - 540810, 2);
+    expect(ok.body.maxQuantity % 100).toBe(0);
+    expect(['PENDING_ACK', 'QUEUED']).toContain(ok.body.status);
+    expect(new Date(ok.body.settlementDueAt).getTime()).toBeGreaterThan(new Date(ok.body.expiresAt).getTime());
+    expect(await cash()).toEqual({ ...before, asOf: expect.any(String) }); // nothing was held
+
+    // Every fixable problem at once, with the codes POST /orders uses.
+    const bad = await preview(buy(19250, '5410.00')).expect(200);
+    expect(bad.body.canPlace).toBe(false);
+    expect(bad.body.issues.map((i) => i.issue)).toEqual(['INVALID_LOT_MULTIPLE', 'INVALID_PRICE_STEP', 'INSUFFICIENT_BUYING_POWER']);
+    const outside = await preview(buy(100, '9000.00')).expect(200);
+    expect(outside.body.issues[0]).toMatchObject({ field: 'limitPrice', issue: 'PRICE_OUTSIDE_LIMIT', upperLimit: '6475.00' });
+    const sell = await preview({ ...buy(100), side: 'SELL' }).expect(200);
+    expect(sell.body).toMatchObject({ canPlace: false, sellableQuantity: 0, maxQuantity: 0, issues: [{ issue: 'INSUFFICIENT_SHARES', available: 0 }] });
+
+    // Input errors, a suspended stock and someone else's run are errors, as in POST /orders.
+    const suspended = await preview(buy(100, '156.00', { instrumentId: DGTL })).expect(409);
+    expect(suspended.body.error.code).toBe('INSTRUMENT_SUSPENDED');
+    await preview({ ...buy(100), status: 'FILLED' }).expect(400);
+    await preview({ ...buy(100), paperRunId: runId + 100000 }).expect(404);
+  });
+
   test('a buy order holds value + fees; retry with the same key replays it (TRADE-10, TRADE-11)', async () => {
     const key = randomUUID();
     const res = await api.post('/api/v1/orders', buy(100), key).expect(201);
@@ -139,6 +180,7 @@ describeOracle('Slice B1 trading loop on Oracle', () => {
     const detail = await api.get(`/api/v1/orders/${res.body.orderId}`).expect(200);
     expect(detail.body.reservation).toEqual({ status: 'ACTIVE', reservedCash: '540810.00', reservedQuantity: 0 });
     expect(detail.body.events[0].eventType).toBe('SUBMITTED');
+    expect(detail.body).toMatchObject({ fills: [], filledValue: '0.00', feeTotal: '0.00' });
   });
 
   test('not enough buying power -> 409 with the amounts', async () => {
