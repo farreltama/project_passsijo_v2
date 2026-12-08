@@ -1,7 +1,7 @@
 openapi: 3.1.0
 info:
   title: BIONS API
-  version: 0.11.0
+  version: 0.12.0
   description: |
     Paper-trading API for BIONS. All money and prices are simulated.
 
@@ -501,6 +501,126 @@ components:
         costBasis: { $ref: '#/components/schemas/Money' }
         averageCost: { type: [string, 'null'] }
         realizedPnl: { $ref: '#/components/schemas/Money' }
+        asOf: { type: string, format: date-time }
+        pendingSettlements:
+          type: array
+          description: |
+            Trades in this instrument that wait for T+2 settlement, oldest first (since 0.12.0). A BUY row is
+            owned shares that cannot be sold yet; a SELL row is sale money that cannot be spent yet.
+          items:
+            type: object
+            properties:
+              side: { type: string, enum: [BUY, SELL] }
+              quantity: { type: integer }
+              grossValue: { $ref: '#/components/schemas/Money' }
+              dueAt: { type: string, format: date-time, description: 'Settlement time: 08:00 WIB on the due trading day in SIM-RULES-1.2.' }
+
+    OrderDetail:
+      description: One order with its history, its hold and its fills (GET /orders/{orderId}).
+      allOf:
+        - $ref: '#/components/schemas/Order'
+        - type: object
+          properties:
+            filledValue: { $ref: '#/components/schemas/Money', description: Sum of quantity x price of the fills (since 0.12.0). }
+            feeTotal: { $ref: '#/components/schemas/Money', description: Sum of the saved fee lines of the fills (since 0.12.0). }
+            reservation:
+              type: [object, 'null']
+              properties:
+                status: { type: string, enum: [ACTIVE, RELEASED] }
+                reservedCash: { $ref: '#/components/schemas/Money' }
+                reservedQuantity: { type: integer }
+            fills:
+              type: array
+              items:
+                type: object
+                properties:
+                  fillId: { type: integer }
+                  quantity: { type: integer }
+                  price: { $ref: '#/components/schemas/Money' }
+                  executedAt: { type: string, format: date-time }
+                  value: { $ref: '#/components/schemas/Money', description: quantity x price (since 0.12.0). }
+                  charges:
+                    type: array
+                    description: The fee lines saved with the fill; never recalculated (since 0.12.0).
+                    items:
+                      type: object
+                      properties:
+                        code: { type: string, enum: [BROKER, EXCHANGE, TAX, OTHER] }
+                        amount: { $ref: '#/components/schemas/Money' }
+                  feeTotal: { $ref: '#/components/schemas/Money' }
+                  settlement:
+                    type: [object, 'null']
+                    description: The T+2 settlement of this fill (since 0.12.0).
+                    properties:
+                      status: { type: string, enum: [PENDING, SETTLED, FAILED] }
+                      dueAt: { type: string, format: date-time }
+                      settledAt: { type: [string, 'null'], format: date-time }
+            events:
+              type: array
+              items:
+                type: object
+                properties:
+                  sequenceNo: { type: integer }
+                  eventType: { type: string, examples: [SUBMITTED, QUEUED, ACK, FILL, CANCELED, EXPIRED] }
+                  occurredAt: { type: string, format: date-time }
+                  reasonCode: { type: [string, 'null'] }
+
+    OrderPreview:
+      description: |
+        What POST /orders would do with the same body, without doing it (since 0.12.0). `issues` uses the
+        codes of POST /orders. The numbers are an estimate: prices, cash and rules can change before placing.
+      type: object
+      properties:
+        accountId: { type: integer }
+        paperRunId: { type: integer }
+        instrumentId: { type: integer }
+        symbol: { type: string }
+        side: { type: string, enum: [BUY, SELL] }
+        orderType: { type: string, const: LIMIT }
+        quantity: { type: integer }
+        limitPrice: { $ref: '#/components/schemas/Money' }
+        timeInForce: { type: string, const: DAY }
+        canPlace: { type: boolean, description: True when `issues` is empty. }
+        issues:
+          type: array
+          items:
+            type: object
+            properties:
+              field: { type: [string, 'null'], examples: [quantity] }
+              issue:
+                type: string
+                enum: [SERVICE_PAUSED, INVALID_LOT_MULTIPLE, INVALID_PRICE_STEP, PRICE_OUTSIDE_LIMIT, ORDER_VALUE_TOO_LARGE, INSUFFICIENT_BUYING_POWER, INSUFFICIENT_SHARES]
+              message: { type: string }
+            additionalProperties: true
+        grossValue: { $ref: '#/components/schemas/Money' }
+        estimatedFees:
+          type: array
+          items:
+            type: object
+            properties:
+              code: { type: string }
+              amount: { $ref: '#/components/schemas/Money' }
+              rate: { type: string, examples: ['0.0012'] }
+              limit: { type: [string, 'null'], enum: [MIN, MAX, null] }
+        estimatedFeeTotal: { $ref: '#/components/schemas/Money' }
+        reservedCash: { $ref: '#/components/schemas/Money', description: 'BUY: value + estimated fees held at placing. SELL: 0.00.' }
+        reservedQuantity: { type: integer }
+        buyingPower: { $ref: '#/components/schemas/Money', description: BUY only. }
+        buyingPowerAfter: { type: string, description: 'BUY only. Negative when the order does not fit.' }
+        sellableQuantity: { type: integer, description: SELL only. }
+        sellableAfter: { type: integer, description: SELL only. }
+        estimatedNetProceeds: { $ref: '#/components/schemas/Money', description: SELL only; value minus estimated fees. }
+        maxQuantity: { type: integer, description: 'Largest quantity (whole lots) that would fit: BUY by buying power and the maximum order value at this price, SELL by sellable shares.' }
+        lotSize: { type: integer }
+        priceStep: { $ref: '#/components/schemas/Money' }
+        lowerLimit: { $ref: '#/components/schemas/Money' }
+        upperLimit: { $ref: '#/components/schemas/Money' }
+        referencePrice: { $ref: '#/components/schemas/Money' }
+        status: { type: string, enum: [PENDING_ACK, QUEUED], description: The status the order would start with. }
+        sessionDate: { type: string, format: date }
+        expiresAt: { type: string, format: date-time }
+        settlementDueAt: { type: string, format: date-time, description: When a fill on that session would settle (T+2). }
+        feeScheduleVersion: { type: integer }
         asOf: { type: string, format: date-time }
 
     ServiceControl:
@@ -2082,13 +2202,38 @@ paths:
                   total: { type: integer }
                   paperRunId: { type: integer }
 
+  /api/v1/orders/preview:
+    post:
+      tags: [Orders]
+      summary: Check an order and estimate it, without placing it
+      description: |
+        The same body and checks as POST /orders, but nothing is written or held and no Idempotency-Key is
+        needed. For the review screen: estimated fees, the cash that would be held, buying power after it,
+        the largest quantity that fits, today's limits, whether the order would wait as QUEUED, and the
+        settlement time of a fill. Problems the customer can fix come back in `issues` (200, `canPlace`
+        false); unknown ids, a suspended stock, a closed run and missing calendar, market data or fee schedule are errors,
+        as in POST /orders.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/PlaceOrderRequest' }
+      responses:
+        '200': { description: The checks and the estimate, content: { application/json: { schema: { $ref: '#/components/schemas/OrderPreview' } } } }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '404': { description: ACCOUNT_NOT_FOUND, PAPER_RUN_NOT_FOUND or INSTRUMENT_NOT_FOUND }
+        '409': { description: 'INSTRUMENT_SUSPENDED, PAPER_RUN_CLOSED or ACCOUNT_NOT_ACTIVE' }
+        '503': { $ref: '#/components/responses/ServiceUnavailable', description: CALENDAR_NOT_AVAILABLE, SETTLEMENT_CALENDAR_MISSING, MARKET_DATA_UNAVAILABLE, TRADING_RULES_MISSING or FEE_SCHEDULE_MISSING }
+
   /api/v1/orders/{orderId}:
     get:
       tags: [Orders]
       summary: One order with its history, reservation and fills
+      description: Each fill carries its saved fee lines and its T+2 settlement (since 0.12.0).
       parameters: [{ $ref: '#/components/parameters/OrderId' }]
       responses:
-        '200': { description: OK, content: { application/json: { schema: { $ref: '#/components/schemas/Order' } } } }
+        '200': { description: OK, content: { application/json: { schema: { $ref: '#/components/schemas/OrderDetail' } } } }
         '404': { description: ORDER_NOT_FOUND, also for orders of other users }
 
   /api/v1/orders/{orderId}/cancel:

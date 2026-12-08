@@ -761,10 +761,11 @@ The answer is the application with its `account` (the same account fields `POST 
 | `POST /api/v1/accounts/{accountId}/runs` | owner, `Idempotency-Key` | Reset: archive the run, start a fresh one |
 | `GET /api/v1/accounts/{accountId}/transfers` | owner | Top-ups and withdrawals, paged |
 | `POST /api/v1/accounts/{accountId}/transfers` | owner, `Idempotency-Key` | Top up or withdraw virtual cash |
-| `GET /api/v1/accounts/{accountId}/positions` | owner | Holdings with sellable shares |
+| `GET /api/v1/accounts/{accountId}/positions` | owner | Holdings with sellable shares and (0.12.0) the trades still waiting for settlement, with their due time |
 | `POST /api/v1/orders` | owner, `Idempotency-Key` | Place a LIMIT DAY order |
 | `GET /api/v1/orders?accountId=` | owner | My orders, paged, filter by status |
-| `GET /api/v1/orders/{orderId}` | owner | Order with events, hold and fills |
+| `POST /api/v1/orders/preview` | owner | Same checks as placing, plus estimated fees, hold, buying power after, max quantity and settlement time; nothing written, no key (0.12.0) |
+| `GET /api/v1/orders/{orderId}` | owner | Order with events, hold and fills; each fill with its saved fee lines and T+2 settlement (0.12.0) |
 | `POST /api/v1/orders/{orderId}/cancel` | owner, `Idempotency-Key` | Cancel the open part |
 | `GET /api/v1/requests/{key}?operation=` | owner | Outcome of an earlier request |
 | **Slice B3** | | |

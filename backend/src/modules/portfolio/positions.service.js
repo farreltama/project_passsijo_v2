@@ -5,6 +5,8 @@
  * - totalQuantity:   shares owned, including bought shares that have not settled yet;
  * - settledQuantity: shares that have settled (T+2) and may be sold;
  * - sellableQuantity = settled - held by open SELL orders. Only these can be sold now.
+ * pendingSettlements says when the rest settles: BUY rows are owned shares that are not sellable
+ * yet, SELL rows are sale money that is not spendable yet, each with its due time.
  * averageCost is the cost basis (which includes buy fees) divided by the shares owned, rounded
  * half-up to the sen. Market value and profit/loss are in performance.service.js.
  */
@@ -25,6 +27,7 @@ export function createPositionsService({ db, repository, accountsRepository }) {
       return db.withReadOnlySnapshot(async (connection) => {
         const run = await findOwnedRun(connection, accountsRepository, { userId, accountId, paperRunId });
         const positions = await repository.listPositions(connection, run.paperRunId);
+        const pending = await repository.listPendingSettlements(connection, run.paperRunId);
         return {
           accountId: run.accountId,
           paperRunId: run.paperRunId,
@@ -32,6 +35,9 @@ export function createPositionsService({ db, repository, accountsRepository }) {
             ...position,
             sellableQuantity: Math.max(position.settledQuantity - position.reservedForSell, 0),
             averageCost: averageCost(position.costBasis, position.totalQuantity),
+            pendingSettlements: pending
+              .filter((item) => item.instrumentId === position.instrumentId)
+              .map(({ side, quantity, grossValue, dueAt }) => ({ side, quantity, grossValue, dueAt })),
           })),
         };
       });

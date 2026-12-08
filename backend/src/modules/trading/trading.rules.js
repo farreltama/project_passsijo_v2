@@ -115,6 +115,39 @@ export function buyReservation({ quantity, limitPriceMinor, buyRates }) {
 }
 
 /**
+ * The largest BUY quantity (a whole number of lots) whose hold (value + estimated fees) fits the
+ * buying power and whose value stays within the maximum order value. Used by the order preview
+ * ("you can buy at most N lots"). Fees may have a minimum or a cap, so the hold is not a straight
+ * line of the quantity; a binary search over lots stays exact with any fee rule.
+ *
+ * @param {object} options
+ * @param {bigint} options.buyingPowerMinor
+ * @param {bigint} options.limitPriceMinor
+ * @param {number} options.lotSize
+ * @param {object} options.buyRates
+ * @param {bigint} [options.maxOrderValueMinor]
+ * @returns {number} shares, 0 when not even one lot fits
+ */
+export function maxBuyQuantity({ buyingPowerMinor, limitPriceMinor, lotSize, buyRates, maxOrderValueMinor }) {
+  if (buyingPowerMinor <= 0n || limitPriceMinor <= 0n || lotSize <= 0) return 0;
+  const lotValue = limitPriceMinor * BigInt(lotSize);
+  const valueCap = maxOrderValueMinor ?? null;
+  const cap = valueCap !== null && valueCap < buyingPowerMinor ? valueCap : buyingPowerMinor;
+  let low = 0n;
+  let high = cap / lotValue; // fees only make the hold bigger, so this is an upper bound
+  const fits = (lots) => {
+    const value = buyReservation({ quantity: Number(lots) * lotSize, limitPriceMinor, buyRates });
+    return value.reservedMinor <= buyingPowerMinor && (valueCap === null || value.grossMinor <= valueCap);
+  };
+  while (low < high) {
+    const middle = (low + high + 1n) / 2n;
+    if (fits(middle)) low = middle;
+    else high = middle - 1n;
+  }
+  return Number(low) * lotSize;
+}
+
+/**
  * Decides which trading session a new order belongs to, and its first status.
  *
  * - Now inside a phase that accepts orders (pre-opening, session 1, break, session 2, pre-closing):

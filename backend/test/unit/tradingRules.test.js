@@ -3,6 +3,7 @@ import {
   chooseTargetSession,
   feeBreakdown,
   isOnPriceStep,
+  maxBuyQuantity,
   priceLimits,
   tickFor,
   toFraction,
@@ -142,5 +143,31 @@ describe('choosing the session of a new order', () => {
     const holiday = { ...today, opensAt: null, closesAt: null };
     expect(chooseTargetSession({ now: new Date('2026-12-02T03:00:00Z'), today: holiday, todayPhases: [], next })).toEqual({ session: next, status: 'QUEUED' });
     expect(chooseTargetSession({ now: new Date('2026-12-02T12:00:00Z'), today, todayPhases, next: null })).toBeNull();
+  });
+});
+
+describe('largest affordable buy (order preview)', () => {
+  const base = { limitPriceMinor: m('5000.00'), lotSize: 100, buyRates: BUY_FEES };
+
+  test('the hold of the answer fits and one more lot does not', () => {
+    // 100,000,000 / (5,000 x 100 x 1.0015) = 199.7 lots -> 199 lots
+    const quantity = maxBuyQuantity({ ...base, buyingPowerMinor: m('100000000.00') });
+    expect(quantity).toBe(19900);
+    expect(buyReservation({ ...base, quantity }).reservedMinor <= m('100000000.00')).toBe(true);
+    expect(buyReservation({ ...base, quantity: quantity + 100 }).reservedMinor > m('100000000.00')).toBe(true);
+  });
+
+  test('exact fit, not enough for one lot, and no buying power', () => {
+    expect(maxBuyQuantity({ ...base, buyingPowerMinor: m('500750.00') })).toBe(100); // 500,000 + 750 fees
+    expect(maxBuyQuantity({ ...base, buyingPowerMinor: m('500749.99') })).toBe(0);
+    expect(maxBuyQuantity({ ...base, buyingPowerMinor: 0n })).toBe(0);
+  });
+
+  test('a fee minimum and the maximum order value are respected', () => {
+    const rates = { BROKER: { rate: 0.0012, min: 10000 } };
+    // one lot: 500,000 + 10,000 minimum fee = 510,000
+    expect(maxBuyQuantity({ ...base, buyRates: rates, buyingPowerMinor: m('509999.99') })).toBe(0);
+    expect(maxBuyQuantity({ ...base, buyRates: rates, buyingPowerMinor: m('510000.00') })).toBe(100);
+    expect(maxBuyQuantity({ ...base, buyingPowerMinor: m('100000000.00'), maxOrderValueMinor: m('2000000.00') })).toBe(400);
   });
 });

@@ -17,7 +17,7 @@
  * after the order already finished is refused (409) and recorded as a CANCEL_REJECTED event.
  */
 import { badRequest, conflict, notFound, serviceUnavailable } from '../../shared/errors.js';
-import { minorToMoney, positiveMoneyToMinor } from '../../shared/money.js';
+import { minorToMoney, moneyToMinor, positiveMoneyToMinor } from '../../shared/money.js';
 import { toOffset } from '../../shared/pagination.js';
 import { jakartaDate, toDbTimestamp } from '../../shared/time.js';
 import { computeCashView } from '../ledger/ledger.rules.js';
@@ -27,10 +27,14 @@ import {
   OPEN_ORDER_STATES,
   buyReservation,
   chooseTargetSession,
+  feeBreakdown,
   isOnPriceStep,
+  maxBuyQuantity,
   priceLimits,
+  sumMinor,
   tickFor,
 } from './trading.rules.js';
+import { settlementDueAt } from '../simulator/simulator.rules.js';
 
 /** The fee schedule used for new orders (BNS_FEE_SCHEDULE.NAME); its newest version in force applies. */
 export const FEE_SCHEDULE_NAME = 'SIM-FEE';
@@ -230,6 +234,151 @@ export function createTradingService({
       });
     },
 
+    /**
+     * POST /orders/preview: the same checks and numbers as placing the order, without writing
+     * anything, locking anything or needing an Idempotency-Key. Rule problems the customer can fix
+     * (lot, price step, price limits, value, cash, shares, paused service) come back
+     * as `issues` with the same codes POST /orders would use, so the app can show them next to the
+     * estimate. Things the customer cannot fix (unknown ids, a suspended stock, a closed run, missing
+     * calendar, market data or fee schedule) are errors, as in POST /orders. The estimate is not a promise: prices,
+     * cash and rules can change before the order is placed.
+     */
+    async previewOrder({ userId, order }) {
+      const { accountId, paperRunId, instrumentId, side, quantity } = order;
+      const limitPriceMinor = positiveMoneyToMinor(order.limitPrice);
+
+      return db.withReadOnlySnapshot(async (connection) => {
+        const run = await findOwnedRun(connection, accountsRepository, { userId, accountId, paperRunId });
+        if (run.runStatus !== 'ACTIVE') throw conflict('PAPER_RUN_CLOSED', 'This simulation run has ended. Refresh to use the current run.');
+        if (run.accountStatus !== 'ACTIVE') throw conflict('ACCOUNT_NOT_ACTIVE', 'This account cannot be used for new actions right now.');
+        const now = clock.now();
+        const nowText = toDbTimestamp(now);
+        const issues = [];
+        const issue = (field, code, message, extra = {}) => issues.push({ field, issue: code, message, ...extra });
+
+        if (!(await serviceControls.isEnabled(connection, 'ORDER_SUBMISSION'))) {
+          issue(null, 'SERVICE_PAUSED', 'Placing orders is paused for maintenance. Please try again later.');
+        }
+        const instrument = await repository.findInstrumentForOrder(connection, { instrumentId, now: nowText });
+        if (!instrument) throw notFound('INSTRUMENT_NOT_FOUND', 'Instrument not found.');
+        if (!instrument.rule) throw serviceUnavailable('TRADING_RULES_MISSING', `Trading rules for ${instrument.symbol} are not available.`);
+        if (instrument.isSuspended) throw conflict('INSTRUMENT_SUSPENDED', `${instrument.symbol} cannot be traded right now.`);
+        const { rule } = instrument;
+        if (quantity % rule.lotSize !== 0) {
+          issue('quantity', 'INVALID_LOT_MULTIPLE', `Quantity must be a multiple of ${rule.lotSize} shares (1 lot).`, { lotSize: rule.lotSize });
+        }
+        const priceStep = minorToMoney(tickFor(limitPriceMinor, rule.stepRules));
+        if (!isOnPriceStep(limitPriceMinor, rule.stepRules)) {
+          issue('limitPrice', 'INVALID_PRICE_STEP', `At this price level the price must move in steps of ${priceStep}.`, { priceStep });
+        }
+
+        // Session, settlement day and price limits exactly as POST /orders chooses them.
+        const today = jakartaDate(now);
+        const todaySession = await marketRepository.findSession(connection, { venueId: instrument.venueId, sessionDate: today });
+        const todayPhases = todaySession ? await marketRepository.listPhases(connection, todaySession.sessionId) : [];
+        const next = await repository.findNextTradingSession(connection, { venueId: instrument.venueId, afterDate: today });
+        const target = chooseTargetSession({ now, today: todaySession, todayPhases, next });
+        if (!target) throw serviceUnavailable('CALENDAR_NOT_AVAILABLE', 'The trading calendar has no upcoming trading day.');
+        const due = await marketRepository.findDueSession(connection, {
+          venueId: instrument.venueId,
+          tradeDate: target.session.sessionDate,
+          settlementDays: rule.settlementDays,
+        });
+        if (!due) throw serviceUnavailable('SETTLEMENT_CALENDAR_MISSING', 'The trading calendar does not include the settlement day for this order yet.');
+        const reference = await repository.findReferencePrice(connection, {
+          instrumentId,
+          sessionId: target.session.sessionId,
+          datasetId: marketConfig.datasetId,
+        });
+        if (!reference) throw serviceUnavailable('MARKET_DATA_UNAVAILABLE', `No reference price is available for ${instrument.symbol} yet.`);
+        const limits = priceLimits({ referenceMinor: reference.priceMinor, method: rule.limitMethod, parameters: rule.limitParameters, stepRules: rule.stepRules });
+        const limitFacts = {
+          lowerLimit: minorToMoney(limits.lowerMinor),
+          upperLimit: minorToMoney(limits.upperMinor),
+          referencePrice: minorToMoney(reference.priceMinor),
+        };
+        if (limitPriceMinor < limits.lowerMinor || limitPriceMinor > limits.upperMinor) {
+          issue('limitPrice', 'PRICE_OUTSIDE_LIMIT', 'The price is outside today\'s allowed range.', limitFacts);
+        }
+
+        const feeSchedule = await repository.findCurrentFeeSchedule(connection, { name: FEE_SCHEDULE_NAME, now: nowText });
+        if (!feeSchedule) throw serviceUnavailable('FEE_SCHEDULE_MISSING', 'The fee schedule is not available.');
+        const grossMinor = BigInt(quantity) * limitPriceMinor;
+        const fees = feeBreakdown(grossMinor, side === 'BUY' ? feeSchedule.rules.buy : feeSchedule.rules.sell);
+        const feeTotalMinor = sumMinor(fees);
+        if (grossMinor > run.policy.maxOrderValueMinor) {
+          issue('quantity', 'ORDER_VALUE_TOO_LARGE', `One order may be worth at most ${minorToMoney(run.policy.maxOrderValueMinor)}.`);
+        }
+
+        const sideFacts = {};
+        if (side === 'BUY') {
+          const cash = computeCashView(await ledgerRepository.readCashParts(connection, run));
+          const reservedMinor = grossMinor + feeTotalMinor;
+          if (reservedMinor > cash.buyingPower) {
+            issue('quantity', 'INSUFFICIENT_BUYING_POWER', 'The available virtual cash is not enough for this order.', {
+              required: minorToMoney(reservedMinor),
+              available: minorToMoney(cash.buyingPower),
+            });
+          }
+          Object.assign(sideFacts, {
+            reservedCash: minorToMoney(reservedMinor),
+            reservedQuantity: 0,
+            buyingPower: minorToMoney(cash.buyingPower),
+            buyingPowerAfter: minorToMoney(cash.buyingPower - reservedMinor),
+            maxQuantity: maxBuyQuantity({
+              buyingPowerMinor: cash.buyingPower,
+              limitPriceMinor,
+              lotSize: rule.lotSize,
+              buyRates: feeSchedule.rules.buy,
+              maxOrderValueMinor: run.policy.maxOrderValueMinor,
+            }),
+          });
+        } else {
+          const position = await repository.findPosition(connection, { paperRunId: run.paperRunId, instrumentId });
+          const held = position ? await repository.sumActiveSellReservations(connection, position.positionId) : 0;
+          const sellable = position ? Math.max(position.settledQuantity - held, 0) : 0;
+          if (quantity > sellable) {
+            issue('quantity', 'INSUFFICIENT_SHARES', 'You do not have enough settled shares to sell.', { required: quantity, available: sellable });
+          }
+          Object.assign(sideFacts, {
+            reservedCash: '0.00',
+            reservedQuantity: quantity,
+            sellableQuantity: sellable,
+            sellableAfter: Math.max(sellable - quantity, 0),
+            maxQuantity: sellable - (sellable % rule.lotSize),
+            estimatedNetProceeds: minorToMoney(grossMinor - feeTotalMinor),
+          });
+        }
+
+        return {
+          accountId: run.accountId,
+          paperRunId: run.paperRunId,
+          instrumentId,
+          symbol: instrument.symbol,
+          side,
+          orderType: 'LIMIT',
+          quantity,
+          limitPrice: minorToMoney(limitPriceMinor),
+          timeInForce: 'DAY',
+          canPlace: issues.length === 0,
+          issues,
+          grossValue: minorToMoney(grossMinor),
+          estimatedFees: fees.map((fee) => ({ code: fee.code, amount: minorToMoney(fee.amountMinor), rate: fee.rate, limit: fee.limit })),
+          estimatedFeeTotal: minorToMoney(feeTotalMinor),
+          ...sideFacts,
+          lotSize: rule.lotSize,
+          priceStep,
+          ...limitFacts,
+          status: target.status,
+          sessionDate: target.session.sessionDate,
+          expiresAt: target.session.closesAt,
+          settlementDueAt: toDbTimestamp(settlementDueAt({ sessionDate: due.sessionDate, settlementLocalMinute: run.policy.settlementLocalMinute })),
+          feeScheduleVersion: feeSchedule.version,
+          asOf: nowText,
+        };
+      });
+    },
+
     /** POST /orders/{id}/cancel. Idempotent. */
     async cancelOrder({ userId, orderId, idempotencyKey, expectedVersion }) {
       return idempotency.run({
@@ -330,15 +479,34 @@ export function createTradingService({
       return db.withConnection(async (connection) => {
         const order = await repository.findOrderForUser(connection, { orderId, userId });
         if (!order) throw notFound('ORDER_NOT_FOUND', 'Order not found.');
-        const [events, reservation, fills] = [
+        const [events, reservation, fills, charges] = [
           await repository.listOrderEvents(connection, orderId),
           await repository.findReservation(connection, orderId),
           await repository.listFills(connection, orderId),
+          await repository.listFillCharges(connection, orderId),
         ];
+        // Value and fees come from the saved fills and fee lines (DOC-01), never from today's schedule.
+        let filledValueMinor = 0n;
+        let feeTotalMinor = 0n;
+        const detailedFills = fills.map((fill) => {
+          const valueMinor = BigInt(fill.quantity) * moneyToMinor(fill.price);
+          const own = charges.filter((charge) => charge.fillId === fill.fillId);
+          const fillFeesMinor = own.reduce((total, charge) => total + moneyToMinor(charge.amount), 0n);
+          filledValueMinor += valueMinor;
+          feeTotalMinor += fillFeesMinor;
+          return {
+            ...fill,
+            value: minorToMoney(valueMinor),
+            charges: own.map(({ code, amount }) => ({ code, amount })),
+            feeTotal: minorToMoney(fillFeesMinor),
+          };
+        });
         return {
           ...order,
+          filledValue: minorToMoney(filledValueMinor),
+          feeTotal: minorToMoney(feeTotalMinor),
           reservation: reservation && { status: reservation.status, reservedCash: reservation.reservedCash, reservedQuantity: reservation.reservedQuantity },
-          fills,
+          fills: detailedFills,
           events,
         };
       });

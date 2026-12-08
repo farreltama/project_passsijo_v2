@@ -127,6 +127,16 @@ describeOracle('Slice B2 worker on Oracle', () => {
     expect(filled.fills).toHaveLength(1);
     expect(filled.reservation.status).toBe('RELEASED');
     expect(filled.events.map((e) => e.eventType)).toEqual(['SUBMITTED', 'ACK', 'FILL']);
+    // Mobile K2/K3: saved fee lines and the T+2 due time on each fill.
+    const [fill] = filled.fills;
+    expect(fill.charges.map((c) => c.code)).toEqual(['BROKER', 'EXCHANGE']);
+    expect(Number(fill.feeTotal)).toBeGreaterThan(0);
+    expect(fill.value).toBe(money(BigInt(Math.round(Number(fill.price) * 100)) * 100n));
+    expect(filled).toMatchObject({ filledValue: fill.value, feeTotal: fill.feeTotal });
+    const due = await db.withConnection((c) => simulatorRepository.findDueSession(c, { venueId: 1, tradeDate: day.sessionDate, settlementDays: 2 }));
+    const dueAt = settlementDueAt({ sessionDate: due.sessionDate, settlementLocalMinute: 480 }).getTime();
+    expect(fill.settlement.status).toBe('PENDING');
+    expect(new Date(fill.settlement.dueAt).getTime()).toBe(dueAt);
 
     const c = await cash();
     buyCost = c.unsettledBuyPayables;
@@ -137,6 +147,9 @@ describeOracle('Slice B2 worker on Oracle', () => {
 
   test('bought shares are owned but not sellable before settlement (TRADE-03, TRADE-04)', async () => {
     expect(await position('BNSA')).toMatchObject({ totalQuantity: 100, settledQuantity: 0, sellableQuantity: 0 });
+    const [pending] = (await position('BNSA')).pendingSettlements;
+    expect(pending).toMatchObject({ side: 'BUY', quantity: 100 });
+    expect(pending.dueAt).toBe((await order(buyId)).fills[0].settlement.dueAt);
     const bar = await limitsFor(BNSA, day.sessionId);
     const sell = await place({ instrumentId: BNSA, side: 'SELL', quantity: 100, limitPrice: money(bar.lowerMinor) }).expect(409);
     expect(sell.body.error.code).toBe('INSUFFICIENT_SHARES');
@@ -215,6 +228,8 @@ describeOracle('Slice B2 worker on Oracle', () => {
     const c = await cash();
     expect(c.unsettledBuyPayables).toBe('0.00');
     expect(await position('BNSA')).toMatchObject({ totalQuantity: 100, settledQuantity: 100, sellableQuantity: 100 });
+    expect((await position('BNSA')).pendingSettlements).toEqual([]);
+    expect((await order(buyId)).fills[0].settlement).toMatchObject({ status: 'SETTLED', settledAt: expect.any(String) });
   });
 
   let sellId;
