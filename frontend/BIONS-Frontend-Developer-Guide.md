@@ -1,6 +1,6 @@
 # BIONS Frontend Developer Guide
 
-**Version 1.4 | 11 December 2026 | React web MVP | Course-aligned implementation plan**
+**Version 1.5 | 11 December 2026 | React web MVP | Course-aligned implementation plan**
 
 This guide explains how to build the BIONS frontend and connect it to the existing backend. It uses simple English, small steps, and clear boundaries. Read it together with the backend API specification. The frontend must show what the server actually knows, especially when money, orders, sessions, or permissions are involved.
 
@@ -8,7 +8,7 @@ The confirmed project stack is **Oracle for the database, Node.js + Express for 
 
 ## How to use this guide
 
-Start with sections 1–6. Before connecting any screen, read sections 7–10. Before building funding, orders, or portfolio screens, read sections 11–15. Sections 16–21 cover the other product areas. Sections 22–30 cover setup, tests, delivery, decisions, and references. Use sections 26.3–26.9 for the CP3 requirement matrix, prototype comparison, README, evidence and submission checklist.
+Start with sections 1–6. Before connecting any screen, read sections 7–10. Before building funding, orders, or portfolio screens, read sections 11–15. Sections 16–21 cover the other product areas. Sections 22–30 cover setup, tests, delivery, decisions, and references. Use sections 3.4–3.5 for chapter coverage and adaptations, and sections 26.3–26.10 for the CP3 requirement matrix, prototype comparison, README, evidence, submission checklist and review limits.
 
 | Label | Meaning |
 | --- | --- |
@@ -181,7 +181,7 @@ Web and mobile call Express over the API. They never connect directly to Oracle 
 | Shared client state | Zustand v5; Immer where nested updates need it | Do not put all fetched server data in a permanent global store. |
 | HTTP | Native `fetch` through one client and domain services | Abortable read hooks, explicit errors, no global automatic POST retries. |
 | Server data | Manual fetching and refresh coordination | TanStack Query is a later optional refactor with the same behaviour tests. |
-| Charts | Recharts for agreed charts | Charts show backend-derived facts; chart data does not authorize trading. |
+| Charts | Recharts for the required course analytics demonstration | Charts show backend-derived facts; chart data does not authorize trading. |
 | Tests | ESLint, Vitest, React Testing Library, user-event, jsdom | Lint, runtime validation and behaviour tests are required; real-browser integration checks the connected flow. |
 | Mobile | React Native + JavaScript | Confirmed framework/language. Expo versus a native CLI workflow, SDK versions and delivery dates still need repository-specific decisions. |
 | Rendering | Client-rendered web SPA | SSR/SSG/RSC are concepts taught for later architecture choices. |
@@ -213,6 +213,42 @@ If an existing working frontend is later supplied, inspect it before converting 
 - CSV examples need escaping and spreadsheet-formula protection when fields contain user text.
 - A clickable `div` with `role="button"` still needs keyboard behaviour. Prefer a real button or link.
 - Course legal summaries are learning context, not a compliance sign-off or a substitute for the project's consent policy.
+
+### 3.4 Chapter-by-chapter coverage and evidence
+
+**Review date: 11 December 2026.** Version 1.3 already described the main web architecture and all eight CP3 items, but some lesson objectives appeared only in the source list. The course review in version 1.4 makes those objectives actionable below. “Covered” means the guide specifies what to do and what evidence to collect. It does not mean the application, exercise or submission has been completed.
+
+This review uses the agendas, teaching sections, labs and closing checklists in all twelve PDFs, plus the CP3 screenshot. It checks learning objectives and required outputs; it does not claim that every sample line, quiz answer or illustrated performance number has been reproduced in BIONS.
+
+| Session | Topics that must be accounted for | Guide sections | Evidence needed; clarification added in this review |
+| --- | --- | --- | --- |
+| 1 — Modern JavaScript | Variables, arrows, template literals, destructuring, spread/rest, optional/null handling, classes versus plain objects, immutable map/filter/reduce. | 3.5, 4.5, 11 | A synthetic transformation exercise and a class/plain-object explanation. Class modelling and a concrete foundation exercise were previously missing. |
+| 2 — Modules and async | Named/default exports, separate utilities/services, promises, async/await, try/catch/finally, fetch status checks, parallel independent reads. | 4, 8, 10.5 | Review module boundaries; demonstrate two independent reads with Promise.all and failures. Parallel reads and final loading cleanup are now explicit. |
+| 3 — React fundamentals | Vite, JSX, function components, composition, conditional/list rendering, stable keys, DevTools. | 4.2–4.5, 5, 22 | Inspect a composed page, a conditional notice and a data-driven list without key warnings. Component/debugging evidence is now explicit. |
+| 4 — Props and Atomic Design | Read-only props, callbacks, children, ES6 defaults, JSDoc, legacy PropTypes awareness, reusable atoms/molecules/organisms. | 4.3–4.5, 5.2 | Show three atoms, two molecules and an organism, including empty data and callbacks. Default parameters and the legacy distinction are now explicit. |
+| 5 — State and Hooks | Local state, batching/functional updates, lifting state, controlled inputs, derived validation, effects/dependencies, timer cleanup and draft handling. | 4.5, 7, 10.5, 12–14 | Demonstrate validation, pending submit, confirmation and cleanup. Private drafts stay out of persistent storage; a separate synthetic exercise can demonstrate autosave. |
+| 6 — Fetching and styling | API services, four async states, abort cleanup, retries, Tailwind v4 tokens, UI-library tradeoffs, responsive checks. | 5, 8, 10, 22–24 | Slow-network, offline/500, empty-filter and 375/768/1280-width evidence. Add explicit DevTools scenarios; keep visible loading when reduced motion disables animation. |
+| 7 — Routing | BrowserRouter, nested layout/Outlet, Link/NavLink, dynamic IDs, query filters, redirects, 404, Back/Forward and refresh. | 6, 23–24 | Open a detail URL directly; refresh a filtered page; test navigation history and safe login return. BIONS route names replace the lesson's transfer routes. |
+| 8 — Shared state and rendering | Zustand named create, selectors, Immer, safe persistence, local/global boundaries, CSR/SSR/SSG/RSC and hydration. | 7.1, 7.5 | Show one shared preference update across routes and a nested Immer update. Include the raw-HTML comparison exercise; no new SSR app is required. |
+| 9 — Auth and analytics | Login/session expiry, route guards, roles, consent, masking, KPIs, Recharts, period filters and CSV. | 9, 13.1, 15.4, 17.3 | Show real login/authorized actions, masking and consent evidence, three KPIs, one chart and a valid CSV. Analytics is now an explicit course demonstration requirement. |
+| 10 — Tests and deployment | Vitest/RTL, accessible queries, mocks, debugging, public env variables, clean build, SPA hosting and team readiness. | 22–24, 26 | Four or more meaningful tests, two recorded debugging cases, build/preview and URL evidence. Local preview alone does not meet CP3's remote URL submission item. |
+| 11 — React Native | Native primitives, state reuse, StyleSheet/Flexbox, safe area, touch controls, FlatList and Expo Snack. | 21 | A separate learning artifact with six synthetic records, balance toggle, three actions and a shareable preview. A responsive website alone does not complete this chapter. |
+| 12 — MVP review | Complete flow, reusable UI/state, resilient API/auth, synthetic data, tests/build, scope, collaboration and demo. | 23–26 | Record the rubric review, five-minute walkthrough plus two-minute Q&A rehearsal, roles and unfinished work. Course scoring and CP3 submission rules remain separate. |
+
+Create `docs/course-evidence.md` with one row for each session: source page(s), objective, BIONS adaptation or separate lab, code/test/demo link, reviewer, date and status. Use **planned**, **implemented but not verified**, **verified**, **blocked**, or **adaptation awaiting review**. Do not mark a chapter verified because a package is installed or this guide mentions its name. A claim of completing every chapter also requires the separate learning exercises in sections 4.5, 7.5 and 21.1.
+
+### 3.5 How classroom examples fit BIONS
+
+| Classroom example or constraint | BIONS treatment | Acceptance boundary |
+| --- | --- | --- |
+| BNIdirect Lite accounts, QRIS, BI-FAST, VA, Maker/Approver and fixed transfer limits/fees | Use paper accounts, orders and actual BIONS permissions/rules for the product. Preserve the original synthetic exercise separately when the lab is assessed literally. | An equivalent learning objective is proposed here; it is not proof that an instructor accepted different lab fields. |
+| Numeric Rupiah examples, automatic zero fallback and client-side cash totals | Use exact decimal strings and authoritative backend values. Demonstrate map/filter/reduce with synthetic data or accurately labelled loaded-result counts. | Missing values remain unavailable. Do not copy classroom arithmetic into the ledger or order validation. |
+| Local draft autosave and persisted mock token | Keep private drafts in memory and use the verified session contract. Demonstrate persistence with non-sensitive display preferences or a clearly synthetic isolated lab. | No password, token, real account detail or private transaction draft goes into ordinary browser persistence. |
+| Privacy checkbox and automatic logout on 401 | Use explicit, initially unchecked acceptance of actual versioned policies at the required consent step. The backend supports refresh (section 9), so try one bounded refresh; failed recovery clears the session. | A generic “agree to the law” checkbox and a route guard do not prove legal compliance or backend authorization. |
+| Specific fonts, logos, bank colours and demo currencies | Preserve BIONS Verdana/tokens; use approved assets and an explicit simulation label. Keep multi-currency teaching fixtures separate unless the BIONS API supports them. | Do not invent FX trading or conversion functionality merely to match the lesson's currency switcher. |
+| TypeScript, TanStack Query, Next.js, advanced native integrations and enterprise tooling in the later-learning roadmap | Current app code remains JavaScript. Record these as learning context or later choices; retain only the extra checks already needed for BIONS. | The roadmap is not a requirement to implement every technology for CP3. |
+
+The course requires synthetic customer/demo data. Use fictional identities, account details and transactions in labs, screenshots, automated fixtures and public demonstrations. Simulation labels must be visible. The original lab paths, limits and role names must not silently become new BIONS business requirements.
 
 ## 4. Application architecture and ownership
 
@@ -336,6 +372,20 @@ Web and mobile may share pure JavaScript helpers, validators and documented API 
 
 If an existing application already contains TypeScript, inspect it before converting it. Remove type-only syntax and imports, update file references and tooling, and preserve runtime validation. Renaming files alone is not a complete conversion. Remove direct compiler dependencies and scripts only after checking that project tooling no longer needs them. Dependencies may still ship declaration files; those do not mean this application's source uses TypeScript. This guide changes the implementation instructions, not an uninspected repository.
 
+### 4.5 Foundation exercises and component checks
+
+These checks make Sessions 1–5 visible to a reviewer without turning the BIONS application into the classroom's transfer product. Keep standalone exercises under `docs/learning/` or in a separate training folder. Record the files and results in `docs/course-evidence.md`; this guide does not create those application files for you.
+
+**Modern JavaScript and classes — Session 1, pp. 6–15 and 18–27.** Use `const` by default and `let` when reassignment is needed. Practise arrow functions, template literals, destructuring, spread/rest, and `?.`/`??`. Demonstrate that zero remains zero, missing text gets an appropriate fallback, and the source array is unchanged after transformation. Use the lesson's fifteen synthetic transactions for the literal lab, or a documented equivalent exercise: filter successful items, map masked/formatted display rows, and reduce totals by category. Use exact money helpers for the BIONS adaptation; do not treat the result as an authoritative account balance.
+
+Explain `class`, `constructor`, `new`, `this`, methods and `extends` using a small synthetic model or custom error. Compare it with a plain object plus pure functions. The course itself allows both styles; React components remain functions and API data can stay plain objects. A custom API error is a suitable product use if it improves the existing transport design. Do not introduce a browser account class that authorizes debits or mutates cash. Show an instance and a method result, and explain why class methods are not preserved automatically by JSON serialization.
+
+**JSX and composition — Session 3, pp. 11–15 and 18–27.** Build a small composed page with a navigation bar, introduction, feature list, conditional simulation/security notice and footer, or document equivalent existing components. Keep `App.jsx` focused on composition. Use `className`, closed JSX tags and a Fragment when several siblings need no extra wrapper. Keep component definitions outside other component bodies. Use stable data IDs as list keys, and keep substantial transformation logic outside JSX. Check asset paths and filename casing in the built app. In React DevTools, inspect the component tree and props/state; record that there are no key warnings or uncaught console errors during the journey.
+
+**Props and reusable UI — Session 4, pp. 6–15 and 25–27.** Document at least three shared atoms (for example Button, StatusBadge and MoneyText), two molecules (AccountSummaryCard and OrderRow), and one organism (RecentOrdersPanel). Demonstrate two different synthetic cards and five rows, then an empty list. Use read-only destructured props, callback props and `children` for composition. A callback should run on the user's action, not while rendering. Document each atom with JSDoc `@param`, including optional values. Use ES6 parameter defaults for display options; never default a missing balance to zero. Explain the lesson's warning about legacy `Component.propTypes` and function-component `defaultProps` in React 19: the chosen pattern here is default parameters, JSDoc and explicit runtime guards.
+
+**State and form behaviour — Session 5, pp. 6–15 and 18–27.** Show a controlled form with `preventDefault`, visible field validation, a review step and disabled submit while invalid or pending. Derive validity from current inputs instead of synchronizing a second validity state through an effect. Use functional setters when the next value depends on the previous value; do not expect the variable in the current event handler to change immediately after calling its setter. Demonstrate immutable updates and lifting state to a common parent. An API-confirmed result may update the visible list; local state must not invent a completed trade. Use the cleanup exercise in section 10.5 for a four-second toast, and the persistence rules in section 3.5 for the lesson's draft-autosave example.
+
 ## 5. Design system and accessibility
 
 ### 5.1 BIONS visual baseline
@@ -433,7 +483,8 @@ Deep-link access must survive a direct browser refresh. After login, return only
 | Search, sort, page, shareable status filter | URL search parameters | Browser navigation and refresh. |
 | Selected owned account and run | Workspace store, validated against server | Current authenticated workspace. |
 | Access token and authenticated profile | In-memory auth store | Current session; no browser persistence. |
-| Theme, compact layout, balance masking preference | Preference store | May persist if explicitly allowlisted and non-sensitive. |
+| Theme, language, text size, balance masking | Preference store, loaded from `GET /me/preferences` | The server saves `theme`, `languageCode`, `textScale` and `hideBalances`. Save changes with `PUT /me/preferences`. |
+| Compact layout | Preference store | Browser only; the API has no field for it. May persist if explicitly allowlisted and non-sensitive. |
 | Quotes, cash, positions, orders, documents | Backend; temporary read state in feature hooks | Refresh or invalidate when their context changes. |
 | A submitted financial intent and its key | Dedicated mutation/recovery controller | Until a confirmed result or an explicit unresolved handoff. |
 | Derived labels and validation | Pure functions during render | Recomputed from the inputs. |
@@ -467,6 +518,20 @@ Use Zustand `persist` only with an explicit `partialize` allowlist. Never persis
 For reload recovery, a proposed limited sessionStorage record may contain an opaque operation key, operation code, creation time, and an opaque owner reference. Treat it as untrusted browser data; after login, confirm ownership through the server before showing anything. Keep amounts and full request bodies out of that record. Clear records on account change of identity and according to a defined retention period. The backend receipt/history is the durable record.
 
 If the application cannot recover an intent after a browser restart, say so and guide the user to the order/transfer history. Never infer failure from the missing local record.
+
+### 7.5 Session 8 learning evidence: stores and rendering
+
+Use the named `create` import from Zustand and individual selectors for state/actions. Demonstrate a non-sensitive shared preference, such as hiding balances, changing consistently in the header, dashboard and account screen. Demonstrate one nested preference update through Immer's draft callback. The backend already stores this choice: `hideBalances` in `GET /me/preferences` and `PUT /me/preferences`, together with `theme`, `languageCode` and `textScale`. Load it into the store after sign-in and save each change to the server, so that it follows the user to another device. `hideBalances` is only a display hint: the API still returns the balances to their owner. Allowlist only safe preferences for browser persistence, then test refresh and logout behaviour. A display preference is a suitable learning example; do not use a local toggle to claim that the server's notification-delivery settings changed.
+
+The chapter also includes a short rendering exercise. Record the following in `docs/learning/rendering-notes.md`:
+
+1. Open the Vite app and inspect **View Page Source** or the initial HTML response in Network. Compare it with the browser's rendered Elements tree. Explain where the visible content is created.
+2. Inspect an instructor-provided or verified server-rendered example and record whether meaningful content is present in the initial HTML. Include the URL/build, date and a screenshot or short excerpt. Initial HTML alone cannot reliably distinguish SSR from static generation; record the example's known rendering setup too.
+3. Explain hydration: React makes server-rendered UI interactive on the client while reusing compatible existing HTML. Server and client output must agree.
+4. Explain the choices: CSR renders the UI in the browser; SSR generates HTML for requests; SSG prepares HTML at build time; React Server Components execute selected component logic outside the browser and are a separate concept from SSR.
+5. Explain why this authenticated BIONS workspace uses a CSR SPA and why a public content site might benefit from server rendering. Note Next.js App Router and React Router framework mode as later framework choices, without adding them to the current app.
+
+Do not repeat the slides' timing or SEO illustrations as measured BIONS results. This exercise demonstrates understanding; it is not a requirement to deploy a second SSR application.
 
 ## 8. Backend contract and API services
 
@@ -663,6 +728,16 @@ Use a non-overlapping async loop: complete one read before scheduling the next. 
 | Consent changed | Consent state and any dependent capability state. |
 
 Do not optimistically change balances, available shares or order execution status. Reversible community interactions may use optimistic state with rollback, if duplicate/permission failures are handled.
+
+### 10.5 Session 2, 5 and 6 checks: parallel reads and cleanup
+
+Use `Promise.all` to demonstrate two independent reads after the authorized account/run context is known, such as account summary and its permitted order list. Pass the appropriate cancellation signal and apply results only to their original workspace generation. `Promise.all` rejects if one input rejects, but does not automatically cancel the other requests. If panels should fail independently, use separate read states or inspect every result from `Promise.allSettled`. Neither pattern may invent data for a failed panel.
+
+Use `try/catch/finally` to end loading after success or failure, but guard the `finally` update with the same generation check as the response. Otherwise an old request can stop a newer request's loading indicator. Demonstrate network failure, HTTP 404/500 and successful empty results separately.
+
+For the Session 5 effect exercise, use a four-second auto-dismiss timer for an ordinary success toast. Return cleanup that calls `clearTimeout`, keep dependencies accurate, and also support manual dismissal. Critical errors and uncertain financial outcomes must remain available until resolved; they are not transient success messages. Clean up timers and reads on unmount/logout. Record a demonstration showing that an obsolete toast or request cannot change a later screen.
+
+For Session 6, use browser throttling to observe the loading skeleton, force offline/500 to test retry, and apply a filter with no results to test the empty state and reset action. Check 375, 768 and 1280 CSS-pixel layouts and tabular numerals. Compare utility CSS with a component library in the decision notes: a library can speed up common controls, while introducing its own styling and accessibility responsibilities. Tailwind remains this guide's chosen baseline; another UI library is not a mandatory dependency.
 
 ## 11. Money, identifiers and dates
 
@@ -945,6 +1020,25 @@ Recharts uses numeric chart coordinates. If exact-money strings need a numeric d
 
 If only current values exist, do not fabricate a historical equity curve. Add a chart only when the API provides the required series or a separately approved aggregation source. Do not aggregate a single paginated page and label it the whole account.
 
+### 15.4 Minimum analytics demonstration for Sessions 9 and 12
+
+The course material asks for visible analytics, not only an installed chart package. For full course coverage, include a small report/dashboard view with **three clearly labelled KPI cards, one responsive Recharts chart, a meaningful filter and a CSV export**. CP3's screenshot does not separately name charts, but Session 9's lab and Session 12's audit do include analytics. Include this view in the accepted demo scope and evidence record.
+
+A suitable BIONS adaptation is three cash measures from `GET /accounts/{accountId}/cash`, using the exact meanings in section 15.1: `settledCash` (settled), `buyingPower` (available for a new buy) and `reservedForBuyOrders` (held for open buy orders). Do not add them together: `buyingPower` already has the holds, the unsettled buys and the pending withdrawals taken out. For the chart, use a verified source: for example, counts by status within a labelled loaded order set, or a server-provided complete aggregate. A count chart can use `filter` and `reduce` without calculating an unofficial financial balance. Show current-page limits and the number of included records.
+
+`GET /orders` can filter by `status` on the server, but it has **no date or period filter**. It returns one page (at most 100 orders) and the `total`. This gives two honest choices for the filter:
+
+- **Status filter:** send `status` to the API. This is the simplest choice.
+- **Period filter:** load the pages first, then filter the loaded orders by `sessionDate` in the browser. Show “X of `total` orders loaded” when not every page is loaded.
+
+Do not invent a server query parameter.
+
+Keep a text/table alternative, readable labels, a usable chart container and the four async states.
+
+The API has no CSV export, so the browser builds the file. Export the same clearly stated selection, with its date/account/run context and the CSV safeguards in section 17.3. Verify filters, chart totals and CSV rows against the underlying records. For a literal Session 9 lab submission, keep the separate synthetic Inflow/Outflow/Net exercise with QRIS/BI-FAST/VA; those channels are not new BIONS features.
+
+If the actual API cannot supply the required data, mark this course item blocked and resolve the contract or present a separate labelled learning exercise for review. Do not fabricate a history curve, pretend a mock is the live API, or silently remove analytics while claiming every chapter has been demonstrated. The reviewer must decide whether a separate lab satisfies the assessed course item.
+
 ## 16. Community, research and moderation
 
 ### 16.1 Community screens
@@ -1030,7 +1124,7 @@ The staff list shows the open queue, the agent's own cases, or both, also for AD
 
 ### 18.3 Preferences and settings
 
-Separate local presentation preferences from server account preferences. A theme change may be local; notification permissions and consent changes need the server. On save failure, retain an unsaved indicator or roll back the display. Do not show a green success toast before a committed response.
+Separate local presentation preferences from server account preferences. Theme, language, text size and balance hiding are saved with `PUT /me/preferences`; notification permissions and consent changes also need the server. Only choices without an API field, such as a compact layout, stay local. On save failure, retain an unsaved indicator or roll back the display. Do not show a green success toast before a committed response.
 
 Device/session pages must distinguish “this device”, “this session”, and “all sessions” according to actual operations. Account deletion, retention changes and data export are not assumed to exist because a generic settings template contains them.
 
@@ -1098,7 +1192,7 @@ A demo fixture may be used in isolated component tests or a clearly labelled des
 
 ### 21.1 Session 11 exercise
 
-Create a separate React Native + JavaScript learning example when needed for the course. Expo is an optional workflow, not a replacement for the selected stack. The exercise contains a synthetic balance card, show/hide balance action, three touch-friendly quick actions, and a FlatList of synthetic activity. Reuse appropriate pure formatting/validation logic, but use native components and styling.
+To claim coverage of every chapter, complete the separate React Native + JavaScript learning exercise from Session 11, pp. 24–26. It remains separate from the CP3 web submission. Expo is an optional workflow, not a replacement for the selected stack. The exercise contains a synthetic balance card, show/hide balance action, three touch-friendly quick actions, and a FlatList of synthetic activity. Reuse appropriate pure formatting/validation logic, but use native components and styling.
 
 | Web | Native adaptation |
 | --- | --- |
@@ -1109,6 +1203,15 @@ Create a separate React Native + JavaScript learning example when needed for the
 | CSS/Tailwind | StyleSheet and native layout primitives in the lesson. |
 | Long mapped list | FlatList with stable keys and bounded rendering. |
 | Browser route | Native stack/tab routing when that scope is introduced. |
+
+Record the following lab evidence in `docs/course-evidence.md`:
+
+- A safe-area-aware screen whose visible strings are inside `Text` components, using the API supported by the selected SDK.
+- A working balance show/hide `Pressable`, with no sensitive values written to logs.
+- Three horizontal quick actions with at least 48 logical-unit height, readable labels and visible feedback when pressed. The classroom Transfer/QRIS/E-Wallet buttons are synthetic demonstrations; they do not prove live BIONS services.
+- At least six synthetic activity records rendered through `FlatList`, with stable `keyExtractor`, status labels and signed inflow/outflow indicators. Do not rely on colour alone.
+- `StyleSheet` styles demonstrating unitless dimensions, the native default column layout and an explicit row for quick actions. A browser CSS file is not native styling.
+- A shared Expo Snack link and a preview capture, as requested by the lab, or an explicitly reviewed equivalent. Record whether it ran in a web preview, Android or iOS. A web preview does not establish native-device acceptance.
 
 The slides' exact Expo/React Native version labels and safe-area APIs must be checked against the selected SDK before implementation. Do not promise a specific SDK is installed based on the PDF.
 
@@ -1261,6 +1364,8 @@ Prefer queries by role and accessible name or label. Use `findBy*` for asynchron
 ### 23.2 Minimum course demonstrations
 
 Session 10 asks for four or more tests; Session 12 uses three to four. Use at least four meaningful cases for course evidence: a status/amount component, invalid form submission, failed API read with retry, and a protected-route redirect. These are a floor, not enough coverage for BIONS financial flows.
+
+For the Session 10 debugging exercise, use controlled TEST fixtures to reproduce (1) a mismatched response field and (2) a missing or incorrect public API base setting. Use Network/Console to identify each cause, then record the fix and a successful recheck. Do not put secrets into the diagnostic capture. Do not break a shared deployment to perform the exercise. Record the four test results separately from this debugging evidence.
 
 ### 23.3 BIONS acceptance matrix
 
@@ -1423,7 +1528,7 @@ Session 12 gives a target of at least 80/100 and no uncaught console errors. Its
 ### 26.2 Five-minute demonstration
 
 - About 45 seconds: explain the practice-investing problem and simulation boundary.
-- About 2 minutes 45 seconds: demonstrate login, dashboard, instrument/order flow, one validation or retry case, and a relevant result.
+- About 2 minutes 45 seconds: demonstrate login, dashboard analytics, an instrument/order action, a URL filter, one validation or retry case, and logout. Rehearse a prepared scenario so the walkthrough stays within the time limit.
 - About 1 minute 30 seconds: show architecture, tests and the value of the implementation.
 - Prepare for two minutes of questions and answer unfinished-feature questions honestly.
 
@@ -1477,6 +1582,8 @@ Use FE-D18 to record the accepted scope, owner, due date and acceptance evidence
 5. The user confirms once; the app sends the real request and shows the server's accepted or rejected result.
 6. The user opens order details, refreshes the screen and sees the persisted order. Show an updated holding only after the backend actually reports a fill.
 7. The user sees one failure case handled clearly, then logs out. Protected data is cleared and protected routes require login again.
+
+For full Session 9/12 coverage, also include the three KPI cards, chart, filter and export in section 15.4. Add them to the scope record and demo evidence; a trading-only flow does not demonstrate every course objective.
 
 Use a clearly labelled pre-funded fictional account when funding is outside the accepted demo scope. If funding is included, it must use the real virtual-funding API. Prepare the market/worker fixture so the chosen order behaviour is repeatable. An accepted order is not automatically a filled or settled order.
 
@@ -1558,6 +1665,18 @@ A local preview is useful for rehearsal, but `localhost` is not a reachable URL 
 The guide also covers concerns that make the MVP understandable and dependable: reusable components and clear state ownership (sections 4 and 7), responsive and accessible UI (section 5), loading/error/empty states (section 10), session and permission handling (section 9), exact money and duplicate-request recovery (sections 11–12), safe uploads and rendering (sections 16–17), and reproducible tests and releases (sections 22–24).
 
 Apply these checks to the accepted scope. Do not expand CP3 into every future BIONS feature merely because the backend has many capabilities. Equally, do not drop money correctness, account isolation or authentication safeguards from a financial flow to save demo time. The required evidence should demonstrate a small complete product that behaves honestly.
+
+### 26.10 What this review confirms and what remains open
+
+The guide maps all twelve sessions and all five work items plus three submission items in the supplied **CP3 — React Web MVP** definition. This is a document review of CP3; no separate CP1, CP2 or other checkpoint definition was supplied for this check. The screen identifies the block as Sessions 37–48, while the supplied PDFs use local Session 1–12 labels. Keep those source labels rather than inventing an officially confirmed numbering conversion.
+
+Before claiming completion, collect three distinct sets of evidence:
+
+1. **Course learning:** chapter objectives, practical exercises and documented adaptations in `docs/course-evidence.md`, including the class exercise, rendering comparison and native lab.
+2. **Working BIONS MVP:** inspected source, actual API contract, prototype mapping, integrated login/main flow/analytics, tests, build and known limits.
+3. **CP3 submission:** accessible repository and README, reachable demo/deployment URL, and screenshots or recording showing the main flow and real API integration.
+
+No frontend source repository, original prototype, live API, deployment or chapter exercise was executed or accepted in this document review. The backend statements were checked in the code at `62fc226` on 11 December 2026 (section 2.1), not against a running API. The document therefore supports implementation but cannot certify a passing score or completed CP3 submission. The instructor's acceptance of adapted lab examples must be recorded where literal classroom outputs are being replaced.
 
 ## 27. Troubleshooting
 
@@ -1698,12 +1817,12 @@ Before implementation starts, assign owners for FE-D01–FE-D18, obtain the actu
 Document validation covers Markdown structure, section links, table shape, source-link inventory and standalone code examples where possible. It does not execute a React application or prove package compatibility. The authoring checks and their actual results are recorded below after validation.
 
 - Confirmed 30 numbered sections and working internal table-of-contents targets.
-- Checked 40 Markdown tables for consistent columns and all fenced code blocks for closure.
-- Checked 3 JavaScript examples with Node syntax checking. Imports and package compatibility were not executed.
-- Executed 2,021 assertions for the standalone exact-money helpers, including signed round trips, large values, invalid inputs and Indonesian formatting; all passed.
+- In revision 1.3, checked 3 JavaScript examples with Node syntax checking; their code is unchanged in revision 1.4. Imports and package compatibility were not executed.
+- In revision 1.3, executed 2,021 assertions for the unchanged standalone exact-money helpers, including signed round trips, large values, invalid inputs and Indonesian formatting; all passed.
 - Included all 12 course source links, all three project-document source links and the CP3 guideline screenshot.
-- Checked that all eight CP3 requirements remain mapped and the active setup, paths, examples and build instructions use JavaScript.
-- For version 1.4: 44 Markdown tables have consistent columns, every code fence is closed, all internal links work, and the three JavaScript examples still pass Node syntax checking. The money helpers did not change, so their assertions were not run again.
+- Rechecked all twelve chapter agendas, labs and closing checklists against the guide; added explicit learning evidence and adaptation boundaries.
+- Checked all twelve chapter-matrix rows and all eight CP3 requirement rows against the supplied materials. The active setup, paths, examples and build instructions remain JavaScript.
+- For version 1.5: merged the two version 1.4 guides, then checked that 46 Markdown tables have consistent columns, every code fence is closed, all internal links work, every API path and error code named here exists in the backend, and the three JavaScript examples pass Node syntax checking. The money helpers did not change, so their assertions were not run again. The course review above belongs to version 1.4; the session PDFs were not read again for the merge.
 - No React/native build, browser/device journey, Oracle integration, package installation or deployment was performed as part of authoring this guide. Application code was not migrated.
 
 
@@ -1711,7 +1830,9 @@ Document validation covers Markdown structure, section links, table shape, sourc
 
 | Version | Change | Limits |
 | --- | --- | --- |
-| 1.4 — 11 December 2026 | Brought the backend statements up to date with `62fc226` (pull requests #23–#25): operations, jobs, tests, fixed bugs, staff user tools, incidents and the settlement date per fill. Replaced open contract checks with facts from the code: sign-in, cookies, errors, paging, text limits, request status, cancellation, uploads and notification switches. Uploads send the raw file, not multipart. The language, stack, screens and CP3 requirements did not change. | The branch was not merged to `main` yet. Facts come from reading the code and the OpenAPI file; no live API was called and no frontend was built. |
+| 1.5 — 11 December 2026 | Merged the two separate updates that were both called version 1.4: the backend update and the course review. Fitted the new course sections to the API: cash fields and order filters in section 15.4, saved display preferences in sections 7 and 18, and the backend status in section 26.10. | Merge and document checks only. No live API was called, no frontend was built, and the session PDFs were not read again. |
+| 1.4, backend update — 11 December 2026 | Brought the backend statements up to date with `62fc226` (pull requests #23–#25): operations, jobs, tests, fixed bugs, staff user tools, incidents and the settlement date per fill. Replaced open contract checks with facts from the code: sign-in, cookies, errors, paging, text limits, request status, cancellation, uploads and notification switches. Uploads send the raw file, not multipart. The language, stack, screens and CP3 requirements did not change. | The branch was not merged to `main` yet. Facts come from reading the code and the OpenAPI file; no live API was called and no frontend was built. |
+| 1.4, course review — 11 December 2026 | Rechecked all 12 course agendas/labs/checklists and the CP3 screenshot; added chapter evidence mapping, foundation exercises, parallel-read/cleanup checks, CSR/SSR comparison, analytics demo scope and native lab acceptance. | Documentation coverage only; actual exercises, repository, prototype, integration and submission evidence remain unverified. |
 | 1.3 — 11 December 2026 | Changed web and mobile to JavaScript at the user's request; retained Oracle, Node.js + Express, React and React Native. Updated examples, file paths, setup, checks and contracts while preserving all CP3 requirements. | Guide updated only; application code, builds and live integration remain unverified. |
 | 1.2 — 10 December 2026 | Historical choice, superseded by version 1.3: applied Oracle / Node.js + Express / React + TypeScript / React Native + TypeScript. Updated paths, bootstrap, typed helpers, compiler gates, mobile boundaries and decisions. | Application code and installed dependencies were not inspected or migrated; repository-wide type checking and web/native builds remain required. |
 | 1.1 — 10 December 2026 | Added the eight-item CP3 matrix, prototype mapping, proposed demo scope, README requirements, API evidence plan and final submission checklist. | Guide coverage is confirmed; implementation, tests, deployment and submission evidence remain unverified. |

@@ -1,0 +1,1900 @@
+{
+  "assets": [
+    {
+      "bytes": 718,
+      "file": "00dcafd689c357dd.svg",
+      "format": "svg",
+      "hash": "00dcafd689c357ddea498eded94018c86460ce821ca65d603c03e8782c5faa82",
+      "layers": [
+        {
+          "id": 16552,
+          "name": "Icon/star-fill"
+        }
+      ],
+      "source": "vector"
+    },
+    {
+      "bytes": 872,
+      "file": "0374afb80675bb40.svg",
+      "format": "svg",
+      "hash": "0374afb80675bb40fd1c2c7128822fdf3f011d103531ed0c1957e10d6d7e54ef",
+      "layers": [
+        {
+          "id": 16586,
+          "name": "Icon/hourglass-medium"
+        }
+      ],
+      "source": "vector"
+    },
+    {
+      "bytes": 734,
+      "file": "04361107ac503c69.svg",
+      "format": "svg",
+      "hash": "04361107ac503c69da3d77935b5881a67916032292564f045191112e1a3dccbc",
+      "layers": [
+        {
+          "id": 16602,
+          "name": "Icon/wallet"
+        }
+      ],
+      "source": "vector"
+    },
+    {
+      "bytes": 471,
+      "file": "051de49c763340dc.svg",
+      "format": "svg",
+      "hash": "051de49c763340dc5fa1dcb168c9f6aa6a66e4610686c891373dfc4ea7d7f07c",
+      "layers": [
+        {
+          "id": 16797,
+          "name": "Kembali"
+        }
+      ],
+      "source": "vector"
+    },
+    {
+      "bytes": 442,
+      "file": "0572d0e0a781c1f5.svg",
+      "format": "svg",
+      "hash": "0572d0e0a781c1f5ff3f024d30ebaf4e2c2017118d3c1a176eed1908ce4d5398",
+      "layers": [
+        {
+          "id": 16978,
+          "name": "Arah"
+        },
+        {
+          "id": 17593,
+          "name": "Arah"
+        }
+      ],
+      "source": "vector"
+    },
+    {
+      "bytes": 873,
+      "file": "065cc5b05cb2833e.svg",
+      "format": "svg",
+      "hash": "065cc5b05cb2833e127fbe0990c56eb26829f56fff7599a540b4514b656b7406",
+      "layers": [
+        {
+          "id": 17219,
+          "name": "Ikon"
+        }
+      ],
+      "source": "vector"
+    },
+    {
+      "bytes": 704,
+      "file": "07df0d3fd156eb5a.svg",
+      "format": "svg",
+      "hash": "07df0d3fd156eb5a8f7ae5b167e0fce4aa2aa828d93de399feccf58576667356",
+      "layers": [
+        {
+          "id": 16580,
+          "name": "Icon/circle-half"
+        }
+      ],
+      "source": "vector"
+    },
+    {
+      "bytes": 462,
+      "file": "090844b85bd957f5.svg",
+      "format": "svg",
+      "hash": "090844b85bd957f52768cbd90c4a1253b9b69f6a4dcbdab454556c586a37e97e",
+      "layers": [
+        {
+          "id": 17514,
+          "name": "ikon/caret-down"
+        },
+        {
+          "id": 17691,
+          "name": "ikon/caret-down"
+        }
+      ],
+      "source": "vector"
+    },
+    {
+      "bytes": 1083,
+      "file": "0a666fb19389685b.svg",
+      "format": "svg",
+      "hash": "0a666fb19389685b0cc6c59e26496b0bf8499adbfb1c7842222d17c095e3c336",
+      "layers": [
+        {
+          "id": 17565,
+          "name": "Lingkaran"
+        }
+      ],
+      "source": "vector"
+    },
+    {
+      "bytes": 1997,
+      "file": "0d640794506cfb2a.svg",
+      "format": "svg",
+      "hash": "0d640794506cfb2a922da7e73480707e15e2bc97003fa21a667802191a924f5a",
+      "layers": [
+        {
+          "id": 16566,
+          "name": "Icon/users-three"
+        }
+      ],
+      "source": "vector"
+    },
+    {
+      "bytes": 404,
+      "file": "0db98bf2cb566662.svg",
+      "format": "svg",
+      "hash": "0db98bf2cb566662a39bd5d3a8e54d960cbc50665dc7797d6f691b78ae4700e2",
+      "layers": [
+        {
+          "id": 16528,
+          "name": "Icon/cell-signal-full-fill"
+        }
+      ],
+      "source": "vector"
+    },
+    {
+      "bytes": 1429,
+      "file": "0ed6a3d252e2b6c1.svg",
+      "format": "svg",
+      "hash": "0ed6a3d252e2b6c1841f3bf2256242a395567ef73c474fb67af3175ea0060988",
+      "layers": [
+        {
+          "id": 16801,
+          "name": "Aksi kanan"
+        },
+        {
+          "id": 17041,
+          "name": "Pantau"
+        }
+      ],
+      "source": "vector"
+    },
+    {
+      "bytes": 817,
+      "file": "0efd4051a9bcd2f2.svg",
+      "format": "svg",
+      "hash": "0efd4051a9bcd2f22803f785c7434150e6a4067a280a041c15dea15d9f65c605",
+      "layers": [
+        {
+          "id": 16548,
+          "name": "Icon/bell"
+        }
+      ],
+      "source": "vector"
+    },
+    {
+      "bytes": 677,
+      "file": "0f194b96d30f2aa4.svg",
+      "format": "svg",
+      "hash": "0f194b96d30f2aa4b52eab486b6e6b8747160790d01d1bf08a687398adfbc285",
+      "layers": [
+        {
+          "id": 17120,
+          "name": "ikon/warning-circle"
+        }
+      ],
+      "source": "vector"
+    },
+    {
+      "bytes": 1257,
+      "file": "109e8277009ec20c.svg",
+      "format": "svg",
+      "hash": "109e8277009ec20c381c518b51ad75595e5fbd5cdc3fa315e8150fb143139886",
+      "layers": [
+        {
+          "id": 16820,
+          "name": "ikon/book-open-text"
+        },
+        {
+          "id": 16845,
+          "name": "ikon/book-open-text"
+        },
+        {
+          "id": 16895,
+          "name": "ikon/book-open-text"
+        },
+        {
+          "id": 16920,
+          "name": "ikon/book-open-text"
+        },
+        {
+          "id": 17655,
+          "name": "ikon/book-open-text"
+        }
+      ],
+      "source": "vector"
+    },
+    {
+      "bytes": 660,
+      "file": "12abbe9abcf77aaf.svg",
+      "format": "svg",
+      "hash": "12abbe9abcf77aafeaa86a7e7eddd68633481a5f4772d3450f34b436eb94007c",
+      "layers": [
+        {
+          "id": 16554,
+          "name": "Icon/house"
+        }
+      ],
+      "source": "vector"
+    },
+    {
+      "bytes": 734,
+      "file": "13ff9d754554c381.svg",
+      "format": "svg",
+      "hash": "13ff9d754554c38143872c6d328c172a28cde9edceebe3f17d486501c8d3a34c",
+      "layers": [
+        {
+          "id": 17068,
+          "name": "ikon"
+        }
+      ],
+      "source": "vector"
+    },
+    {
+      "bytes": 438,
+      "file": "16f0830ee75a65cd.svg",
+      "format": "svg",
+      "hash": "16f0830ee75a65cd4de2406b244d3dacd52e22e9ed3f9b2e4cba7333d0101db7",
+      "layers": [
+        {
+          "id": 17534,
+          "name": "Naik"
+        }
+      ],
+      "source": "vector"
+    },
+    {
+      "bytes": 1651,
+      "file": "1be192254d6f822d.svg",
+      "format": "svg",
+      "hash": "1be192254d6f822d12dfc9cfc40817865d7e32d76c70ec4d2be82a2042555cc8",
+      "layers": [
+        {
+          "id": 17011,
+          "name": "Ikon"
+        }
+      ],
+      "source": "vector"
+    },
+    {
+      "bytes": 1797,
+      "file": "1c0108ac857073ce.svg",
+      "format": "svg",
+      "hash": "1c0108ac857073ceac2c0b1033fe7810585719507065227c0692b0e84b1c274b",
+      "layers": [
+        {
+          "id": 16596,
+          "name": "Icon/wifi-slash"
+        }
+      ],
+      "source": "vector"
+    },
+    {
+      "bytes": 1585,
+      "file": "1f34df723ed52434.svg",
+      "format": "svg",
+      "hash": "1f34df723ed524346babfbe4a6498dcbac30f6efe4bcca301dad52cacf8e51e9",
+      "layers": [
+        {
+          "id": 16870,
+          "name": "ikon/book-open-text-fill"
+        }
+      ],
+      "source": "vector"
+    },
+    {
+      "bytes": 1046,
+      "file": "22af25300b7eb8d7.svg",
+      "format": "svg",
+      "hash": "22af25300b7eb8d7580c9eda349ee14908062d06f12c31b53d43ff948906cf63",
+      "layers": [
+        {
+          "id": 16664,
+          "name": "Icon/arrows-clockwise"
+        }
+      ],
+      "source": "vector"
+    },
+    {
+      "bytes": 533,
+      "file": "26935a5fb557e018.svg",
+      "format": "svg",
+      "hash": "26935a5fb557e018dbeae17f7c4d7c573ba5a88fa6763c6bae966c00fd612ae7",
+      "layers": [
+        {
+          "id": 16658,
+          "name": "Icon/lock-simple"
+        }
+      ],
+      "source": "vector"
+    },
+    {
+      "bytes": 609,
+      "file": "2897c4017e9a6a17.svg",
+      "format": "svg",
+      "hash": "2897c4017e9a6a17093726a28c4c70508aa5a90685eeaca55759b5eb83a2bdb3",
+      "layers": [
+        {
+          "id": 16620,
+          "name": "Icon/device-mobile"
+        }
+      ],
+      "source": "vector"
+    },
+    {
+      "bytes": 847,
+      "file": "2b85dc96583caa50.svg",
+      "format": "svg",
+      "hash": "2b85dc96583caa50b3221a15ec669db2e2549086c9663597cad2a3283aabdc73",
+      "layers": [
+        {
+          "id": 17255,
+          "name": "ikon/check-circle"
+        }
+      ],
+      "source": "vector"
+    },
+    {
+      "bytes": 624,
+      "file": "2c70029667e1a969.svg",
+      "format": "svg",
+      "hash": "2c70029667e1a9699cb743efcb93396317b1b45825b0c1d36cb75f0f613dd957",
+      "layers": [
+        {
+          "id": 16666,
+          "name": "Icon/check-circle-fill"
+        }
+      ],
+      "source": "vector"
+    },
+    {
+      "bytes": 789,
+      "file": "32aebbf1acef882b.svg",
+      "format": "svg",
+      "hash": "32aebbf1acef882b3e09e9c7a2b2df1686922434f64c30cf266889c9932d962d",
+      "layers": [
+        {
+          "id": 16592,
+          "name": "Icon/warning-circle"
+        }
+      ],
+      "source": "vector"
+    },
+    {
+      "bytes": 664,
+      "file": "3654c93a48a6c9ae.svg",
+      "format": "svg",
+      "hash": "3654c93a48a6c9ae5ef211df4e839a45b582e2e8194b03f5d3ad01b90c28a4b1",
+      "layers": [
+        {
+          "id": 16757,
+          "name": "Tombol caret-up-fill"
+        }
+      ],
+      "source": "vector"
+    },
+    {
+      "bytes": 1585,
+      "file": "3c366daefab6d493.svg",
+      "format": "svg",
+      "hash": "3c366daefab6d4931a0f0151c5bef54a2e9fb6dabaebf178edda7a67837c08ef",
+      "layers": [
+        {
+          "id": 16564,
+          "name": "Icon/book-open-text-fill"
+        }
+      ],
+      "source": "vector"
+    },
+    {
+      "bytes": 1137,
+      "file": "3cd6b4eb02427c99.svg",
+      "format": "svg",
+      "hash": "3cd6b4eb02427c9942f176ea6d5ba1650e99d3435ee9a9789a69d36236325df6",
+      "layers": [
+        {
+          "id": 16604,
+          "name": "Icon/receipt"
+        }
+      ],
+      "source": "vector"
+    },
+    {
+      "bytes": 607,
+      "file": "4494ba279e49232b.svg",
+      "format": "svg",
+      "hash": "4494ba279e49232b16b997fdf95f15cf9cad9f9f746b3fcb3ef49d5fe6eb9bbd",
+      "layers": [
+        {
+          "id": 16574,
+          "name": "Icon/circle-notch"
+        }
+      ],
+      "source": "vector"
+    },
+    {
+      "bytes": 627,
+      "file": "44ab5e22d61a7faf.svg",
+      "format": "svg",
+      "hash": "44ab5e22d61a7fafc9ed14f9f70546cafd0bd011ef3216e3f9c93a58abda16b4",
+      "layers": [
+        {
+          "id": 16942,
+          "name": "Pemutar"
+        },
+        {
+          "id": 16950,
+          "name": "Pemutar"
+        },
+        {
+          "id": 16958,
+          "name": "Pemutar"
+        }
+      ],
+      "source": "vector"
+    },
+    {
+      "bytes": 1522,
+      "file": "46f6c2edbcf24b3a.svg",
+      "format": "svg",
+      "hash": "46f6c2edbcf24b3a366cfc93f7fa64af55114891b15ff7559335a831aad881df",
+      "layers": [
+        {
+          "id": 16608,
+          "name": "Icon/file-pdf"
+        }
+      ],
+      "source": "vector"
+    },
+    {
+      "bytes": 345,
+      "file": "46fdb9584059c661.svg",
+      "format": "svg",
+      "hash": "46fdb9584059c661d0a76e563d891e2204bf34b316b6cd716c212dd847108f33",
+      "layers": [
+        {
+          "id": 16982,
+          "name": "Arah"
+        },
+        {
+          "id": 17605,
+          "name": "Arah"
+        }
+      ],
+      "source": "vector"
+    },
+    {
+      "bytes": 1000,
+      "file": "487991e35939142a.svg",
+      "format": "svg",
+      "hash": "487991e35939142a59b87640aa7fc4e40047ac6f7db691ddc98977202d7c8ff4",
+      "layers": [
+        {
+          "id": 16711,
+          "name": "Tombol hapus"
+        }
+      ],
+      "source": "vector"
+    },
+    {
+      "bytes": 488,
+      "file": "4cd1affe3404fa6d.svg",
+      "format": "svg",
+      "hash": "4cd1affe3404fa6d479b5f1e271f5837dde8f55c8ba8267eafe09f0e214c5575",
+      "layers": [
+        {
+          "id": 16656,
+          "name": "Icon/envelope-simple"
+        }
+      ],
+      "source": "vector"
+    },
+    {
+      "bytes": 841,
+      "file": "50be2b1f465175ba.svg",
+      "format": "svg",
+      "hash": "50be2b1f465175ba6e1daea34f857b600309149b4e014538a42c3be276389812",
+      "layers": [
+        {
+          "id": 16532,
+          "name": "Icon/battery-full-fill"
+        }
+      ],
+      "source": "vector"
+    },
+    {
+      "bytes": 1257,
+      "file": "51da42b36775f8d4.svg",
+      "format": "svg",
+      "hash": "51da42b36775f8d43e37a7b1523330cc45f1db5b368e8fd5a80ae3718c0dc15c",
+      "layers": [
+        {
+          "id": 16562,
+          "name": "Icon/book-open-text"
+        }
+      ],
+      "source": "vector"
+    },
+    {
+      "bytes": 808,
+      "file": "54338a27fd285e5a.svg",
+      "format": "svg",
+      "hash": "54338a27fd285e5ad22dcfc25cac1a32e259fc3b378a2752e3124308376a3de4",
+      "layers": [
+        {
+          "id": 16987,
+          "name": "Ikon"
+        }
+      ],
+      "source": "vector"
+    },
+    {
+      "bytes": 818,
+      "file": "556009a7866a0d4e.svg",
+      "format": "svg",
+      "hash": "556009a7866a0d4ebea8d5ac0277a1f00a6c72e323a1583404a0e23584682899",
+      "layers": [
+        {
+          "id": 17550,
+          "name": "Lingkaran"
+        }
+      ],
+      "source": "vector"
+    },
+    {
+      "bytes": 938,
+      "file": "5a78ba5c140b6ebb.svg",
+      "format": "svg",
+      "hash": "5a78ba5c140b6ebbda1aa80b69c5ba078084c594bf1e00a1f0bc9878d1b24abb",
+      "layers": [
+        {
+          "id": 16618,
+          "name": "Icon/shield-check"
+        }
+      ],
+      "source": "vector"
+    },
+    {
+      "bytes": 706,
+      "file": "5ab0896dcd4b9209.svg",
+      "format": "svg",
+      "hash": "5ab0896dcd4b9209bd62e3fa34a7acdcb224c2d526d063978b53819be97969fd",
+      "layers": [
+        {
+          "id": 16791,
+          "name": "Info"
+        },
+        {
+          "id": 17506,
+          "name": "Info"
+        },
+        {
+          "id": 17683,
+          "name": "Info"
+        }
+      ],
+      "source": "vector"
+    },
+    {
+      "bytes": 560,
+      "file": "5c26f7ad0112a90f.svg",
+      "format": "svg",
+      "hash": "5c26f7ad0112a90fc6341c23b620937b5b20ee6963a23a6786f56dd7a6b66f0a",
+      "layers": [
+        {
+          "id": 16556,
+          "name": "Icon/house-fill"
+        }
+      ],
+      "source": "vector"
+    },
+    {
+      "bytes": 725,
+      "file": "5d0850ea76a418b6.svg",
+      "format": "svg",
+      "hash": "5d0850ea76a418b6185d78ac9a8cb28a0d7df6c0b3c97232e8da34abecb6e88d",
+      "layers": [
+        {
+          "id": 16634,
+          "name": "Icon/paper-plane-right"
+        }
+      ],
+      "source": "vector"
+    },
+    {
+      "bytes": 1071,
+      "file": "5e026afe2c92527b.svg",
+      "format": "svg",
+      "hash": "5e026afe2c92527be0bd15fa0daee368c291bc8cb59f9cdffdd7db5dd6d4c586",
+      "layers": [
+        {
+          "id": 17530,
+          "name": "Sembunyikan saldo"
+        }
+      ],
+      "source": "vector"
+    },
+    {
+      "bytes": 790,
+      "file": "600101595e16eb0b.svg",
+      "format": "svg",
+      "hash": "600101595e16eb0ba763b0455a3be6b575d10e8e53692a26aa421f821b3a39ca",
+      "layers": [
+        {
+          "id": 16816,
+          "name": "ikon/chart-line-up"
+        },
+        {
+          "id": 16866,
+          "name": "ikon/chart-line-up"
+        },
+        {
+          "id": 16891,
+          "name": "ikon/chart-line-up"
+        },
+        {
+          "id": 16916,
+          "name": "ikon/chart-line-up"
+        },
+        {
+          "id": 17651,
+          "name": "ikon/chart-line-up"
+        }
+      ],
+      "source": "vector"
+    },
+    {
+      "bytes": 657,
+      "file": "617664d19d79123e.svg",
+      "format": "svg",
+      "hash": "617664d19d79123ec608a165b96fbb41e789f2e47dfcc5a7af252c18aa1e593b",
+      "layers": [
+        {
+          "id": 16640,
+          "name": "Icon/dots-three"
+        }
+      ],
+      "source": "vector"
+    },
+    {
+      "bytes": 876,
+      "file": "623514ba5eefd15b.svg",
+      "format": "svg",
+      "hash": "623514ba5eefd15b95f7a34b67768d7679bb89c36ceaac6edb33047c178103cc",
+      "layers": [
+        {
+          "id": 16928,
+          "name": "ikon/user-circle-fill"
+        }
+      ],
+      "source": "vector"
+    },
+    {
+      "bytes": 457,
+      "file": "63ab46f8251cb3fe.svg",
+      "format": "svg",
+      "hash": "63ab46f8251cb3fe41c1f25510c0fea4bccc7c81f34018b1efda018c49846ed9",
+      "layers": [
+        {
+          "id": 16540,
+          "name": "Icon/caret-right"
+        }
+      ],
+      "source": "vector"
+    },
+    {
+      "bytes": 871,
+      "file": "643d98283af7ceee.svg",
+      "format": "svg",
+      "hash": "643d98283af7ceee6959044306230f457a3c0f22f6f2455b8e6642bf4b7ec739",
+      "layers": [
+        {
+          "id": 16582,
+          "name": "Icon/x-circle"
+        }
+      ],
+      "source": "vector"
+    },
+    {
+      "bytes": 1113,
+      "file": "648f131c8e7a38d0.svg",
+      "format": "svg",
+      "hash": "648f131c8e7a38d0276061db27bba4771f6932862bfba0025753d5e57bfa9e22",
+      "layers": [
+        {
+          "id": 16530,
+          "name": "Icon/wifi-high"
+        }
+      ],
+      "source": "vector"
+    },
+    {
+      "bytes": 666,
+      "file": "65e9f1f6c805e65b.svg",
+      "format": "svg",
+      "hash": "65e9f1f6c805e65b48fedbc518444086898dce987a3c93f38c46df7ec2e1907a",
+      "layers": [
+        {
+          "id": 16578,
+          "name": "Icon/clock"
+        }
+      ],
+      "source": "vector"
+    },
+    {
+      "bytes": 829,
+      "file": "67290c05dddc65c9.svg",
+      "format": "svg",
+      "hash": "67290c05dddc65c983d75db6813b95cc6b29469dd00b650afc3eb21f16e28521",
+      "layers": [
+        {
+          "id": 16999,
+          "name": "Ikon"
+        }
+      ],
+      "source": "vector"
+    },
+    {
+      "bytes": 952,
+      "file": "6961d53a2c9fa0f9.svg",
+      "format": "svg",
+      "hash": "6961d53a2c9fa0f95e82342fe1d291d13aa27f6d9be2754d161d728d150250a1",
+      "layers": [
+        {
+          "id": 16828,
+          "name": "ikon/user-circle"
+        },
+        {
+          "id": 16853,
+          "name": "ikon/user-circle"
+        },
+        {
+          "id": 16878,
+          "name": "ikon/user-circle"
+        },
+        {
+          "id": 16903,
+          "name": "ikon/user-circle"
+        },
+        {
+          "id": 17663,
+          "name": "ikon/user-circle"
+        }
+      ],
+      "source": "vector"
+    },
+    {
+      "bytes": 772,
+      "file": "6b4c413ced2d1e28.svg",
+      "format": "svg",
+      "hash": "6b4c413ced2d1e28f291011fafcf361bb4517cce49d1d3de20d2d19dd0a1d015",
+      "layers": [
+        {
+          "id": 16630,
+          "name": "Icon/chat-circle"
+        }
+      ],
+      "source": "vector"
+    },
+    {
+      "bytes": 935,
+      "file": "6f6d684404370241.svg",
+      "format": "svg",
+      "hash": "6f6d68440437024135e1cb490cfb7b6486144e594f05152b74dc30b5a0c57c8a",
+      "layers": [
+        {
+          "id": 16534,
+          "name": "Icon/flask"
+        }
+      ],
+      "source": "vector"
+    },
+    {
+      "bytes": 470,
+      "file": "709fd1b3cda283bd.svg",
+      "format": "svg",
+      "hash": "709fd1b3cda283bdf435abd2f3da858685dbd96bfa01a90d971601a0f0d3c54d",
+      "layers": [
+        {
+          "id": 16660,
+          "name": "Icon/check"
+        }
+      ],
+      "source": "vector"
+    },
+    {
+      "bytes": 327,
+      "file": "748073488e82746a.svg",
+      "format": "svg",
+      "hash": "748073488e82746a1f674cf67db2c08dfebb819c99e5fe955b3b9ae106510bcb",
+      "layers": [
+        {
+          "id": 16600,
+          "name": "Icon/minus"
+        }
+      ],
+      "source": "vector"
+    },
+    {
+      "bytes": 1031,
+      "file": "7a15fde7018ba353.svg",
+      "format": "svg",
+      "hash": "7a15fde7018ba353e19fe9de26cbe72365626ced5eb91128aab96f250ba8f3c6",
+      "layers": [
+        {
+          "id": 16622,
+          "name": "Icon/eye"
+        }
+      ],
+      "source": "vector"
+    },
+    {
+      "bytes": 632,
+      "file": "7e2aae2335b241dd.svg",
+      "format": "svg",
+      "hash": "7e2aae2335b241dd09f8e0c60b16343c95baf1588f1b20e054b319f5d07b0899",
+      "layers": [
+        {
+          "id": 17003,
+          "name": "Ikon"
+        }
+      ],
+      "source": "vector"
+    },
+    {
+      "bytes": 592,
+      "file": "7fb69660b9a311bc.svg",
+      "format": "svg",
+      "hash": "7fb69660b9a311bca601c73833837216670db04ff3d3fdf66f1302ca85c336d9",
+      "layers": [
+        {
+          "id": 16636,
+          "name": "Icon/pencil-simple"
+        }
+      ],
+      "source": "vector"
+    },
+    {
+      "bytes": 1353,
+      "file": "885765f8837f40a3.svg",
+      "format": "svg",
+      "hash": "885765f8837f40a3534f5a3cbf9b34d4d4e905f1463862fa4870946cf30195c1",
+      "layers": [
+        {
+          "id": 17560,
+          "name": "Lingkaran"
+        }
+      ],
+      "source": "vector"
+    },
+    {
+      "bytes": 1069,
+      "file": "8ad6e917cfe80680.svg",
+      "format": "svg",
+      "hash": "8ad6e917cfe80680c6ea226072da00f4343e04da34fbd12741bbde517c2cddba",
+      "layers": [
+        {
+          "id": 16590,
+          "name": "Icon/warning"
+        }
+      ],
+      "source": "vector"
+    },
+    {
+      "bytes": 847,
+      "file": "8e62003c614bf937.svg",
+      "format": "svg",
+      "hash": "8e62003c614bf9378baa27786d6cc051d875afb8d207bc09fc5be3b578be89e4",
+      "layers": [
+        {
+          "id": 17249,
+          "name": "Ikon"
+        }
+      ],
+      "source": "vector"
+    },
+    {
+      "bytes": 1075,
+      "file": "90a8f8aaec172c27.svg",
+      "format": "svg",
+      "hash": "90a8f8aaec172c27df8792994b54ca7b176e3caad7c010b67ccc0e5a7ed407d3",
+      "layers": [
+        {
+          "id": 16662,
+          "name": "Icon/list-bullets"
+        }
+      ],
+      "source": "vector"
+    },
+    {
+      "bytes": 1478,
+      "file": "9363bbf7a382c4a1.svg",
+      "format": "svg",
+      "hash": "9363bbf7a382c4a1346cd044628bdc14f52375915f3878b29cce50707143ab07",
+      "layers": [
+        {
+          "id": 16568,
+          "name": "Icon/users-three-fill"
+        }
+      ],
+      "source": "vector"
+    },
+    {
+      "bytes": 660,
+      "file": "939e763bd2883e6c.svg",
+      "format": "svg",
+      "hash": "939e763bd2883e6cc252b0b973448c11a4070509b50bba1fa8d39b64a2aa20d1",
+      "layers": [
+        {
+          "id": 16837,
+          "name": "ikon/house"
+        },
+        {
+          "id": 16862,
+          "name": "ikon/house"
+        },
+        {
+          "id": 16887,
+          "name": "ikon/house"
+        },
+        {
+          "id": 16912,
+          "name": "ikon/house"
+        }
+      ],
+      "source": "vector"
+    },
+    {
+      "bytes": 2438,
+      "file": "946af9f794e58ec4.svg",
+      "format": "svg",
+      "hash": "946af9f794e58ec4cf7bb5d7b61723b4424a5fca638fb9396a6b8fcb030c9431",
+      "layers": [
+        {
+          "id": 16614,
+          "name": "Icon/gear-six"
+        }
+      ],
+      "source": "vector"
+    },
+    {
+      "bytes": 465,
+      "file": "9527f11e5023fad0.svg",
+      "format": "svg",
+      "hash": "9527f11e5023fad0fa57aed96c78e802d082c8ac30ac35af47e27e6c96d5c159",
+      "layers": [
+        {
+          "id": 17073,
+          "name": "ikon/caret-right"
+        },
+        {
+          "id": 17318,
+          "name": "ikon/caret-right"
+        },
+        {
+          "id": 17322,
+          "name": "ikon/caret-right"
+        },
+        {
+          "id": 17326,
+          "name": "ikon/caret-right"
+        },
+        {
+          "id": 17330,
+          "name": "ikon/caret-right"
+        },
+        {
+          "id": 17339,
+          "name": "ikon/caret-right"
+        },
+        {
+          "id": 17343,
+          "name": "ikon/caret-right"
+        },
+        {
+          "id": 17347,
+          "name": "ikon/caret-right"
+        },
+        {
+          "id": 17351,
+          "name": "ikon/caret-right"
+        },
+        {
+          "id": 17355,
+          "name": "ikon/caret-right"
+        },
+        {
+          "id": 17359,
+          "name": "ikon/caret-right"
+        },
+        {
+          "id": 17363,
+          "name": "ikon/caret-right"
+        },
+        {
+          "id": 17372,
+          "name": "ikon/caret-right"
+        },
+        {
+          "id": 17376,
+          "name": "ikon/caret-right"
+        },
+        {
+          "id": 17380,
+          "name": "ikon/caret-right"
+        },
+        {
+          "id": 17384,
+          "name": "ikon/caret-right"
+        },
+        {
+          "id": 17393,
+          "name": "ikon/caret-right"
+        },
+        {
+          "id": 17397,
+          "name": "ikon/caret-right"
+        },
+        {
+          "id": 17406,
+          "name": "ikon/caret-right"
+        },
+        {
+          "id": 17410,
+          "name": "ikon/caret-right"
+        },
+        {
+          "id": 17414,
+          "name": "ikon/caret-right"
+        },
+        {
+          "id": 17418,
+          "name": "ikon/caret-right"
+        },
+        {
+          "id": 17422,
+          "name": "ikon/caret-right"
+        },
+        {
+          "id": 17431,
+          "name": "ikon/caret-right"
+        },
+        {
+          "id": 17435,
+          "name": "ikon/caret-right"
+        },
+        {
+          "id": 17439,
+          "name": "ikon/caret-right"
+        },
+        {
+          "id": 17443,
+          "name": "ikon/caret-right"
+        },
+        {
+          "id": 17447,
+          "name": "ikon/caret-right"
+        },
+        {
+          "id": 17456,
+          "name": "ikon/caret-right"
+        },
+        {
+          "id": 17460,
+          "name": "ikon/caret-right"
+        },
+        {
+          "id": 17464,
+          "name": "ikon/caret-right"
+        },
+        {
+          "id": 17468,
+          "name": "ikon/caret-right"
+        },
+        {
+          "id": 17477,
+          "name": "ikon/caret-right"
+        },
+        {
+          "id": 17481,
+          "name": "ikon/caret-right"
+        },
+        {
+          "id": 17485,
+          "name": "ikon/caret-right"
+        }
+      ],
+      "source": "vector"
+    },
+    {
+      "bytes": 1084,
+      "file": "9913c6349b2e990e.svg",
+      "format": "svg",
+      "hash": "9913c6349b2e990ed551e99672da79aa9905f78e5e733cf29544ac7b28d5ecc4",
+      "layers": [
+        {
+          "id": 17225,
+          "name": "Ikon"
+        }
+      ],
+      "source": "vector"
+    },
+    {
+      "bytes": 809,
+      "file": "9c6d8e05479fd10b.svg",
+      "format": "svg",
+      "hash": "9c6d8e05479fd10bc2f752cf80e08533daf52e4c880a959f2e4d6bc302b2e041",
+      "layers": [
+        {
+          "id": 16610,
+          "name": "Icon/download-simple"
+        }
+      ],
+      "source": "vector"
+    },
+    {
+      "bytes": 822,
+      "file": "9de10b211cbc8c0d.svg",
+      "format": "svg",
+      "hash": "9de10b211cbc8c0dc1b4612fb1abcd9ef30b5e1d3eba76d97f74438ffe12b33a",
+      "layers": [
+        {
+          "id": 17231,
+          "name": "Ikon"
+        }
+      ],
+      "source": "vector"
+    },
+    {
+      "bytes": 920,
+      "file": "9dec29dbee840099.svg",
+      "format": "svg",
+      "hash": "9dec29dbee84009999365ecf6d22127773935f8bc8881537e699fae5b9692a1a",
+      "layers": [
+        {
+          "id": 16646,
+          "name": "Icon/arrow-circle-down"
+        }
+      ],
+      "source": "vector"
+    },
+    {
+      "bytes": 850,
+      "file": "9f68430f3f501727.svg",
+      "format": "svg",
+      "hash": "9f68430f3f501727668dae410e98e66a4783d8ef5b6d773719515b3648a2fdb2",
+      "layers": [
+        {
+          "id": 16648,
+          "name": "Icon/arrow-circle-up"
+        }
+      ],
+      "source": "vector"
+    },
+    {
+      "bytes": 1579,
+      "file": "9f6f514b13033da4.svg",
+      "format": "svg",
+      "hash": "9f6f514b13033da42104009a89147113be579619156a4888beed0900fb18086e",
+      "layers": [
+        {
+          "id": 16588,
+          "name": "Icon/sparkle"
+        }
+      ],
+      "source": "vector"
+    },
+    {
+      "bytes": 921,
+      "file": "a065a66c45d220c7.svg",
+      "format": "svg",
+      "hash": "a065a66c45d220c73cc6ae16cec811eaeff82028dac357a75d602155b87c0154",
+      "layers": [
+        {
+          "id": 16612,
+          "name": "Icon/lifebuoy"
+        }
+      ],
+      "source": "vector"
+    },
+    {
+      "bytes": 824,
+      "file": "a067c1b1071b743a.svg",
+      "format": "svg",
+      "hash": "a067c1b1071b743a0fe6e71bad5a243d6dada98f0540b0e1f5b5a7bcb1f6905a",
+      "layers": [
+        {
+          "id": 16576,
+          "name": "Icon/check-circle"
+        }
+      ],
+      "source": "vector"
+    },
+    {
+      "bytes": 336,
+      "file": "abda9ebe0431898c.svg",
+      "format": "svg",
+      "hash": "abda9ebe0431898cf6905c6bd41b96f1c134edba98e0bc1caf04c7496924dc12",
+      "layers": [
+        {
+          "id": 17082,
+          "name": "Kurangi"
+        },
+        {
+          "id": 17096,
+          "name": "Kurangi"
+        },
+        {
+          "id": 17110,
+          "name": "Kurangi"
+        }
+      ],
+      "source": "vector"
+    },
+    {
+      "bytes": 790,
+      "file": "aeca83de3626ec8d.svg",
+      "format": "svg",
+      "hash": "aeca83de3626ec8dbd47f67213fdc8a65a36265825bca2d0819636a6fcbf3413",
+      "layers": [
+        {
+          "id": 16558,
+          "name": "Icon/chart-line-up"
+        }
+      ],
+      "source": "vector"
+    },
+    {
+      "bytes": 455,
+      "file": "b155183153d35391.svg",
+      "format": "svg",
+      "hash": "b155183153d35391f9b97cbf911e40b212dacf473d154c47188e61d319eacc1f",
+      "layers": [
+        {
+          "id": 16650,
+          "name": "Icon/caret-up-fill"
+        }
+      ],
+      "source": "vector"
+    },
+    {
+      "bytes": 2296,
+      "file": "b1e38e32a6451d96.svg",
+      "format": "svg",
+      "hash": "b1e38e32a6451d96d36785a04846ed595ab3ec02f7b4b27f2276da64d85c8510",
+      "layers": [
+        {
+          "id": 16675,
+          "name": "Status"
+        },
+        {
+          "id": 17495,
+          "name": "Status"
+        },
+        {
+          "id": 17672,
+          "name": "Status"
+        }
+      ],
+      "source": "vector"
+    },
+    {
+      "bytes": 602,
+      "file": "b247e80ee9afdd20.svg",
+      "format": "svg",
+      "hash": "b247e80ee9afdd20d1ef92bec3678f5ba10dd89e5a54752c1d0e07298af58383",
+      "layers": [
+        {
+          "id": 16546,
+          "name": "Icon/magnifying-glass"
+        }
+      ],
+      "source": "vector"
+    },
+    {
+      "bytes": 986,
+      "file": "b2a3cda85cbd85e7.svg",
+      "format": "svg",
+      "hash": "b2a3cda85cbd85e75872c24e214f137ffde12c4fcf6ae63b5e7f8eac8ef6623a",
+      "layers": [
+        {
+          "id": 16841,
+          "name": "ikon/chart-line-up-fill"
+        }
+      ],
+      "source": "vector"
+    },
+    {
+      "bytes": 901,
+      "file": "b4554fb08f367c83.svg",
+      "format": "svg",
+      "hash": "b4554fb08f367c83c23992ecc9d5fed5d4d14d7f9ae2a24a34e570c0981faf80",
+      "layers": [
+        {
+          "id": 16638,
+          "name": "Icon/trash"
+        }
+      ],
+      "source": "vector"
+    },
+    {
+      "bytes": 580,
+      "file": "b4e9722a6f5e6a32.svg",
+      "format": "svg",
+      "hash": "b4e9722a6f5e6a32c7864145f2fda45aa6b45a599df09aadcedb00599d90a2f0",
+      "layers": [
+        {
+          "id": 16544,
+          "name": "Icon/x"
+        }
+      ],
+      "source": "vector"
+    },
+    {
+      "bytes": 867,
+      "file": "b58127a80cc42219.svg",
+      "format": "svg",
+      "hash": "b58127a80cc422194879bc9d794b6eebb557adc56c3366f775aefecab8e90549",
+      "layers": [
+        {
+          "id": 16606,
+          "name": "Icon/file-text"
+        }
+      ],
+      "source": "vector"
+    },
+    {
+      "bytes": 1997,
+      "file": "b7dd1b8e96f869f7.svg",
+      "format": "svg",
+      "hash": "b7dd1b8e96f869f769490d44a7cf31666496d11a15e0118de83ad685843351df",
+      "layers": [
+        {
+          "id": 16824,
+          "name": "ikon/users-three"
+        },
+        {
+          "id": 16849,
+          "name": "ikon/users-three"
+        },
+        {
+          "id": 16874,
+          "name": "ikon/users-three"
+        },
+        {
+          "id": 16924,
+          "name": "ikon/users-three"
+        },
+        {
+          "id": 17659,
+          "name": "ikon/users-three"
+        }
+      ],
+      "source": "vector"
+    },
+    {
+      "bytes": 702,
+      "file": "bd2f07784ae51941.svg",
+      "format": "svg",
+      "hash": "bd2f07784ae5194181c41a5e362c26ff3b3ddd259a47cfb885580a5d09bd397d",
+      "layers": [
+        {
+          "id": 16995,
+          "name": "Ikon"
+        },
+        {
+          "id": 17632,
+          "name": "Ikon"
+        }
+      ],
+      "source": "vector"
+    },
+    {
+      "bytes": 736,
+      "file": "befae07312146c87.svg",
+      "format": "svg",
+      "hash": "befae07312146c87cce5c3c1144b59f3fb5a0ab0c2b2d57f48fe900d2b490fd6",
+      "layers": [
+        {
+          "id": 16626,
+          "name": "Icon/heart"
+        }
+      ],
+      "source": "vector"
+    },
+    {
+      "bytes": 748,
+      "file": "c057d4b9817bd7ba.svg",
+      "format": "svg",
+      "hash": "c057d4b9817bd7ba2120e01d95d567d7b0271a9a5446209f2e52c15d4b454a8c",
+      "layers": [
+        {
+          "id": 16642,
+          "name": "Icon/calendar-blank"
+        }
+      ],
+      "source": "vector"
+    },
+    {
+      "bytes": 1420,
+      "file": "c1051be875c32f24.svg",
+      "format": "svg",
+      "hash": "c1051be875c32f24907d74f4b394480a56fedc1af69285d8511ad28cef04a4c2",
+      "layers": [
+        {
+          "id": 16550,
+          "name": "Icon/star"
+        }
+      ],
+      "source": "vector"
+    },
+    {
+      "bytes": 1773,
+      "file": "c3244afe6c85b458.svg",
+      "format": "svg",
+      "hash": "c3244afe6c85b458a395279e0032c88427016ac8e80dcadc84efc072dcc6767b",
+      "layers": [
+        {
+          "id": 17243,
+          "name": "Ikon"
+        }
+      ],
+      "source": "vector"
+    },
+    {
+      "bytes": 625,
+      "file": "c325f38f9a781076.svg",
+      "format": "svg",
+      "hash": "c325f38f9a7810766e146af597b4d0736a3d2998ace8dd56f7c393c4f4fed951",
+      "layers": [
+        {
+          "id": 16584,
+          "name": "Icon/minus-circle"
+        }
+      ],
+      "source": "vector"
+    },
+    {
+      "bytes": 560,
+      "file": "d251f6260ada3446.svg",
+      "format": "svg",
+      "hash": "d251f6260ada3446f81c15d80429e597cd78857e36041cbe116d8aa6e0a8c7e0",
+      "layers": [
+        {
+          "id": 16812,
+          "name": "ikon/house-fill"
+        },
+        {
+          "id": 17647,
+          "name": "ikon/house-fill"
+        }
+      ],
+      "source": "vector"
+    },
+    {
+      "bytes": 1050,
+      "file": "d3115b961a687acc.svg",
+      "format": "svg",
+      "hash": "d3115b961a687accce69b1a5ec5fe3049ef1ebea56eec07bd205f04624cb2ce8",
+      "layers": [
+        {
+          "id": 17237,
+          "name": "Ikon"
+        }
+      ],
+      "source": "vector"
+    },
+    {
+      "bytes": 1478,
+      "file": "d367ff73e03c9e0c.svg",
+      "format": "svg",
+      "hash": "d367ff73e03c9e0c6641b4b5d141a56296ec1b52377943593311f4041bd66f8c",
+      "layers": [
+        {
+          "id": 16899,
+          "name": "ikon/users-three-fill"
+        }
+      ],
+      "source": "vector"
+    },
+    {
+      "bytes": 905,
+      "file": "d4add9be3adc8e13.svg",
+      "format": "svg",
+      "hash": "d4add9be3adc8e1333171faba7cd741c60934921593f10f5d36fa54d24e93972",
+      "layers": [
+        {
+          "id": 17007,
+          "name": "Ikon"
+        }
+      ],
+      "source": "vector"
+    },
+    {
+      "bytes": 438,
+      "file": "d6e1d51c26d853de.svg",
+      "format": "svg",
+      "hash": "d6e1d51c26d853de4fc2674a04296369890b0a7b63a852cb34b3dcd1c2c43f1a",
+      "layers": [
+        {
+          "id": 16974,
+          "name": "Arah"
+        },
+        {
+          "id": 17025,
+          "name": "Arah"
+        },
+        {
+          "id": 17038,
+          "name": "Arah"
+        },
+        {
+          "id": 17051,
+          "name": "Arah"
+        },
+        {
+          "id": 17581,
+          "name": "Arah"
+        },
+        {
+          "id": 17617,
+          "name": "Arah"
+        }
+      ],
+      "source": "vector"
+    },
+    {
+      "bytes": 677,
+      "file": "d8ba45a0c261fefd.svg",
+      "format": "svg",
+      "hash": "d8ba45a0c261fefdd5efe8f200299c565a324e28b5db3c51250f389923692605",
+      "layers": [
+        {
+          "id": 16991,
+          "name": "Ikon"
+        }
+      ],
+      "source": "vector"
+    },
+    {
+      "bytes": 471,
+      "file": "dacce0056d5cd04a.svg",
+      "format": "svg",
+      "hash": "dacce0056d5cd04a83eaecce8a8f6d2ab33324c87ed2b7bd36e0a46abf84a686",
+      "layers": [
+        {
+          "id": 16542,
+          "name": "Icon/caret-down"
+        }
+      ],
+      "source": "vector"
+    },
+    {
+      "bytes": 826,
+      "file": "dca61dd4cedfb24d.svg",
+      "format": "svg",
+      "hash": "dca61dd4cedfb24d7c46519bb70a7af9ce6f474201491478d977a1e6b387f74a",
+      "layers": [
+        {
+          "id": 16793,
+          "name": "Tombol/Ikon"
+        },
+        {
+          "id": 17517,
+          "name": "Notifikasi"
+        },
+        {
+          "id": 17694,
+          "name": "Notifikasi"
+        }
+      ],
+      "source": "vector"
+    },
+    {
+      "bytes": 755,
+      "file": "dd1376a3b3d1b3dd.svg",
+      "format": "svg",
+      "hash": "dd1376a3b3d1b3dd8de13338658442dfadd16d9501d9dca96a45254d5ea2f956",
+      "layers": [
+        {
+          "id": 16644,
+          "name": "Icon/arrow-counter-clockwise"
+        }
+      ],
+      "source": "vector"
+    },
+    {
+      "bytes": 952,
+      "file": "debbd653ee2d141b.svg",
+      "format": "svg",
+      "hash": "debbd653ee2d141be745bda7d80b95443aa5667cf355478a8ee618d89bea879d",
+      "layers": [
+        {
+          "id": 16570,
+          "name": "Icon/user-circle"
+        }
+      ],
+      "source": "vector"
+    },
+    {
+      "bytes": 977,
+      "file": "e047217b3cd793a0.svg",
+      "format": "svg",
+      "hash": "e047217b3cd793a0b883b0dbc89993383704c1ce7db785b8d3fc49b6a9f5dfe7",
+      "layers": [
+        {
+          "id": 16654,
+          "name": "Icon/backspace"
+        }
+      ],
+      "source": "vector"
+    },
+    {
+      "bytes": 859,
+      "file": "e0c0414cb84df44a.svg",
+      "format": "svg",
+      "hash": "e0c0414cb84df44a4c65a5df0ac0eae84aee47bcb2a31d89f087806b219c2785",
+      "layers": [
+        {
+          "id": 16788,
+          "name": "ikon/flask"
+        },
+        {
+          "id": 17503,
+          "name": "ikon/flask"
+        },
+        {
+          "id": 17680,
+          "name": "ikon/flask"
+        }
+      ],
+      "source": "vector"
+    },
+    {
+      "bytes": 950,
+      "file": "e2fc10466f3d4334.svg",
+      "format": "svg",
+      "hash": "e2fc10466f3d4334a12719065f34719b9b0c674b60133c007d35db70ebe844e1",
+      "layers": [
+        {
+          "id": 17266,
+          "name": "Lingkaran"
+        },
+        {
+          "id": 17555,
+          "name": "Lingkaran"
+        }
+      ],
+      "source": "vector"
+    },
+    {
+      "bytes": 1017,
+      "file": "e3e4d47eea3b5cf3.svg",
+      "format": "svg",
+      "hash": "e3e4d47eea3b5cf3b83bdbea4a814737c4750eb747ad6e8c0d71ed982123fa65",
+      "layers": [
+        {
+          "id": 16594,
+          "name": "Icon/clock-counter-clockwise"
+        }
+      ],
+      "source": "vector"
+    },
+    {
+      "bytes": 443,
+      "file": "e54ffa5daa5e4e78.svg",
+      "format": "svg",
+      "hash": "e54ffa5daa5e4e788981244271a1d9e290bb0442926e4d7367a280cc1cb9a820",
+      "layers": [
+        {
+          "id": 16628,
+          "name": "Icon/heart-fill"
+        }
+      ],
+      "source": "vector"
+    },
+    {
+      "bytes": 447,
+      "file": "e5744152c28a28e1.svg",
+      "format": "svg",
+      "hash": "e5744152c28a28e1ecf7e3cd5bca1274f4455c7523f9d1be396057cde811b0eb",
+      "layers": [
+        {
+          "id": 16652,
+          "name": "Icon/caret-down-fill"
+        }
+      ],
+      "source": "vector"
+    },
+    {
+      "bytes": 1218,
+      "file": "e59779383798545b.svg",
+      "format": "svg",
+      "hash": "e59779383798545b3705cd4055cab74ade3d9704312d3f012730baae4ce51c0c",
+      "layers": [
+        {
+          "id": 16774,
+          "name": "Tombol backspace"
+        }
+      ],
+      "source": "vector"
+    },
+    {
+      "bytes": 846,
+      "file": "e7910ae03af3bbd5.svg",
+      "format": "svg",
+      "hash": "e7910ae03af3bbd556698e9cea26adda4a44e96a69fc6607c2e44dc6e60b6595",
+      "layers": [
+        {
+          "id": 16536,
+          "name": "Icon/info"
+        }
+      ],
+      "source": "vector"
+    },
+    {
+      "bytes": 823,
+      "file": "f04778ebde72eba0.svg",
+      "format": "svg",
+      "hash": "f04778ebde72eba00530fae7a7e90e8a88f85303b4b6963e095bba7b5890abcd",
+      "layers": [
+        {
+          "id": 16616,
+          "name": "Icon/sign-out"
+        }
+      ],
+      "source": "vector"
+    },
+    {
+      "bytes": 997,
+      "file": "f3627c298e23d2f4.svg",
+      "format": "svg",
+      "hash": "f3627c298e23d2f4fae59133983279297596eee466da493234176bc942d6769a",
+      "layers": [
+        {
+          "id": 16668,
+          "name": "Icon/paperclip"
+        }
+      ],
+      "source": "vector"
+    },
+    {
+      "bytes": 826,
+      "file": "f52dd3a83fe60d2c.svg",
+      "format": "svg",
+      "hash": "f52dd3a83fe60d2ce002f90c2c508f1279696f43d0f14e213abb0880c9323d8f",
+      "layers": [
+        {
+          "id": 16632,
+          "name": "Icon/flag"
+        }
+      ],
+      "source": "vector"
+    },
+    {
+      "bytes": 462,
+      "file": "f6172611dfc5085b.svg",
+      "format": "svg",
+      "hash": "f6172611dfc5085b419e82b6da7491f78835ab098b4425161b708d7304afe1c7",
+      "layers": [
+        {
+          "id": 16538,
+          "name": "Icon/caret-left"
+        }
+      ],
+      "source": "vector"
+    },
+    {
+      "bytes": 520,
+      "file": "f78dedddf3b5557a.svg",
+      "format": "svg",
+      "hash": "f78dedddf3b5557ae15a2f743511debea86c7c4ad4795c3d1edf7c9d281eff2a",
+      "layers": [
+        {
+          "id": 16598,
+          "name": "Icon/plus"
+        }
+      ],
+      "source": "vector"
+    },
+    {
+      "bytes": 1883,
+      "file": "f7ad6b4b5e121aac.svg",
+      "format": "svg",
+      "hash": "f7ad6b4b5e121aac496395d454d71a366d459167defd1fd810b125c064fc2a89",
+      "layers": [
+        {
+          "id": 16624,
+          "name": "Icon/eye-slash"
+        }
+      ],
+      "source": "vector"
+    },
+    {
+      "bytes": 727,
+      "file": "f8eb04076888b65e.svg",
+      "format": "svg",
+      "hash": "f8eb04076888b65e2bce8ac72b88fb94cbfa4189801d42d6b4fc891c18dd252e",
+      "layers": [
+        {
+          "id": 17028,
+          "name": "Pantau"
+        }
+      ],
+      "source": "vector"
+    },
+    {
+      "bytes": 876,
+      "file": "fa89720393dccb97.svg",
+      "format": "svg",
+      "hash": "fa89720393dccb972677986a8b995a063507d034836438a93116b3db3d408654",
+      "layers": [
+        {
+          "id": 16572,
+          "name": "Icon/user-circle-fill"
+        }
+      ],
+      "source": "vector"
+    },
+    {
+      "bytes": 529,
+      "file": "fcb624dc143cc994.svg",
+      "format": "svg",
+      "hash": "fcb624dc143cc994a1aa6474045c1ec2a76708f72304bbe2443a27c778838f77",
+      "layers": [
+        {
+          "id": 17088,
+          "name": "Tambah"
+        },
+        {
+          "id": 17102,
+          "name": "Tambah"
+        },
+        {
+          "id": 17116,
+          "name": "Tambah"
+        }
+      ],
+      "source": "vector"
+    },
+    {
+      "bytes": 986,
+      "file": "fff2e2e4bfef34c4.svg",
+      "format": "svg",
+      "hash": "fff2e2e4bfef34c46435222cf0514c8c3d7c5c6af248aec38ce7b571634ba5e5",
+      "layers": [
+        {
+          "id": 16560,
+          "name": "Icon/chart-line-up-fill"
+        }
+      ],
+      "source": "vector"
+    }
+  ],
+  "reused": 0,
+  "skipped": [],
+  "truncated": {
+    "hint": "call again with the ids of the parts you need",
+    "maxAssets": 200
+  },
+  "written": 121
+}
