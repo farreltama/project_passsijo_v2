@@ -1,5 +1,7 @@
 import { EmptyState, ErrorState, Icon, LoadingState, ModalFrame } from '../../components/index.js';
+import { useLanguage, useT } from '../../i18n/index.js';
 import { canEdit, describeReadError } from '../profile/profileModel.js';
+import { COMMUNITY_MESSAGES } from './messages.js';
 import { PostForm } from './PostForm.jsx';
 
 export const EDIT_TITLE_ID = 'popup-edit-title';
@@ -18,6 +20,8 @@ const PAD = 'px-4 sm:px-6';
  * @param {(saved: object) => void} props.onSaved
  */
 export function PostEditPopup({ post: section, topics, actions, onClose, onSaved }) {
+  const t = useT(COMMUNITY_MESSAGES);
+  const language = useLanguage();
   const post = section.data;
   const save = async (body, from) => {
     const result = await actions.edit(body, from);
@@ -28,17 +32,17 @@ export function PostEditPopup({ post: section, topics, actions, onClose, onSaved
     <ModalFrame shape="sheet" labelledBy={EDIT_TITLE_ID} onClose={onClose}>
       <header className={`flex shrink-0 items-center gap-2 border-b border-line py-2 ${PAD}`}>
         <span aria-hidden="true" className="size-11 shrink-0" />
-        <h2 id={EDIT_TITLE_ID} tabIndex={-1} className="min-w-0 flex-1 truncate text-center text-sub font-bold text-ink outline-none">Edit postingan</h2>
-        <button type="button" onClick={onClose} data-tip="Tutup" className="mo-control mo-tint mo-tip mo-tip-end focus-ring inline-flex size-11 shrink-0 items-center justify-center rounded-pill bg-bg text-ink hover:bg-line">
+        <h2 id={EDIT_TITLE_ID} tabIndex={-1} className="min-w-0 flex-1 truncate text-center text-sub font-bold text-ink outline-none">{t('editPost')}</h2>
+        <button type="button" onClick={onClose} data-tip={t('close')} className="mo-control mo-tint mo-tip mo-tip-end focus-ring inline-flex size-11 shrink-0 items-center justify-center rounded-pill bg-bg text-ink hover:bg-line">
           <span className="mo-face"><span className="mo-icon"><Icon name="close" size={22} /></span></span>
-          <span className="sr-only">Tutup</span>
+          <span className="sr-only">{t('close')}</span>
         </button>
       </header>
       <div className={`min-h-0 flex-1 overflow-y-auto overscroll-contain py-5 ${PAD}`}>
-        {section.status === 'loading' ? <LoadingState embedded label="Memuat postingan…" shape="text" rows={5} /> : null}
-        {section.status === 'error' ? <ErrorState embedded title="Postingan tidak dapat dimuat" message={describeReadError(section.error)} requestId={section.error?.requestId ?? null} onRetry={section.retry} retrying={section.retrying} /> : null}
-        {section.status === 'gone' ? <EmptyState embedded title="Postingan ini tidak dapat ditampilkan." description="Postingannya sudah tidak tampil di komunitas." /> : null}
-        {section.status === 'ready' && !canEdit(post) ? <EmptyState embedded title="Postingan ini tidak dapat diubah." description="Hanya postingan Anda sendiri yang masih tampil atau sedang diperiksa yang dapat diubah." /> : null}
+        {section.status === 'loading' ? <LoadingState embedded label={t('loadingPost')} shape="text" rows={5} /> : null}
+        {section.status === 'error' ? <ErrorState embedded title={t('postError')} message={describeReadError(section.error, language)} requestId={section.error?.requestId ?? null} onRetry={section.retry} retrying={section.retrying} /> : null}
+        {section.status === 'gone' ? <EmptyState embedded title={t('goneTitle')} description={t('goneText')} /> : null}
+        {section.status === 'ready' && !canEdit(post) ? <EmptyState embedded title={t('edit.cannot')} description={t('edit.cannotText')} /> : null}
         {section.status === 'ready' && canEdit(post) ? (
           <PostForm post={post} topics={topics} labelledBy={EDIT_TITLE_ID} saving={actions.pending[`edit:${post.postId}`] === true} onSend={save} onCancel={onClose} onUpload={actions.upload} />
         ) : null}

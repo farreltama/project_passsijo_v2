@@ -1,6 +1,8 @@
 import { useId } from 'react';
+import { useT } from '../../i18n/index.js';
 import { cx } from '../../utils/cx.js';
 import { Icon } from '../atoms/Icon.jsx';
+import { COMPONENT_MESSAGES } from '../messages.js';
 
 /**
  * Label + control + hint/error as one unit. The control is rendered through a function so
@@ -13,7 +15,7 @@ import { Icon } from '../atoms/Icon.jsx';
  *
  * An error replaces the hint and is announced with role="alert".
  *
- * `required` is announced with `aria-required` and the visible text "(wajib)". It does NOT set the
+ * `required` is announced with `aria-required` and the visible text "(wajib)" ("(required)"). It does NOT set the
  * native `required` attribute, so the browser's own validation bubble never competes with the
  * app's validation messages. A caller that really wants native validation can pass `required`
  * to the TextInput itself.
@@ -27,6 +29,7 @@ import { Icon } from '../atoms/Icon.jsx';
  * @param {string} [props.className]
  */
 export function FormField({ label, error, hint, required = false, children, className }) {
+  const t = useT(COMPONENT_MESSAGES);
   const id = useId();
   const messageId = `${id}-message`;
   const hasError = Boolean(error);
@@ -37,7 +40,7 @@ export function FormField({ label, error, hint, required = false, children, clas
     <div className={cx('flex flex-col gap-2', className)}>
       <label htmlFor={id} className="text-label text-ink">
         {label}
-        {required ? <span className="text-ink-2"> (wajib)</span> : null}
+        {required ? <span className="text-ink-2"> {t('required')}</span> : null}
       </label>
       {children({
         id,

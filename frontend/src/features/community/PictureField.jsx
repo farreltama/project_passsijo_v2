@@ -1,9 +1,11 @@
 import { useId, useRef } from 'react';
 import { Icon, Spinner } from '../../components/index.js';
+import { useT } from '../../i18n/index.js';
 import { IMAGE_TYPES } from '../../utils/postContract.js';
 import { BlobImage } from '../profile/BlobImage.jsx';
+import { COMMUNITY_MESSAGES } from './messages.js';
 
-/** A small control of the picture (Ganti, Unggah lagi, Batalkan): a pill whose face answers a press. */
+/** A small control of the picture (change, upload again, undo): a pill whose face answers a press. */
 const SMALL = 'mo-control mo-tint focus-ring inline-flex min-h-11 items-center rounded-pill border border-ink-3 bg-panel px-4 text-label font-bold text-ink hover:bg-bg disabled:cursor-not-allowed disabled:border-line disabled:text-ink-3';
 const ICON_BUTTON = 'mo-control mo-tint mo-tip mo-tip-end focus-ring inline-flex size-11 shrink-0 items-center justify-center rounded-pill text-ink-2 hover:bg-bg hover:text-ink';
 
@@ -17,6 +19,7 @@ const ICON_BUTTON = 'mo-control mo-tint mo-tip mo-tip-end focus-ring inline-flex
  * @param {boolean} props.saving
  */
 export function PictureField({ picture, error, saving }) {
+  const t = useT(COMMUNITY_MESSAGES);
   const input = useRef(null);
   const hintId = useId();
   const statusId = useId();
@@ -28,37 +31,37 @@ export function PictureField({ picture, error, saving }) {
   if (choice.kind === 'new') {
     body = (
       <div className="mo-enter flex min-w-0 flex-wrap items-center gap-3 rounded-lg border border-line bg-panel p-2 pr-1">
-        <BlobImage blob={choice.file} alt="Gambar yang dipilih" className="size-16 shrink-0 rounded-md bg-bg object-cover" />
+        <BlobImage blob={choice.file} alt={t('pic.chosenAlt')} className="size-16 shrink-0 rounded-md bg-bg object-cover" />
         <div className="min-w-40 flex-1">
           <p className="truncate text-label font-bold text-ink">{choice.file.name}</p>
           <p id={statusId} role="status" className="flex items-center gap-2 text-caption text-ink-2">
-            {choice.status === 'uploading' ? <><Spinner size="sm" decorative /> Mengunggah gambar…</> : null}
-            {choice.status === 'ready' ? <span className="text-gain">Siap dikirim. Gambar diperiksa keamanannya sebelum tampil untuk orang lain.</span> : null}
-            {choice.status === 'failed' ? <span className="text-loss">Belum terunggah.</span> : null}
+            {choice.status === 'uploading' ? <><Spinner size="sm" decorative /> {t('pic.uploading')}</> : null}
+            {choice.status === 'ready' ? <span className="text-gain">{t('pic.ready')}</span> : null}
+            {choice.status === 'failed' ? <span className="text-loss">{t('pic.failed')}</span> : null}
           </p>
         </div>
-        {choice.status === 'failed' ? <button type="button" onClick={picture.retry} disabled={saving} className={SMALL}><span className="mo-face">Unggah lagi</span></button> : null}
-        <button type="button" name="attachments" onClick={open} disabled={saving || uploading} aria-describedby={statusId} className={SMALL}><span className="mo-face">Ganti</span></button>
-        <button type="button" data-tip="Hapus" onClick={picture.remove} disabled={saving} className={ICON_BUTTON}>
+        {choice.status === 'failed' ? <button type="button" onClick={picture.retry} disabled={saving} className={SMALL}><span className="mo-face">{t('pic.retry')}</span></button> : null}
+        <button type="button" name="attachments" onClick={open} disabled={saving || uploading} aria-describedby={statusId} className={SMALL}><span className="mo-face">{t('pic.change')}</span></button>
+        <button type="button" data-tip={t('pic.removeTip')} onClick={picture.remove} disabled={saving} className={ICON_BUTTON}>
           <span className="mo-face"><span className="mo-icon"><Icon name="close" size={20} /></span></span>
-          <span className="sr-only">Hapus gambar</span>
+          <span className="sr-only">{t('pic.remove')}</span>
         </button>
       </div>
     );
   } else if (choice.kind === 'removed') {
     body = (
       <div className="flex flex-wrap items-center gap-3 rounded-lg bg-bg px-4 py-2">
-        <p className="min-w-0 flex-1 text-label text-ink-2">Gambar postingan ini akan dihapus saat Anda menyimpan.</p>
-        <button type="button" name="attachments" onClick={picture.reset} disabled={saving} className={SMALL}><span className="mo-face">Batalkan</span></button>
+        <p className="min-w-0 flex-1 text-label text-ink-2">{t('pic.willRemove')}</p>
+        <button type="button" name="attachments" onClick={picture.reset} disabled={saving} className={SMALL}><span className="mo-face">{t('pic.undo')}</span></button>
       </div>
     );
   } else if (current) {
     body = (
       <div className="flex flex-wrap items-center gap-3 rounded-lg bg-bg px-4 py-2">
         <Icon name="image" size={20} className="text-ink-2" />
-        <p className="min-w-0 flex-1 text-label text-ink-2">Gambar yang sudah ada tetap dipakai.</p>
-        <button type="button" name="attachments" onClick={open} disabled={saving} className={SMALL}><span className="mo-face">Ganti gambar</span></button>
-        <button type="button" onClick={picture.remove} disabled={saving} className={SMALL}><span className="mo-face">Hapus gambar</span></button>
+        <p className="min-w-0 flex-1 text-label text-ink-2">{t('pic.kept')}</p>
+        <button type="button" name="attachments" onClick={open} disabled={saving} className={SMALL}><span className="mo-face">{t('pic.replace')}</span></button>
+        <button type="button" onClick={picture.remove} disabled={saving} className={SMALL}><span className="mo-face">{t('pic.remove')}</span></button>
       </div>
     );
   } else {
@@ -71,16 +74,16 @@ export function PictureField({ picture, error, saving }) {
         aria-describedby={hintId}
         className="mo-control mo-tint focus-ring inline-flex min-h-11 items-center rounded-pill border border-dashed border-ink-3 bg-panel px-4 text-label font-bold text-ink hover:border-primary hover:bg-primary-soft disabled:cursor-not-allowed disabled:text-ink-3"
       >
-        <span className="mo-face"><span className="mo-icon"><Icon name="add-photo-alternate" size={20} /></span>Tambah gambar</span>
+        <span className="mo-face"><span className="mo-icon"><Icon name="add-photo-alternate" size={20} /></span>{t('pic.add')}</span>
       </button>
     );
   }
 
   return (
     <div className="flex flex-col gap-2">
-      <p className="text-label text-ink">Gambar <span className="text-ink-2">(boleh dikosongkan)</span></p>
+      <p className="text-label text-ink">{t('pic.label')} <span className="text-ink-2">{t('pic.optional')}</span></p>
       {body}
-      <p id={hintId} className="text-caption text-ink-2">Satu gambar per postingan: PNG, JPG, atau WebP, paling besar 5 MB.</p>
+      <p id={hintId} className="text-caption text-ink-2">{t('pic.hint')}</p>
       {problem ? <p role="alert" className="text-label text-loss">{problem}</p> : null}
       {error && error !== problem ? <p role="alert" className="text-label text-loss">{error}</p> : null}
       <input

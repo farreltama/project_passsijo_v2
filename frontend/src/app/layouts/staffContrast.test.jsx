@@ -46,8 +46,9 @@ describe('staff sidebar contrast (tokens)', () => {
     expect(contrast('primary', 'teal-deep')).toBeLessThan(3);
   });
 
-  it('the light focus ring utility draws a 3px ring in the panel (white) colour', () => {
-    expect(css).toMatch(/@utility focus-ring-light\s*\{[^}]*box-shadow:\s*0 0 0 3px var\(--color-panel\)/s);
+  it('the light focus ring utility draws a 3px ring in white, which stays white in the dark theme (--color-on-deep)', () => {
+    expect(css).toMatch(/@utility focus-ring-light\s*\{[^}]*box-shadow:\s*0 0 0 3px var\(--color-on-deep\)/s);
+    expect(css).toMatch(/--color-on-deep:\s*#ffffff/i);
   });
 });
 

@@ -16,7 +16,7 @@ function StaffNavLink({ item, onNavigate }) {
       to={item.to}
       end={item.end}
       onClick={onNavigate}
-      className={({ isActive }) => `${ITEM} ${isActive ? 'border-orange bg-nav-active font-bold text-panel' : 'border-transparent text-nav-ink hover:bg-nav-active'}`}
+      className={({ isActive }) => `${ITEM} ${isActive ? 'border-orange bg-nav-active font-bold text-on-deep' : 'border-transparent text-nav-ink hover:bg-nav-active'}`}
     >
       <Icon name={item.icon} size={22} />
       {item.label}
@@ -54,7 +54,7 @@ export function StaffLayout() {
             aria-expanded={menuOpen}
             aria-controls={panelId}
             onClick={() => setMenuOpen((value) => !value)}
-            className="mo-tint focus-ring-light inline-flex min-h-11 items-center gap-2 rounded-pill border border-nav-ink px-4 font-bold text-panel hover:bg-nav-active lg:hidden"
+            className="mo-tint focus-ring-light inline-flex min-h-11 items-center gap-2 rounded-pill border border-nav-ink px-4 font-bold text-on-deep hover:bg-nav-active lg:hidden"
           >
             Menu
             <span className="mo-chevron"><Icon name="chevron-down" size={16} /></span>
@@ -95,7 +95,7 @@ export function StaffLayout() {
                   <Icon name="logout" size={22} />
                   {pending ? 'Sedang keluar…' : 'Keluar'}
                 </button>
-                {message ? <p role="alert" className="px-3 pt-1 text-label font-bold text-panel">{message}</p> : null}
+                {message ? <p role="alert" className="px-3 pt-1 text-label font-bold text-on-deep">{message}</p> : null}
               </li>
             </ul>
             <div className="mt-4 px-3">
@@ -108,7 +108,7 @@ export function StaffLayout() {
 
       <div className="flex min-w-0 flex-col">
         <header className="flex flex-wrap items-center justify-end gap-3 px-4 py-4 md:px-6 lg:px-10">
-          <span role="note" className="rounded-pill bg-sim px-3 py-1 text-label font-bold text-ink">
+          <span role="note" className="rounded-pill bg-sim px-3 py-1 text-label font-bold text-on-bright">
             Simulasi — uang virtual
           </span>
           <UserAvatar />

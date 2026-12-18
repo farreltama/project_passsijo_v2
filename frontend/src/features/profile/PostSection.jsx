@@ -1,5 +1,7 @@
 import { useRef } from 'react';
 import { Button, EmptyState, ErrorState, Icon, LoadingState, Reveal } from '../../components/index.js';
+import { useLanguage, useT } from '../../i18n/index.js';
+import { POST_MESSAGES } from './postMessages.js';
 import { describeReadError, formatCount } from './profileModel.js';
 
 /**
@@ -25,7 +27,9 @@ export function PostSection({ id, title, noun = 'postingan', section, empty, ren
     onPageChange(page);
     heading.current?.focus(); // the pressed button is about to be replaced by the loading state: keep the place
   };
-  const Noun = noun === 'balasan' ? 'Balasan' : 'Postingan';
+  const t = useT(POST_MESSAGES);
+  const language = useLanguage();
+  const kind = noun === 'balasan' ? 'reply' : 'post';
   return (
     <section aria-labelledby={id} className="min-w-0 rounded-card bg-panel p-4 shadow-card sm:p-8">
       <div className="flex min-w-0 items-center gap-3 rounded-lg bg-pillar-connect px-4 py-3 sm:px-5">
@@ -35,33 +39,33 @@ export function PostSection({ id, title, noun = 'postingan', section, empty, ren
         <h2 id={id} ref={heading} tabIndex={-1} className="min-w-0 flex-1 break-words text-section text-ink outline-none">{title}</h2>
         {noun === 'postingan' && section.status === 'ready' ? (
           <span className="shrink-0 rounded-pill bg-panel px-3 py-1 text-label font-bold tabular-nums text-ink">
-            {formatCount(data.total)}<span className="sr-only"> postingan</span>
+            {formatCount(data.total, language)}<span className="sr-only">{t('list.countWord')}</span>
           </span>
         ) : null}
       </div>
       {toolbar}
       <Reveal status={section.status}>
-        {section.status === 'loading' ? <LoadingState embedded label={`Memuat ${noun}…`} shape="text" rows={4} className="mt-4" /> : null}
+        {section.status === 'loading' ? <LoadingState embedded label={t(`list.loading.${kind}`)} shape="text" rows={4} className="mt-4" /> : null}
         {section.status === 'error' ? (
-          <ErrorState embedded className="mt-4" title={`${Noun} tidak dapat dimuat`} message={describeReadError(section.error)} requestId={section.error?.requestId ?? null} onRetry={section.retry} retrying={section.retrying} />
+          <ErrorState embedded className="mt-4" title={t(`list.error.${kind}`)} message={describeReadError(section.error, language)} requestId={section.error?.requestId ?? null} onRetry={section.retry} retrying={section.retrying} />
         ) : null}
         {section.status === 'blocked' || (section.status === 'empty' && section.reason === 'none') ? <EmptyState embedded className="mt-4" {...empty} /> : null}
         {section.status === 'empty' && section.reason === 'range' ? (
-          <EmptyState embedded className="mt-4" title={`Halaman ini tidak berisi ${noun}.`} description={`Daftar hanya sampai halaman ${data.pageCount}.`} action={<Button variant="secondary" onClick={() => go(1)}>Ke halaman pertama</Button>} />
+          <EmptyState embedded className="mt-4" title={t(`list.outOfRange.${kind}`)} description={t('list.lastPage', { count: data.pageCount })} action={<Button variant="secondary" onClick={() => go(1)}>{t('list.firstPage')}</Button>} />
         ) : null}
         {section.status === 'ready' ? (
           <>
-            {section.stale ? <p role="status" className="mt-4 rounded-md bg-warning-soft px-4 py-3 text-label text-warning">Pembaruan terakhir gagal. {Noun} di bawah mungkin sudah tidak terbaru.</p> : null}
+            {section.stale ? <p role="status" className="mt-4 rounded-md bg-warning-soft px-4 py-3 text-label text-warning">{t(`list.stale.${kind}`)}</p> : null}
             <div className={noun === 'balasan' ? 'mt-4 flex flex-col gap-3' : 'mt-4 flex flex-col gap-4'}>{data.posts.map(renderPost)}</div>
           </>
         ) : null}
       </Reveal>
       {section.status === 'ready' && data.pageCount > 1 ? (
         <div className="mt-6 flex flex-wrap items-center justify-between gap-4">
-          <p role="status" className="text-label text-ink-2">Menampilkan {data.from}–{data.to} dari {data.total} {noun}, halaman {data.page} dari {data.pageCount}</p>
-          <div className="flex flex-wrap gap-3" role="group" aria-label={`Halaman ${noun}`}>
-            <Button variant="secondary" disabled={data.page <= 1} onClick={() => go(data.page - 1)}>Sebelumnya</Button>
-            <Button variant="secondary" disabled={data.page >= data.pageCount} onClick={() => go(data.page + 1)}>Berikutnya</Button>
+          <p role="status" className="text-label text-ink-2">{t(`list.showing.${kind}`, { from: data.from, to: data.to, total: data.total, page: data.page, pages: data.pageCount })}</p>
+          <div className="flex flex-wrap gap-3" role="group" aria-label={t(`list.pages.${kind}`)}>
+            <Button variant="secondary" disabled={data.page <= 1} onClick={() => go(data.page - 1)}>{t('previous')}</Button>
+            <Button variant="secondary" disabled={data.page >= data.pageCount} onClick={() => go(data.page + 1)}>{t('next')}</Button>
           </div>
         </div>
       ) : null}

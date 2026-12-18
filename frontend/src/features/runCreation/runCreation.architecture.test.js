@@ -32,7 +32,7 @@ describe('Batch 15c: the run-creation files are exactly these, and nothing else 
   it('the feature folder holds the logic, the two organisms and the preview, and nothing else; the one shared addition is the DetailRow molecule', () => {
     // Reveal and Skeleton belong to the motion work (6bf5f09), not to the run creation.
     expect(app.filter((p) => p.startsWith(`${FEATURE}/`)).sort()).toEqual([...LOGIC, ...PRESENTATION, ...PREVIEW].sort());
-    expect(app.filter((p) => p.startsWith('src/components/molecules/')).map((p) => p.split('/').pop()).sort()).toEqual(['DetailRow.jsx', 'FormField.jsx', 'ModeSwitch.jsx', 'QuoteSummary.jsx', 'Reveal.jsx', 'SearchBar.jsx', 'Skeleton.jsx', 'index.js']);
+    expect(app.filter((p) => p.startsWith('src/components/molecules/')).map((p) => p.split('/').pop()).sort()).toEqual(['ChoiceGroup.jsx', 'DetailRow.jsx', 'FormField.jsx', 'ModeSwitch.jsx', 'QuoteSummary.jsx', 'Reveal.jsx', 'SearchBar.jsx', 'Skeleton.jsx', 'index.js']);
   });
 
   it('no application file outside the run-creation files names the services, the controller, the context, the model or the synchronization', () => {
@@ -62,7 +62,7 @@ describe('Batch 15c: the run-creation files are exactly these, and nothing else 
 
   it('no route, layout, store or app file exposes a run creation: the only app file that names it is the gated preview host', () => {
     expect(strip(read('src/app/routes.jsx'))).not.toMatch(/mulai run|run baru|newRun|\/runs/i);
-    const naming = app.filter((p) => !p.startsWith(`${FEATURE}/`) && !SERVICES.includes(p) && p !== CONTRACT && /features\/runCreation|runCreation(Recovery)?Api|newRunController|newRunContract|NewRunPreview/.test(strip(read(p))));
+    const naming = app.filter((p) => !p.startsWith(`${FEATURE}/`) && p !== 'src/i18n/legacyText.js' && !SERVICES.includes(p) && p !== CONTRACT && /features\/runCreation|runCreation(Recovery)?Api|newRunController|newRunContract|NewRunPreview/.test(strip(read(p))));
     expect(naming).toEqual(['src/app/pages/StockDetailRoute.jsx']);
     expect(strip(read('src/app/pages/StockDetailRoute.jsx'))).not.toMatch(/newRunController|runCreation(Recovery)?Api|createRun\(|applyRunSyncPlan|planActiveRunSync/);
     expect(strip(read('src/stores/useWorkspaceStore.js'))).not.toMatch(/runSync|newRun|createRun/);

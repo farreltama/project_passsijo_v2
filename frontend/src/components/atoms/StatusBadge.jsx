@@ -6,7 +6,7 @@ import { ChangeMark } from './ChangeMark.jsx';
 const BASE = 'relative inline-flex min-h-6 max-w-full items-center rounded-badge px-2 py-1 text-caption';
 
 const TONES = {
-  simulasi: 'bg-sim font-bold text-ink',
+  simulasi: 'bg-sim font-bold text-on-bright',
   usulan: 'border border-dashed border-proposal bg-proposal-soft text-proposal',
   naik: 'bg-gain-soft text-gain',
   turun: 'bg-loss-soft text-loss',

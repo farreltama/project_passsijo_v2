@@ -61,8 +61,8 @@ describe('architecture of layouts, routing and state components (Batch 7)', () =
     expect(dashboard).toContain('src/features/auth/loginpage.jsx');
   });
 
-  it('is Indonesian only: no language switch, no locale files', () => {
-    for (const file of app) expect(read(file), rel(file)).not.toMatch(/\bi18n\b|useTranslation|setLanguage|setLocale/);
+  it('the language comes from src/i18n only (ADR 0006): no i18n library (above), no locale folders, no second way to set it', () => {
+    for (const file of app) expect(read(file), rel(file)).not.toMatch(/useTranslation|setLanguage|setLocale/);
     expect(all.map(rel).filter((p) => /locales?\//.test(p))).toEqual([]);
   });
 

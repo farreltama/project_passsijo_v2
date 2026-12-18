@@ -79,7 +79,7 @@ export function QuoteSummary({
         <div className="flex items-center gap-4">
           <div
             aria-hidden="true"
-            className="flex size-14 shrink-0 items-center justify-center rounded-md bg-teal-deep text-section font-bold text-panel"
+            className="flex size-14 shrink-0 items-center justify-center rounded-md bg-teal-deep text-section font-bold text-on-deep"
           >
             {avatarLetter(symbol)}
           </div>

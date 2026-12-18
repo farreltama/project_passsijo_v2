@@ -60,6 +60,11 @@
   /* Hero of Pasar (Batch 10a), measured from the FigCraft "Pasar" frame. */
   --color-surface-sky: #c9e8e9;
 
+  /* Colours that stay the same in both themes (src/styles/theme.md): text on the bright action and simulation fills, text on the deep-teal surfaces, and the dim layer behind a dialog. */
+  --color-on-bright: #18222e;
+  --color-on-deep: #ffffff;
+  --color-scrim: #18222e;
+
   /* Radius */
   --radius-sm: 8px;
   --radius-md: 12px;
@@ -105,6 +110,63 @@
   --default-transition-timing-function: cubic-bezier(0.2, 0, 0, 1);
 }
 
+/* The dark theme: the same names with other values (src/styles/theme.md). <html data-theme="dark"> is set from the preference (src/app/usePreferenceEffects.js).
+   `dark:` is there for the rare rule a value cannot express; a page normally needs nothing for dark mode. */
+@custom-variant dark (&:where([data-theme="dark"], [data-theme="dark"] *));
+
+:root {
+  color-scheme: light;
+  --shimmer: rgb(255 255 255 / 0.65);
+}
+
+:root[data-theme="dark"] {
+  color-scheme: dark;
+  --shimmer: rgb(255 255 255 / 0.07);
+
+  /* action: the BIONS mint stays as it is; its text is --color-on-bright */
+  --color-action: #71dbd3;
+  --color-action-hover: #96e6e0;
+  --color-action-disabled: #24403f;
+  --color-primary: #4fc7bc;
+  --color-primary-ink: #6fd8ce;
+  --color-primary-soft: #143a3b;
+
+  --color-ink: #e8edf2;
+  --color-ink-2: #b6c0cb;
+  --color-ink-3: #97a3af;
+  --color-bg: #0f161d;
+  --color-panel: #18222e;
+  --color-line: #2e3b49;
+  --color-disabled: #263340;
+
+  --color-gain: #5fcc8f;
+  --color-gain-soft: #143323;
+  --color-loss: #ff8f84;
+  --color-loss-soft: #3e1c1c;
+  --color-warning: #f0c35a;
+  --color-warning-soft: #3a2e12;
+  --color-sim: #d6ec6a;
+  --color-proposal: #b9a0f5;
+  --color-proposal-soft: #2b2342;
+
+  /* brand: teal-deep, nav and the brand teal and orange are the same; the strong and text orange are lighter, to be read on dark */
+  --color-orange-strong: #f08a52;
+  --color-orange-ink: #ffa576;
+  --color-orange-soft: #3e2618;
+  --color-pillar-invest: #163634;
+  --color-pillar-learn: #3e2618;
+  --color-pillar-connect: #29264a;
+  --color-surface-lime: #2a3215;
+  --color-surface-lavender: #2e2542;
+  --color-surface-peach: #3a2b20;
+  --color-surface-butter: #36321a;
+  --color-surface-sky: #173436;
+
+  --color-scrim: #000000;
+  --shadow-card: 0 1px 3px rgb(0 0 0 / 0.4);
+  --shadow-overlay: 0 24px 16px rgb(0 0 0 / 0.5);
+}
+
 @layer base {
   body {
     font-family: var(--font-sans);
@@ -135,7 +197,7 @@
 @utility focus-ring-light {
   &:focus-visible {
     outline: none;
-    box-shadow: 0 0 0 3px var(--color-panel);
+    box-shadow: 0 0 0 3px var(--color-on-deep);
   }
 }
 

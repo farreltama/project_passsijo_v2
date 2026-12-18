@@ -1,6 +1,8 @@
 import { useRef, useState } from 'react';
+import { translate } from '../../i18n/translate.js';
 import { checkImageFile } from '../../utils/postContract.js';
 import { describeUploadProblem } from './communityModel.js';
+import { COMMUNITY_MESSAGES } from './messages.js';
 
 /**
  * The one picture of a post that is being written or edited. A chosen picture is uploaded at once (it is sent once; another choice or "Hapus" makes an older answer count for nothing), and the post then names
@@ -10,8 +12,9 @@ import { describeUploadProblem } from './communityModel.js';
  * @param {object | null} options.original the post that is edited (with `image` and `attachments`), or null
  * @param {((file: File) => Promise<{ ok: boolean, answer?: { fileId: number }, error?: any }>) | undefined} options.onUpload
  * @param {() => void} [options.onChange] the writer changed the picture: an older word about it no longer holds
+ * @param {string} [options.language] of what it says (src/i18n)
  */
-export function usePicture({ original, onUpload, onChange }) {
+export function usePicture({ original, onUpload, onChange, language = 'id' }) {
   // kept: what the post had (nothing, for a new one) · removed: the edit takes it away · new: a chosen file, with its upload
   const [choice, setChoice] = useState({ kind: 'kept' });
   const [problem, setProblem] = useState(null);
@@ -28,7 +31,7 @@ export function usePicture({ original, onUpload, onChange }) {
     if (result.ok) setChoice({ kind: 'new', file, status: 'ready', fileId: result.answer.fileId });
     else {
       setChoice({ kind: 'new', file, status: 'failed', fileId: null });
-      if (result.error) setProblem(describeUploadProblem(result.error)); // no error: the same upload was already on its way
+      if (result.error) setProblem(describeUploadProblem(result.error, language)); // no error: the same upload was already on its way
     }
   };
 
@@ -42,7 +45,7 @@ export function usePicture({ original, onUpload, onChange }) {
     /** @param {File | undefined} file what the file picker gave */
     choose: (file) => {
       if (!file) return;
-      const wrong = checkImageFile(file);
+      const wrong = checkImageFile(file, language);
       if (wrong) setProblem(wrong);
       else upload(file);
     },
@@ -62,7 +65,7 @@ export function usePicture({ original, onUpload, onChange }) {
     /** Why the post can not be sent yet, or null. */
     holdsBack: () => {
       if (choice.kind !== 'new' || choice.status === 'ready') return null;
-      return choice.status === 'uploading' ? 'Tunggu sampai gambar selesai diunggah.' : 'Gambar belum terunggah. Unggah lagi, atau hapus gambarnya.';
+      return translate(COMMUNITY_MESSAGES, language, choice.status === 'uploading' ? 'pic.wait' : 'pic.notUploaded');
     },
     /** What the post sends about its files: nothing when the picture stays as it was (the server keeps it). */
     toSend: () => {

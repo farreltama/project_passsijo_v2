@@ -1,10 +1,12 @@
 import { useState } from 'react';
 import { useSearchParams } from 'react-router';
 import { describeSent } from '../../features/community/communityModel.js';
+import { COMMUNITY_MESSAGES } from '../../features/community/messages.js';
 import { PostEditPopup } from '../../features/community/PostEditPopup.jsx';
 import { PostPopup } from '../../features/community/PostPopup.jsx';
 import { usePostDetail } from '../../features/community/usePostDetail.js';
 import { PostOpenerContext } from '../../features/profile/profileLinks.js';
+import { useLanguage, useT } from '../../i18n/index.js';
 import { useAuthStore } from '../../stores/useAuthStore.js';
 import { parseRouteId } from '../../utils/identifiers.js';
 
@@ -25,10 +27,12 @@ function EditPopup({ postId, onClose, onSaved }) {
 
 /** Said after a change was saved in a popup that has closed: the list behind is read again, this says it was done. It stays until it is closed or another popup opens. */
 function Saved({ post, onClose }) {
+  const t = useT(COMMUNITY_MESSAGES);
+  const language = useLanguage();
   return (
     <div role="status" className="mo-enter fixed inset-x-4 bottom-4 z-40 mx-auto flex max-w-md items-center gap-3 rounded-lg bg-ink py-1 pl-4 pr-1 text-label text-panel shadow-overlay">
-      <p className="min-w-0 flex-1 py-2">{describeSent(post, 'edit')}</p>
-      <button type="button" onClick={onClose} className="mo-tint focus-ring inline-flex min-h-11 shrink-0 items-center rounded-pill px-4 font-bold text-panel hover:bg-ink-2">Tutup</button>
+      <p className="min-w-0 flex-1 py-2">{describeSent(post, 'edit', language)}</p>
+      <button type="button" onClick={onClose} className="mo-tint focus-ring inline-flex min-h-11 shrink-0 items-center rounded-pill px-4 font-bold text-panel hover:bg-ink-2">{t('close')}</button>
     </div>
   );
 }

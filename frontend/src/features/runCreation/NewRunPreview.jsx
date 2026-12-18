@@ -15,7 +15,7 @@ export default function NewRunPreview({ variant, onClose }) {
   if (!props) return null;
   if (props.dialog) return <NewRunDialog draft={props.dialog.draft} busy={props.dialog.busy === true} onConfirm={onClose} onBack={onClose} />;
   return (
-    <div className="fixed inset-0 z-50 overflow-y-auto bg-ink/50 p-4">
+    <div className="fixed inset-0 z-50 overflow-y-auto bg-scrim/50 p-4">
       <div className="pointer-events-none grid min-h-full place-items-center">
         <div className="pointer-events-auto w-full max-w-col-minor min-w-0 rounded-lg bg-panel p-5 shadow-overlay sm:p-8">
           <NewRunResultPanel {...props} onClose={onClose} onRecover={() => setCurrent('recovering')} onRetry={onClose} onOpenOrders={onClose} />

@@ -1,4 +1,5 @@
 // Molecules: compositions of atoms. They do not depend on organisms.
+export { ChoiceGroup } from './ChoiceGroup.jsx';
 export { DetailRow } from './DetailRow.jsx';
 export { FormField } from './FormField.jsx';
 export { ModeSwitch } from './ModeSwitch.jsx';

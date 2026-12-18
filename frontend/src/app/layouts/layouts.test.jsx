@@ -4,7 +4,9 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { resetAuthStoreForTests } from '../../stores/useAuthStore.js';
 import { currentLocation, renderApp } from '../../test/routerHelpers.jsx';
 import { CUSTOMER, STAFF } from '../../test/authFixtures.js';
+import { translate } from '../../i18n/index.js';
 import { ACCOUNT_MENU, CUSTOMER_NAV, STAFF_NAV_GROUPS } from '../navigation.js';
+import { SHELL_MESSAGES } from './messages.js';
 
 afterEach(() => {
   resetAuthStoreForTests();
@@ -57,7 +59,7 @@ describe('CustomerLayout', () => {
     expect(within(header).getByRole('link', { name: 'BIONS, ke Beranda' })).toHaveAttribute('href', '/app');
     const nav = within(header).getByRole('navigation', { name: 'Navigasi utama' });
     expect(within(nav).getAllByRole('link').map((link) => link.textContent)).toEqual(['Beranda', 'Pasar', 'Portofolio', 'Order', 'Riset', 'Komunitas']);
-    expect(CUSTOMER_NAV.map((item) => item.label)).toEqual(['Beranda', 'Pasar', 'Portofolio', 'Order', 'Riset', 'Komunitas']);
+    expect(CUSTOMER_NAV.map((item) => translate(SHELL_MESSAGES, 'id', item.labelKey))).toEqual(['Beranda', 'Pasar', 'Portofolio', 'Order', 'Riset', 'Komunitas']);
     const mode = within(header).getByRole('group', { name: 'Mode akun' });
     expect(within(mode).getByText('Simulasi')).toBeInTheDocument();
     expect(within(mode).getByRole('button', { name: 'Akun asli (segera hadir)' })).toBeDisabled();
@@ -146,6 +148,25 @@ describe('CustomerLayout', () => {
 });
 
 describe('AccountMenu', () => {
+  it('switches the theme and the language at once, keeps the menu open, and remembers the choice', async () => {
+    renderApp('/app', { user: CUSTOMER });
+    await userEvent.click(screen.getByRole('button', { name: 'Menu akun' }));
+    const theme = screen.getByRole('group', { name: 'Tema' });
+    expect(within(theme).getByRole('radio', { name: 'Terang' })).toBeChecked();
+    await userEvent.click(within(theme).getByRole('radio', { name: 'Gelap' }));
+    expect(document.documentElement.dataset.theme).toBe('dark');
+
+    await userEvent.click(within(screen.getByRole('group', { name: 'Bahasa' })).getByRole('radio', { name: 'English' }));
+    expect(document.documentElement.lang).toBe('en');
+    expect(screen.getByRole('button', { name: 'Account menu' })).toHaveAttribute('aria-expanded', 'true');
+    expect(within(screen.getByRole('group', { name: 'Theme' })).getByRole('radio', { name: 'Dark' })).toBeChecked();
+    expect(within(screen.getByRole('navigation', { name: 'Main navigation' })).getByRole('link', { name: 'Community' })).toHaveAttribute('href', '/app/community');
+    expect(screen.getByRole('button', { name: 'Sign out' })).toBeInTheDocument();
+    expect(screen.getByRole('contentinfo')).toHaveTextContent('Every balance, price and order is simulated');
+    expect(screen.getByRole('radio', { name: 'Indonesia' }).closest('label')).toHaveAttribute('lang', 'id');
+    expect(JSON.parse(localStorage.getItem('bions.preferences')).state).toMatchObject({ theme: 'dark', language: 'en' });
+  });
+
   it('opens a list of the routes the header does not show, and closes on Escape', async () => {
     renderApp('/app', { user: CUSTOMER });
     const button = screen.getByRole('button', { name: 'Menu akun' });
@@ -154,7 +175,7 @@ describe('AccountMenu', () => {
     await userEvent.click(button);
     expect(button).toHaveAttribute('aria-expanded', 'true');
     expect(screen.getByText('raka_demo')).toBeInTheDocument();
-    for (const item of ACCOUNT_MENU) expect(screen.getByRole('link', { name: item.label })).toHaveAttribute('href', item.to);
+    for (const item of ACCOUNT_MENU) expect(screen.getByRole('link', { name: translate(SHELL_MESSAGES, 'id', item.labelKey) })).toHaveAttribute('href', item.to);
     await userEvent.keyboard('{Escape}');
     expect(screen.queryByRole('link', { name: 'Dana virtual' })).not.toBeInTheDocument();
     expect(button).toHaveAttribute('aria-expanded', 'false');

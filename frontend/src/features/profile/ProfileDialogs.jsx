@@ -1,7 +1,9 @@
 import { useState } from 'react';
 import { Button, FormField, ModalFrame } from '../../components/index.js';
 import { REPORT_DETAIL_MAX } from '../../utils/profileContract.js';
-import { REASON_WORDS } from './profileModel.js';
+import { useLanguage, useT } from '../../i18n/index.js';
+import { POST_MESSAGES } from './postMessages.js';
+import { reasonWord, REPORT_REASONS } from './profileModel.js';
 import { TextArea } from './TextArea.jsx';
 
 const PAGE_TITLE = 'profil-title'; // of the profile page; another page names its own
@@ -34,7 +36,10 @@ export function BlockDialog({ name, pending, message, onConfirm, onClose }) {
  * @param {string} [props.returnFocusId] the heading of the page it is on
  */
 export function ReportDialog({ post, pending, message, onReport, onClose, returnFocusId = PAGE_TITLE }) {
-  const noun = post.parentPostId === null ? 'postingan' : 'balasan';
+  const t = useT(POST_MESSAGES);
+  const language = useLanguage();
+  const kind = post.parentPostId === null ? 'post' : 'reply';
+  const noun = t(`noun.${kind}`);
   const [reasonCode, setReasonCode] = useState(null);
   const [detail, setDetail] = useState('');
   const [problems, setProblems] = useState({});
@@ -45,8 +50,8 @@ export function ReportDialog({ post, pending, message, onReport, onClose, return
     if (pending) return;
     const text = detail.trim();
     const found = {};
-    if (reasonCode === null) found.reason = 'Pilih satu alasan.';
-    if (text.length > REPORT_DETAIL_MAX) found.detail = `Penjelasan terlalu panjang. Paling banyak ${REPORT_DETAIL_MAX} karakter.`;
+    if (reasonCode === null) found.reason = t('report.pickReason');
+    if (text.length > REPORT_DETAIL_MAX) found.detail = t('report.tooLong', { max: REPORT_DETAIL_MAX });
     setProblems(found);
     if (found.reason || found.detail) return;
     const result = await onReport({ postId: post.postId, revisionNo: post.revisionNo, reasonCode, detail: text || null });
@@ -55,33 +60,33 @@ export function ReportDialog({ post, pending, message, onReport, onClose, return
 
   return (
     <ModalFrame labelledBy="lapor-title" returnFocusId={returnFocusId} onClose={pending ? stay : onClose}>
-      <h2 id="lapor-title" tabIndex={-1} className="text-section text-ink outline-none">{sent ? 'Laporan terkirim' : `Laporkan ${noun}`}</h2>
+      <h2 id="lapor-title" tabIndex={-1} className="text-section text-ink outline-none">{sent ? t('report.sent') : t('reportNoun', { noun })}</h2>
       {sent ? (
         <>
-          <p role="status" className="text-body text-ink-2">Tim moderasi akan memeriksa versi {noun} yang Anda lihat. {noun === 'balasan' ? 'Balasan' : 'Postingan'} tetap tampil sampai ada keputusan.</p>
-          <div><Button onClick={onClose}>Tutup</Button></div>
+          <p role="status" className="text-body text-ink-2">{t(`report.sentText.${kind}`)}</p>
+          <div><Button onClick={onClose}>{t('close')}</Button></div>
         </>
       ) : (
         <form noValidate onSubmit={submit} className="flex flex-col gap-5">
           <fieldset aria-describedby={problems.reason ? 'lapor-alasan' : undefined}>
-            <legend className="text-label text-ink">Alasan <span className="text-ink-2">(wajib)</span></legend>
+            <legend className="text-label text-ink">{t('report.reason')} <span className="text-ink-2">{t('required')}</span></legend>
             <div className="mt-2 flex flex-col">
-              {Object.entries(REASON_WORDS).map(([code, words]) => (
+              {REPORT_REASONS.map((code) => (
                 <label key={code} className="flex min-h-11 cursor-pointer items-center gap-3 text-body text-ink">
                   <input type="radio" name="reasonCode" value={code} checked={reasonCode === code} onChange={() => setReasonCode(code)} className="focus-ring size-5 shrink-0 rounded-pill accent-primary" />
-                  {words}
+                  {reasonWord(code, language)}
                 </label>
               ))}
             </div>
             {problems.reason ? <p id="lapor-alasan" role="alert" className="mt-1 text-label text-loss">{problems.reason}</p> : null}
           </fieldset>
-          <FormField label="Penjelasan" error={problems.detail} hint="Boleh dikosongkan.">
+          <FormField label={t('report.detail')} error={problems.detail} hint={t('optional')}>
             {(control) => <TextArea {...control} name="detail" rows={3} value={detail} onChange={(event) => setDetail(event.target.value)} />}
           </FormField>
           {message ? <p role="alert" className="text-label text-loss">{message}</p> : null}
           <div className="flex flex-wrap gap-3">
-            <Button type="submit" loading={pending} loadingLabel="Mengirim…">Kirim laporan</Button>
-            <Button variant="secondary" onClick={onClose} disabled={pending}>Batal</Button>
+            <Button type="submit" loading={pending} loadingLabel={t('sending')}>{t('report.send')}</Button>
+            <Button variant="secondary" onClick={onClose} disabled={pending}>{t('cancel')}</Button>
           </div>
         </form>
       )}

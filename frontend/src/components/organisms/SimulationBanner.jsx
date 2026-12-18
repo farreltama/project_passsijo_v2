@@ -1,13 +1,12 @@
+import { useT } from '../../i18n/index.js';
 import { cx } from '../../utils/cx.js';
+import { COMPONENT_MESSAGES } from '../messages.js';
 import { warnUnknownOption } from '../warn.js';
 
-const MESSAGES = {
-  app: 'Mode simulasi: semua saldo, harga, dan order memakai uang virtual.',
-  public: 'BIONS adalah tempat latihan: semua saldo, harga, dan order memakai uang virtual.',
-};
+const VARIANTS = ['app', 'public'];
 
 const ACTION_CLASS =
-  'focus-ring -my-3.5 inline-flex min-h-11 items-center rounded-sm font-bold text-ink underline';
+  'focus-ring -my-3.5 inline-flex min-h-11 items-center rounded-sm font-bold text-on-bright underline';
 
 /**
  * Permanent notice that everything in BIONS is a simulation with virtual money.
@@ -25,11 +24,13 @@ const ACTION_CLASS =
  * @param {string} [props.className]
  */
 export function SimulationBanner({ variant = 'app', actionLabel, actionHref, onAction, className }) {
-  let message = MESSAGES[variant];
-  if (!message) {
+  const t = useT(COMPONENT_MESSAGES);
+  let shown = variant;
+  if (!VARIANTS.includes(variant)) {
     warnUnknownOption('SimulationBanner', 'variant', variant, 'app');
-    message = MESSAGES.app;
+    shown = 'app';
   }
+  const message = t(`simulation.${shown}`);
   let action = null;
   if (actionLabel && actionHref) {
     action = (
@@ -46,7 +47,7 @@ export function SimulationBanner({ variant = 'app', actionLabel, actionHref, onA
   }
 
   return (
-    <div role="note" className={cx('bg-sim text-ink', className)}>
+    <div role="note" className={cx('bg-sim text-on-bright', className)}>
       <div className="mx-auto flex min-h-9 w-full max-w-[1440px] flex-wrap items-center gap-x-4 gap-y-1 px-4 py-2 text-label md:px-6 xl:px-20">
         <p>{message}</p>
         {action}

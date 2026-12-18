@@ -22,7 +22,7 @@ function Notice({ tone, children }) {
 }
 
 const CARD = 'mx-auto w-full max-w-[478px] rounded-[40px] border border-line bg-panel p-4 min-[420px]:p-6 sm:p-10';
-const LOGIN_LINK = 'mo-control mo-tint focus-ring inline-flex min-h-11 items-center justify-center rounded-pill bg-action px-5 text-body font-bold text-ink hover:bg-action-hover';
+const LOGIN_LINK = 'mo-control mo-tint focus-ring inline-flex min-h-11 items-center justify-center rounded-pill bg-action px-5 text-body font-bold text-on-bright hover:bg-action-hover';
 
 /** The code screen can not continue (no challenge, ended, expired): the way out is the password step. Nothing is assumed signed in. */
 function Unavailable({ message, LoginLink }) {

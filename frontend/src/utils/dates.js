@@ -13,6 +13,9 @@
 export const DISPLAY_TIME_ZONE = 'Asia/Jakarta';
 
 const MONTHS_ID = ['Jan', 'Feb', 'Mar', 'Apr', 'Mei', 'Jun', 'Jul', 'Agu', 'Sep', 'Okt', 'Nov', 'Des'];
+const MONTHS_EN = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+/** The short month names of a language (src/i18n); Indonesian for anything else. */
+const monthsOf = (language) => (language === 'en' ? MONTHS_EN : MONTHS_ID);
 
 const UTC_INSTANT = /^(\d{4})-(\d{2})-(\d{2})T(\d{2}):(\d{2}):(\d{2})(?:\.\d{1,9})?Z$/;
 const BUSINESS_DATE = /^(\d{4})-(\d{2})-(\d{2})$/;
@@ -71,9 +74,10 @@ function toJakartaFields(value) {
   );
 }
 
-function clock(parts, withSeconds) {
-  // The prototype uses a dot between hour and minute: "14.06".
-  return `${parts.hour}.${parts.minute}${withSeconds ? `.${parts.second}` : ''}`;
+function clock(parts, withSeconds, language) {
+  // The prototype uses a dot between hour and minute: "14.06"; English writes "14:06".
+  const mark = language === 'en' ? ':' : '.';
+  return `${parts.hour}${mark}${parts.minute}${withSeconds ? `${mark}${parts.second}` : ''}`;
 }
 
 /**
@@ -81,16 +85,16 @@ function clock(parts, withSeconds) {
  * (or "14 Des 2026, 14.06.45 WIB" with seconds).
  * `null`/`undefined` stay `null` (unknown is not an error and not epoch).
  * @param {string | null | undefined} value UTC instant ending in Z
- * @param {{ withSeconds?: boolean }} [options]
+ * @param {{ withSeconds?: boolean, language?: string }} [options] language: 'en' writes "14 Dec 2026, 14:06 WIB"
  * @returns {string | null}
  * @throws {Error} INVALID_INSTANT for a non-null malformed value
  */
-export function formatInstant(value, { withSeconds = false } = {}) {
+export function formatInstant(value, { withSeconds = false, language = 'id' } = {}) {
   if (value === null || value === undefined) return null;
   const parts = toJakartaFields(value);
   const day = String(Number(parts.day));
-  const month = MONTHS_ID[Number(parts.month) - 1];
-  return `${day} ${month} ${parts.year}, ${clock(parts, withSeconds)} WIB`;
+  const month = monthsOf(language)[Number(parts.month) - 1];
+  return `${day} ${month} ${parts.year}, ${clock(parts, withSeconds, language)} WIB`;
 }
 
 /**
@@ -100,9 +104,9 @@ export function formatInstant(value, { withSeconds = false } = {}) {
  * @returns {string | null}
  * @throws {Error} INVALID_INSTANT for a non-null malformed value
  */
-export function formatTime(value, { withSeconds = false } = {}) {
+export function formatTime(value, { withSeconds = false, language = 'id' } = {}) {
   if (value === null || value === undefined) return null;
-  return `${clock(toJakartaFields(value), withSeconds)} WIB`;
+  return `${clock(toJakartaFields(value), withSeconds, language)} WIB`;
 }
 
 /**
@@ -152,9 +156,9 @@ export function isValidBusinessDate(value) {
  * @returns {string | null}
  * @throws {Error} INVALID_BUSINESS_DATE for a non-null invalid value
  */
-export function formatBusinessDate(value) {
+export function formatBusinessDate(value, { language = 'id' } = {}) {
   if (value === null || value === undefined) return null;
   if (!isValidBusinessDate(value)) throw new Error('INVALID_BUSINESS_DATE');
   const [year, month, day] = value.split('-');
-  return `${Number(day)} ${MONTHS_ID[Number(month) - 1]} ${year}`;
+  return `${Number(day)} ${monthsOf(language)[Number(month) - 1]} ${year}`;
 }

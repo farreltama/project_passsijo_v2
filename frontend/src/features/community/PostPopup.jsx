@@ -1,10 +1,12 @@
 import { useEffect, useRef, useState } from 'react';
 import { Button, EmptyState, ErrorState, Icon, LoadingState, ModalFrame } from '../../components/index.js';
+import { useLanguage, useT } from '../../i18n/index.js';
 import { PostCard } from '../profile/PostCard.jsx';
 import { ProfileAvatar } from '../profile/ProfileAvatar.jsx';
 import { ReportDialog } from '../profile/ProfileDialogs.jsx';
 import { canEdit, describeReadError, formatCount } from '../profile/profileModel.js';
 import { describeSent } from './communityModel.js';
+import { COMMUNITY_MESSAGES } from './messages.js';
 import { ReplyForm } from './ReplyForm.jsx';
 import { ProfileNeeded } from './writingParts.jsx';
 
@@ -14,6 +16,8 @@ const PAD = 'px-4 sm:px-6';
 
 /** The replies, oldest first, as comments; one of mine can be changed in its place. */
 function Replies({ replies, actions, isOpen, onPageChange, onReport, done, setDone }) {
+  const t = useT(COMMUNITY_MESSAGES);
+  const language = useLanguage();
   const [editing, setEditing] = useState(null); // the id of one of my replies
   const { data } = replies;
   const change = async (body, from) => {
@@ -32,12 +36,12 @@ function Replies({ replies, actions, isOpen, onPageChange, onReport, done, setDo
   return (
     <section aria-labelledby={REPLIES_ID} className={`border-t border-line py-4 ${PAD}`}>
       <h3 id={REPLIES_ID} tabIndex={-1} className="text-label font-bold text-ink outline-none">
-        {data === null || data.total === 0 ? 'Balasan' : `${formatCount(data.total)} balasan`}
+        {data === null || data.total === 0 ? t('replies.none') : t('replies.count', { count: formatCount(data.total, language) })}
       </h3>
-      {replies.status === 'loading' ? <LoadingState embedded label="Memuat balasan…" shape="text" rows={3} className="mt-3" /> : null}
-      {replies.status === 'error' ? <ErrorState embedded className="mt-3" title="Balasan tidak dapat dimuat" message={describeReadError(replies.error)} requestId={replies.error?.requestId ?? null} onRetry={replies.retry} retrying={replies.retrying} /> : null}
-      {replies.status === 'empty' ? <p className="mt-2 text-label text-ink-2">{isOpen ? 'Belum ada balasan. Jadilah yang pertama membalas.' : 'Balasan bisa ditulis setelah postingan ini terbit.'}</p> : null}
-      {done ? <p role="status" className="mt-3 rounded-md bg-gain-soft px-4 py-3 text-label text-gain">{describeSent(done.post, done.what)}</p> : null}
+      {replies.status === 'loading' ? <LoadingState embedded label={t('replies.loading')} shape="text" rows={3} className="mt-3" /> : null}
+      {replies.status === 'error' ? <ErrorState embedded className="mt-3" title={t('replies.error')} message={describeReadError(replies.error, language)} requestId={replies.error?.requestId ?? null} onRetry={replies.retry} retrying={replies.retrying} /> : null}
+      {replies.status === 'empty' ? <p className="mt-2 text-label text-ink-2">{t(isOpen ? 'replies.empty' : 'replies.closed')}</p> : null}
+      {done ? <p role="status" className="mt-3 rounded-md bg-gain-soft px-4 py-3 text-label text-gain">{describeSent(done.post, done.what, language)}</p> : null}
       {replies.status === 'ready' ? (
         <div className="mt-3 flex flex-col gap-4">
           {data.posts.map((reply) =>
@@ -61,25 +65,26 @@ function Replies({ replies, actions, isOpen, onPageChange, onReport, done, setDo
         </div>
       ) : null}
       {replies.status === 'ready' && data.pageCount > 1 ? (
-        <div className="mt-4 flex flex-wrap items-center justify-between gap-3" role="group" aria-label="Halaman balasan">
-          <Button variant="secondary" disabled={data.page <= 1} onClick={() => go(data.page - 1)}>Balasan sebelumnya</Button>
-          <span className="text-caption text-ink-2">Halaman {data.page} dari {data.pageCount}</span>
-          <Button variant="secondary" disabled={data.page >= data.pageCount} onClick={() => go(data.page + 1)}>Balasan berikutnya</Button>
+        <div className="mt-4 flex flex-wrap items-center justify-between gap-3" role="group" aria-label={t('replies.pages')}>
+          <Button variant="secondary" disabled={data.page <= 1} onClick={() => go(data.page - 1)}>{t('replies.previous')}</Button>
+          <span className="text-caption text-ink-2">{t('replies.page', { page: data.page, pages: data.pageCount })}</span>
+          <Button variant="secondary" disabled={data.page >= data.pageCount} onClick={() => go(data.page + 1)}>{t('replies.next')}</Button>
         </div>
       ) : null}
     </section>
   );
 }
 
-/** The foot of the popup: "Balas sebagai …", which unfolds into the form. Folded away, the form keeps what was typed. */
+/** The foot of the popup: "Balas sebagai …" ("Reply as …"), which unfolds into the form. Folded away, the form keeps what was typed. */
 function Composer({ me, actions, onSent }) {
+  const t = useT(COMMUNITY_MESSAGES);
   const [open, setOpen] = useState(false);
   const box = useRef(null);
   useEffect(() => {
     if (open) box.current?.querySelector('textarea[name="body"]')?.focus();
   }, [open]);
-  if (me.status === 'loading') return <LoadingState embedded label="Memuat profil Anda…" shape="text" rows={1} />;
-  if (me.status === 'none') return <ProfileNeeded what="membalas dan memberi reaksi" />;
+  if (me.status === 'loading') return <LoadingState embedded label={t('loadingMe')} shape="text" rows={1} />;
+  if (me.status === 'none') return <ProfileNeeded what="reply" />;
   const send = async (body) => {
     const result = await actions.reply(body);
     if (result.ok) {
@@ -100,7 +105,7 @@ function Composer({ me, actions, onSent }) {
             className="mo-control mo-tint focus-ring flex min-h-11 w-full items-center rounded-pill bg-bg px-4 text-left text-body text-ink-2 hover:bg-line"
           >
             <span className="mo-face min-w-0 flex-1">
-              <span className="min-w-0 flex-1 truncate">{name ? `Balas sebagai ${name}` : 'Tulis balasan'}</span>
+              <span className="min-w-0 flex-1 truncate">{name ? t('replyAs', { name }) : t('reply.write')}</span>
               <span className="mo-icon text-primary"><Icon name="chat-bubble" size={20} /></span>
             </span>
           </button>
@@ -127,6 +132,8 @@ function Composer({ me, actions, onSent }) {
  * @param {() => void} props.onClose
  */
 export function PostPopup({ post: section, replies, me, actions, onPageChange, onClose }) {
+  const t = useT(COMMUNITY_MESSAGES);
+  const language = useLanguage();
   const [reported, setReported] = useState(null);
   const [done, setDone] = useState(null); // { what, post }
   const body = useRef(null);
@@ -141,22 +148,24 @@ export function PostPopup({ post: section, replies, me, actions, onPageChange, o
     if (result.page !== replies.data?.page) onPageChange(result.page); // a new reply stands at the end
     requestAnimationFrame(() => { if (body.current) body.current.scrollTop = body.current.scrollHeight; });
   };
-  const title = section.status === 'ready' ? `Postingan ${post.authorName}` : section.status === 'gone' ? 'Postingan tidak tersedia' : 'Postingan';
+  let title = t('popup.titleLoading');
+  if (section.status === 'ready') title = t('popup.title', { name: post.authorName });
+  else if (section.status === 'gone') title = t('popup.gone');
   return (
     <ModalFrame shape="sheet" labelledBy={POPUP_TITLE_ID} onClose={onClose}>
       <header className={`flex shrink-0 items-center gap-2 border-b border-line py-2 ${PAD}`}>
         <span aria-hidden="true" className="size-11 shrink-0" />
         <h2 id={POPUP_TITLE_ID} tabIndex={-1} className="min-w-0 flex-1 truncate text-center text-sub font-bold text-ink outline-none">{title}</h2>
-        <button type="button" onClick={onClose} data-tip="Tutup" className="mo-control mo-tint mo-tip mo-tip-end focus-ring inline-flex size-11 shrink-0 items-center justify-center rounded-pill bg-bg text-ink hover:bg-line">
+        <button type="button" onClick={onClose} data-tip={t('close')} className="mo-control mo-tint mo-tip mo-tip-end focus-ring inline-flex size-11 shrink-0 items-center justify-center rounded-pill bg-bg text-ink hover:bg-line">
           <span className="mo-face"><span className="mo-icon"><Icon name="close" size={22} /></span></span>
-          <span className="sr-only">Tutup</span>
+          <span className="sr-only">{t('close')}</span>
         </button>
       </header>
 
       <div ref={body} className="min-h-0 flex-1 overflow-y-auto overscroll-contain">
-        {section.status === 'loading' ? <div className={`py-6 ${PAD}`}><LoadingState embedded label="Memuat postingan…" shape="text" rows={5} /></div> : null}
-        {section.status === 'error' ? <div className={`py-6 ${PAD}`}><ErrorState embedded title="Postingan tidak dapat dimuat" message={describeReadError(section.error)} requestId={section.error?.requestId ?? null} onRetry={section.retry} retrying={section.retrying} /></div> : null}
-        {section.status === 'gone' ? <div className={`py-6 ${PAD}`}><EmptyState embedded title="Postingan ini tidak dapat ditampilkan." description="Postingannya sudah tidak tampil di komunitas." /></div> : null}
+        {section.status === 'loading' ? <div className={`py-6 ${PAD}`}><LoadingState embedded label={t('loadingPost')} shape="text" rows={5} /></div> : null}
+        {section.status === 'error' ? <div className={`py-6 ${PAD}`}><ErrorState embedded title={t('postError')} message={describeReadError(section.error, language)} requestId={section.error?.requestId ?? null} onRetry={section.retry} retrying={section.retrying} /></div> : null}
+        {section.status === 'gone' ? <div className={`py-6 ${PAD}`}><EmptyState embedded title={t('goneTitle')} description={t('goneText')} /></div> : null}
         {section.status === 'ready' ? (
           <>
             <PostCard

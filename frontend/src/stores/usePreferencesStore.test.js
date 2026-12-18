@@ -24,7 +24,7 @@ describe('initial state', () => {
   });
 
   it('the allowlist is exactly the three preferences of the guide', () => {
-    expect([...PERSISTED_PREFERENCE_KEYS].sort()).toEqual(['compactLayout', 'maskBalances', 'theme']);
+    expect([...PERSISTED_PREFERENCE_KEYS].sort()).toEqual(['compactLayout', 'language', 'maskBalances', 'theme']);
   });
 });
 
@@ -56,7 +56,7 @@ describe('setPreferences', () => {
 describe('persistence allowlist', () => {
   it('stores only the allowlisted fields, and no function', () => {
     prefs().setPreferences({ theme: 'dark', compactLayout: true });
-    expect(stored().state).toEqual({ theme: 'dark', compactLayout: true, maskBalances: false });
+    expect(stored().state).toEqual({ theme: 'dark', language: 'id', compactLayout: true, maskBalances: false });
     expect(Object.keys(stored().state).sort()).toEqual([...PERSISTED_PREFERENCE_KEYS].sort());
   });
 

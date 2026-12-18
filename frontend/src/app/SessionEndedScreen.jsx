@@ -24,7 +24,7 @@ export function SessionEndedScreen({ notice, remembersPage, onConfirm }) {
     <StandaloneScreen>
       <div
         data-testid="session-ended-backdrop"
-        className="mo-backdrop fixed inset-0 z-50 overflow-y-auto bg-ink/50 p-4"
+        className="mo-backdrop fixed inset-0 z-50 overflow-y-auto bg-scrim/50 p-4"
         onMouseDown={(event) => {
           if (event.target === event.currentTarget) event.preventDefault();
         }}

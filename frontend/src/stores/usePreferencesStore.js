@@ -1,12 +1,15 @@
 import { create } from 'zustand';
 import { persist } from 'zustand/middleware';
+import { LANGUAGES } from '../i18n/translate.js';
 
 /**
  * Presentation preferences: the ONLY store that persists, and only the allowlist below (FE guide §7.1, §7.4).
  *
  * Allowlist (FE guide §7.1: "Theme, compact layout, balance masking preference"):
- *   theme          'light' | 'dark' | 'system'   ASUMSI: the guide names "theme" but not its values; no dark theme exists
- *                                                yet, so this only records a choice. Default 'light' (most conservative).
+ *   theme          'light' | 'dark' | 'system'   ASUMSI: the guide names "theme" but not its values. Default 'light' (most conservative).
+ *                                                Drawn by src/app/usePreferenceEffects.js; the colours are in src/styles/index.css.
+ *   language       'id' | 'en'                   the language of the screens (src/i18n). Default 'id'. The backend keeps the same
+ *                                                choice as languageCode in /me/preferences; they are not linked yet.
  *   compactLayout  boolean
  *   maskBalances   boolean                       hide money amounts on screen
  *
@@ -20,11 +23,14 @@ const STORAGE_VERSION = 1;
 
 export const THEMES = Object.freeze(['light', 'dark', 'system']);
 
-export const DEFAULT_PREFERENCES = Object.freeze({ theme: 'light', compactLayout: false, maskBalances: false });
+export { LANGUAGES };
+
+export const DEFAULT_PREFERENCES = Object.freeze({ theme: 'light', language: 'id', compactLayout: false, maskBalances: false });
 
 /** The field name -> "is this value acceptable" rules. The keys ARE the persistence allowlist. */
 const VALIDATORS = Object.freeze({
   theme: (value) => THEMES.includes(value),
+  language: (value) => LANGUAGES.includes(value),
   compactLayout: (value) => typeof value === 'boolean',
   maskBalances: (value) => typeof value === 'boolean',
 });

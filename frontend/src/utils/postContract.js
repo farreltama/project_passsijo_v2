@@ -1,3 +1,5 @@
+import { translate, wordsIn } from '../i18n/translate.js';
+import { POST_CONTRACT_MESSAGES } from './postContractMessages.js';
 import { normalizePost, normalizePostPage } from './profileContract.js';
 import { utf8ByteLength } from './textLimits.js';
 
@@ -24,15 +26,17 @@ export const IMAGE_MAX_BYTES = 5 * 1024 * 1024;
 /**
  * What is wrong with a chosen picture before it is sent, or null. The server looks at the bytes themselves; this only spares a wasted upload.
  * @param {{ type: string, size: number }} file
+ * @param {string} [language] src/i18n
  */
-export function checkImageFile(file) {
-  if (!IMAGE_TYPES.includes(String(file?.type ?? '').toLowerCase())) return 'Pilih gambar PNG, JPG, atau WebP.';
-  if (!(file.size > 0)) return 'File gambar ini kosong. Pilih gambar lain.';
-  if (file.size > IMAGE_MAX_BYTES) return 'Gambar terlalu besar. Paling besar 5 MB.';
+export function checkImageFile(file, language = 'id') {
+  const say = wordsIn(POST_CONTRACT_MESSAGES, language);
+  if (!IMAGE_TYPES.includes(String(file?.type ?? '').toLowerCase())) return say('image.type');
+  if (!(file.size > 0)) return say('image.empty');
+  if (file.size > IMAGE_MAX_BYTES) return say('image.tooLarge');
   return null;
 }
 
-/** Limits of the contract, in characters AND in UTF-8 bytes (an emoji counts as four). */
+/** Limits of the contract, in characters AND in UTF-8 bytes (an emoji counts as four). `label` is the Indonesian name (the mock API uses it); fieldLabel gives it in a language. */
 export const POST_LIMITS = Object.freeze({
   title: { label: 'Judul', max: 150, maxBytes: 200 },
   body: { label: 'Isi', max: 3000, maxBytes: 4000 },
@@ -46,7 +50,10 @@ export const POST_LIMITS = Object.freeze({
 
 const TEXT_FIELDS = Object.keys(POST_LIMITS);
 const REPLY_FIELDS = ['body', 'conflictDisclosure'];
-const REQUIRED = { body: 'Tulis isinya dulu.', conflictDisclosure: 'Tulis kepentingan Anda. Jika tidak ada, tulis "Tidak ada".' };
+const REQUIRED = ['body', 'conflictDisclosure'];
+
+/** The name of a field of a post in a language (src/i18n). */
+export const fieldLabel = (field, language = 'id') => translate(POST_CONTRACT_MESSAGES, language, `field.${field}`);
 const TOPIC_SLUG = /^[a-z0-9-]{1,60}$/;
 /** The stock codes the server takes; whether such a stock exists is the server's answer. The stocks of the mock API ("DEMO-A") have a hyphen, so only there it is allowed. */
 const SYMBOL = /^[A-Z0-9]{1,12}$/;
@@ -105,15 +112,16 @@ export const toReplyInput = (reply = null) => Object.fromEntries(REPLY_FIELDS.ma
 /** "dema, DEMB" -> ["DEMA", "DEMB"], each once. */
 export const parseSymbols = (text) => [...new Set(text.toUpperCase().split(/[\s,;]+/).filter(Boolean))];
 
-function checkTexts(input, fields) {
+function checkTexts(input, fields, language) {
+  const say = wordsIn(POST_CONTRACT_MESSAGES, language);
   const body = {};
   const errors = {};
   for (const field of fields) {
-    const { label, max, maxBytes } = POST_LIMITS[field];
+    const { max, maxBytes } = POST_LIMITS[field];
     const text = input[field].normalize('NFC').replace(/\r\n?/g, '\n').trim();
     body[field] = text || null;
-    if (text === '' && REQUIRED[field]) errors[field] = REQUIRED[field];
-    else if (text.length > max || utf8ByteLength(text) > maxBytes) errors[field] = `${label} terlalu panjang. Paling banyak ${max} karakter (huruf khusus dan emoji dihitung lebih).`;
+    if (text === '' && REQUIRED.includes(field)) errors[field] = say(`required.${field}`);
+    else if (text.length > max || utf8ByteLength(text) > maxBytes) errors[field] = say('tooLong', { label: fieldLabel(field, language), max });
   }
   return { body, errors };
 }
@@ -124,14 +132,16 @@ const sameList = (a, b) => a.length === b.length && [...a].sort().every((value, 
  * The post form: what would be sent, and what is wrong with it. The server decides (whether a stock or topic exists is only known there); this catches what can be seen at once.
  * @param {object} input see toPostInput
  * @param {object | null} [original] the post that is edited: topics and stocks are sent only when they changed
+ * @param {string} [language] of the problems (src/i18n)
  * @returns {{ body: object, errors: Record<string, string> }}
  */
-export function checkPostInput(input, original = null) {
-  const { body, errors } = checkTexts(input, TEXT_FIELDS);
+export function checkPostInput(input, original = null, language = 'id') {
+  const say = wordsIn(POST_CONTRACT_MESSAGES, language);
+  const { body, errors } = checkTexts(input, TEXT_FIELDS, language);
   const symbols = parseSymbols(input.symbols);
-  if (input.topics.length > MAX_TOPICS) errors.topics = `Pilih paling banyak ${MAX_TOPICS} topik.`;
-  if (symbols.length > MAX_SYMBOLS) errors.symbols = `Tulis paling banyak ${MAX_SYMBOLS} kode saham.`;
-  else if (!symbols.every((symbol) => symbolRule().test(symbol))) errors.symbols = 'Kode saham hanya berisi huruf dan angka, paling banyak 12 karakter. Pisahkan dengan koma.';
+  if (input.topics.length > MAX_TOPICS) errors.topics = say('topics.max', { max: MAX_TOPICS });
+  if (symbols.length > MAX_SYMBOLS) errors.symbols = say('symbols.max', { max: MAX_SYMBOLS });
+  else if (!symbols.every((symbol) => symbolRule().test(symbol))) errors.symbols = say('symbols.format');
   const before = toPostInput(original);
   if (!sameList(input.topics, before.topics)) body.topics = [...input.topics];
   if (!sameList(symbols, original ? original.symbols : [])) body.symbols = symbols;
@@ -139,7 +149,8 @@ export function checkPostInput(input, original = null) {
 }
 
 /** The reply form. A reply has a text and the interest of the writer, nothing else. */
-export const checkReplyInput = (input) => checkTexts(input, REPLY_FIELDS);
+/** A reply has no topics or stocks, so what it was before does not matter. */
+export const checkReplyInput = (input, language = 'id') => checkTexts(input, REPLY_FIELDS, language);
 
 /** Does this post already say exactly what was sent? (An edit whose answer got lost is then already saved.) */
 export function saysTheSame(post, sent) {

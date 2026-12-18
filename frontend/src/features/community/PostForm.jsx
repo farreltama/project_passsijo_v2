@@ -1,8 +1,10 @@
 import { useEffect, useId, useRef, useState } from 'react';
 import { Button, FormField, TextInput } from '../../components/index.js';
-import { checkPostInput, MAX_SYMBOLS, MAX_TOPICS, toPostInput } from '../../utils/postContract.js';
+import { useLanguage, useT } from '../../i18n/index.js';
+import { checkPostInput, fieldLabel, MAX_SYMBOLS, MAX_TOPICS, toPostInput } from '../../utils/postContract.js';
 import { TextArea } from '../profile/TextArea.jsx';
 import { describeWritingProblem } from './communityModel.js';
+import { COMMUNITY_MESSAGES } from './messages.js';
 import { PictureField } from './PictureField.jsx';
 import { usePicture } from './usePicture.js';
 import { useDraft } from './useDraft.js';
@@ -12,23 +14,20 @@ import { BodyField, DisclosureField, DraftProblems } from './writingParts.jsx';
 const MORE = ['title', 'thesis', 'evidenceText', 'riskStatement', 'investmentHorizon', 'symbols', 'topics', 'sponsorName'];
 const FIELDS = ['body', 'conflictDisclosure', 'attachments', ...MORE];
 
-const LONG = [
-  ['thesis', 'Tesis', 'Pendapat Anda dalam satu atau dua kalimat.'],
-  ['evidenceText', 'Bukti', 'Data atau sumber yang mendukung pendapat itu.'],
-  ['riskStatement', 'Risiko', 'Apa yang bisa membuat pendapat itu salah.'],
-];
+const LONG = ['thesis', 'evidenceText', 'riskStatement'];
 
 function Topics({ draft, topics }) {
+  const t = useT(COMMUNITY_MESSAGES);
   const { input, problems, change } = draft;
   const messageId = useId();
   const toggle = (slug) => change('topics', input.topics.includes(slug) ? input.topics.filter((item) => item !== slug) : [...input.topics, slug]);
   return (
     <fieldset aria-describedby={messageId}>
-      <legend className="text-label text-ink">Topik</legend>
+      <legend className="text-label text-ink">{t('topic')}</legend>
       {topics.failed ? (
         <p id={messageId} className="mt-1 flex flex-wrap items-center gap-x-3 text-label text-ink-2">
-          Topik belum dapat dimuat.
-          <Button variant="link" onClick={topics.retry} loading={topics.retrying} loadingLabel="Memuat ulang…">Muat ulang topik</Button>
+          {t('topics.failed')}
+          <Button variant="link" onClick={topics.retry} loading={topics.retrying} loadingLabel={t('reloading')}>{t('topics.retry')}</Button>
         </p>
       ) : (
         <>
@@ -40,7 +39,7 @@ function Topics({ draft, topics }) {
               </label>
             ))}
           </div>
-          {problems.topics ? <p id={messageId} role="alert" className="text-label text-loss">{problems.topics}</p> : <p id={messageId} className="text-caption text-ink-2">Paling banyak {MAX_TOPICS}.</p>}
+          {problems.topics ? <p id={messageId} role="alert" className="text-label text-loss">{problems.topics}</p> : <p id={messageId} className="text-caption text-ink-2">{t('topics.max', { max: MAX_TOPICS })}</p>}
         </>
       )}
     </fieldset>
@@ -62,19 +61,21 @@ function Topics({ draft, topics }) {
  * @param {string} [props.labelledBy] the id of a heading outside the form that names it (a popup draws its own); the form then has no heading of its own, and the popup takes care of the focus
  */
 export function PostForm({ post, topics, saving, onSend, onCancel, onUpload, labelledBy }) {
+  const t = useT(COMMUNITY_MESSAGES);
+  const language = useLanguage();
   const isEdit = post !== null;
   const [opened, setOpened] = useState(isEdit);
   const [more, setMore] = useState(() => isEdit && MORE.some((field) => toPostInput(post)[field].length > 0));
   const form = useRef(null);
   const [held, setHeld] = useState(false); // the post was sent while its picture was not uploaded
-  const picture = usePicture({ original: post, onUpload, onChange: () => draft.change('attachments', null) }); // clears what the server said about the picture
+  const picture = usePicture({ original: post, onUpload, onChange: () => draft.change('attachments', null), language }); // clears what the server said about the picture
   const draft = useDraft({
     form,
     original: post,
     toInput: toPostInput,
-    check: checkPostInput,
+    check: (values, version) => checkPostInput(values, version, language),
     fields: FIELDS,
-    describe: (error) => describeWritingProblem(error, isEdit ? 'edit' : 'post'),
+    describe: (error) => describeWritingProblem(error, isEdit ? 'edit' : 'post', language),
     onSend: (body, from) => onSend({ ...body, ...picture.toSend() }, from),
     onSent: () => {
       picture.reset();
@@ -116,7 +117,7 @@ export function PostForm({ post, topics, saving, onSend, onCancel, onUpload, lab
       close();
     }
   };
-  const line = (field, label, hint) => (
+  const line = (field, hint, label = fieldLabel(field, language)) => (
     <FormField label={label} error={problems[field]} hint={hint}>
       {(control) => <TextInput {...control} name={field} autoComplete="off" value={input[field]} onChange={(event) => change(field, event.target.value)} />}
     </FormField>
@@ -124,39 +125,39 @@ export function PostForm({ post, topics, saving, onSend, onCancel, onUpload, lab
 
   return (
     <form ref={form} noValidate aria-labelledby={titleId} onSubmit={submit} className="flex min-w-0 max-w-col-major flex-1 flex-col gap-5">
-      {labelledBy ? null : <h2 id={titleId} ref={heading} tabIndex={-1} className="text-section text-ink outline-none">{isEdit ? 'Edit postingan' : 'Tulis postingan'}</h2>}
-      <BodyField draft={draft} label="Isi postingan" placeholder="Bagikan ide atau pertanyaan tentang saham simulasi" rows={open ? 5 : 2} onFocus={() => setOpened(true)} />
+      {labelledBy ? null : <h2 id={titleId} ref={heading} tabIndex={-1} className="text-section text-ink outline-none">{t(isEdit ? 'editPost' : 'writePost')}</h2>}
+      <BodyField draft={draft} label={t('form.body')} placeholder={t('form.placeholder')} rows={open ? 5 : 2} onFocus={() => setOpened(true)} />
       {open ? (
         <>
           <DisclosureField draft={draft} />
           {onUpload ? <PictureField picture={picture} error={problems.attachments ?? (held ? picture.holdsBack() : null) ?? undefined} saving={saving} /> : null}
           <div>
             <button type="button" aria-expanded={more} aria-controls={moreId} onClick={() => setMore(!more)} className="mo-tint focus-ring inline-flex min-h-11 items-center rounded-sm px-1 text-label font-bold text-ink underline">
-              {more ? 'Tutup judul, saham, dan rincian' : 'Tambah judul, saham, dan rincian'}
+              {t(more ? 'form.moreOpen' : 'form.moreClosed')}
             </button>
             <div id={moreId} hidden={!more} className="mt-3">
               {more ? (
                 <div className="flex flex-col gap-5">
-                  {line('title', 'Judul', 'Boleh dikosongkan, seperti semua isian di bagian ini.')}
-                  {LONG.map(([field, label, hint]) => (
-                    <FormField key={field} label={label} error={problems[field]} hint={hint}>
+                  {line('title', t('form.title.hint'))}
+                  {LONG.map((field) => (
+                    <FormField key={field} label={fieldLabel(field, language)} error={problems[field]} hint={t(`form.${field}.hint`)}>
                       {(control) => <TextArea {...control} name={field} rows={3} value={input[field]} onChange={(event) => change(field, event.target.value)} />}
                     </FormField>
                   ))}
-                  {line('investmentHorizon', 'Jangka waktu', 'Misalnya 6 sampai 12 bulan.')}
-                  {line('symbols', 'Kode saham', `Pisahkan dengan koma, paling banyak ${MAX_SYMBOLS}.`)}
+                  {line('investmentHorizon', t('form.investmentHorizon.hint'))}
+                  {line('symbols', t('form.symbols.hint', { max: MAX_SYMBOLS }), t('form.symbols'))}
                   <Topics draft={draft} topics={topics} />
-                  {line('sponsorName', 'Nama sponsor', 'Isi hanya jika tulisan ini dibayar. Postingan akan ditandai bersponsor.')}
+                  {line('sponsorName', t('form.sponsorName.hint'))}
                 </div>
               ) : null}
             </div>
           </div>
         </>
       ) : null}
-      <DraftProblems draft={draft} noun="Postingan" saving={saving} />
+      <DraftProblems draft={draft} kind="post" saving={saving} />
       <div className="flex flex-wrap items-center gap-3">
-        <Button type="submit" loading={saving} loadingLabel={isEdit ? 'Menyimpan…' : 'Mengirim…'}>{isEdit ? 'Simpan perubahan' : 'Posting'}</Button>
-        {open ? <Button variant="secondary" onClick={cancel} disabled={saving}>Batal</Button> : null}
+        <Button type="submit" loading={saving} loadingLabel={t(isEdit ? 'saving' : 'sending')}>{t(isEdit ? 'saveChanges' : 'post')}</Button>
+        {open ? <Button variant="secondary" onClick={cancel} disabled={saving}>{t('cancel')}</Button> : null}
       </div>
     </form>
   );

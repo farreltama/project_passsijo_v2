@@ -1,5 +1,6 @@
 import { useCallback, useRef, useState } from 'react';
 import { useAuthStore } from '../../stores/useAuthStore.js';
+import { usePreferencesStore } from '../../stores/usePreferencesStore.js';
 import { describeWriteError } from './profileModel.js';
 
 /**
@@ -24,7 +25,7 @@ export function useWrites(renew) {
       return { ok: true, answer };
     } catch (error) {
       if (error?.code === 'TOKEN_EXPIRED') await renew();
-      settle(false, describeWriteError(error));
+      settle(false, describeWriteError(error, usePreferencesStore.getState().language)); // in the language chosen when it failed
       return { ok: false, error };
     } finally {
       running.current.delete(name);

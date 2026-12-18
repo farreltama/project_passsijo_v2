@@ -80,7 +80,7 @@ export function CancelOrderDialog({ draft, lotSize = null, busy = false, onConfi
   };
 
   return createPortal(
-    <div ref={root} className="fixed inset-0 z-50 overflow-y-auto bg-ink/50 p-4" onKeyDown={handleKey} onMouseDown={keepFocus}>
+    <div ref={root} className="fixed inset-0 z-50 overflow-y-auto bg-scrim/50 p-4" onKeyDown={handleKey} onMouseDown={keepFocus}>
       <div className="pointer-events-none grid min-h-full place-items-center">
         <section role="dialog" aria-modal="true" aria-labelledby={`${id}-title`} aria-describedby={`${id}-description`} className="pointer-events-auto flex w-full max-w-col-minor min-w-0 flex-col gap-5 rounded-lg bg-panel p-5 shadow-overlay sm:p-8">
           <div className="min-w-0">

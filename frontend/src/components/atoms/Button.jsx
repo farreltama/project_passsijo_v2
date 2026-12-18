@@ -7,7 +7,7 @@ const BASE =
 
 const VARIANTS = {
   primary:
-    'rounded-pill bg-action px-5 text-body font-bold text-ink hover:bg-action-hover disabled:bg-action-disabled disabled:text-ink-2 disabled:hover:bg-action-disabled',
+    'rounded-pill bg-action px-5 text-body font-bold text-on-bright hover:bg-action-hover disabled:bg-action-disabled disabled:text-ink-2 disabled:hover:bg-action-disabled',
   secondary:
     'rounded-pill border border-ink-3 bg-panel px-5 text-body font-bold text-ink hover:bg-bg disabled:border-line disabled:text-ink-3 disabled:hover:bg-panel',
   link: 'rounded-sm bg-transparent px-1 text-label font-bold text-ink underline disabled:text-ink-3 disabled:no-underline',

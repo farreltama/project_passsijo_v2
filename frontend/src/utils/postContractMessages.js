@@ -1,0 +1,43 @@
+import { defineMessages } from '../i18n/translate.js';
+
+/** What the post contract says about a post before it is sent (src/utils/postContract.js), in both languages (src/i18n/README.md). */
+export const POST_CONTRACT_MESSAGES = defineMessages({
+  id: {
+    'image.type': 'Pilih gambar PNG, JPG, atau WebP.',
+    'image.empty': 'File gambar ini kosong. Pilih gambar lain.',
+    'image.tooLarge': 'Gambar terlalu besar. Paling besar 5 MB.',
+    'field.title': 'Judul',
+    'field.body': 'Isi',
+    'field.thesis': 'Tesis',
+    'field.evidenceText': 'Bukti',
+    'field.riskStatement': 'Risiko',
+    'field.investmentHorizon': 'Jangka waktu',
+    'field.conflictDisclosure': 'Kepentingan penulis',
+    'field.sponsorName': 'Nama sponsor',
+    'required.body': 'Tulis isinya dulu.',
+    'required.conflictDisclosure': 'Tulis kepentingan Anda. Jika tidak ada, tulis "Tidak ada".',
+    tooLong: '{label} terlalu panjang. Paling banyak {max} karakter (huruf khusus dan emoji dihitung lebih).',
+    'topics.max': 'Pilih paling banyak {max} topik.',
+    'symbols.max': 'Tulis paling banyak {max} kode saham.',
+    'symbols.format': 'Kode saham hanya berisi huruf dan angka, paling banyak 12 karakter. Pisahkan dengan koma.',
+  },
+  en: {
+    'image.type': 'Choose a PNG, JPG or WebP picture.',
+    'image.empty': 'This picture file is empty. Choose another picture.',
+    'image.tooLarge': 'The picture is too large. At most 5 MB.',
+    'field.title': 'Title',
+    'field.body': 'Text',
+    'field.thesis': 'Thesis',
+    'field.evidenceText': 'Evidence',
+    'field.riskStatement': 'Risk',
+    'field.investmentHorizon': 'Time horizon',
+    'field.conflictDisclosure': "Writer's interest",
+    'field.sponsorName': 'Sponsor name',
+    'required.body': 'Write the text first.',
+    'required.conflictDisclosure': 'Write your interest. If you have none, write "None".',
+    tooLong: '{label} is too long. At most {max} characters (special letters and emoji count for more).',
+    'topics.max': 'Choose at most {max} topics.',
+    'symbols.max': 'Write at most {max} stock codes.',
+    'symbols.format': 'A stock code has only letters and digits, at most 12. Separate them with commas.',
+  },
+});

@@ -1,4 +1,6 @@
+import { useT } from '../../i18n/index.js';
 import { cx } from '../../utils/cx.js';
+import { COMPONENT_MESSAGES } from '../messages.js';
 
 const SEGMENT = 'flex min-h-11 items-center justify-center rounded-sm px-4 text-center text-body';
 
@@ -13,17 +15,18 @@ const SEGMENT = 'flex min-h-11 items-center justify-center rounded-sm px-4 text-
  * @param {string} [props.className]
  */
 export function ModeSwitch({ className }) {
+  const t = useT(COMPONENT_MESSAGES);
   return (
     <div
       role="group"
-      aria-label="Mode akun"
+      aria-label={t('mode.group')}
       className={cx('inline-flex gap-1 rounded-md border border-line bg-bg p-1', className)}
     >
-      <span aria-current="true" className={cx(SEGMENT, 'bg-sim font-bold text-ink')}>
-        Simulasi
+      <span aria-current="true" className={cx(SEGMENT, 'bg-sim font-bold text-on-bright')}>
+        {t('mode.simulation')}
       </span>
       <button type="button" disabled className={cx(SEGMENT, 'cursor-not-allowed bg-transparent text-ink-3')}>
-        Akun asli (segera hadir)
+        {t('mode.real')}
       </button>
     </div>
   );

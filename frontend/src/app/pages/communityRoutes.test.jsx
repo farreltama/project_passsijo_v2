@@ -8,6 +8,7 @@ import { editPost, moderatePost, receiveUpload, resetCommunity, writePost } from
 import { apiPath, errorResponse, jsonResponse } from '../../mocks/http.js';
 import { server } from '../../mocks/server.js';
 import { resetAuthStoreForTests, useAuthStore } from '../../stores/useAuthStore.js';
+import { usePreferencesStore } from '../../stores/usePreferencesStore.js';
 import { resetWorkspaceStoreForTests } from '../../stores/useWorkspaceStore.js';
 import { CUSTOMER } from '../../test/authFixtures.js';
 import { setupMockServer } from '../../test/mockServer.js';
@@ -719,5 +720,67 @@ describe('/app/community/posts/:postId?edit=1, changing my post', () => {
     expect(await screen.findByText(/mengulang tidak akan menggandakannya/)).toBeInTheDocument();
     await press('Simpan perubahan');
     expect(await screen.findByText('Perubahan tersimpan.')).toBeInTheDocument();
+  });
+});
+
+describe('/app/community in English (ADR 0006)', () => {
+  beforeEach(() => usePreferencesStore.getState().setPreferences({ language: 'en' })); // src/test/setup.js puts Indonesian back
+
+  it('the feed, its filters, its posts and the rules are in English, dates too', async () => {
+    open('/app/community');
+    expect(screen.getByRole('heading', { level: 1, name: 'Community' })).toBeInTheDocument();
+    expect(await screen.findByText('Showing 1–10 of 11 posts, page 1 of 2')).toBeInTheDocument();
+    expect(screen.getByRole('group', { name: 'Whose posts' })).toHaveTextContent('LatestFollowing');
+    expect(screen.getByRole('combobox', { name: 'Topic' })).toHaveDisplayValue('All topics');
+    expect(screen.getByRole('heading', { name: 'Community rules' })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Reply post number 203' })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: '12 replies' })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Like 14' })).toBeInTheDocument();
+    const time = document.querySelector('article time').textContent;
+    expect(time).toMatch(/^\d{1,2} (Jan|Feb|Mar|Apr|May|Jun|Jul|Aug|Sep|Oct|Nov|Dec) \d{4}/);
+    expect(time).not.toMatch(/\d\.\d\d WIB/); // an English clock has a colon
+    expect(document.querySelector('main')).not.toHaveTextContent(/Balas|balasan|Postingan|Komunitas|Suka/);
+  });
+
+  it('writing: what is missing, and what was sent, is said in English', async () => {
+    open('/app/community');
+    await press('Post');
+    expect(screen.getByText('Write the text first.')).toBeInTheDocument();
+    expect(screen.getByText(/Write your interest\./)).toBeInTheDocument();
+    await fill(/Post text/, 'What do you check before buying?');
+    await fill(/Your interest/, 'None');
+    await press('Post');
+    expect(await screen.findByText('Your post is published.')).toBeInTheDocument();
+    expect(writes).toEqual([{ call: 'POST /posts', body: expect.objectContaining({ body: 'What do you check before buying?', conflictDisclosure: 'None' }) }]);
+  });
+
+  it('the popup of a post, its replies and the report dialog are in English', async () => {
+    open('/app/community');
+    await press('Reply post number 203');
+    const dialog = await screen.findByRole('dialog', { name: 'Dimas W.’s post' });
+    expect(await within(dialog).findByRole('heading', { name: '12 replies' })).toBeInTheDocument();
+    expect(within(dialog).getAllByRole('article', { name: /^Reply number/ })).toHaveLength(10);
+    await press('Reply as Raka D.', within(dialog));
+    await fill(/Reply text/, 'Very clear.');
+    await fill(/Your interest/, 'None');
+    await press('Send reply', within(dialog));
+    expect(await within(dialog).findByText('Your reply is published.')).toBeInTheDocument();
+    await userEvent.click((await within(dialog).findAllByRole('button', { name: /^Report reply number/ }))[0]);
+    const report = await screen.findByRole('dialog', { name: 'Report reply' });
+    await press('Send report', within(report));
+    expect(within(report).getByText('Choose one reason.')).toBeInTheDocument();
+    await userEvent.click(within(report).getByRole('radio', { name: 'Spam or repeated promotion' }));
+    await press('Send report', within(report));
+    expect(await screen.findByRole('dialog', { name: 'Report sent' })).toBeInTheDocument();
+  });
+
+  it('a server refusal is said in English, never in the words of the server', async () => {
+    refuse('post', '/posts', { status: 429, code: 'TOO_MANY_POSTS' });
+    open('/app/community');
+    await fill(/Post text/, 'Hello');
+    await fill(/Your interest/, 'None');
+    await press('Post');
+    expect(await screen.findByRole('alert')).toHaveTextContent('You wrote 10 times in the last hour.');
+    expect(document.body).not.toHaveTextContent('ORA-01013');
   });
 });

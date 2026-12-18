@@ -69,7 +69,7 @@ export function ModalFrame({ labelledBy, describedBy, returnFocusId, entrance = 
   };
 
   return createPortal(
-    <div ref={root} className={cx(entrance && 'mo-backdrop', 'fixed inset-0 z-50 overflow-y-auto bg-ink/50', sheet ? 'backdrop-blur-sm sm:p-4' : 'p-4')} onKeyDown={handleKey}>
+    <div ref={root} className={cx(entrance && 'mo-backdrop', 'fixed inset-0 z-50 overflow-y-auto bg-scrim/50', sheet ? 'backdrop-blur-sm sm:p-4' : 'p-4')} onKeyDown={handleKey}>
       <div className="pointer-events-none grid min-h-full place-items-center">
         <section role="dialog" aria-modal="true" aria-labelledby={labelledBy} aria-describedby={describedBy} className={cx(entrance && 'mo-sheet', 'pointer-events-auto flex w-full min-w-0 flex-col bg-panel shadow-overlay', sheet ? 'h-dvh max-w-[42rem] overflow-hidden sm:h-auto sm:max-h-[calc(100dvh-2rem)] sm:rounded-lg' : 'max-w-col-minor gap-5 rounded-lg p-5 sm:p-8')}>
           {children}

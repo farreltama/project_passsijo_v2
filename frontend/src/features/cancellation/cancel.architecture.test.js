@@ -58,7 +58,7 @@ describe('Batch 15b: the cancellation files are exactly these, and nothing else 
 
   it('no route, layout, store or app file exposes a cancellation: the only app file that names it is the gated preview host', () => {
     expect(strip(read('src/app/routes.jsx'))).not.toMatch(/cancel|batal/i);
-    const naming = app.filter((p) => !p.startsWith(`${FEATURE}/`) && !SERVICES.includes(p) && p !== 'src/utils/cancelOrderContract.js' && /features\/cancellation|orderCancel|cancelController|cancelOrderContract|CancelPreview/.test(strip(read(p))));
+    const naming = app.filter((p) => !p.startsWith(`${FEATURE}/`) && p !== 'src/i18n/legacyText.js' && !SERVICES.includes(p) && p !== 'src/utils/cancelOrderContract.js' && /features\/cancellation|orderCancel|cancelController|cancelOrderContract|CancelPreview/.test(strip(read(p))));
     expect(naming).toEqual(['src/app/pages/StockDetailRoute.jsx']);
     expect(strip(read('src/app/pages/StockDetailRoute.jsx'))).not.toMatch(/cancelController|orderCancel|createCancel|cancelOrder\(/);
   });

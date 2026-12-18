@@ -6,10 +6,12 @@ import { PantauanContext } from '../../features/market/pantauanContext.js';
 import { PantauanStrip } from '../../features/market/PantauanStrip.jsx';
 import { MarketLinkContext } from '../../features/market/marketLinks.js';
 import { usePantauan } from '../../features/market/usePantauan.js';
-import { CUSTOMER_NAV, DISCLAIMER_APP } from '../navigation.js';
+import { useT } from '../../i18n/index.js';
+import { CUSTOMER_NAV } from '../navigation.js';
 import { useRouteFocus } from '../useRouteFocus.js';
 import { AccountMenu } from './AccountMenu.jsx';
 import { BrandLogo } from './BrandLogo.jsx';
+import { SHELL_MESSAGES } from './messages.js';
 
 const renderLink = (props) => <Link {...props} />;
 const FRAME = 'mx-auto w-full max-w-[1440px] px-4 md:px-6 xl:px-20';
@@ -33,20 +35,21 @@ export function CustomerLayout() {
   const mainRef = useRouteFocus();
   const isMock = useMemo(() => getConfig().isMock, []);
   const pantauan = usePantauan();
+  const t = useT(SHELL_MESSAGES);
 
   return (
     <div className="flex min-h-screen flex-col bg-bg">
       <a href="#konten-utama" className="focus-ring sr-only rounded-sm bg-panel px-4 py-2 font-bold focus:not-sr-only focus:absolute focus:left-2 focus:top-2 focus:z-50">
-        Lewati ke konten
+        {t('skip')}
       </a>
       <header className="relative bg-panel">
         <div className={`${FRAME} flex flex-wrap items-center gap-x-4 gap-y-2 py-3 xl:flex-nowrap`}>
-          <Link to="/app" aria-label="BIONS, ke Beranda" className="focus-ring inline-flex min-h-11 shrink-0 items-center rounded-sm">
+          <Link to="/app" aria-label={t('home')} className="focus-ring inline-flex min-h-11 shrink-0 items-center rounded-sm">
             <BrandLogo />
           </Link>
 
           <div className="ml-auto flex items-center gap-3 xl:order-3 xl:ml-0">
-            <Link to="/app/notifications" aria-label="Notifikasi" className="mo-tint focus-ring inline-flex size-11 items-center justify-center rounded-pill bg-bg text-ink hover:bg-primary-soft">
+            <Link to="/app/notifications" aria-label={t('notifications')} className="mo-tint focus-ring inline-flex size-11 items-center justify-center rounded-pill bg-bg text-ink hover:bg-primary-soft">
               <Icon name="bell" size={22} />
             </Link>
             <AccountMenu />
@@ -57,13 +60,13 @@ export function CustomerLayout() {
               onClick={() => setMenuOpen((value) => !value)}
               className="mo-tint focus-ring inline-flex min-h-11 items-center gap-2 rounded-pill border border-ink px-4 font-bold text-ink hover:bg-bg xl:hidden"
             >
-              Menu
+              {t('menu')}
               <span className="mo-chevron"><Icon name="chevron-down" size={16} /></span>
             </button>
           </div>
 
           <div id={panelId} className={`${menuOpen ? 'mo-sheet flex' : 'hidden'} order-last w-full min-w-0 flex-col gap-4 border-t border-line pt-3 xl:order-2 xl:flex xl:w-auto xl:flex-1 xl:pl-6 xl:flex-row xl:items-center xl:justify-between xl:border-0 xl:pt-0`}>
-            <nav aria-label="Navigasi utama">
+            <nav aria-label={t('mainNav')}>
               <ul className="flex flex-col gap-1 xl:flex-row xl:gap-6">
                 {CUSTOMER_NAV.map((item) => (
                   <li key={item.to}>
@@ -75,7 +78,7 @@ export function CustomerLayout() {
                         `mo-nav-link mo-tint focus-ring flex min-h-11 items-center text-body xl:min-w-11 xl:justify-center xl:px-0 ${isActive ? 'font-bold text-ink' : 'text-ink-2 hover:text-ink'}`
                       }
                     >
-                      {item.label}
+                      {t(item.labelKey)}
                     </NavLink>
                   </li>
                 ))}
@@ -86,7 +89,7 @@ export function CustomerLayout() {
         </div>
       </header>
 
-      <SimulationBanner variant="app" actionLabel="Apa bedanya dengan akun asli?" onAction={() => navigate('/app/simulasi-dan-akun-asli')} />
+      <SimulationBanner variant="app" actionLabel={t('simulationHelp')} onAction={() => navigate('/app/simulasi-dan-akun-asli')} />
 
       <MarketLinkContext.Provider value={renderLink}>
         <PantauanStrip section={pantauan} frameClass={FRAME} />
@@ -104,7 +107,7 @@ export function CustomerLayout() {
       </main>
 
       <footer className="border-t border-line">
-        <p className={`${FRAME} py-6 text-label text-ink-2`}>{DISCLAIMER_APP}</p>
+        <p className={`${FRAME} py-6 text-label text-ink-2`}>{t('disclaimer')}</p>
       </footer>
     </div>
   );

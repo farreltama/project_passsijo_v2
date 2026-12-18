@@ -1,5 +1,7 @@
 import { useEffect, useId, useRef, useState } from 'react';
 import { Icon } from '../../components/index.js';
+import { useT } from '../../i18n/index.js';
+import { POST_MESSAGES } from './postMessages.js';
 import { ProfileLink } from './ProfileLink.jsx';
 
 const ITEM = 'mo-tint focus-ring flex min-h-11 w-full items-center gap-3 rounded-sm px-3 text-left text-body text-ink hover:bg-bg';
@@ -11,7 +13,7 @@ const ITEM = 'mo-tint focus-ring flex min-h-11 w-full items-center gap-3 rounded
  * choosing an item closes it. Each item says in words which post it is about, so a list of posts never has two items with the same name.
  *
  * @param {object} props
- * @param {string} props.label the post in words, e.g. "postingan nomor 203"
+ * @param {string} props.label the post in words, e.g. "postingan nomor 203" ("post number 203"): its first word is the noun the items say
  * @param {{ to?: string, onClick?: () => void } | null} props.edit
  * @param {(() => void) | null} props.onReport
  */
@@ -20,6 +22,7 @@ export function PostOptions({ label, edit, onReport }) {
   const box = useRef(null);
   const button = useRef(null);
   const listId = useId();
+  const t = useT(POST_MESSAGES);
 
   useEffect(() => {
     if (!open) return undefined;
@@ -49,14 +52,14 @@ export function PostOptions({ label, edit, onReport }) {
         type="button"
         aria-expanded={open}
         aria-controls={listId}
-        data-tip="Pilihan"
+        data-tip={t('options')}
         onClick={() => setOpen((value) => !value)}
         className="mo-control mo-tint mo-tip mo-tip-end focus-ring inline-flex size-11 items-center justify-center rounded-pill text-ink-2 hover:bg-bg hover:text-ink aria-expanded:bg-bg aria-expanded:text-ink"
       >
         <span className="mo-face">
           <span className="mo-icon"><Icon name="more-horiz" size={24} /></span>
         </span>
-        <span className="sr-only">Pilihan untuk {label}</span>
+        <span className="sr-only">{t('optionsFor', { label })}</span>
       </button>
       {open ? (
         <ul id={listId} className="mo-enter absolute right-0 top-full z-20 mt-1 w-60 rounded-lg border border-line bg-panel p-2 shadow-overlay">
@@ -65,12 +68,12 @@ export function PostOptions({ label, edit, onReport }) {
               {edit.to ? (
                 <ProfileLink to={edit.to} onClick={close} className={ITEM}>
                   <Icon name="edit" size={20} />
-                  <span>Edit {noun}</span>{' '}<span className="sr-only">{rest.join(' ')}</span>
+                  <span>{t('editNoun', { noun })}</span>{' '}<span className="sr-only">{rest.join(' ')}</span>
                 </ProfileLink>
               ) : (
                 <button type="button" onClick={() => { button.current?.focus(); close(); edit.onClick(); }} className={ITEM}>
                   <Icon name="edit" size={20} />
-                  <span>Edit {noun}</span>{' '}<span className="sr-only">{rest.join(' ')}</span>
+                  <span>{t('editNoun', { noun })}</span>{' '}<span className="sr-only">{rest.join(' ')}</span>
                 </button>
               )}
             </li>
@@ -79,7 +82,7 @@ export function PostOptions({ label, edit, onReport }) {
             <li>
               <button type="button" onClick={() => { button.current?.focus(); close(); onReport(); }} className={ITEM}>
                 <Icon name="flag" size={20} />
-                <span>Laporkan {noun}</span>{' '}<span className="sr-only">{rest.join(' ')}</span>
+                <span>{t('reportNoun', { noun })}</span>{' '}<span className="sr-only">{rest.join(' ')}</span>
               </button>
             </li>
           ) : null}
