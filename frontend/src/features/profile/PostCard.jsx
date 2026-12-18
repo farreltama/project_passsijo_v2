@@ -23,11 +23,12 @@ const REACTION_MARKS = { LIKE: 'bg-primary', USEFUL: 'bg-orange-strong' };
 export const POST_PAD = 'px-4 sm:px-6';
 const CHIP = 'inline-flex min-h-6 items-center rounded-pill px-3 py-1 text-label';
 
-/** The "…" list of a post: Edit when it is mine (a link from a list, the form on its own page), Laporkan when it is someone else's. */
-function Options({ post, inList, onEdit, onReport }) {
+/** The "…" list of a post: Edit when it is mine (from a list: its form in a popup, or a link to its page where the page has no popups; on its own page: the form there), Laporkan when it is someone else's. */
+function Options({ post, inList, onEdit, onReport, opener }) {
   const label = `${post.parentPostId === null ? 'postingan' : 'balasan'} nomor ${post.postId}`;
   let edit = null;
-  if (canEdit(post) && inList) edit = { to: editPostPath(post.postId) };
+  if (canEdit(post) && inList && opener) edit = { onClick: () => opener.edit(post) };
+  else if (canEdit(post) && inList) edit = { to: editPostPath(post.postId) };
   else if (canEdit(post) && onEdit) edit = { onClick: () => onEdit(post) };
   return <PostOptions label={label} edit={edit} onReport={post.isMine ? null : () => onReport(post)} />;
 }
@@ -159,7 +160,7 @@ function ReplyCard({ post, pending, message, onReact, onReport, onEdit }) {
  * @param {((post: object) => void) | null} [props.onEdit] opens the form on this page; without it my own post links to its page with the form open
  */
 export function PostCard({ post, variant = 'profile', pending, message, onReact, onReport, onEdit = null }) {
-  const open = useContext(PostOpenerContext);
+  const opener = useContext(PostOpenerContext);
   if (variant === 'reply') return <ReplyCard post={post} pending={pending} message={message} onReact={onReact} onReport={onReport} onEdit={onEdit} />;
   const titleId = `postingan-${post.postId}`;
   const isReply = post.parentPostId !== null;
@@ -172,7 +173,7 @@ export function PostCard({ post, variant = 'profile', pending, message, onReact,
   const statusNote = describeStatus(post);
   /** In a list, the replies open over the page when the page can do that, else on the page of the post. */
   const toReplies = ({ className, children }) =>
-    open ? <button type="button" aria-haspopup="dialog" onClick={() => open(post)} className={className}>{children}</button> : <ProfileLink to={postPath(post.postId)} className={className}>{children}</ProfileLink>;
+    opener ? <button type="button" aria-haspopup="dialog" onClick={() => opener.open(post)} className={className}>{children}</button> : <ProfileLink to={postPath(post.postId)} className={className}>{children}</ProfileLink>;
   return (
     <article aria-labelledby={titleId} className={cx('min-w-0', inList && 'mo-post overflow-hidden rounded-card bg-panel')}>
       <header className={cx('flex min-w-0 items-start gap-3 pt-4', POST_PAD)}>
@@ -185,13 +186,13 @@ export function PostCard({ post, variant = 'profile', pending, message, onReact,
           </div>
           <Meta post={post} />
         </div>
-        <Options post={post} inList={inList || variant === 'popup'} onEdit={onEdit} onReport={onReport} />
+        <Options post={post} inList={inList || variant === 'popup'} onEdit={onEdit} onReport={onReport} opener={opener} />
       </header>
 
       <div className={cx('pb-3', POST_PAD)}>
         <Heading id={titleId} className={post.title ? 'mt-3 break-words text-section text-ink' : 'sr-only'}>{post.title ?? name}</Heading>
         <p className={cx('mt-2 whitespace-pre-line break-words text-post text-ink', cut && 'line-clamp-8')}>{post.body}</p>
-        {cut ? <ProfileLink to={postPath(post.postId)} className={TEXT_LINK}>Baca selengkapnya</ProfileLink> : null}
+        {cut ? toReplies({ className: TEXT_LINK, children: 'Baca selengkapnya' }) : null}
         {statusNote ? <p className="mt-3 whitespace-pre-line break-words rounded-md bg-warning-soft px-4 py-3 text-label text-warning">{statusNote}</p> : null}
 
         {sections.length > 0 ? (

@@ -94,6 +94,22 @@ describe('the profile card in the account menu', () => {
 });
 
 describe('/app/profile, my own profile', () => {
+  it('my post is changed in a popup over my profile, which stays where it is', async () => {
+    open('/app/profile');
+    await userEvent.click(await screen.findByRole('button', { name: 'Pilihan untuk postingan nomor 204' }));
+    await userEvent.click(screen.getByRole('button', { name: 'Edit postingan nomor 204' }));
+    const dialog = await screen.findByRole('dialog', { name: 'Edit postingan' });
+    expect(currentLocation()).toBe('/app/profile?ubah=204');
+    const text = await within(dialog).findByRole('textbox', { name: /Isi postingan/ });
+    await userEvent.clear(text);
+    await userEvent.type(text, 'Diubah dari profil.');
+    await userEvent.click(within(dialog).getByRole('button', { name: 'Simpan perubahan' }));
+    await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
+    expect(currentLocation()).toBe('/app/profile');
+    expect(await screen.findByText('Diubah dari profil.')).toBeInTheDocument();
+    expect(screen.getByText('Perubahan tersimpan.')).toBeInTheDocument();
+  });
+
   it('makes a profile: what is wrong is said at its field, then the profile and its cover are there', async () => {
     resetCommunity({ ownProfile: false });
     open('/app/profile');

@@ -189,18 +189,19 @@ describe('/app/community, writing a post', () => {
     await waitFor(() => expect(screen.getAllByRole('article')[0]).toHaveAccessibleName('Daftar periksa'));
   });
 
-  it('a held post says who can see it and is reachable by its link, because no list has it', async () => {
+  it('a held post says who can see it and opens from the note, because no list has it', async () => {
     open('/app/community');
     await writeNew('Saham ini pasti naik.');
     await press('Posting');
     expect(await screen.findByText(/menunggu pemeriksaan moderator\. Sampai selesai, hanya Anda/)).toBeInTheDocument();
     expect(screen.queryByText('Saham ini pasti naik.')).not.toBeInTheDocument();
-    await userEvent.click(screen.getByRole('link', { name: 'Lihat postingan' }));
-    expect(await title(/Postingan Raka D\./)).toBeInTheDocument();
-    expect(screen.getByText('Menunggu pemeriksaan')).toBeInTheDocument();
-    expect(screen.getByText(/Hanya Anda yang bisa melihat postingan ini/)).toBeInTheDocument();
-    expect(await screen.findByText('Balasan bisa ditulis setelah postingan ini terbit.')).toBeInTheDocument();
-    expect(screen.queryByRole('textbox')).not.toBeInTheDocument(); // nobody answers a post that is not published
+    await press('Lihat postingan');
+    const dialog = await screen.findByRole('dialog', { name: 'Postingan Raka D.' });
+    expect(await within(dialog).findByText('Menunggu pemeriksaan')).toBeInTheDocument();
+    expect(within(dialog).getByText(/Hanya Anda yang bisa melihat postingan ini/)).toBeInTheDocument();
+    expect(await within(dialog).findByText('Balasan bisa ditulis setelah postingan ini terbit.')).toBeInTheDocument();
+    expect(within(dialog).queryByRole('textbox')).not.toBeInTheDocument(); // nobody answers a post that is not published
+    expect(within(dialog).queryByRole('button', { name: /^Balas sebagai/ })).not.toBeInTheDocument();
   });
 
   it('a stock the server does not know is said at its field, also when that part was closed', async () => {
@@ -607,22 +608,53 @@ describe('/app/community/posts/:postId?edit=1, changing my post', () => {
   };
   const elsewhere = (body) => editPost(RAKA, 204, { ...TEXT, ...body, expectedRevisionNo: 1 });
 
-  it('opens from the feed and from the post itself, and sends the revision it started from; topics that did not change are not sent', async () => {
-    open('/app/community');
-    expect(await option('Edit postingan nomor 204')).toHaveAttribute('href', '/app/community/posts/204?edit=1');
-    await userEvent.click(screen.getByRole('link', { name: 'Edit postingan nomor 204' }));
-    expect(currentLocation()).toBe('/app/community/posts/204?edit=1');
-    expect(await screen.findByRole('heading', { name: 'Edit postingan' })).toHaveFocus();
-    expect(await screen.findByRole('checkbox', { name: 'Rencana latihan' })).toBeChecked();
-    await change();
-    expect(await screen.findByText('Perubahan tersimpan.')).toBeInTheDocument();
-    expect(currentLocation()).toBe('/app/community/posts/204');
-    expect(screen.getByText('Tulisan baru saya.')).toBeInTheDocument();
+  it('opens over the feed in a popup and sends the revision it started from; topics that did not change are not sent; on its own page it opens in place', async () => {
+    open('/app/community?topic=rencana-latihan');
+    await pick('Edit postingan nomor 204');
+    const dialog = await screen.findByRole('dialog', { name: 'Edit postingan' });
+    expect(currentLocation()).toBe('/app/community?topic=rencana-latihan&ubah=204');
+    expect(within(dialog).getByRole('heading', { level: 2, name: 'Edit postingan' })).toHaveFocus();
+    expect(await within(dialog).findByRole('checkbox', { name: 'Rencana latihan' })).toBeChecked();
+    const text = within(dialog).getByRole('textbox', { name: /Isi postingan/ });
+    await userEvent.clear(text);
+    await userEvent.type(text, 'Tulisan baru saya.');
+    await press('Simpan perubahan', within(dialog));
+    await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
+    expect(screen.getByText('Perubahan tersimpan.').closest('[role=status]')).toBeInTheDocument(); // said over the feed, which stays where it was
+    expect(currentLocation()).toBe('/app/community?topic=rencana-latihan');
+    expect(await screen.findByText('Tulisan baru saya.')).toBeInTheDocument(); // the feed was read again
+    expect(screen.getByRole('button', { name: 'Pilihan untuk postingan nomor 204' })).toHaveFocus();
     expect(writes).toHaveLength(1);
     expect(writes[0]).toMatchObject({ call: 'PUT /posts/204', body: { body: 'Tulisan baru saya.', expectedRevisionNo: 1 } });
     expect(writes[0].body).not.toHaveProperty('topics');
+    cleanup();
+    open('/app/community/posts/204');
     await pick('Edit postingan nomor 204');
     expect(currentLocation()).toBe('/app/community/posts/204?edit=1');
+  });
+
+  it('closing the popup changes nothing; asked from the popup of the post, it opens above it and the post shows the change', async () => {
+    open('/app/community');
+    await pick('Edit postingan nomor 204');
+    await screen.findByRole('dialog', { name: 'Edit postingan' });
+    await userEvent.keyboard('{Escape}');
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+    expect(writes).toEqual([]);
+
+    await press('Balas postingan nomor 204');
+    const post = await screen.findByRole('dialog', { name: 'Postingan Raka D.' });
+    await press('Pilihan untuk postingan nomor 204', within(post));
+    await press('Edit postingan nomor 204', within(post));
+    const form = await screen.findByRole('dialog', { name: 'Edit postingan' });
+    expect(currentLocation()).toBe('/app/community?balasan=204&ubah=204');
+    const text = await within(form).findByRole('textbox', { name: /Isi postingan/ });
+    await userEvent.clear(text);
+    await userEvent.type(text, 'Dari popup.');
+    await press('Simpan perubahan', within(form));
+    await waitFor(() => expect(screen.queryByRole('dialog', { name: 'Edit postingan' })).not.toBeInTheDocument());
+    expect(currentLocation()).toBe('/app/community?balasan=204');
+    const again = await screen.findByRole('dialog', { name: 'Postingan Raka D.' });
+    expect(await within(again).findByText('Dari popup.')).toBeInTheDocument();
   });
 
   it('a post of somebody else is never opened for change', async () => {

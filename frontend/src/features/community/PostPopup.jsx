@@ -13,7 +13,7 @@ const REPLIES_ID = 'popup-balasan-title';
 const PAD = 'px-4 sm:px-6';
 
 /** The replies, oldest first, as comments; one of mine can be changed in its place. */
-function Replies({ replies, actions, onPageChange, onReport, done, setDone }) {
+function Replies({ replies, actions, isOpen, onPageChange, onReport, done, setDone }) {
   const [editing, setEditing] = useState(null); // the id of one of my replies
   const { data } = replies;
   const change = async (body, from) => {
@@ -36,7 +36,7 @@ function Replies({ replies, actions, onPageChange, onReport, done, setDone }) {
       </h3>
       {replies.status === 'loading' ? <LoadingState embedded label="Memuat balasan…" shape="text" rows={3} className="mt-3" /> : null}
       {replies.status === 'error' ? <ErrorState embedded className="mt-3" title="Balasan tidak dapat dimuat" message={describeReadError(replies.error)} requestId={replies.error?.requestId ?? null} onRetry={replies.retry} retrying={replies.retrying} /> : null}
-      {replies.status === 'empty' ? <p className="mt-2 text-label text-ink-2">Belum ada balasan. Jadilah yang pertama membalas.</p> : null}
+      {replies.status === 'empty' ? <p className="mt-2 text-label text-ink-2">{isOpen ? 'Belum ada balasan. Jadilah yang pertama membalas.' : 'Balasan bisa ditulis setelah postingan ini terbit.'}</p> : null}
       {done ? <p role="status" className="mt-3 rounded-md bg-gain-soft px-4 py-3 text-label text-gain">{describeSent(done.post, done.what)}</p> : null}
       {replies.status === 'ready' ? (
         <div className="mt-3 flex flex-col gap-4">
@@ -167,7 +167,7 @@ export function PostPopup({ post: section, replies, me, actions, onPageChange, o
               onReact={withMe.canReact ? actions.react : null}
               onReport={report}
             />
-            <Replies replies={replies} actions={withMe} onPageChange={onPageChange} onReport={report} done={done} setDone={setDone} />
+            <Replies replies={replies} actions={withMe} isOpen={post.status === 'PUBLISHED'} onPageChange={onPageChange} onReport={report} done={done} setDone={setDone} />
           </>
         ) : null}
       </div>

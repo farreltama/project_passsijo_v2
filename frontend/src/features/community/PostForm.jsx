@@ -59,8 +59,9 @@ function Topics({ draft, topics }) {
  * @param {(body: object, from: object | null) => Promise<object>} props.onSend see useDraft
  * @param {() => void} [props.onCancel] closes the form of an edit
  * @param {(file: File) => Promise<object>} [props.onUpload] uploads a picture (see usePicture); without it the form has no picture
+ * @param {string} [props.labelledBy] the id of a heading outside the form that names it (a popup draws its own); the form then has no heading of its own, and the popup takes care of the focus
  */
-export function PostForm({ post, topics, saving, onSend, onCancel, onUpload }) {
+export function PostForm({ post, topics, saving, onSend, onCancel, onUpload, labelledBy }) {
   const isEdit = post !== null;
   const [opened, setOpened] = useState(isEdit);
   const [more, setMore] = useState(() => isEdit && MORE.some((field) => toPostInput(post)[field].length > 0));
@@ -86,11 +87,12 @@ export function PostForm({ post, topics, saving, onSend, onCancel, onUpload }) {
   });
   const { input, problems, change } = draft;
   const open = opened || input.body !== ''; // text does not always come with a focus (dictation)
-  const titleId = useId();
+  const ownTitleId = useId();
+  const titleId = labelledBy ?? ownTitleId;
   const moreId = useId();
   const heading = useRef(null);
   useEffect(() => {
-    if (isEdit) heading.current.focus();
+    if (isEdit) heading.current?.focus();
   }, [isEdit]);
 
   const close = () => {
@@ -122,7 +124,7 @@ export function PostForm({ post, topics, saving, onSend, onCancel, onUpload }) {
 
   return (
     <form ref={form} noValidate aria-labelledby={titleId} onSubmit={submit} className="flex min-w-0 max-w-col-major flex-1 flex-col gap-5">
-      <h2 id={titleId} ref={heading} tabIndex={-1} className="text-section text-ink outline-none">{isEdit ? 'Edit postingan' : 'Tulis postingan'}</h2>
+      {labelledBy ? null : <h2 id={titleId} ref={heading} tabIndex={-1} className="text-section text-ink outline-none">{isEdit ? 'Edit postingan' : 'Tulis postingan'}</h2>}
       <BodyField draft={draft} label="Isi postingan" placeholder="Bagikan ide atau pertanyaan tentang saham simulasi" rows={open ? 5 : 2} onFocus={() => setOpened(true)} />
       {open ? (
         <>

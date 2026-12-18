@@ -6,6 +6,7 @@ const ITEM = 'mo-tint focus-ring flex min-h-11 w-full items-center gap-3 rounded
 
 /**
  * The "…" button in the head of a post, and the short list it opens: Edit (my own post) and Laporkan (someone else's).
+ * Choosing an item puts the focus back on "…" first, so a dialog it opens returns the focus there when it closes.
  * Disclosure pattern, as the account menu (app/layouts/AccountMenu.jsx): a button with aria-expanded; Escape closes it and puts the focus back on the button, a click outside closes it,
  * choosing an item closes it. Each item says in words which post it is about, so a list of posts never has two items with the same name.
  *
@@ -67,7 +68,7 @@ export function PostOptions({ label, edit, onReport }) {
                   <span>Edit {noun}</span>{' '}<span className="sr-only">{rest.join(' ')}</span>
                 </ProfileLink>
               ) : (
-                <button type="button" onClick={() => { close(); edit.onClick(); }} className={ITEM}>
+                <button type="button" onClick={() => { button.current?.focus(); close(); edit.onClick(); }} className={ITEM}>
                   <Icon name="edit" size={20} />
                   <span>Edit {noun}</span>{' '}<span className="sr-only">{rest.join(' ')}</span>
                 </button>
@@ -76,7 +77,7 @@ export function PostOptions({ label, edit, onReport }) {
           ) : null}
           {onReport ? (
             <li>
-              <button type="button" onClick={() => { close(); onReport(); }} className={ITEM}>
+              <button type="button" onClick={() => { button.current?.focus(); close(); onReport(); }} className={ITEM}>
                 <Icon name="flag" size={20} />
                 <span>Laporkan {noun}</span>{' '}<span className="sr-only">{rest.join(' ')}</span>
               </button>

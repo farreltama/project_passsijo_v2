@@ -1,4 +1,4 @@
-import { useEffect, useId, useRef, useState } from 'react';
+import { useContext, useEffect, useId, useRef, useState } from 'react';
 import { Button, LoadingState } from '../../components/index.js';
 import { cx } from '../../utils/cx.js';
 import { PostCard } from '../profile/PostCard.jsx';
@@ -6,7 +6,7 @@ import { PostSection } from '../profile/PostSection.jsx';
 import { ProfileAvatar } from '../profile/ProfileAvatar.jsx';
 import { ReportDialog } from '../profile/ProfileDialogs.jsx';
 import { ProfileLink, TEXT_LINK } from '../profile/ProfileLink.jsx';
-import { postPath } from '../profile/profileLinks.js';
+import { PostOpenerContext, postPath } from '../profile/profileLinks.js';
 import { CommunityRules } from './CommunityRules.jsx';
 import { describeEmptyFeed, describeSent } from './communityModel.js';
 import { PostForm } from './PostForm.jsx';
@@ -50,13 +50,18 @@ function FeedFilters({ scope, topic, topics, onFilter }) {
 function Sent({ post }) {
   const held = post.status !== 'PUBLISHED';
   const box = useRef(null);
+  const opener = useContext(PostOpenerContext); // the post opens over the feed where the route can do that
   useEffect(() => {
     box.current.focus();
   }, []);
   return (
     <div ref={box} tabIndex={-1} role="status" className={cx('mb-5 outline-none flex flex-wrap items-center gap-x-3 rounded-md px-4 py-1 text-label', held ? 'bg-warning-soft text-warning' : 'bg-gain-soft text-gain')}>
       <p className="py-2">{describeSent(post, 'post')}</p>
-      <ProfileLink to={postPath(post.postId)} className={TEXT_LINK}>Lihat postingan</ProfileLink>
+      {opener ? (
+        <button type="button" aria-haspopup="dialog" onClick={() => opener.open(post)} className={TEXT_LINK}>Lihat postingan</button>
+      ) : (
+        <ProfileLink to={postPath(post.postId)} className={TEXT_LINK}>Lihat postingan</ProfileLink>
+      )}
     </div>
   );
 }

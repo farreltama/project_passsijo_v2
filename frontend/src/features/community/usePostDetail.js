@@ -25,9 +25,9 @@ function useStocks(symbols) {
  * The page of one post or reply (GET /posts/{id}), one page of its replies (GET /posts/{id}/replies, oldest first) and what can be done here. A post that is taken away while it is open leaves the screen with
  * the first answer that says so, whichever answer that is.
  *
- * @param {{ postId: number, page: number, editing: boolean }} options
+ * @param {{ postId: number, page: number, editing: boolean, withReplies?: boolean }} options `withReplies: false`: only the post (the edit popup), its replies are not read
  */
-export function usePostDetail({ postId, page, editing }) {
+export function usePostDetail({ postId, page, editing, withReplies = true }) {
   const who = useAuthContext();
   const me = useMyProfile();
   const topics = useTopics({ enabled: editing });
@@ -45,7 +45,7 @@ export function usePostDetail({ postId, page, editing }) {
     key: `replies:${postId}:${page}`,
     load: (which) => getCommunityApi().listReplies({ postId, pageSize: REPLIES_PAGE_SIZE, ...which }),
     page,
-    enabled: post !== null && post.parentPostId === null, // a reply has no replies
+    enabled: withReplies && post !== null && post.parentPostId === null, // a reply has no replies
     run,
   });
   const repliesSayGone = isGone(replies.error);
