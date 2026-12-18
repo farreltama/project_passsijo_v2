@@ -137,6 +137,17 @@ describe('/app/profile, my own profile', () => {
 });
 
 describe('/app/community/profiles/:handle, a public profile', () => {
+  it('the replies of a post open over the profile, which stays behind it', async () => {
+    open('/app/community/profiles/dimas_analis?page=1');
+    await userEvent.click(await screen.findByRole('button', { name: '12 balasan' }));
+    const dialog = await screen.findByRole('dialog', { name: 'Postingan Dimas W.' });
+    expect(currentLocation()).toBe('/app/community/profiles/dimas_analis?page=1&balasan=203');
+    expect(await within(dialog).findByRole('heading', { name: '12 balasan' })).toBeInTheDocument();
+    expect(screen.getByRole('heading', { level: 1, name: 'Dimas W.', hidden: true })).toBeInTheDocument();
+    await userEvent.click(within(dialog).getByRole('button', { name: 'Tutup' }));
+    expect(currentLocation()).toBe('/app/community/profiles/dimas_analis?page=1');
+  });
+
   it('shows the badge in words, the parts of a post apart from its text, the sponsor, and a research link that is gone', async () => {
     open('/app/community/profiles/dimas_analis');
     await person('Dimas W.');

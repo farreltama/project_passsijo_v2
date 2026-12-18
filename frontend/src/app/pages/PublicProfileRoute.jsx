@@ -5,6 +5,7 @@ import { usePublicProfilePage } from '../../features/profile/useProfilePage.js';
 import { parsePageParam } from '../../utils/pageParam.js';
 import { isProfileHandle } from '../../utils/profileContract.js';
 import { NotFoundPage } from './NotFoundPage.jsx';
+import { PostPopupHost } from './PostPopupHost.jsx';
 
 const renderLink = (props) => <Link {...props} />;
 
@@ -13,7 +14,9 @@ function Profile({ handle }) {
   const data = usePublicProfilePage({ handle, page: parsePageParam(params.get('page')) });
   return (
     <ProfileLinkContext.Provider value={renderLink}>
-      <ProfilePage {...data} onPageChange={(page) => setParams(page > 1 ? { page: String(page) } : {})} />
+      <PostPopupHost onClosed={data.posts.retry}>
+        <ProfilePage {...data} onPageChange={(page) => setParams(page > 1 ? { page: String(page) } : {})} />
+      </PostPopupHost>
     </ProfileLinkContext.Provider>
   );
 }

@@ -1,3 +1,4 @@
+import { useContext } from 'react';
 import { Icon, StatusBadge, Timestamp } from '../../components/index.js';
 import { cx } from '../../utils/cx.js';
 import { REACTIONS } from '../../utils/profileContract.js';
@@ -5,7 +6,7 @@ import { PostOptions } from './PostOptions.jsx';
 import { PostPicture } from './PostPicture.jsx';
 import { ProfileAvatar } from './ProfileAvatar.jsx';
 import { ProfileLink, TEXT_LINK } from './ProfileLink.jsx';
-import { editPostPath, postPath, profilePath } from './profileLinks.js';
+import { editPostPath, PostOpenerContext, postPath, profilePath } from './profileLinks.js';
 import { BADGE_WORDS, canEdit, describeStatus, formatCount, REACTION_WORDS, RESEARCH_WORDS, STATUS_WORDS } from './profileModel.js';
 
 /** The parts of a post that stand apart from its text, so a claim, its evidence and the interest of the writer are never mixed up (FE guide §16). */
@@ -75,26 +76,28 @@ function ReactionCount({ post, small = false }) {
 }
 
 /**
- * One reaction as an action: its word and its icon, outlined or filled while it is mine. Its count stands in the line above and, for assistive technology, in its name ("Suka 96").
- * In a reply (`compact`) it is a small word under the bubble.
+ * One reaction as an action, outlined or filled while it is mine; its name for assistive technology says the word and the count ("Suka 96").
+ * Under a post it is a wide button with its word, the count in the line above; under a reply (`compact`) a round icon button, its word shown on hover and focus.
  */
 function Reaction({ type, post, pending, onReact, compact = false }) {
   const mine = post.myReaction === type;
+  const icon = <span className="mo-icon"><Icon name={mine ? `${REACTION_ICONS[type]}-fill` : REACTION_ICONS[type]} size={compact ? 18 : 20} /></span>;
   return (
     <button
       type="button"
       aria-pressed={mine}
       aria-busy={pending ? 'true' : undefined}
+      data-tip={compact ? REACTION_WORDS[type] : undefined}
       onClick={() => onReact(post, mine ? null : type)}
       className={cx(
-        'mo-control mo-tint focus-ring inline-flex min-h-11 items-center justify-center font-bold',
-        compact ? 'min-w-11 rounded-sm px-2 text-caption' : 'min-w-0 flex-1 rounded-md px-2 text-label hover:bg-bg',
+        'mo-control mo-tint focus-ring inline-flex min-h-11 items-center justify-center',
+        compact ? 'mo-tip size-11 rounded-pill hover:bg-bg' : 'min-w-0 flex-1 rounded-md px-2 text-label font-bold hover:bg-bg',
         mine ? 'text-primary-ink' : 'text-ink-2 hover:text-ink',
       )}
     >
       <span className="mo-face">
-        {compact ? null : <span className="mo-icon"><Icon name={mine ? `${REACTION_ICONS[type]}-fill` : REACTION_ICONS[type]} size={20} /></span>}
-        <span>{REACTION_WORDS[type]}</span>{' '}
+        {icon}
+        <span className={compact ? 'sr-only' : undefined}>{REACTION_WORDS[type]}</span>{' '}
         <span className="sr-only">{formatCount(post.reactions[type])}</span>
       </span>
     </button>
@@ -104,32 +107,28 @@ function Reaction({ type, post, pending, onReact, compact = false }) {
 const SMALL_ACTION = 'mo-tint focus-ring inline-flex min-h-11 min-w-11 items-center justify-center rounded-sm px-2 text-caption font-bold text-ink-2 hover:text-ink';
 
 /**
- * A reply, as a comment under its post: the writer's picture, the name and the text in a soft bubble, then the time and a line of small actions, with the count of reactions at its end.
+ * A reply, as a comment under its post: the writer's picture; the name and the time on one line; the text; then a line of small actions (the reactions as icons, Edit or Laporkan) that ends with the count of reactions.
  */
 function ReplyCard({ post, pending, message, onReact, onReport, onEdit }) {
   const titleId = `postingan-${post.postId}`;
   const react = post.status === 'PUBLISHED' ? onReact : null;
   const statusNote = describeStatus(post);
   return (
-    <article aria-labelledby={titleId} className="flex min-w-0 gap-2 sm:gap-3">
+    <article aria-labelledby={titleId} className="flex min-w-0 gap-3">
       <ProfileAvatar name={post.authorName} size="post" />
-      <div className="min-w-0 flex-1">
-        <div className="inline-block min-w-0 max-w-full rounded-card bg-bg px-4 py-2.5">
-          <div className="flex min-w-0 flex-wrap items-center gap-x-2">
-            <AuthorName post={post} className="-my-[13px] min-h-11 text-label" />
-            {BADGE_WORDS[post.authorBadge] ? <StatusBadge tone="aktif">{BADGE_WORDS[post.authorBadge]}</StatusBadge> : null}
-          </div>
-          <h3 id={titleId} className="sr-only">Balasan nomor {post.postId}</h3>
-          <p className="mt-0.5 whitespace-pre-line break-words text-post text-ink">{post.body}</p>
-          {post.conflictDisclosure ? <p className="mt-1 whitespace-pre-line break-words text-caption text-ink-2">Kepentingan penulis: {post.conflictDisclosure}</p> : null}
-        </div>
-        {statusNote ? <p className="mt-2 whitespace-pre-line break-words rounded-md bg-warning-soft px-4 py-3 text-label text-warning">{statusNote}</p> : null}
-        <div className="flex flex-wrap items-center gap-x-1 pl-2">
-          <span className="mr-1 text-caption text-ink-2">
-            {post.publishedAt ? <Timestamp value={post.publishedAt} /> : null}
-            {post.edited ? ' · Diedit' : null}
-          </span>
+      <div className="min-w-0 flex-1 pt-0.5">
+        <p className="flex min-w-0 flex-wrap items-center gap-x-1.5">
+          <AuthorName post={post} className="-my-[11px] min-h-11 text-body" />
+          {post.publishedAt ? <span className="text-caption text-ink-2"><span aria-hidden="true">· </span><Timestamp value={post.publishedAt} /></span> : null}
+          {post.edited ? <span className="text-caption text-ink-2"><span aria-hidden="true">· </span>Diedit</span> : null}
+          {BADGE_WORDS[post.authorBadge] ? <StatusBadge tone="aktif">{BADGE_WORDS[post.authorBadge]}</StatusBadge> : null}
           {STATUS_WORDS[post.status] ? <StatusBadge tone="menunggu">{STATUS_WORDS[post.status]}</StatusBadge> : null}
+        </p>
+        <h3 id={titleId} className="sr-only">Balasan nomor {post.postId}</h3>
+        <p className="mt-1 whitespace-pre-line break-words text-post text-ink">{post.body}</p>
+        {post.conflictDisclosure ? <p className="mt-1 whitespace-pre-line break-words text-caption text-ink-2">Kepentingan penulis: {post.conflictDisclosure}</p> : null}
+        {statusNote ? <p className="mt-2 whitespace-pre-line break-words rounded-md bg-warning-soft px-4 py-3 text-label text-warning">{statusNote}</p> : null}
+        <div className="-ml-3 flex flex-wrap items-center gap-x-1">
           {react ? (
             <div role="group" aria-label="Reaksi" className="flex items-center">
               {REACTIONS.map((type) => <Reaction key={type} compact type={type} post={post} pending={pending} onReact={react} />)}
@@ -137,9 +136,9 @@ function ReplyCard({ post, pending, message, onReact, onReport, onEdit }) {
           ) : null}
           {canEdit(post) && onEdit ? <button type="button" onClick={() => onEdit(post)} className={SMALL_ACTION}><span>Edit</span>{' '}<span className="sr-only">balasan nomor {post.postId}</span></button> : null}
           {post.isMine ? null : <button type="button" onClick={() => onReport(post)} className={SMALL_ACTION}><span>Laporkan</span>{' '}<span className="sr-only">balasan nomor {post.postId}</span></button>}
-          <span className="ml-auto"><ReactionCount post={post} small /></span>
+          <span className="ml-2"><ReactionCount post={post} small /></span>
         </div>
-        {message ? <p role="alert" className="pl-2 text-label text-loss">{message}</p> : null}
+        {message ? <p role="alert" className="text-label text-loss">{message}</p> : null}
       </div>
     </article>
   );
@@ -151,7 +150,7 @@ function ReplyCard({ post, pending, message, onReact, onReport, onEdit }) {
  * A reply in the list under a post is drawn as a comment (ReplyCard).
  *
  * @param {object} props
- * @param {'profile' | 'feed' | 'detail' | 'reply'} [props.variant] in a list (profile, feed) the replies are a link away; on its own page (`detail`) they stand below it; `reply`: a comment under its post
+ * @param {'profile' | 'feed' | 'detail' | 'popup' | 'reply'} [props.variant] in a list (profile, feed) the replies are a button or a link away; on its own page (`detail`) and over its list (`popup`, where Edit is a link to its page) they stand below it; `reply`: a comment under its post
  * @param {object} props.post utils/profileContract.js
  * @param {boolean} props.pending a reaction to this post is on its way
  * @param {string | undefined} props.message why the last reaction failed
@@ -160,6 +159,7 @@ function ReplyCard({ post, pending, message, onReact, onReport, onEdit }) {
  * @param {((post: object) => void) | null} [props.onEdit] opens the form on this page; without it my own post links to its page with the form open
  */
 export function PostCard({ post, variant = 'profile', pending, message, onReact, onReport, onEdit = null }) {
+  const open = useContext(PostOpenerContext);
   if (variant === 'reply') return <ReplyCard post={post} pending={pending} message={message} onReact={onReact} onReport={onReport} onEdit={onEdit} />;
   const titleId = `postingan-${post.postId}`;
   const isReply = post.parentPostId !== null;
@@ -170,8 +170,11 @@ export function PostCard({ post, variant = 'profile', pending, message, onReact,
   const Heading = variant === 'detail' ? 'h2' : 'h3';
   const react = post.status === 'PUBLISHED' ? onReact : null;
   const statusNote = describeStatus(post);
+  /** In a list, the replies open over the page when the page can do that, else on the page of the post. */
+  const toReplies = ({ className, children }) =>
+    open ? <button type="button" aria-haspopup="dialog" onClick={() => open(post)} className={className}>{children}</button> : <ProfileLink to={postPath(post.postId)} className={className}>{children}</ProfileLink>;
   return (
-    <article aria-labelledby={titleId} className={cx('min-w-0', variant !== 'detail' && 'mo-post overflow-hidden rounded-card bg-panel')}>
+    <article aria-labelledby={titleId} className={cx('min-w-0', inList && 'mo-post overflow-hidden rounded-card bg-panel')}>
       <header className={cx('flex min-w-0 items-start gap-3 pt-4', POST_PAD)}>
         <ProfileAvatar name={post.authorName} size="post" />
         <div className="min-w-0 flex-1">
@@ -182,7 +185,7 @@ export function PostCard({ post, variant = 'profile', pending, message, onReact,
           </div>
           <Meta post={post} />
         </div>
-        <Options post={post} inList={inList} onEdit={onEdit} onReport={onReport} />
+        <Options post={post} inList={inList || variant === 'popup'} onEdit={onEdit} onReport={onReport} />
       </header>
 
       <div className={cx('pb-3', POST_PAD)}>
@@ -227,9 +230,10 @@ export function PostCard({ post, variant = 'profile', pending, message, onReact,
       <div className={cx('flex min-h-11 items-center justify-between gap-3 py-1', POST_PAD)}>
         <ReactionCount post={post} />
         {inList ? (
-          <ProfileLink to={postPath(post.postId)} className="mo-link focus-ring ml-auto inline-flex min-h-11 shrink-0 items-center rounded-sm text-label text-ink-2 hover:text-ink hover:underline">
-            {formatCount(post.replyCount)} balasan
-          </ProfileLink>
+          toReplies({
+            className: 'mo-link focus-ring ml-auto inline-flex min-h-11 shrink-0 items-center rounded-sm text-label text-ink-2 hover:text-ink hover:underline',
+            children: <>{formatCount(post.replyCount)} balasan</>,
+          })
         ) : (
           <span className="ml-auto shrink-0 text-label text-ink-2">{formatCount(post.replyCount)} balasan</span>
         )}
@@ -244,10 +248,15 @@ export function PostCard({ post, variant = 'profile', pending, message, onReact,
               </div>
             ) : null}
             {inList ? (
-              <ProfileLink to={postPath(post.postId)} className="mo-link mo-tint focus-ring inline-flex min-h-11 min-w-0 flex-1 items-center justify-center gap-2 rounded-md px-2 text-label font-bold text-ink-2 hover:bg-bg hover:text-ink">
-                <span className="mo-icon"><Icon name="chat-bubble" size={20} /></span>
-                <span>Balas</span>{' '}<span className="sr-only">{name.toLowerCase()}</span>
-              </ProfileLink>
+              toReplies({
+                className: 'mo-link mo-tint focus-ring inline-flex min-h-11 min-w-0 flex-1 items-center justify-center gap-2 rounded-md px-2 text-label font-bold text-ink-2 hover:bg-bg hover:text-ink',
+                children: (
+                  <>
+                    <span className="mo-icon"><Icon name="chat-bubble" size={20} /></span>
+                    <span>Balas</span>{' '}<span className="sr-only">{name.toLowerCase()}</span>
+                  </>
+                ),
+              })
             ) : null}
           </div>
         </div>

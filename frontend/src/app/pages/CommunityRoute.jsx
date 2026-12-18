@@ -4,6 +4,7 @@ import { useCommunityPage } from '../../features/community/useCommunityPage.js';
 import { ProfileLinkContext } from '../../features/profile/profileLinks.js';
 import { useAuthStore } from '../../stores/useAuthStore.js';
 import { communitySearch, parseCommunityFilters } from '../../utils/communityFilters.js';
+import { PostPopupHost } from './PostPopupHost.jsx';
 
 const renderLink = (props) => <Link {...props} />;
 
@@ -13,12 +14,14 @@ function Community() {
   const data = useCommunityPage(filters);
   return (
     <ProfileLinkContext.Provider value={renderLink}>
-      <CommunityPage
-        {...data}
-        filters={filters}
-        onFilter={({ scope, topic }) => setParams(communitySearch({ scope, topic }))}
-        onPageChange={(page) => setParams(communitySearch({ ...filters, page }))}
-      />
+      <PostPopupHost onClosed={data.feed.retry}>
+        <CommunityPage
+          {...data}
+          filters={filters}
+          onFilter={({ scope, topic }) => setParams(communitySearch({ scope, topic }))}
+          onPageChange={(page) => setParams(communitySearch({ ...filters, page }))}
+        />
+      </PostPopupHost>
     </ProfileLinkContext.Provider>
   );
 }

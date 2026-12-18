@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { act, screen, waitFor, within } from '@testing-library/react';
+import { act, cleanup, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { http, HttpResponse } from 'msw';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -378,6 +378,79 @@ describe('/app/community, a post with a picture', () => {
     expect(await screen.findByText('Perubahan tersimpan.')).toBeInTheDocument();
     expect(writes[1].body.attachments).toEqual([]);
     expect(screen.queryByRole('img', { name: 'Gambar dari Raka D.' })).not.toBeInTheDocument();
+  });
+});
+
+describe('/app/community, a post opened over the feed', () => {
+  const popup = () => screen.findByRole('dialog', { name: 'Postingan Dimas W.' });
+
+  it('Balas opens the post with its replies over the blurred feed; closing it gives the feed back as it was', async () => {
+    open('/app/community?topic=laporan-keuangan');
+    const balas = await screen.findByRole('button', { name: 'Balas postingan nomor 203' });
+    expect(balas).toHaveAttribute('aria-haspopup', 'dialog');
+    await userEvent.click(balas);
+    const dialog = await popup();
+    expect(currentLocation()).toBe('/app/community?topic=laporan-keuangan&balasan=203');
+    expect(within(dialog).getByRole('heading', { level: 2, name: 'Postingan Dimas W.' })).toHaveFocus();
+    expect(document.querySelector('main').closest('[inert]')).not.toBeNull(); // the page behind can not be reached
+    expect(await within(dialog).findByRole('heading', { name: '12 balasan' })).toBeInTheDocument();
+    expect(within(dialog).getAllByRole('article', { name: /^Balasan nomor/ })).toHaveLength(10);
+    expect(within(dialog).getByRole('heading', { name: 'Tiga angka yang saya baca lebih dulu' })).toBeInTheDocument();
+    await press('Tutup', within(dialog));
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+    expect(currentLocation()).toBe('/app/community?topic=laporan-keuangan');
+    expect(screen.getByRole('button', { name: 'Balas postingan nomor 203' })).toHaveFocus();
+  });
+
+  it('the count of replies opens it too, Escape closes it, and an address with it opens it again', async () => {
+    open('/app/community');
+    await press('12 balasan');
+    await popup();
+    await userEvent.keyboard('{Escape}');
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+    cleanup();
+    open('/app/community?balasan=203');
+    expect(await popup()).toBeInTheDocument();
+  });
+
+  it('a reply is written at its foot: it unfolds from "Balas sebagai", is sent, and shows in the popup and in the count of the feed', async () => {
+    open('/app/community');
+    await press('Balas postingan nomor 203');
+    const dialog = await popup();
+    expect(within(dialog).queryByRole('textbox')).not.toBeInTheDocument();
+    await press('Balas sebagai Raka D.', within(dialog));
+    expect(within(dialog).getByRole('textbox', { name: /Isi balasan/ })).toHaveFocus();
+    await writeReply('Jelas sekali.');
+    await press('Kirim balasan', within(dialog));
+    expect(await within(dialog).findByText('Balasan Anda sudah terbit.')).toBeInTheDocument();
+    expect(writes).toEqual([{ call: 'POST /posts/203/replies', body: { body: 'Jelas sekali.', conflictDisclosure: 'Tidak ada' } }]);
+    expect(await within(dialog).findByText('Jelas sekali.')).toBeInTheDocument(); // the last page, where it stands
+    expect(within(dialog).getByRole('heading', { name: '13 balasan' })).toBeInTheDocument();
+    await press('Tutup', within(dialog));
+    expect(await screen.findByRole('button', { name: '13 balasan' })).toBeInTheDocument(); // the feed was read again
+  });
+
+  it('a report opens above it; Escape closes the report only, then the popup', async () => {
+    open('/app/community');
+    await press('Balas postingan nomor 203');
+    const dialog = await popup();
+    const laporkan = (await within(dialog).findAllByRole('button', { name: /^Laporkan balasan nomor/ }))[0];
+    await userEvent.click(laporkan);
+    expect(await screen.findByRole('dialog', { name: /Laporkan/ })).toBeInTheDocument();
+    await userEvent.keyboard('{Escape}');
+    expect(screen.queryByRole('dialog', { name: /Laporkan/ })).not.toBeInTheDocument();
+    expect(screen.getByRole('dialog', { name: 'Postingan Dimas W.' })).toBeInTheDocument();
+    expect(laporkan).toHaveFocus(); // back where the report was asked for, inside the popup
+    await userEvent.keyboard('{Escape}');
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+  });
+
+  it('without a profile it is there to read, and says what replying needs', async () => {
+    resetCommunity({ ownProfile: false });
+    open('/app/community?balasan=203');
+    const dialog = await popup();
+    expect(await within(dialog).findByText(/Buat profil komunitas untuk membalas/)).toBeInTheDocument();
+    expect(within(dialog).queryByRole('button', { name: /^Suka/ })).not.toBeInTheDocument();
   });
 });
 

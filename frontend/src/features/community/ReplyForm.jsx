@@ -14,7 +14,7 @@ const FIELDS = ['body', 'conflictDisclosure'];
  * @param {object | null} props.reply the reply that is edited; null for a new one
  * @param {boolean} props.saving
  * @param {(body: object, from: object | null) => Promise<object>} props.onSend see useDraft
- * @param {() => void} [props.onCancel] closes the form of an edit
+ * @param {() => void} [props.onCancel] closes the form: of an edit, or of a new reply where it can fold away (the post popup); the draft of a new one stays
  */
 export function ReplyForm({ reply, saving, onSend, onCancel }) {
   const isEdit = reply !== null;
@@ -37,7 +37,8 @@ export function ReplyForm({ reply, saving, onSend, onCancel }) {
       <DraftProblems draft={draft} noun="Balasan" saving={saving} />
       <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
         <Button type="submit" loading={saving} loadingLabel={isEdit ? 'Menyimpan…' : 'Mengirim…'}>{isEdit ? 'Simpan perubahan' : 'Kirim balasan'}</Button>
-        {isEdit ? <Button variant="secondary" onClick={onCancel} disabled={saving}>Batal</Button> : <p className="text-caption text-ink-2">Draf tetap ada selama halaman ini terbuka.</p>}
+        {isEdit || onCancel ? <Button variant="secondary" onClick={onCancel} disabled={saving}>Batal</Button> : null}
+        {isEdit ? null : <p className="text-caption text-ink-2">Draf tetap ada selama halaman ini terbuka.</p>}
       </div>
     </form>
   );

@@ -3,6 +3,7 @@ import { ProfileLinkContext } from '../../features/profile/profileLinks.js';
 import { ProfilePage } from '../../features/profile/ProfilePage.jsx';
 import { useOwnProfilePage } from '../../features/profile/useProfilePage.js';
 import { parsePageParam } from '../../utils/pageParam.js';
+import { PostPopupHost } from './PostPopupHost.jsx';
 
 const renderLink = (props) => <Link {...props} />;
 
@@ -17,12 +18,14 @@ export function MyProfileRoute() {
   const data = useOwnProfilePage({ page });
   return (
     <ProfileLinkContext.Provider value={renderLink}>
-      <ProfilePage
-        {...data}
-        editing={editing}
-        onEditingChange={(open) => setParams(searchOf({ page, editing: open }), { replace: true })}
-        onPageChange={(next) => setParams(searchOf({ page: next, editing }))}
-      />
+      <PostPopupHost onClosed={data.posts.retry}>
+        <ProfilePage
+          {...data}
+          editing={editing}
+          onEditingChange={(open) => setParams(searchOf({ page, editing: open }), { replace: true })}
+          onPageChange={(next) => setParams(searchOf({ page: next, editing }))}
+        />
+      </PostPopupHost>
     </ProfileLinkContext.Provider>
   );
 }

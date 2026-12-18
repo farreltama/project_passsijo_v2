@@ -16,10 +16,12 @@ const FOCUSABLE = 'button:not([disabled]), [href], input:not([disabled]), select
  * @param {string} [props.describedBy]
  * @param {boolean} [props.entrance=true] the backdrop and the sheet come in together, once, on opening; false when the dialog replaces another one that was already open. Closing is always immediate
  * @param {string} [props.returnFocusId] id of an element that can always take focus (tabIndex -1)
+ * @param {'dialog' | 'sheet'} [props.shape='dialog'] 'sheet': a tall panel for a whole post and its replies (the whole screen on a phone, a centred panel above it, the page behind blurred); its content lays out its own head, scrolling middle and foot
  * @param {() => void} props.onClose
  * @param {React.ReactNode} props.children
  */
-export function ModalFrame({ labelledBy, describedBy, returnFocusId, entrance = true, onClose, children }) {
+export function ModalFrame({ labelledBy, describedBy, returnFocusId, entrance = true, shape = 'dialog', onClose, children }) {
+  const sheet = shape === 'sheet';
   const root = useRef(null);
   const focusHeading = () => root.current?.querySelector('h2')?.focus();
 
@@ -40,10 +42,12 @@ export function ModalFrame({ labelledBy, describedBy, returnFocusId, entrance = 
   }, [returnFocusId]);
 
   useLayoutEffect(() => {
+    if (root.current.hasAttribute('inert')) return; // another dialog is open above this one and holds the focus
     if (!root.current.contains(document.activeElement)) focusHeading(); // the focused button went away with the content it belonged to
   });
 
   const handleKey = (event) => {
+    if (event.key === 'Escape' || event.key === 'Tab') event.stopPropagation(); // a dialog opened from another one: the key is this one's alone
     if (event.key === 'Escape') {
       event.preventDefault();
       onClose();
@@ -65,9 +69,9 @@ export function ModalFrame({ labelledBy, describedBy, returnFocusId, entrance = 
   };
 
   return createPortal(
-    <div ref={root} className={cx(entrance && 'mo-backdrop', 'fixed inset-0 z-50 overflow-y-auto bg-ink/50 p-4')} onKeyDown={handleKey}>
+    <div ref={root} className={cx(entrance && 'mo-backdrop', 'fixed inset-0 z-50 overflow-y-auto bg-ink/50', sheet ? 'backdrop-blur-sm sm:p-4' : 'p-4')} onKeyDown={handleKey}>
       <div className="pointer-events-none grid min-h-full place-items-center">
-        <section role="dialog" aria-modal="true" aria-labelledby={labelledBy} aria-describedby={describedBy} className={cx(entrance && 'mo-sheet', 'pointer-events-auto flex w-full max-w-col-minor min-w-0 flex-col gap-5 rounded-lg bg-panel p-5 shadow-overlay sm:p-8')}>
+        <section role="dialog" aria-modal="true" aria-labelledby={labelledBy} aria-describedby={describedBy} className={cx(entrance && 'mo-sheet', 'pointer-events-auto flex w-full min-w-0 flex-col bg-panel shadow-overlay', sheet ? 'h-dvh max-w-[42rem] overflow-hidden sm:h-auto sm:max-h-[calc(100dvh-2rem)] sm:rounded-lg' : 'max-w-col-minor gap-5 rounded-lg p-5 sm:p-8')}>
           {children}
         </section>
       </div>
