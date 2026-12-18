@@ -119,17 +119,17 @@ export function PostCard({ post, variant = 'profile', pending, message, onReact,
   const react = post.status === 'PUBLISHED' ? onReact : null;
   const statusNote = describeStatus(post);
   return (
-    <article aria-labelledby={titleId} className={cx('min-w-0', variant !== 'detail' && 'mo-post rounded-lg bg-panel p-4 sm:p-6')}>
+    <article aria-labelledby={titleId} className={cx('min-w-0', variant !== 'detail' && 'mo-post rounded-card bg-panel p-4 sm:p-6')}>
       {variant === 'profile' ? <Meta post={post} /> : <Author post={post} />}
-      <Heading id={titleId} className={post.title ? 'mt-3 break-words text-post-title font-bold text-ink' : 'sr-only'}>{post.title ?? name}</Heading>
-      <p className={cx('mt-2 max-w-col-major whitespace-pre-line break-words text-post text-ink', cut && 'line-clamp-8')}>{post.body}</p>
+      <Heading id={titleId} className={post.title ? 'mt-3 break-words text-section text-ink' : 'sr-only'}>{post.title ?? name}</Heading>
+      <p className={cx('mt-2 whitespace-pre-line break-words text-post text-ink', cut && 'line-clamp-8')}>{post.body}</p>
       {cut ? <ProfileLink to={postPath(post.postId)} className={TEXT_LINK}>Baca selengkapnya</ProfileLink> : null}
       {isReply ? null : <PostPicture post={post} />}
-      {statusNote ? <p className="mt-3 max-w-col-major whitespace-pre-line break-words rounded-md bg-warning-soft px-4 py-3 text-label text-warning">{statusNote}</p> : null}
-      {isReply && post.conflictDisclosure ? <p className="mt-2 max-w-col-major whitespace-pre-line break-words text-label text-ink-2">Kepentingan penulis: {post.conflictDisclosure}</p> : null}
+      {statusNote ? <p className="mt-3 whitespace-pre-line break-words rounded-md bg-warning-soft px-4 py-3 text-label text-warning">{statusNote}</p> : null}
+      {isReply && post.conflictDisclosure ? <p className="mt-2 whitespace-pre-line break-words text-label text-ink-2">Kepentingan penulis: {post.conflictDisclosure}</p> : null}
 
       {sections.length > 0 ? (
-        <dl className="mt-4 flex max-w-col-major flex-col gap-3 rounded-md border-l-4 border-primary bg-bg p-4">
+        <dl className="mt-4 flex flex-col gap-3 rounded-md border-l-4 border-primary bg-bg p-4">
           {sections.map(([key, label]) => (
             <div key={key}>
               <dt className="text-label font-bold text-ink">{label}</dt>

@@ -85,11 +85,9 @@
   --text-section--line-height: 32px;
   --text-sub: 15px;
   --text-sub--line-height: 20px;
-  /* What a person wrote in the community: a little larger than the words around it, so it reads first. */
-  --text-post-title: 19px;
-  --text-post-title--line-height: 28px;
-  --text-post: 16px;
-  --text-post--line-height: 26px;
+  /* What a person wrote in the community: 15/24, a size the design uses without a style (design-system.md §3, not yet recorded there as a token), larger than the words around it so it reads first. */
+  --text-post: 15px;
+  --text-post--line-height: 24px;
   --text-body: 14px;
   --text-body--line-height: 22px;
   --text-label: 13px;
