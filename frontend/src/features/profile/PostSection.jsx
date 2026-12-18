@@ -13,7 +13,7 @@ import { describeReadError, formatCount } from './profileModel.js';
  * @param {string} props.id of the heading
  * @param {string} props.title
  * @param {'postingan' | 'balasan'} [props.noun]
- * @param {{ status: 'loading' | 'error' | 'empty' | 'blocked' | 'ready', reason?: 'none' | 'range', error?: any, retry?: () => void, retrying?: boolean, stale?: boolean,
+ * @param {{ status: 'loading' | 'error' | 'empty' | 'blocked' | 'ready', reason?: 'none' | 'range', error?: any, retry?: () => void, retrying?: boolean, stale?: boolean, loading?: boolean,
  *   data: null | { posts: object[], page: number, pageCount: number, total: number, from: number, to: number } }} props.section see usePostPage
  * @param {{ title: string, description?: string, action?: React.ReactNode }} props.empty what is said when there is nothing to show
  * @param {(post: object) => React.ReactNode} props.renderPost
@@ -71,7 +71,8 @@ export function PostSection({ id, title, noun = 'postingan', section, empty, ren
         {section.status === 'ready' ? (
           <>
             {section.stale ? <p role="status" className="mt-4 rounded-md bg-warning-soft px-4 py-3 text-label text-warning">{t(`list.stale.${kind}`)}</p> : null}
-            <div className={noun === 'balasan' ? 'mt-4 flex flex-col gap-3' : 'mt-4 flex flex-col gap-4'}>{data.posts.map(renderPost)}</div>
+            {section.loading ? <p role="status" className="sr-only">{t(`list.loading.${kind}`)}</p> : null}
+            <div aria-busy={section.loading ? 'true' : undefined} className={cx('mo-list mt-4 flex flex-col', noun === 'balasan' ? 'gap-3' : 'gap-4', section.loading && 'mo-busy')}>{data.posts.map(renderPost)}</div>
           </>
         ) : null}
       </Reveal>

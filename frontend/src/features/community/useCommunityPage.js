@@ -31,6 +31,7 @@ export function useCommunityPage({ scope, topic, page }) {
     load: (which) => getCommunityApi().listFeed({ scope, topic, pageSize: FEED_PAGE_SIZE, ...which }),
     page,
     run,
+    keepPrevious: true,
   });
 
   const shown = feed.data?.posts;

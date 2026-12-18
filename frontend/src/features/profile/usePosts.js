@@ -32,8 +32,10 @@ export function usePostAnswers(source, run) {
  * @param {number} options.page
  * @param {boolean} [options.enabled]
  * @param {Function} options.run see useWrites
+ * @param {boolean} [options.keepPrevious] another choice (a filter, a page) keeps the posts on the screen, marked `loading: true`, until its own answer is there,
+ *   so the list does not empty and fill again (the page would shrink and grow, and flicker). The first read still shows its placeholder; a failure is still shown.
  */
-export function usePostPage({ key, load, page, enabled = true, run }) {
+export function usePostPage({ key, load, page, enabled = true, run, keepPrevious = false }) {
   const who = useAuthContext();
   const { data: answer, error, isLoading, isStale, hasLoaded, refresh } = useReadResource(({ signal }) => load({ page, signal }), { key, enabled, ...who });
   const { keep, react, withAnswer } = usePostAnswers(answer, run);
@@ -48,5 +50,8 @@ export function usePostPage({ key, load, page, enabled = true, run }) {
     return { ...base, status: 'empty', reason: total === 0 ? 'none' : 'range', data };
   }, [answer, error, isLoading, isStale, hasLoaded, refresh, withAnswer, page]);
 
-  return { section, react, keep, refresh };
+  const [previous, setPrevious] = useState(null);
+  if (keepPrevious && section.status !== 'loading' && section !== previous) setPrevious(section); // what was drawn last, kept for the next read
+  const waiting = keepPrevious && section.status === 'loading' && previous !== null && previous.status !== 'error';
+  return { section: waiting ? { ...previous, loading: true } : section, react, keep, refresh };
 }

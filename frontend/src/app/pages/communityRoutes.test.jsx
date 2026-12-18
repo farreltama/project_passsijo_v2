@@ -107,6 +107,27 @@ describe('/app/community, reading', () => {
     expect(currentLocation()).toBe('/app/community?topic=laporan-keuangan');
   });
 
+  it('another choice keeps the posts on the screen, marked busy, until its own answer is there: the list does not empty and fill again (no flicker)', async () => {
+    open('/app/community');
+    expect(await screen.findAllByRole('article')).toHaveLength(10);
+    let answer;
+    const held = new Promise((resolve) => {
+      answer = resolve;
+    });
+    server.use(http.get(apiPath('/feed'), async () => {
+      await held;
+      return jsonResponse({ data: [], page: 1, pageSize: 10, total: 0 });
+    }));
+    await press('Diikuti');
+    expect(screen.getByRole('button', { name: 'Diikuti' })).toHaveAttribute('aria-pressed', 'true');
+    expect(screen.getAllByRole('article')).toHaveLength(10);
+    expect(screen.getAllByRole('article')[0].parentElement).toHaveAttribute('aria-busy', 'true');
+    expect(screen.getByText('Memuat postingan…')).toHaveAttribute('role', 'status');
+    answer();
+    await waitFor(() => expect(screen.queryAllByRole('article')).toHaveLength(0));
+    expect(screen.queryByText('Memuat postingan…')).not.toBeInTheDocument();
+  });
+
   it('an empty choice says so and offers the way out; a topic nobody knows stays visible in the filter', async () => {
     open('/app/community?topic=tidak-ada');
     expect(await screen.findByText('Belum ada postingan dengan pilihan ini.')).toBeInTheDocument();

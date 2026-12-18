@@ -76,6 +76,9 @@
 /* O15 for a post: the card answers the pointer with its edge only; its text, numbers and controls stay where they are. */
 .mo-post { border: 1px solid var(--color-line); }
 
+/* A list of posts waiting for its next answer (another filter, another page): the posts stay, dimmed, until the new ones replace them, so the page does not empty and fill again. */
+.mo-busy { opacity: 0.6; pointer-events: none; }
+
 /* A13 for icon buttons: the icon of a control moves up 2 px on hover and focus (only with motion), its target stays still. */
 .mo-icon { display: inline-flex; }
 
@@ -174,6 +177,7 @@
 
   /* O15 for a post, A13 for the icon of a button, and its short name */
   :root:not([data-motion='reduce']) .mo-post { transition: border-color var(--mo-fast) var(--mo-out); }
+  :root:not([data-motion='reduce']) .mo-list { transition: opacity var(--mo-fast) var(--mo-out); }
   :root:not([data-motion='reduce']) .mo-icon { transition: transform var(--mo-enter) var(--mo-out); }
   :root:not([data-motion='reduce']) :is(.mo-control, .mo-link):focus-visible .mo-icon { transform: translateY(-2px); }
   :root:not([data-motion='reduce']) .mo-tip::after { transition: opacity var(--mo-fast) var(--mo-out); }
