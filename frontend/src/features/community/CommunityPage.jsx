@@ -24,7 +24,7 @@ function FeedFilters({ scope, topic, topics, onFilter }) {
   const id = useId();
   const isListed = topic === null || topics.list.some(({ slug }) => slug === topic);
   return (
-    <div className="mt-4 flex flex-wrap items-center justify-between gap-x-6 gap-y-3">
+    <div className="flex min-w-0 flex-wrap items-center gap-x-4 gap-y-3">
       <div role="group" aria-label={t('scope.group')} className="inline-flex max-w-full rounded-pill bg-disabled">
         {SCOPES.map((value) => (
           <button
@@ -122,19 +122,25 @@ export function CommunityPage({ filters, onFilter, onPageChange, me, topics, fee
       </section>
       <div className="grid items-start gap-6 lg:grid-cols-[minmax(0,776fr)_minmax(0,480fr)]">
         <div className="flex min-w-0 flex-col gap-6">
-          <section aria-label={t('writePost')} className={CARD}>
+          <section aria-label={t('writePost')} className="min-w-0 rounded-card bg-panel p-4 shadow-card sm:px-6">
             {sent ? <Sent key={sent.postId} post={sent} /> : null}
             {me.status === 'loading' ? <LoadingState embedded label={t('loadingMe')} shape="text" rows={3} /> : null}
             {me.status === 'none' ? <ProfileNeeded what="write" /> : null}
             {me.status === 'ready' || me.status === 'error' ? (
-              <div className="flex min-w-0 items-start gap-4">
-                <span className="hidden sm:block"><ProfileAvatar name={me.data?.displayName} size="post" /></span>
-                <PostForm post={null} topics={topics} saving={actions.pending.write === true} onSend={write} onUpload={actions.upload} />
-              </div>
+              <PostForm
+                post={null}
+                topics={topics}
+                saving={actions.pending.write === true}
+                onSend={write}
+                onUpload={actions.upload}
+                avatar={<ProfileAvatar name={me.data?.displayName} size="post" />}
+                prompt={me.data?.displayName ? t('prompt', { name: me.data.displayName.split(' ')[0] }) : undefined}
+              />
             ) : null}
           </section>
           <PostSection
             id="feed-title"
+            plain
             title={t('feed')}
             section={feed}
             empty={{ ...describeEmptyFeed(filters, language), action: showAll }}

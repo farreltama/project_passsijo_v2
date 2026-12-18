@@ -27,8 +27,9 @@ import { COMPONENT_MESSAGES } from '../messages.js';
  * @param {boolean} [props.required=false] adds the visible text "(wajib)" and aria-required
  * @param {(control: { id: string, 'aria-describedby': string | undefined, 'aria-required': 'true' | undefined, invalid: boolean }) => React.ReactNode} props.children
  * @param {string} [props.className]
+ * @param {boolean} [props.hideLabel=false] the label is read out but not shown: for a field whose placeholder and place already say what it is (the post box of the feed)
  */
-export function FormField({ label, error, hint, required = false, children, className }) {
+export function FormField({ label, error, hint, required = false, hideLabel = false, children, className }) {
   const t = useT(COMPONENT_MESSAGES);
   const id = useId();
   const messageId = `${id}-message`;
@@ -38,7 +39,7 @@ export function FormField({ label, error, hint, required = false, children, clas
 
   return (
     <div className={cx('flex flex-col gap-2', className)}>
-      <label htmlFor={id} className="text-label text-ink">
+      <label htmlFor={id} className={hideLabel ? 'sr-only' : 'text-label text-ink'}>
         {label}
         {required ? <span className="text-ink-2"> {t('required')}</span> : null}
       </label>

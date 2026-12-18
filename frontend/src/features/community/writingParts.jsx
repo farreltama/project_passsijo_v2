@@ -10,14 +10,14 @@ import { COMMUNITY_MESSAGES } from './messages.js';
 /** White card of the community screens, as on the profile pages. */
 export const CARD = 'min-w-0 rounded-card bg-panel p-5 shadow-card sm:p-8';
 
-/** The main text, with how much of it is used. */
-export function BodyField({ draft, label, placeholder, rows, onFocus }) {
+/** The main text, with how much of it is used. `compact`: the post box of the feed, whose label is read out but not shown; `closed`: that box before it is used, one rounded line. */
+export function BodyField({ draft, label, placeholder, rows, onFocus, compact = false, closed = false }) {
   const t = useT(COMMUNITY_MESSAGES);
   const language = useLanguage();
   const { max } = POST_LIMITS.body;
   return (
-    <FormField label={label} required error={draft.problems.body} hint={t('chars', { count: formatCount(draft.input.body.length, language), max: formatCount(max, language) })}>
-      {(control) => <TextArea {...control} name="body" rows={rows} placeholder={placeholder} value={draft.input.body} onFocus={onFocus} onChange={(event) => draft.change('body', event.target.value)} />}
+    <FormField label={label} required hideLabel={compact} error={draft.problems.body} hint={closed ? undefined : t('chars', { count: formatCount(draft.input.body.length, language), max: formatCount(max, language) })}>
+      {(control) => <TextArea {...control} shape={closed ? 'pill' : 'box'} name="body" rows={rows} placeholder={placeholder} value={draft.input.body} onFocus={onFocus} onChange={(event) => draft.change('body', event.target.value)} />}
     </FormField>
   );
 }

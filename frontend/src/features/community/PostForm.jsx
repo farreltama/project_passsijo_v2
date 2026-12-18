@@ -1,6 +1,7 @@
 import { useEffect, useId, useRef, useState } from 'react';
-import { Button, FormField, TextInput } from '../../components/index.js';
+import { Button, FormField, Icon, TextInput } from '../../components/index.js';
 import { useLanguage, useT } from '../../i18n/index.js';
+import { cx } from '../../utils/cx.js';
 import { checkPostInput, fieldLabel, MAX_SYMBOLS, MAX_TOPICS, toPostInput } from '../../utils/postContract.js';
 import { TextArea } from '../profile/TextArea.jsx';
 import { describeWritingProblem } from './communityModel.js';
@@ -59,8 +60,13 @@ function Topics({ draft, topics }) {
  * @param {() => void} [props.onCancel] closes the form of an edit
  * @param {(file: File) => Promise<object>} [props.onUpload] uploads a picture (see usePicture); without it the form has no picture
  * @param {string} [props.labelledBy] the id of a heading outside the form that names it (a popup draws its own); the form then has no heading of its own, and the popup takes care of the focus
+ * @param {React.ReactNode} [props.avatar] a new post: the writer's picture, before the post box
+ * @param {string} [props.prompt] a new post: what the closed post box asks ("Apa yang Anda pikirkan, Raka?")
+ *
+ * A new post starts as one line, like the post box of a social feed: the writer's picture, a rounded box and a picture button.
+ * Using the box (or the picture button) opens the whole form below it; Batal and sending close it again.
  */
-export function PostForm({ post, topics, saving, onSend, onCancel, onUpload, labelledBy }) {
+export function PostForm({ post, topics, saving, onSend, onCancel, onUpload, labelledBy, avatar = null, prompt }) {
   const t = useT(COMMUNITY_MESSAGES);
   const language = useLanguage();
   const isEdit = post !== null;
@@ -95,6 +101,13 @@ export function PostForm({ post, topics, saving, onSend, onCancel, onUpload, lab
   useEffect(() => {
     if (isEdit) heading.current?.focus();
   }, [isEdit]);
+  const toPicture = useRef(false); // the picture button of the closed box: its field gets the focus once the form is open
+  useEffect(() => {
+    if (!open || !toPicture.current) return;
+    toPicture.current = false;
+    form.current?.elements.namedItem('attachments')?.focus?.();
+  }, [open]);
+  const closed = !isEdit && !open;
 
   const close = () => {
     setMore(false);
@@ -124,9 +137,28 @@ export function PostForm({ post, topics, saving, onSend, onCancel, onUpload, lab
   );
 
   return (
-    <form ref={form} noValidate aria-labelledby={titleId} onSubmit={submit} className="flex min-w-0 max-w-col-major flex-1 flex-col gap-5">
-      {labelledBy ? null : <h2 id={titleId} ref={heading} tabIndex={-1} className="text-section text-ink outline-none">{t(isEdit ? 'editPost' : 'writePost')}</h2>}
-      <BodyField draft={draft} label={t('form.body')} placeholder={t('form.placeholder')} rows={open ? 5 : 2} onFocus={() => setOpened(true)} />
+    <form ref={form} noValidate aria-labelledby={titleId} onSubmit={submit} className={cx('flex min-w-0 flex-1 flex-col', isEdit ? 'max-w-col-major gap-5' : 'gap-4')}>
+      {labelledBy ? null : <h2 id={titleId} ref={heading} tabIndex={-1} className={isEdit ? 'text-section text-ink outline-none' : 'sr-only'}>{t(isEdit ? 'editPost' : 'writePost')}</h2>}
+      <div className="flex min-w-0 items-start gap-3">
+        {isEdit ? null : avatar}
+        <div className="min-w-0 flex-1">
+          <BodyField draft={draft} label={t('form.body')} placeholder={isEdit ? t('form.placeholder') : (prompt ?? t('form.placeholder'))} rows={open ? 5 : 1} compact={!isEdit} closed={closed} onFocus={() => setOpened(true)} />
+        </div>
+        {closed && onUpload ? (
+          <button
+            type="button"
+            onClick={() => {
+              toPicture.current = true;
+              setOpened(true);
+            }}
+            data-tip={t('pic.add')}
+            className="mo-control mo-tint mo-tip mo-tip-end focus-ring inline-flex size-11 shrink-0 items-center justify-center rounded-pill text-primary hover:bg-bg"
+          >
+            <span className="mo-face"><span className="mo-icon"><Icon name="add-photo-alternate" size={24} /></span></span>
+            <span className="sr-only">{t('pic.add')}</span>
+          </button>
+        ) : null}
+      </div>
       {open ? (
         <>
           <DisclosureField draft={draft} />
@@ -155,10 +187,18 @@ export function PostForm({ post, topics, saving, onSend, onCancel, onUpload, lab
         </>
       ) : null}
       <DraftProblems draft={draft} kind="post" saving={saving} />
-      <div className="flex flex-wrap items-center gap-3">
-        <Button type="submit" loading={saving} loadingLabel={t(isEdit ? 'saving' : 'sending')}>{t(isEdit ? 'saveChanges' : 'post')}</Button>
-        {open ? <Button variant="secondary" onClick={cancel} disabled={saving}>{t('cancel')}</Button> : null}
-      </div>
+      {isEdit ? (
+        <div className="flex flex-wrap items-center gap-3">
+          <Button type="submit" loading={saving} loadingLabel={t('saving')}>{t('saveChanges')}</Button>
+          <Button variant="secondary" onClick={cancel} disabled={saving}>{t('cancel')}</Button>
+        </div>
+      ) : null}
+      {open && !isEdit ? (
+        <div className="flex flex-wrap items-center justify-end gap-3 border-t border-line pt-4">
+          <Button variant="secondary" onClick={cancel} disabled={saving}>{t('cancel')}</Button>
+          <Button type="submit" loading={saving} loadingLabel={t('sending')}>{t('post')}</Button>
+        </div>
+      ) : null}
     </form>
   );
 }

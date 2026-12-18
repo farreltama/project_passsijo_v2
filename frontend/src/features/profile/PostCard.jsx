@@ -194,7 +194,7 @@ export function PostCard({ post, variant = 'profile', pending, message, onReact,
   const toReplies = ({ className, children }) =>
     opener ? <button type="button" aria-haspopup="dialog" onClick={() => opener.open(post)} className={className}>{children}</button> : <ProfileLink to={postPath(post.postId)} className={className}>{children}</ProfileLink>;
   return (
-    <article aria-labelledby={titleId} className={cx('min-w-0', inList && 'mo-post overflow-hidden rounded-card bg-panel')}>
+    <article aria-labelledby={titleId} className={cx('min-w-0', inList && 'mo-post overflow-hidden rounded-card bg-panel', variant === 'feed' && 'shadow-card')}>
       <header className={cx('flex min-w-0 items-start gap-3 pt-4', POST_PAD)}>
         <ProfileAvatar name={post.authorName} size="post" />
         <div className="min-w-0 flex-1">

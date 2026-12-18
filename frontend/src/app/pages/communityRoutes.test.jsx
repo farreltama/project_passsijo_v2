@@ -160,8 +160,21 @@ describe('/app/community, reading', () => {
 });
 
 describe('/app/community, writing a post', () => {
+  it('the post box starts as one line with the picture of the writer; using it opens the form, and Posting is there only then', async () => {
+    open('/app/community');
+    const box = await field(/Isi postingan/);
+    expect(box).toHaveAttribute('aria-placeholder', 'Apa yang Anda pikirkan, Raka?');
+    expect(screen.queryByRole('button', { name: 'Posting' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('textbox', { name: /Kepentingan Anda/ })).not.toBeInTheDocument();
+    await userEvent.click(screen.getByRole('button', { name: 'Tambah gambar' }));
+    expect(await screen.findByRole('textbox', { name: /Kepentingan Anda/ })).toBeInTheDocument();
+    await waitFor(() => expect(screen.getByRole('button', { name: 'Tambah gambar' })).toHaveFocus());
+    expect(screen.getByRole('button', { name: 'Posting' })).toBeInTheDocument();
+  });
+
   it('nothing is sent while something is missing: it is said at the field, and the first one has the focus', async () => {
     open('/app/community');
+    await userEvent.click(await field(/Isi postingan/));
     await press('Posting');
     expect(screen.getByText('Tulis isinya dulu.')).toBeInTheDocument();
     expect(screen.getByText(/Tulis kepentingan Anda\./)).toBeInTheDocument();
@@ -744,6 +757,8 @@ describe('/app/community in English (ADR 0006)', () => {
 
   it('writing: what is missing, and what was sent, is said in English', async () => {
     open('/app/community');
+    expect(await field(/Post text/)).toHaveAttribute('aria-placeholder', "What's on your mind, Raka?");
+    await userEvent.click(await field(/Post text/));
     await press('Post');
     expect(screen.getByText('Write the text first.')).toBeInTheDocument();
     expect(screen.getByText(/Write your interest\./)).toBeInTheDocument();
