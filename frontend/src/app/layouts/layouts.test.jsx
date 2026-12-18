@@ -143,10 +143,17 @@ describe('CustomerLayout', () => {
     expect(screen.getByRole('note')).toHaveTextContent('uang virtual');
   });
 
-  it('moves focus to the main content after navigating', async () => {
+  it('moves focus to the main content after navigating, and opens the new page at its top: the focus does not scroll the page down to the banner', async () => {
+    const scrollTo = vi.spyOn(window, 'scrollTo').mockImplementation(() => {});
+    const focus = vi.spyOn(HTMLElement.prototype, 'focus');
     renderApp('/app', { user: CUSTOMER });
     await userEvent.click(screen.getByRole('link', { name: 'Pasar' }));
     expect(screen.getByRole('main')).toHaveFocus();
+    expect(focus.mock.contexts.at(-1)).toBe(screen.getByRole('main'));
+    expect(focus.mock.calls.at(-1)).toEqual([{ preventScroll: true }]);
+    expect(scrollTo).toHaveBeenLastCalledWith(0, 0);
+    scrollTo.mockRestore();
+    focus.mockRestore();
   });
 });
 

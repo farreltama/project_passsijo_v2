@@ -3,6 +3,9 @@ import { cleanup } from '@testing-library/react'
 import { afterEach, vi } from 'vitest'
 import { DEFAULT_PREFERENCES, usePreferencesStore } from '../stores/usePreferencesStore.js'
 
+// jsdom has no scrolling: a navigation opens the new page at its top (src/app/useRouteFocus.js), which jsdom would report as not implemented on every test that navigates.
+if (typeof window !== 'undefined') window.scrollTo = () => {}
+
 afterEach(() => {
   cleanup()
   vi.restoreAllMocks()
