@@ -1,16 +1,13 @@
 import { useEffect, useRef, useState } from 'react';
 import { Button, FormField, TextInput } from '../../components/index.js';
+import { useLanguage, useT } from '../../i18n/index.js';
+import { translate } from '../../i18n/translate.js';
 import { describeAuthError } from '../../services/authErrors.js';
 import { formatTime } from '../../utils/dates.js';
+import { AUTH_MESSAGES } from './messages.js';
 
 const BASE = import.meta.env.BASE_URL;
 const FIELD_MAX = 200; // the same limit as services/authApi.js
-
-const HERO_ALT =
-  'Latihan investasi saham dengan uang virtual. Coba beli dan jual saham simulasi dengan aturan yang mirip bursa, '
-  + 'tanpa risiko kehilangan uang sungguhan. Berlatih order: order limit, lot 100 lembar, dan settle T+2 seperti di bursa. '
-  + 'Belajar dari riset: tulisan tim riset BIONS tentang cara kerja pasar. '
-  + 'Diskusi bersama: komunitas dimoderasi untuk berbagi pengalaman latihan.';
 
 const NOTICE_STYLES = {
   error: 'bg-loss-soft text-loss font-bold',
@@ -27,8 +24,8 @@ function Notice({ tone, children }) {
 }
 
 /** What the user sees for a failed sign-in attempt. The server's own text is never shown (authErrors.js). */
-function presentFailure(error, now) {
-  const info = describeAuthError(error);
+function presentFailure(error, now, language) {
+  const info = describeAuthError(error, language);
   if (info.kind === 'aborted' || info.message === null) return null;
   const rateLimited = info.kind === 'tooManyRequests';
   const seconds = Number.isInteger(info.retryAfterSeconds) && info.retryAfterSeconds > 0 ? info.retryAfterSeconds : null;
@@ -36,8 +33,8 @@ function presentFailure(error, now) {
   let message = info.message;
   if (rateLimited) {
     message = retryAt === null
-      ? 'Terlalu banyak percobaan masuk. Tunggu sebentar, lalu coba lagi.'
-      : `Terlalu banyak percobaan masuk. Anda bisa mencoba lagi pukul ${formatTime(new Date(retryAt).toISOString()).replace(' WIB', '')} WIB.`;
+      ? translate(AUTH_MESSAGES, language, 'login.tooMany')
+      : translate(AUTH_MESSAGES, language, 'login.tooManyUntil', { time: formatTime(new Date(retryAt).toISOString(), { language }).replace(' WIB', '') });
   }
   return {
     tone: rateLimited ? 'warning' : 'error',
@@ -62,6 +59,8 @@ function presentFailure(error, now) {
  *   rejects with the AppError of the failed attempt; resolves when the parent took over (for example by navigating away)
  */
 export function LoginPage({ onSubmit, notice = null }) {
+  const t = useT(AUTH_MESSAGES);
+  const language = useLanguage();
   const [username, setUsername] = useState('');
   const [password, setPassword] = useState('');
   const [showPassword, setShowPassword] = useState(false);
@@ -94,8 +93,8 @@ export function LoginPage({ onSubmit, notice = null }) {
     if (inFlight.current || rateLimited) return;
 
     const errors = {};
-    if (username.trim() === '') errors.username = 'Nama pengguna wajib diisi.';
-    if (password === '') errors.password = 'Sandi wajib diisi.';
+    if (username.trim() === '') errors.username = t('login.usernameRequired');
+    if (password === '') errors.password = t('login.passwordRequired');
     setFieldErrors(errors);
     if (errors.username || errors.password) {
       setFailure(null);
@@ -119,7 +118,7 @@ export function LoginPage({ onSubmit, notice = null }) {
       await onSubmit({ username, password, signal });
     } catch (error) {
       if (!signal.aborted) {
-        const shown = presentFailure(error, Date.now());
+        const shown = presentFailure(error, Date.now(), language);
         setFailure(shown);
         if (shown?.passwordInvalid) passwordRef.current?.focus();
       }
@@ -129,24 +128,22 @@ export function LoginPage({ onSubmit, notice = null }) {
     }
   }
 
-  const status = pending
-    ? 'Sedang memeriksa nama pengguna dan sandi Anda. Tunggu sebentar.'
-    : rateLimited
-      ? 'Sambil menunggu, pastikan sandi yang Anda ketik sudah benar.'
-      : 'Jika Anda masuk dari perangkat baru, kami akan meminta kode dari email.';
+  let status = t('login.newDevice');
+  if (pending) status = t('login.pending');
+  else if (rateLimited) status = t('login.waiting');
 
   return (
     <div className="grid grid-cols-[minmax(0,1fr)] items-stretch gap-8 lg:grid-cols-[minmax(0,736fr)_minmax(0,478fr)] lg:gap-16">
       <div className="hidden lg:block lg:min-h-0">
-        <img src={`${BASE}assets/illustrations/masuk-panel.webp`} width={1200} height={1161} alt={HERO_ALT} loading="lazy" className="block h-full w-full rounded-[40px] object-cover" />
+        <img src={`${BASE}assets/illustrations/masuk-panel.webp`} width={1200} height={1161} alt={t('login.heroAlt')} loading="lazy" className="block h-full w-full rounded-[40px] object-cover" />
       </div>
 
       <section aria-labelledby="judul-masuk" className="mo-enter mx-auto w-full max-w-[478px] rounded-[40px] border border-line bg-panel p-6 sm:p-10 lg:mx-0 lg:flex lg:flex-col lg:justify-center">
         <span className="flex size-[52px] items-center justify-center rounded-md bg-pillar-invest">
           <img src={`${BASE}assets/illustrations/candlestick-kecil.webp`} width={160} height={114} alt="" className="h-auto w-8" />
         </span>
-        <h1 id="judul-masuk" className="mt-6 text-section text-ink">Masuk</h1>
-        <p className="mt-1 text-body text-ink-2">Pakai nama pengguna yang terdaftar di BIONS.</p>
+        <h1 id="judul-masuk" className="mt-6 text-section text-ink">{t('login.title')}</h1>
+        <p className="mt-1 text-body text-ink-2">{t('login.intro')}</p>
 
         <form noValidate onSubmit={handleSubmit} aria-busy={pending ? 'true' : undefined} className="mt-4 flex flex-col gap-5">
           {notice ? (
@@ -156,9 +153,9 @@ export function LoginPage({ onSubmit, notice = null }) {
             </div>
           ) : null}
           {failure ? <Notice tone={failure.tone}>{failure.message}</Notice> : null}
-          {unconnected ? <Notice tone="info">Layanan masuk sedang disiapkan, jadi belum dapat memproses permintaan ini.</Notice> : null}
+          {unconnected ? <Notice tone="info">{t('login.unconnected')}</Notice> : null}
 
-          <FormField label="Nama pengguna" required error={fieldErrors.username}>
+          <FormField label={t('login.username')} required error={fieldErrors.username}>
             {(control) => (
               <TextInput
                 {...control}
@@ -176,7 +173,7 @@ export function LoginPage({ onSubmit, notice = null }) {
             )}
           </FormField>
 
-          <FormField label="Sandi" required error={fieldErrors.password}>
+          <FormField label={t('login.password')} required error={fieldErrors.password}>
             {(control) => (
               <TextInput
                 {...control}
@@ -192,26 +189,26 @@ export function LoginPage({ onSubmit, notice = null }) {
                   <button
                     type="button"
                     aria-pressed={showPassword}
-                    aria-label={showPassword ? 'Sembunyikan sandi' : 'Tampilkan sandi'}
+                    aria-label={t(showPassword ? 'login.hidePassword' : 'login.showPassword')}
                     onClick={() => setShowPassword((value) => !value)}
                     className="focus-ring min-h-11 rounded-sm px-1 text-body text-primary-ink"
                   >
-                    {showPassword ? 'Sembunyikan' : 'Tampilkan'}
+                    {t(showPassword ? 'login.hide' : 'login.show')}
                   </button>
                 )}
               />
             )}
           </FormField>
 
-          <Button type="submit" fullWidth loading={pending} loadingLabel="Memeriksa…" disabled={rateLimited}>
-            Masuk
+          <Button type="submit" fullWidth loading={pending} loadingLabel={t('checking')} disabled={rateLimited}>
+            {t('login.submit')}
           </Button>
           <p aria-live="polite" className="-mt-2 text-label text-ink-2">{status}</p>
         </form>
 
         <div className="mt-6 border-t border-line pt-6">
-          <h2 className="text-sub text-ink">Lupa sandi?</h2>
-          <p className="mt-2 text-body text-ink-2">Pemulihan akun mandiri belum tersedia. Hubungi Bantuan agar tim kami bisa membantu.</p>
+          <h2 className="text-sub text-ink">{t('login.forgot')}</h2>
+          <p className="mt-2 text-body text-ink-2">{t('login.forgotText')}</p>
         </div>
       </section>
     </div>

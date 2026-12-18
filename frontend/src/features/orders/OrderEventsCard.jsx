@@ -1,24 +1,29 @@
 import { formatInstant, formatTime } from '../../utils/dates.js';
 import { Card } from './Card.jsx';
+import { useLanguage, useT } from '../../i18n/index.js';
+import { ORDERS_MESSAGES } from './messages.js';
 
-const dayOf = (value) => {
+
+const dayOf = (value, language) => {
   try {
-    return formatInstant(value)?.split(',')[0] ?? null;
+    return formatInstant(value, { language })?.split(',')[0] ?? null;
   } catch {
     return null;
   }
 };
 
 function Clock({ value, day }) {
+  const t = useT(ORDERS_MESSAGES);
+  const language = useLanguage();
   let short;
   let full;
   try {
-    short = formatTime(value)?.replace(/ WIB$/, '') ?? null;
-    full = formatInstant(value);
+    short = formatTime(value, { language })?.replace(/ WIB$/, '') ?? null;
+    full = formatInstant(value, { language });
   } catch {
     short = null;
   }
-  if (!short) return <span>Belum tersedia</span>;
+  if (!short) return <span>{t('notAvailable')}</span>;
   return (
     <>
       <time dateTime={value} aria-hidden="true">{day ? <span className="block">{day}</span> : null}{short}</time>
@@ -34,17 +39,19 @@ function Clock({ value, day }) {
  * @param {{ events: null | { id: number | string, occurredAt: string, text: string }[] }} props null = not available
  */
 export function OrderEventsCard({ events }) {
-  const manyDays = events !== null && new Set(events.map((event) => dayOf(event.occurredAt))).size > 1;
+  const t = useT(ORDERS_MESSAGES);
+  const language = useLanguage();
+  const manyDays = events !== null && new Set(events.map((event) => dayOf(event.occurredAt, language))).size > 1;
   return (
     <Card labelledBy="riwayat-title">
-      <h2 id="riwayat-title" className="text-section text-ink">Riwayat kejadian</h2>
-      {events === null ? <p className="mt-4 text-body text-ink-2">Riwayat kejadian order ini belum tersedia.</p> : null}
-      {events !== null && events.length === 0 ? <p className="mt-4 text-body text-ink-2">Belum ada kejadian untuk order ini.</p> : null}
+      <h2 id="riwayat-title" className="text-section text-ink">{t('events.title')}</h2>
+      {events === null ? <p className="mt-4 text-body text-ink-2">{t('events.unavailable')}</p> : null}
+      {events !== null && events.length === 0 ? <p className="mt-4 text-body text-ink-2">{t('events.empty')}</p> : null}
       {events !== null && events.length > 0 ? (
-        <ol aria-label="Kejadian order, terbaru di atas" className="mt-4 flex flex-col gap-4">
+        <ol aria-label={t('events.list')} className="mt-4 flex flex-col gap-4">
           {events.map((event) => (
             <li key={event.id} className="flex gap-4 text-body">
-              <span className={`${manyDays ? 'w-24' : 'w-12'} shrink-0 text-label text-ink-2`}><Clock value={event.occurredAt} day={manyDays ? dayOf(event.occurredAt) : null} /></span>
+              <span className={`${manyDays ? 'w-24' : 'w-12'} shrink-0 text-label text-ink-2`}><Clock value={event.occurredAt} day={manyDays ? dayOf(event.occurredAt, language) : null} /></span>
               <span className="min-w-0 text-ink">{event.text}</span>
             </li>
           ))}

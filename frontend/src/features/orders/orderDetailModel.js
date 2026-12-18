@@ -4,21 +4,11 @@
  */
 
 /** The words for the event types of the contract (schema OrderDetail). */
-const EVENT_TEXT = new Map([
-  ['SUBMITTED', 'Order dikirim'],
-  ['QUEUED', 'Masuk antrean, menunggu sesi pasar'],
-  ['DISPATCHED', 'Diteruskan ke pasar simulasi'],
-  ['ACK', 'Diterima pasar simulasi'],
-  ['PARTIAL_FILL', 'Terisi sebagian'],
-  ['FILL', 'Terisi penuh'],
-  ['CANCEL_REQUESTED', 'Pembatalan diminta'],
-  ['CANCEL_CONFIRMED', 'Pembatalan dikonfirmasi'],
-  ['CANCEL_REJECTED', 'Pembatalan ditolak'],
-  ['REJECTED', 'Order ditolak'],
-  ['EXPIRED', 'Order kedaluwarsa'],
-  ['STATUS_UNCERTAIN', 'Status order belum pasti'],
-  ['STATUS_RECONCILED', 'Status order sudah dipastikan'],
-]);
+import { translate } from '../../i18n/translate.js';
+import { ORDERS_MESSAGES } from './messages.js';
+
+/** The event types that have words of their own (messages.js `event.<TYPE>`). */
+const EVENT_TYPES = new Set(['SUBMITTED', 'QUEUED', 'DISPATCHED', 'ACK', 'PARTIAL_FILL', 'FILL', 'CANCEL_REQUESTED', 'CANCEL_CONFIRMED', 'CANCEL_REJECTED', 'REJECTED', 'EXPIRED', 'STATUS_UNCERTAIN', 'STATUS_RECONCILED']);
 
 /**
  * What the order holds NOW: money for a buy, shares for a sell. Only an ACTIVE reservation holds something: the amounts of a RELEASED one are the last recorded ones, so they are not shown as held.
@@ -37,7 +27,8 @@ export function buildFills(fills) {
 }
 
 /** Newest first, by the server's sequence. An event type that is not in the contract is said to be another event, never taken for one that is. */
-export function buildEvents(events) {
+export function buildEvents(events, language = 'id') {
   if (!events) return null;
-  return [...events].sort((a, b) => b.sequenceNo - a.sequenceNo).map((event) => ({ id: event.sequenceNo, occurredAt: event.occurredAt, text: EVENT_TEXT.get(event.eventType) ?? 'Kejadian lain pada order' }));
+  const textOf = (type) => translate(ORDERS_MESSAGES, language, EVENT_TYPES.has(type) ? `event.${type}` : 'event.other');
+  return [...events].sort((a, b) => b.sequenceNo - a.sequenceNo).map((event) => ({ id: event.sequenceNo, occurredAt: event.occurredAt, text: textOf(event.eventType) }));
 }

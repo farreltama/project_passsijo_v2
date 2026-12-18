@@ -28,24 +28,23 @@ export const ACCOUNT_MENU = Object.freeze([
 /** Staff sidebar groups (prototype "Staf · Ringkasan"). */
 export const STAFF_NAV_GROUPS = Object.freeze([
   {
-    title: 'Operasional',
+    titleKey: 'staff.group.operations',
     items: [
-      { label: 'Ringkasan', to: '/staff', end: true, icon: 'home' },
-      { label: 'Moderasi', to: '/staff/moderasi', icon: 'community' },
-      { label: 'Dukungan', to: '/staff/dukungan', icon: 'support' },
-      { label: 'Penerbitan riset', to: '/staff/riset', icon: 'research' },
-      { label: 'Kontrol simulasi', to: '/staff/kontrol-simulasi', icon: 'settings' },
-      { label: 'Status layanan', to: '/staff/status-layanan', icon: 'market' },
+      { labelKey: 'staff.overview', to: '/staff', end: true, icon: 'home' },
+      { labelKey: 'staff.moderation', to: '/staff/moderasi', icon: 'community' },
+      { labelKey: 'staff.support', to: '/staff/dukungan', icon: 'support' },
+      { labelKey: 'staff.research', to: '/staff/riset', icon: 'research' },
+      { labelKey: 'staff.simulation', to: '/staff/kontrol-simulasi', icon: 'settings' },
+      { labelKey: 'staff.status', to: '/staff/status-layanan', icon: 'market' },
     ],
   },
-  { title: 'Kepatuhan', items: [{ label: 'Log audit', to: '/staff/log-audit', icon: 'documents' }] },
-  { title: 'Keamanan', items: [{ label: 'Peran dan akses', to: '/staff/peran-akses', icon: 'info' }] },
+  { titleKey: 'staff.group.compliance', items: [{ labelKey: 'staff.audit', to: '/staff/log-audit', icon: 'documents' }] },
+  { titleKey: 'staff.group.security', items: [{ labelKey: 'staff.roles', to: '/staff/peran-akses', icon: 'info' }] },
 ]);
 
 /** Staff items below the groups ("Keluar" is a button of the layout, not a route). */
 export const STAFF_FOOTER_NAV = Object.freeze([
-  { label: 'Panduan staf', to: '/staff/panduan', icon: 'support' },
-  { label: 'Pengaturan', to: '/staff/pengaturan', icon: 'settings' },
+  { labelKey: 'staff.guide', to: '/staff/panduan', icon: 'support' },
+  { labelKey: 'staff.settings', to: '/staff/pengaturan', icon: 'settings' },
 ]);
 
-export const DISCLAIMER_PUBLIC = 'BIONS adalah produk simulasi dari BNI Sekuritas. Tidak terhubung ke bursa, broker, atau rekening bank.';

@@ -1,13 +1,11 @@
 import { useId } from 'react';
 import { Button, ModalFrame } from '../../components/index.js';
 import { ReviewSummary } from './ReviewSummary.jsx';
+import { useT } from '../../i18n/index.js';
+import { TICKET_MESSAGES } from './messages.js';
 
-const HEADLINE = Object.freeze({
-  loading: 'Server sedang memeriksa order dan menghitung biayanya…',
-  ready: 'Periksa sekali lagi sebelum dikirim.',
-  refused: 'Order ini belum dapat dikirim.',
-  failed: 'Order belum dapat diperiksa.',
-});
+
+const HEADLINES = Object.freeze(['loading', 'ready', 'refused', 'failed']);
 
 /**
  * The order review dialog (organism; FigCraft s18 "Tinjau order beli" and s36 "Tinjau order jual"): the exact order that would be sent, what the server says it costs, and the one button that sends it. It is presentation
@@ -24,14 +22,15 @@ const HEADLINE = Object.freeze({
  */
 export function OrderReviewDialog({ review, onClose, onSend, onRetry, problem = null, returnFocusId }) {
   const id = useId();
+  const t = useT(TICKET_MESSAGES);
   return (
     <ModalFrame labelledBy={`${id}-title`} describedBy={`${id}-description`} returnFocusId={returnFocusId} onClose={onClose}>
       <div className="flex items-start justify-between gap-3">
         <div className="min-w-0">
-          <h2 id={`${id}-title`} tabIndex={-1} className="text-section text-ink outline-none">Tinjau order {review.word}</h2>
-          <p id={`${id}-description`} role="status" className="mt-1 text-body text-ink-2">{HEADLINE[review.status]}</p>
+          <h2 id={`${id}-title`} tabIndex={-1} className="text-section text-ink outline-none">{t('review.title', { word: review.word })}</h2>
+          <p id={`${id}-description`} role="status" className="mt-1 text-body text-ink-2">{HEADLINES.includes(review.status) ? t(`review.${review.status}`) : null}</p>
         </div>
-        <Button variant="secondary" aria-label="Tutup peninjauan order" onClick={onClose} className="!size-11 shrink-0 !px-0">×</Button>
+        <Button variant="secondary" aria-label={t('review.close')} onClick={onClose} className="!size-11 shrink-0 !px-0">×</Button>
       </div>
 
       <ReviewSummary review={review} />
@@ -40,12 +39,12 @@ export function OrderReviewDialog({ review, onClose, onSend, onRetry, problem = 
       {problem ? <p role="alert" className="rounded-md bg-warning-soft px-4 py-3 text-label text-warning">{problem}</p> : null}
 
       <div className="flex flex-wrap justify-end gap-3">
-        <Button variant="secondary" onClick={onClose}>Ubah order</Button>
+        <Button variant="secondary" onClick={onClose}>{t('review.change')}</Button>
         {review.status === 'failed'
-          ? <Button onClick={onRetry}>Periksa lagi</Button>
-          : <Button disabled={!review.confirmable} aria-describedby={`${id}-send-note`} onClick={onSend}>Kirim order {review.word}</Button>}
+          ? <Button onClick={onRetry}>{t('review.again')}</Button>
+          : <Button disabled={!review.confirmable} aria-describedby={`${id}-send-note`} onClick={onSend}>{t('review.send', { word: review.word })}</Button>}
       </div>
-      <p id={`${id}-send-note`} className="text-caption text-ink-2">Uang virtual. Angka di atas dihitung server sekarang; server memeriksa lagi saat order dikirim.</p>
+      <p id={`${id}-send-note`} className="text-caption text-ink-2">{t('review.note')}</p>
     </ModalFrame>
   );
 }

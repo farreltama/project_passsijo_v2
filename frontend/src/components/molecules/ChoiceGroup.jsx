@@ -11,13 +11,14 @@ import { cx } from '../../utils/cx.js';
  * @param {{ value: string, label: string, lang?: string }[]} props.options `lang` when the label is in another language than the page
  * @param {string} props.value
  * @param {(value: string) => void} props.onChange
+ * @param {boolean} [props.hideLegend] the legend is read out but not shown (where the choices speak for themselves, as ID | EN in a header)
  * @param {string} [props.className]
  */
-export function ChoiceGroup({ legend, options, value, onChange, className }) {
+export function ChoiceGroup({ legend, options, value, onChange, hideLegend = false, className }) {
   const name = useId();
   return (
     <fieldset className={cx('min-w-0', className)}>
-      <legend className="mb-1 text-label text-ink-2">{legend}</legend>
+      <legend className={hideLegend ? 'sr-only' : 'mb-1 text-label text-ink-2'}>{legend}</legend>
       <div className="flex gap-1 rounded-md border border-line bg-bg p-1">
         {options.map((option) => (
           <label

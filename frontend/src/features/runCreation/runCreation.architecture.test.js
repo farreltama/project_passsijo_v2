@@ -26,12 +26,13 @@ const CONTRACT = 'src/utils/newRunContract.js';
 const LOGIC = [`${FEATURE}/newRunModel.js`, `${FEATURE}/newRunController.js`, `${FEATURE}/newRunContext.js`, `${FEATURE}/runSync.js`];
 const PRESENTATION = [`${FEATURE}/NewRunDialog.jsx`, `${FEATURE}/NewRunResultPanel.jsx`];
 const PREVIEW = [`${FEATURE}/NewRunPreview.jsx`, `${FEATURE}/newRunFixture.js`];
+const WORDS = [`${FEATURE}/messages.js`]; // the ID/EN word list (src/i18n/README.md)
 const RUN_FILES = [...SERVICES, CONTRACT, ...LOGIC, ...PRESENTATION, ...PREVIEW];
 
 describe('Batch 15c: the run-creation files are exactly these, and nothing else was added to the application', () => {
   it('the feature folder holds the logic, the two organisms and the preview, and nothing else; the one shared addition is the DetailRow molecule', () => {
     // Reveal and Skeleton belong to the motion work (6bf5f09), not to the run creation.
-    expect(app.filter((p) => p.startsWith(`${FEATURE}/`)).sort()).toEqual([...LOGIC, ...PRESENTATION, ...PREVIEW].sort());
+    expect(app.filter((p) => p.startsWith(`${FEATURE}/`)).sort()).toEqual([...LOGIC, ...PRESENTATION, ...PREVIEW, ...WORDS].sort());
     expect(app.filter((p) => p.startsWith('src/components/molecules/')).map((p) => p.split('/').pop()).sort()).toEqual(['ChoiceGroup.jsx', 'DetailRow.jsx', 'FormField.jsx', 'ModeSwitch.jsx', 'QuoteSummary.jsx', 'Reveal.jsx', 'SearchBar.jsx', 'Skeleton.jsx', 'index.js']);
   });
 
@@ -52,7 +53,8 @@ describe('Batch 15c: the run-creation files are exactly these, and nothing else 
 
   it('the portfolio is unchanged and "Mulai run baru" is still the disabled DeferredAction with its reason: nothing in the portfolio or its route knows the run creation', () => {
     const card = read('src/features/portfolio/RunCard.jsx');
-    expect(card).toMatch(/<DeferredAction reason="Memulai run baru belum tersedia\.">|<DeferredAction reason="Memulai run baru belum tersedia\." className="w-full">Mulai run baru<\/DeferredAction>/);
+    expect(card).toMatch(/<DeferredAction reason=\{t\('run\.newReason'\)\} className="w-full">\{t\('run\.new'\)\}<\/DeferredAction>/);
+    expect(read('src/features/portfolio/messages.js')).toMatch(/'run\.newReason': 'Memulai run baru belum tersedia\.'/);
     expect(strip(card)).not.toMatch(/onClick|runCreation|newRun|NewRun|createRun/);
     for (const file of app.filter((p) => p.startsWith('src/features/portfolio/') || /^src\/app\/pages\/PortfolioRoute/.test(p))) {
       expect(strip(read(file)), file).not.toMatch(/features\/runCreation|runCreation(Recovery)?Api|newRunController|newRunContract|NewRunDialog|NewRunResultPanel|runSync/);
@@ -133,7 +135,7 @@ describe('Batch 15c: layering of the run-creation files', () => {
       const text = strip(read(file));
       expect(text, file).not.toMatch(/\bfetch\s*\(|useAuthStore|useWorkspaceStore|useReadResource|react-router|navigate|localStorage|sessionStorage|document\.cookie|\bset(?:Timeout|Interval)\b|Date\.now|new Date|randomUUID|Math\.random/);
       expect(text, file).not.toMatch(/BigInt|parseFloat|parseInt|\bNumber\(|toFixed|\bMath\.|toLocaleString|Intl\./);
-      for (const spec of importsOf(file)) expect(spec, file).toMatch(/^(react|react-dom|\.\.\/\.\.\/components\/index\.js)$/);
+      for (const spec of importsOf(file)) expect(spec, file).toMatch(/^(react|react-dom|\.\.\/\.\.\/components\/index\.js|\.\.\/\.\.\/i18n\/index\.js|\.\/messages\.js)$/);
     }
   });
 

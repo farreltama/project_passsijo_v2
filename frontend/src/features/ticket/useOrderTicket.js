@@ -9,17 +9,20 @@ import { describeEstimateFailure } from './estimateModel.js';
 import { buildReview } from './reviewModel.js';
 import { evaluateTicket, groupDigits } from './ticketModel.js';
 import { useOrderSubmission } from './useOrderSubmission.js';
+import { useLanguage } from '../../i18n/index.js';
+import { translate } from '../../i18n/translate.js';
+import { TICKET_MESSAGES } from './messages.js';
 
 const initialForm = (key, side) => ({ key, side, priceText: '', lotsText: '' });
 const NO_REVIEW = Object.freeze({ round: 0, mark: null, open: false, problem: null });
-const NOT_SENT = 'Order tidak dapat dikirim dari halaman ini, dan tidak ada yang terkirim. Buka aplikasi lewat alamat https, lalu coba lagi.';
+const NOT_SENT = 'notSent'; // kept as a key: the words are read in the language of the moment they are shown
 
 /** What the ticket says about an order of this account and run that is not settled or not yet closed by the customer. */
-function pendingText(state) {
-  const order = `order ${state.attempt.label}`.trim();
-  if (state.status === 'SUBMITTING') return `Sedang mengirim ${order}.`;
-  if (state.status === 'OUTCOME_UNCERTAIN' || state.status === 'RECOVERING') return `Hasil ${order} belum pasti. Periksa statusnya dulu sebelum mengirim order lain.`;
-  return `Ada hasil untuk ${order}.`;
+function pendingText(state, say) {
+  const order = say('pending.order', { label: state.attempt.label }).trim();
+  if (state.status === 'SUBMITTING') return say('pending.sending', { order });
+  if (state.status === 'OUTCOME_UNCERTAIN' || state.status === 'RECOVERING') return say('pending.unsure', { order });
+  return say('pending.done', { order });
 }
 
 /**
@@ -42,6 +45,8 @@ export function useOrderTicket({ instrumentId, detail, initialSide = 'BUY' }) {
   const portfolio = getPortfolioApi();
   const orders = getOrderApi();
   const requestContext = useRequestContext();
+  const language = useLanguage();
+  const say = (key, values) => translate(TICKET_MESSAGES, language, key, values);
   const authGeneration = useAuthStore((state) => state.generation);
   const accountId = useWorkspaceStore((state) => state.accountId);
   const runId = useWorkspaceStore((state) => state.runId);
@@ -75,23 +80,23 @@ export function useOrderTicket({ instrumentId, detail, initialSide = 'BUY' }) {
   let sellable = { kind: 'unknown' };
   const buy = form.side === 'BUY';
   if (!workspaceKnown) {
-    funds = detail.position.status === 'loading' ? { status: 'loading' } : { status: 'unavailable', message: 'Pilih akun dan periode simulasi untuk melihat angka ini.' };
+    funds = detail.position.status === 'loading' ? { status: 'loading' } : { status: 'unavailable', message: say('funds.pick') };
   } else if (buy) {
     if (cash.hasLoaded) funds = { status: 'ready', kind: 'money', value: cash.data.buyingPower, stale: cash.isStale };
-    else if (cash.error) funds = { status: 'error', message: 'Daya beli belum dapat dimuat.', retry: cash.refresh, retrying: cash.isLoading };
+    else if (cash.error) funds = { status: 'error', message: say('funds.cashError'), retry: cash.refresh, retrying: cash.isLoading };
     else funds = { status: 'loading' };
   } else {
     const position = detail.position;
     if (position.status === 'ready') {
       sellable = { kind: 'known', value: position.data.sellableShares };
-      funds = { status: 'ready', kind: 'text', value: `${groupDigits(String(position.data.sellableShares))} lembar` };
+      funds = { status: 'ready', kind: 'text', value: say('shares', { count: groupDigits(String(position.data.sellableShares)) }) };
     } else if (position.status === 'none') {
       sellable = { kind: 'known', value: 0 };
-      funds = { status: 'ready', kind: 'text', value: '0 lembar (tidak ada posisi)' };
+      funds = { status: 'ready', kind: 'text', value: say('funds.none') };
     } else if (position.status === 'error') {
-      funds = { status: 'error', message: 'Posisi Anda belum dapat dimuat.', retry: position.retry, retrying: position.retrying === true };
+      funds = { status: 'error', message: say('funds.positionError'), retry: position.retry, retrying: position.retrying === true };
     } else if (position.status === 'unavailable') {
-      funds = { status: 'unavailable', message: 'Pilih akun dan periode simulasi untuk melihat angka ini.' };
+      funds = { status: 'unavailable', message: say('funds.pick') };
     } else {
       funds = { status: 'loading' };
     }
@@ -107,6 +112,7 @@ export function useOrderTicket({ instrumentId, detail, initialSide = 'BUY' }) {
     fundsKnown: funds.status !== 'error' && funds.status !== 'unavailable', // still loading is not a problem to report
     workspaceKnown,
     today: detail.reference.today,
+    language,
   });
 
   const built = evaluation.reviewEligible ? buildPlaceOrderRequest({ accountId, paperRunId: runId, instrumentId, side: form.side, price: evaluation.price.price, shares: evaluation.shares }) : null;
@@ -117,7 +123,7 @@ export function useOrderTicket({ instrumentId, detail, initialSide = 'BUY' }) {
   let estimate = { status: 'loading' };
   if (reviewed && !answer.isLoading) {
     if (answer.error) {
-      const failure = describeEstimateFailure(answer.error);
+      const failure = describeEstimateFailure(answer.error, language);
       estimate = { status: failure.kind, message: failure.message, field: failure.field ?? null };
     } else if (answer.hasLoaded) estimate = { status: 'ready', data: answer.data };
   }
@@ -138,7 +144,7 @@ export function useOrderTicket({ instrumentId, detail, initialSide = 'BUY' }) {
     requirements: evaluation.requirements,
     notes: evaluation.notes,
     notice: blocked ? evaluation.tradability.reason : refusal?.field === null ? refusal.message : null,
-    pending: submission.idle ? null : { message: pendingText(submission.state), onOpen: () => setResultOpen(true) },
+    pending: submission.idle ? null : { message: pendingText(submission.state, say), onOpen: () => setResultOpen(true) },
     review: {
       available: request !== null && submission.idle,
       open: reviewed && asked.open,
@@ -154,7 +160,7 @@ export function useOrderTicket({ instrumentId, detail, initialSide = 'BUY' }) {
           setAsked((previous) => ({ ...previous, problem: NOT_SENT }));
         }
       },
-      problem: asked.problem,
+      problem: asked.problem === NOT_SENT ? say(NOT_SENT) : asked.problem,
       model: reviewed
         ? buildReview({
           instrument,
@@ -163,6 +169,7 @@ export function useOrderTicket({ instrumentId, detail, initialSide = 'BUY' }) {
           funds: funds.status === 'ready' && funds.stale !== true ? { kind: funds.kind, value: funds.value } : null, // an older answer kept after a failed refresh is not a figure a review may show
           lastPrice: quote ? quote.lastPrice : null,
           estimate,
+          language,
         })
         : null,
     },

@@ -4,10 +4,12 @@ import { computeLevelChange } from '../../utils/priceChange.js';
 import { cx } from '../../utils/cx.js';
 import { DIRECTION_TONE_CLASS } from '../../components/atoms/direction.js';
 import { describeSectionError } from '../dashboard/dashboardModel.js';
+import { useLanguage, useT } from '../../i18n/index.js';
+import { MARKET_MESSAGES } from './messages.js';
+
 
 const INDEX_FORMAT = new Intl.NumberFormat('id-ID', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
 const MINUS = '\u2212';
-const WORDS = { up: 'naik', down: 'turun', flat: 'tetap' };
 
 function Triangle({ direction }) {
   if (direction === 'flat') return <span aria-hidden="true">—</span>;
@@ -32,44 +34,46 @@ export function IndexSummaryCards({ section }) {
 }
 
 function Cards({ section }) {
+  const t = useT(MARKET_MESSAGES);
+  const language = useLanguage();
   if (section.status !== 'ready') {
     return (
-      <section aria-label="Indeks pasar simulasi" className="rounded-card bg-panel p-5 sm:px-8 sm:py-6">
-        {section.status === 'loading' ? <LoadingState embedded label="Memuat indeks…" shape="text" rows={1} className="min-h-24" /> : null}
+      <section aria-label={t('index.label')} className="rounded-card bg-panel p-5 sm:px-8 sm:py-6">
+        {section.status === 'loading' ? <LoadingState embedded label={t('index.loading')} shape="text" rows={1} className="min-h-24" /> : null}
         {section.status === 'error' ? (
-          <ErrorState embedded title="Indeks tidak dapat dimuat" message={describeSectionError(section.error)} requestId={section.error?.requestId ?? null} onRetry={section.retry} retrying={section.retrying === true} />
+          <ErrorState embedded title={t('index.error')} message={describeSectionError(section.error, language)} requestId={section.error?.requestId ?? null} onRetry={section.retry} retrying={section.retrying === true} />
         ) : null}
-        {section.status === 'empty' ? <EmptyState embedded title="Belum ada indeks untuk ditampilkan." /> : null}
+        {section.status === 'empty' ? <EmptyState embedded title={t('index.empty')} /> : null}
       </section>
     );
   }
   const { indices } = section.data;
   return (
-    <section aria-label="Indeks pasar simulasi">
+    <section aria-label={t('index.label')}>
       <ul className="grid gap-6 md:grid-cols-3">
         {indices.map((index) => {
           const change = computeLevelChange(index.close, index.previousClose);
-          const date = index.sessionDate ? formatBusinessDate(index.sessionDate) : null;
+          const date = index.sessionDate ? formatBusinessDate(index.sessionDate, { language }) : null;
           return (
             <li key={index.code} className="min-w-0 rounded-card bg-panel p-5 sm:px-8 sm:py-6">
               <h2 className="text-body font-normal text-ink-2">{index.name} ({index.code})</h2>
               {index.close === null ? (
-                <p className="mt-2 text-body text-ink-2">Level belum tersedia.</p>
+                <p className="mt-2 text-body text-ink-2">{t('index.noLevel')}</p>
               ) : (
                 <p className="mt-2 flex flex-wrap items-baseline gap-x-3 gap-y-1">
                   <span className="text-section font-bold text-ink">{INDEX_FORMAT.format(Number(index.close))}</span>
                   {change ? (
                     <span className={cx('inline-flex items-baseline gap-1 text-label font-bold', DIRECTION_TONE_CLASS[change.direction])}>
                       <Triangle direction={change.direction} />
-                      <span className="sr-only">{WORDS[change.direction]} </span>
+                      <span className="sr-only">{t(`dir.${change.direction}`)} </span>
                       {signed(change.change)} ({change.percent})
                     </span>
                   ) : (
-                    <span className="text-label text-ink-2">Perubahan belum tersedia</span>
+                    <span className="text-label text-ink-2">{t('change.none')}</span>
                   )}
                 </p>
               )}
-              {date ? <p className={cx('mt-2 text-label', index.isStale ? 'text-warning' : 'text-ink-2')}>Penutupan {date}{index.isStale ? ', data belum diperbarui' : ''}</p> : null}
+              {date ? <p className={cx('mt-2 text-label', index.isStale ? 'text-warning' : 'text-ink-2')}>{t('index.close', { date })}{index.isStale ? t('index.stale') : ''}</p> : null}
             </li>
           );
         })}

@@ -2,12 +2,15 @@ import { useMemo } from 'react';
 import { useReadResource } from '../../hooks/useReadResource.js';
 import { getMarketApi } from '../../services/readTransport.js';
 import { useAuthStore } from '../../stores/useAuthStore.js';
+import { useLanguage } from '../../i18n/index.js';
+import { translate } from '../../i18n/translate.js';
+import { MARKET_MESSAGES } from './messages.js';
 
 /** How many instruments the strip draws; the rest are counted ("dan N lainnya") and are on the Pantauan page (a later batch). The contract allows 50 per list and 10 lists. */
 export const TICKER_MAX = 20;
 
 const authContextNow = () => `auth:${useAuthStore.getState().generation}`;
-const SUSPENDED_LABEL = { SUSPENDED: 'Dihentikan', DELISTED: 'Tidak diperdagangkan' };
+const SUSPENDED_KEY = { SUSPENDED: 'status.short.SUSPENDED', DELISTED: 'status.DELISTED' };
 
 /**
  * The data of the Pantauan strip (Batch 10d): ONE read, GET /watchlists, which already carries each list's items and the newest quote of each. So the strip costs one request
@@ -22,6 +25,7 @@ export function usePantauan() {
   const api = getMarketApi();
   const authContext = useAuthStore((state) => `auth:${state.generation}`);
   const lists = useReadResource(({ signal }) => api.listWatchlists({ signal }), { key: 'pantauan:lists', context: authContext, getContext: authContextNow });
+  const language = useLanguage();
 
   return useMemo(() => {
     const base = { stale: false, error: null, retry: lists.refresh };
@@ -39,10 +43,10 @@ export function usePantauan() {
       last: item.quote ? item.quote.lastPrice : null,
       observedAt: item.quote ? item.quote.observedAt : null,
       stale: item.quote ? item.quote.isStale : false,
-      suspended: SUSPENDED_LABEL[item.status] ?? null,
+      suspended: Object.hasOwn(SUSPENDED_KEY, item.status) ? translate(MARKET_MESSAGES, language, SUSPENDED_KEY[item.status]) : null,
     }));
     const stale = lists.isStale;
     if (shown.length === 0) return { ...base, status: 'empty', data: null, ids, stale };
     return { ...base, status: 'ready', data: { items: shown, more: all.length - shown.length }, ids, stale };
-  }, [lists]);
+  }, [lists, language]);
 }

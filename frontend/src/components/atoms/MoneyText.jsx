@@ -1,6 +1,8 @@
+import { useT } from '../../i18n/index.js';
 import { cx } from '../../utils/cx.js';
 import { formatIDR, moneyDirection } from '../../utils/money.js';
 import { warnUnknownOption } from '../warn.js';
+import { COMPONENT_MESSAGES } from '../messages.js';
 import { DIRECTION_TONE_CLASS } from './direction.js';
 
 const SIZES = {
@@ -16,8 +18,6 @@ const TONES = {
   gain: 'text-gain',
   loss: 'text-loss',
 };
-
-const DIRECTION_WORDS = { up: 'naik', down: 'turun', flat: 'tetap' };
 
 const MINUS = '\u2212'; // U+2212, as in the prototype ("−1,20%")
 
@@ -51,7 +51,7 @@ function TrendMark({ direction }) {
  * @param {boolean} [props.signed=false] show "+" before positive values
  * @param {boolean} [props.trend=false] show ▲ ▼ or — before the amount (always on when tone="auto")
  * @param {boolean} [props.symbol=true] false → "5.500,00" (instrument prices have no "Rp")
- * @param {string} [props.placeholder='Belum tersedia']
+ * @param {string} [props.placeholder] "Belum tersedia" ("Not available yet") when left out
  * @param {string} [props.className]
  */
 export function MoneyText({
@@ -61,9 +61,10 @@ export function MoneyText({
   signed = false,
   trend = false,
   symbol = true,
-  placeholder = 'Belum tersedia',
+  placeholder,
   className,
 }) {
+  const t = useT(COMPONENT_MESSAGES);
   let sizeClass = SIZES[size];
   if (!sizeClass) {
     warnUnknownOption('MoneyText', 'size', size, 'body');
@@ -74,7 +75,7 @@ export function MoneyText({
   }
 
   if (value === null || value === undefined) {
-    return <span className={cx(sizeClass, 'text-ink-2', className)}>{placeholder}</span>;
+    return <span className={cx(sizeClass, 'text-ink-2', className)}>{placeholder ?? t('time.none')}</span>;
   }
 
   let text;
@@ -84,7 +85,7 @@ export function MoneyText({
     direction = moneyDirection(value);
   } catch {
     if (import.meta.env.DEV) console.error('MoneyText: value is not canonical money');
-    return <span className={cx(sizeClass, 'text-ink-2', className)}>Data tidak valid</span>;
+    return <span className={cx(sizeClass, 'text-ink-2', className)}>{t('money.invalid')}</span>;
   }
 
   const display = text.startsWith('-') ? `${MINUS}${text.slice(1)}` : text;
@@ -94,7 +95,7 @@ export function MoneyText({
   return (
     <span className={cx('inline-flex items-baseline gap-1 whitespace-nowrap', sizeClass, toneClass, className)}>
       {showTrend ? <TrendMark direction={direction} /> : null}
-      {showTrend ? <span className="sr-only">{DIRECTION_WORDS[direction]} </span> : null}
+      {showTrend ? <span className="sr-only">{t(`direction.${direction}`)} </span> : null}
       <span>{display}</span>
     </span>
   );

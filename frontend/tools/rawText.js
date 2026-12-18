@@ -8,7 +8,7 @@ import { parse } from 'espree';
 
 const READ_PROPS = /^(aria-label|aria-description|aria-roledescription|aria-valuetext|title|placeholder|alt|label|legend|description|message|hint|caption|heading|data-tip|[a-z]\w*(Label|Title|Text|Message|Description))$/;
 /** Names that are the same in every language. */
-const SAME_IN_EVERY_LANGUAGE = /\bBIONS\b/g;
+const SAME_IN_EVERY_LANGUAGE = /\bBIONS\b|\bBNI Sekuritas\b|\b(LEARN|CONNECT|INVEST)\b|^\s*\.[\w.-]+\s*$/g; // names, the pillar names of the brand, and file names such as .env.local
 
 const hasWords = (text) => /\p{L}{2,}/u.test(text.replace(SAME_IN_EVERY_LANGUAGE, ''));
 

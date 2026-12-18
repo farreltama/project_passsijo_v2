@@ -2,70 +2,55 @@ import { useEffect, useId, useRef } from 'react';
 import { Button, DetailRow, StatusBadge } from '../../components/index.js';
 import { formatFilledOf, formatOrderNumber, formatQuantity, remainingQuantity } from '../orders/orderFormat.js';
 import { describeOrderStatus } from '../orders/orderStatus.js';
+import { useLanguage, useT } from '../../i18n/index.js';
+import { CANCEL_MESSAGES } from './messages.js';
 
-const SIDES = Object.freeze({ BUY: 'Beli', SELL: 'Jual' });
 
-const UNCERTAIN_TEXT = Object.freeze({
-  NETWORK: 'Koneksi terputus setelah pembatalan dikirim. Pembatalan mungkin sudah diproses, mungkin belum.',
-  TIMEOUT: 'Server terlalu lama menjawab setelah pembatalan dikirim. Pembatalan mungkin sudah diproses, mungkin belum.',
-  ABORTED: 'Pengiriman terhenti sebelum ada jawaban. Pembatalan mungkin sudah diproses, mungkin belum.',
-  UNREADABLE_RESPONSE: 'Jawaban server tidak dapat dibaca. Pembatalan mungkin sudah diproses.',
-  OUTCOME_UNCONFIRMED: 'Server sendiri belum memastikan hasilnya.',
-  IN_PROGRESS: 'Server masih memproses permintaan ini.',
-  UNRECOGNIZED: 'Server menjawab dengan sesuatu yang belum dikenali, jadi hasilnya belum dapat dipastikan.',
-  RECEIPT_NOT_FOUND: 'Pemeriksaan belum menemukan hasil. Itu belum berarti pembatalan tidak terjadi: mungkin belum sampai, mungkin masih diproses.',
-  RECEIPT_UNREADABLE: 'Jawaban pemeriksaan tidak dapat dipercaya, jadi hasilnya tetap belum pasti.',
-  RECEIPT_ORDER_MISSING: 'Catatan pembatalan ada, tetapi ordernya belum dapat ditemukan. Hasilnya tetap belum pasti.',
-  RECEIPT_ORDER_MISMATCH: 'Catatan pembatalan menunjuk ke order yang tidak cocok. Hasilnya tetap belum pasti.',
-  RECEIPT_ORDER_CONTRADICTS: 'Catatan pembatalan dan keadaan order saat ini tidak sejalan, jadi hasilnya tetap belum pasti.',
-  RECOVERY_AUTH_REQUIRED: 'Pemeriksaan butuh masuk (login) yang masih berlaku. Pembatalan mungkin sudah diproses.',
-  SERVER_UNAVAILABLE: 'Server sedang tidak tersedia untuk pemeriksaan. Pembatalan mungkin sudah diproses.',
-});
+const sideOf = (t, side) => (side === 'BUY' || side === 'SELL' ? t(`side.${side}`) : side);
 
-const REJECTED_TEXT = Object.freeze({
-  ALREADY_FINAL: 'Order ini sudah selesai atau sudah dibatalkan, jadi server tidak memproses pembatalan ini.',
-  STALE_VERSION: 'Order berubah sebelum pembatalan diproses, misalnya sebagian terisi. Pembatalan ini tidak diproses. Periksa order lagi, lalu putuskan.',
-  KEY_CONFLICT: 'Permintaan ini bentrok dengan permintaan sebelumnya. Periksa order di Daftar order.',
-  NOT_FOUND: 'Order ini tidak ditemukan di akun ini.',
-  INPUT: 'Server menolak permintaan pembatalan. Muat ulang halaman, lalu coba lagi.',
-  UNAVAILABLE_NOW: 'Layanan sedang tidak tersedia, atau server masih memastikan order ini. Pembatalan belum diproses.',
-  NOT_SENT: 'Pembatalan tidak sempat dikirim.',
-});
+/** The reasons a result is not certain; the words are messages.js `uncertain.<REASON>`. */
+const UNCERTAIN = Object.freeze(['NETWORK', 'TIMEOUT', 'ABORTED', 'UNREADABLE_RESPONSE', 'OUTCOME_UNCONFIRMED', 'IN_PROGRESS', 'UNRECOGNIZED', 'RECEIPT_NOT_FOUND', 'RECEIPT_UNREADABLE', 'RECEIPT_ORDER_MISSING', 'RECEIPT_ORDER_MISMATCH', 'RECEIPT_ORDER_CONTRADICTS', 'RECOVERY_AUTH_REQUIRED', 'SERVER_UNAVAILABLE']);
+
+/** The reasons a cancellation was refused; the words are messages.js `rejected.<CATEGORY>`. */
+const REJECTED = Object.freeze(['ALREADY_FINAL', 'STALE_VERSION', 'KEY_CONFLICT', 'NOT_FOUND', 'INPUT', 'UNAVAILABLE_NOW', 'NOT_SENT']);
 
 /** What the order itself said when it was read without a receipt: shown as a fact about the order, never as the result of this request. */
-function observationText(observation) {
-  const word = describeOrderStatus(observation.status).label;
-  return `Saat diperiksa, order berstatus "${word}"${Number.isSafeInteger(observation.version) ? ` (versi ${observation.version})` : ''}. Itu belum menunjukkan apa yang terjadi pada permintaan ini.`;
+function observationText(observation, t, language) {
+  const status = describeOrderStatus(observation.status, language).label;
+  return t('observation', { status, version: Number.isSafeInteger(observation.version) ? t('observationVersion', { version: observation.version }) : '' });
 }
 
 /** The figures of a cancelled order exactly as the server gave them (the answer of the cancel, or the order read again); a figure it did not give is not shown. Nothing about money. */
 function CanceledRows({ order, lotSize }) {
-  const status = describeOrderStatus(order.status);
-  const filledOf = order.filledQuantity === null ? null : formatFilledOf(order.filledQuantity, order.quantity, lotSize);
+  const t = useT(CANCEL_MESSAGES);
+  const language = useLanguage();
+  const status = describeOrderStatus(order.status, language);
+  const filledOf = order.filledQuantity === null ? null : formatFilledOf(order.filledQuantity, order.quantity, lotSize, language);
   return (
     <>
-      <DetailRow label="Nomor order">{formatOrderNumber(order.orderId)}</DetailRow>
-      <DetailRow label="Order">{SIDES[order.side] ?? order.side} {order.symbol}</DetailRow>
-      <DetailRow label="Status"><StatusBadge tone={status.tone} className="text-label">{status.label}</StatusBadge></DetailRow>
-      {filledOf !== null ? <DetailRow label="Terisi">{filledOf}</DetailRow> : null}
-      {order.version !== null ? <DetailRow label="Versi order">{order.version}</DetailRow> : null}
+      <DetailRow label={t('row.number')}>{formatOrderNumber(order.orderId)}</DetailRow>
+      <DetailRow label={t('row.order')}>{sideOf(t, order.side)} {order.symbol}</DetailRow>
+      <DetailRow label={t('status')}><StatusBadge tone={status.tone} className="text-label">{status.label}</StatusBadge></DetailRow>
+      {filledOf !== null ? <DetailRow label={t('row.filled')}>{filledOf}</DetailRow> : null}
+      {order.version !== null ? <DetailRow label={t('row.version')}>{order.version}</DetailRow> : null}
     </>
   );
 }
 
 /** What was asked, as the cancel request states it (the order number only: the quantity and price of the order are not part of the request). */
 function AskedRows({ request, label }) {
+  const t = useT(CANCEL_MESSAGES);
   if (!request) return null;
-  return <DetailRow label="Order yang dibatalkan">{formatOrderNumber(request.orderId)}{label ? `, ${label}` : ''}</DetailRow>;
+  return <DetailRow label={t('row.asked')}>{formatOrderNumber(request.orderId)}{label ? `, ${label}` : ''}</DetailRow>;
 }
 
 /** The sentence of a cancelled order: what was cancelled and that the fills stay, from the order the server answered with. No money, no settlement, no claim about fees. */
-function canceledSentence(order, lotSize) {
+function canceledSentence(order, lotSize, t, language) {
   const left = remainingQuantity(order.filledQuantity, order.quantity);
-  if (order.filledQuantity === null || left === null) return 'Order ini sudah dibatalkan.';
-  if (order.filledQuantity > 0 && left > 0) return `Sisa ${formatQuantity(left, lotSize)} sudah dibatalkan. ${formatQuantity(order.filledQuantity, lotSize)} yang sudah terisi tetap berlaku.`;
-  if (order.filledQuantity === 0) return 'Order ini sudah dibatalkan. Tidak ada bagian yang terisi.';
-  return 'Order ini sudah dibatalkan.';
+  if (order.filledQuantity === null || left === null) return t('canceled.plain');
+  if (order.filledQuantity > 0 && left > 0) return t('canceled.partly', { left: formatQuantity(left, lotSize, language), filled: formatQuantity(order.filledQuantity, lotSize, language) });
+  if (order.filledQuantity === 0) return t('canceled.none');
+  return t('canceled.plain');
 }
 
 /**
@@ -95,6 +80,8 @@ function canceledSentence(order, lotSize) {
  * @param {() => void} [props.onOpenOrders] "Buka Daftar order"
  */
 export function CancelResultPanel({ cancellation, unavailable = false, canRetry = false, label = '', lotSize = null, onRecover, onRetry, onReview, onClose, onOpenOrders }) {
+  const t = useT(CANCEL_MESSAGES);
+  const language = useLanguage();
   const id = useId();
   const heading = useRef(null);
   const previous = useRef(null);
@@ -109,7 +96,7 @@ export function CancelResultPanel({ cancellation, unavailable = false, canRetry 
     if (!staysOnButton) heading.current?.focus();
   }, [status]);
 
-  const back = <Button variant="secondary" onClick={onClose}>{label ? `Kembali ke ${label}` : 'Kembali'}</Button>;
+  const back = <Button variant="secondary" onClick={onClose}>{label ? t('backTo', { to: label }) : t('back')}</Button>;
 
   let title;
   let message;
@@ -120,79 +107,79 @@ export function CancelResultPanel({ cancellation, unavailable = false, canRetry 
   let note = null; // a neutral pointer, not a warning
 
   if (status === 'CANCELED' && outcome?.order) {
-    title = 'Pembatalan berhasil dikonfirmasi server.';
-    message = canceledSentence(outcome.order, lotSize);
+    title = t('done.title');
+    message = canceledSentence(outcome.order, lotSize, t, language);
     detail = (
       <>
-        {outcome.recovered ? <span className="block">Status ini dipastikan lewat pemeriksaan ulang.</span> : null}
-        {outcome.replayed ? <span className="block">Ini jawaban tersimpan dari permintaan yang sama; tidak ada pembatalan kedua.</span> : null}
+        {outcome.recovered ? <span className="block">{t('recovered')}</span> : null}
+        {outcome.replayed ? <span className="block">{t('done.replayed')}</span> : null}
       </>
     );
     body = <dl className="flex flex-col gap-3 rounded-md bg-bg px-4 py-3 text-body"><CanceledRows order={outcome.order} lotSize={lotSize} /></dl>;
-    note = 'Kas dan daya beli terbaru dapat dilihat di Portofolio.';
+    note = t('done.note');
     actions = back;
   } else if (status === 'OUTCOME_UNCERTAIN') {
-    title = 'Hasil pembatalan belum pasti';
-    message = 'Status pembatalan belum dapat dipastikan.';
+    title = t('unsure.title');
+    message = t('unsure.text');
     detail = (
       <>
-        <span className="block">{UNCERTAIN_TEXT[outcome?.reason] ?? UNCERTAIN_TEXT.UNRECOGNIZED}</span>
-        {outcome?.observation ? <span className="block">{observationText(outcome.observation)}</span> : null}
-        {outcome?.retryAfterSeconds ? <span className="block">Server meminta menunggu sekitar {outcome.retryAfterSeconds} detik.</span> : null}
-        {outcome?.recoveryAttempts ? <span className="block">Sudah diperiksa {outcome.recoveryAttempts} kali.</span> : null}
+        <span className="block">{t(`uncertain.${UNCERTAIN.includes(outcome?.reason) ? outcome.reason : 'UNRECOGNIZED'}`)}</span>
+        {outcome?.observation ? <span className="block">{observationText(outcome.observation, t, language)}</span> : null}
+        {outcome?.retryAfterSeconds ? <span className="block">{t('wait', { count: outcome.retryAfterSeconds })}</span> : null}
+        {outcome?.recoveryAttempts ? <span className="block">{t('checked', { count: outcome.recoveryAttempts })}</span> : null}
       </>
     );
     body = <dl className="flex flex-col gap-3 rounded-md bg-bg px-4 py-3 text-body"><AskedRows request={request} label={label} /></dl>;
-    warning = 'Jangan anggap order sudah dibatalkan atau masih aktif. Periksa status dulu.';
+    warning = t('unsure.warning');
     actions = (
       <>
         {back}
-        <Button onClick={onRecover} aria-describedby={`${id}-warning`}>Periksa status</Button>
+        <Button onClick={onRecover} aria-describedby={`${id}-warning`}>{t('check')}</Button>
       </>
     );
   } else if (status === 'RECOVERING') {
-    title = 'Memeriksa status pembatalan…';
-    message = 'Sedang memeriksa ke server. Tidak ada pembatalan baru yang dikirim.';
+    title = t('checking.title');
+    message = t('checking.text');
     body = <dl className="flex flex-col gap-3 rounded-md bg-bg px-4 py-3 text-body"><AskedRows request={request} label={label} /></dl>;
     actions = (
       <>
         {back}
-        <Button aria-disabled="true" aria-busy="true" className="!bg-action-disabled !text-ink-2 cursor-progress hover:!bg-action-disabled">Memeriksa…</Button>
+        <Button aria-disabled="true" aria-busy="true" className="!bg-action-disabled !text-ink-2 cursor-progress hover:!bg-action-disabled">{t('checkingButton')}</Button>
       </>
     );
   } else if (status === 'CANCELLING') {
-    title = 'Membatalkan sisa order…';
-    message = 'Permintaan sedang dikirim. Tunggu jawaban server.';
+    title = t('sending.title');
+    message = t('sending.text');
     body = <dl className="flex flex-col gap-3 rounded-md bg-bg px-4 py-3 text-body"><AskedRows request={request} label={label} /></dl>;
-    actions = <Button aria-disabled="true" aria-busy="true" className="!bg-action-disabled !text-ink-2 cursor-progress hover:!bg-action-disabled">Membatalkan…</Button>;
+    actions = <Button aria-disabled="true" aria-busy="true" className="!bg-action-disabled !text-ink-2 cursor-progress hover:!bg-action-disabled">{t('cancelling')}</Button>;
   } else if (status === 'REJECTED') {
-    title = 'Pembatalan tidak diproses';
-    message = `${REJECTED_TEXT[outcome?.category] ?? 'Server menolak pembatalan ini.'}${outcome?.recovered ? ' Ini dipastikan lewat pemeriksaan ulang.' : ''}`;
+    title = t('rejected.title');
+    message = t(REJECTED.includes(outcome?.category) ? `rejected.${outcome.category}` : 'rejected.other') + (outcome?.recovered ? t('recheck') : '');
     body = <dl className="flex flex-col gap-3 rounded-md bg-bg px-4 py-3 text-body"><AskedRows request={request} label={label} /></dl>;
     actions = (
       <>
         {back}
-        {outcome?.category === 'STALE_VERSION' ? <Button onClick={onReview}>Periksa order lagi</Button> : null}
-        {canRetry ? <Button onClick={onRetry}>Coba lagi</Button> : null}
+        {outcome?.category === 'STALE_VERSION' ? <Button onClick={onReview}>{t('review')}</Button> : null}
+        {canRetry ? <Button onClick={onRetry}>{t('retry')}</Button> : null}
       </>
     );
   } else if (status === 'AUTH_REQUIRED') {
-    title = 'Perlu masuk lagi';
-    message = 'Sesi masuk berakhir sebelum pembatalan diproses.';
+    title = t('login');
+    message = t('login.text');
     actions = (
       <>
         {back}
-        {canRetry ? <Button onClick={onRetry}>Coba lagi</Button> : null}
+        {canRetry ? <Button onClick={onRetry}>{t('retry')}</Button> : null}
       </>
     );
   } else if (status === 'UNAVAILABLE') {
-    title = 'Status pembatalan sebelumnya tidak dapat diperiksa';
-    message = 'Sesi atau akun berubah, sehingga catatan pembatalan terakhir tidak lagi tersimpan di aplikasi ini. Pembatalan mungkin sudah diproses.';
-    warning = 'Periksa status order di Daftar order sebelum membatalkan lagi.';
+    title = t('lost.title');
+    message = t('lost.text');
+    warning = t('lost.warning');
     actions = (
       <>
         {back}
-        <Button onClick={onOpenOrders}>Buka Daftar order</Button>
+        <Button onClick={onOpenOrders}>{t('openOrders')}</Button>
       </>
     );
   } else {

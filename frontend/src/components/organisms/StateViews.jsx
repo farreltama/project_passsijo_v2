@@ -1,4 +1,6 @@
+import { useT } from '../../i18n/index.js';
 import { cx } from '../../utils/cx.js';
+import { COMPONENT_MESSAGES } from '../messages.js';
 import { Button } from '../atoms/Button.jsx';
 import { Icon } from '../atoms/Icon.jsx';
 import { Timestamp } from '../atoms/Timestamp.jsx';
@@ -22,10 +24,11 @@ const PANEL = 'rounded-card bg-panel p-6 shadow-card md:p-8';
  * @param {number} [props.columns]
  * @param {string} [props.className]
  */
-export function LoadingState({ label = 'Memuat…', embedded = false, shape, rows, columns, className }) {
+export function LoadingState({ label, embedded = false, shape, rows, columns, className }) {
+  const t = useT(COMPONENT_MESSAGES);
   return (
     <div className={cx(!embedded && PANEL, !embedded && 'min-h-40', 'flex flex-col gap-4 text-ink-2', className)}>
-      <p role="status" className="text-label">{label}</p>
+      <p role="status" className="text-label">{label ?? t('loading')}</p>
       <Skeleton shape={shape} rows={rows} columns={columns} className="flex-1" />
     </div>
   );
@@ -33,7 +36,7 @@ export function LoadingState({ label = 'Memuat…', embedded = false, shape, row
 
 /**
  * Error without usable data: a safe message, an optional request reference, and a retry action.
- * The message is written by the caller (user-facing Indonesian text): raw error text is never shown here.
+ * The message is written by the caller (user-facing text in the chosen language): raw error text is never shown here.
  * The retry button is rendered only when `onRetry` is given; it only calls that callback.
  *
  * @param {object} props
@@ -47,24 +50,25 @@ export function LoadingState({ label = 'Memuat…', embedded = false, shape, row
  * @param {string} [props.className]
  */
 export function ErrorState({
-  title = 'Data tidak dapat dimuat',
-  message = 'Terjadi kesalahan. Coba lagi sebentar lagi.',
+  title,
+  message,
   requestId = null,
   onRetry,
-  retryLabel = 'Coba lagi',
+  retryLabel,
   retrying = false,
   embedded = false,
   className,
 }) {
+  const t = useT(COMPONENT_MESSAGES);
   const Heading = embedded ? 'h3' : 'h2';
   return (
     <div role="alert" className={cx(embedded ? 'flex flex-col items-start gap-3' : cx(PANEL, 'flex flex-col items-start gap-3'), className)}>
-      <Heading className={embedded ? 'text-sub font-bold text-ink' : 'text-section text-ink'}>{title}</Heading>
-      <p className="text-body text-ink-2">{message}</p>
-      {requestId ? <p className="text-caption text-ink-3">Kode referensi: {requestId}</p> : null}
+      <Heading className={embedded ? 'text-sub font-bold text-ink' : 'text-section text-ink'}>{title ?? t('error.title')}</Heading>
+      <p className="text-body text-ink-2">{message ?? t('error.message')}</p>
+      {requestId ? <p className="text-caption text-ink-3">{t('reference', { id: requestId })}</p> : null}
       {typeof onRetry === 'function' ? (
-        <Button variant="secondary" onClick={onRetry} loading={retrying} loadingLabel="Memuat ulang…">
-          {retryLabel}
+        <Button variant="secondary" onClick={onRetry} loading={retrying} loadingLabel={t('reloading')}>
+          {retryLabel ?? t('retry')}
         </Button>
       ) : null}
     </div>
@@ -102,26 +106,27 @@ export function EmptyState({ title, description, action, embedded = false, class
  */
 export function StaleNotice({
   asOf = null,
-  message = 'Pembaruan terakhir gagal. Data di bawah mungkin sudah tidak terbaru.',
+  message,
   onRefresh,
   refreshing = false,
   className,
 }) {
+  const t = useT(COMPONENT_MESSAGES);
   return (
     <div role="status" className={cx('flex flex-wrap items-center gap-x-3 gap-y-2 rounded-md bg-warning-soft px-4 py-3 text-label text-warning', className)}>
       <Icon name="info" size={20} />
       <p className="min-w-0 flex-1">
-        {message}
+        {message ?? t('stale.message')}
         {asOf ? (
           <>
             {' '}
-            Data per <Timestamp value={asOf} />.
+            {t('stale.asOf')} <Timestamp value={asOf} />.
           </>
         ) : null}
       </p>
       {typeof onRefresh === 'function' ? (
-        <Button variant="link" onClick={onRefresh} loading={refreshing} loadingLabel="Memuat ulang…">
-          Muat ulang
+        <Button variant="link" onClick={onRefresh} loading={refreshing} loadingLabel={t('reloading')}>
+          {t('reload')}
         </Button>
       ) : null}
     </div>
@@ -135,11 +140,12 @@ export function StaleNotice({
  * @param {string} [props.message='Fitur ini sedang tidak tersedia. Coba lagi nanti.']
  * @param {string} [props.className]
  */
-export function UnavailableState({ title = 'Layanan belum tersedia', message = 'Fitur ini sedang tidak tersedia. Coba lagi nanti.', className }) {
+export function UnavailableState({ title, message, className }) {
+  const t = useT(COMPONENT_MESSAGES);
   return (
     <div role="status" className={cx(PANEL, 'flex flex-col items-start gap-2', className)}>
-      <h2 className="text-section text-ink">{title}</h2>
-      <p className="text-body text-ink-2">{message}</p>
+      <h2 className="text-section text-ink">{title ?? t('unavailable.title')}</h2>
+      <p className="text-body text-ink-2">{message ?? t('unavailable.message')}</p>
     </div>
   );
 }

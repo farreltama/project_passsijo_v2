@@ -1,4 +1,8 @@
+import { translate } from '../../i18n/translate.js';
+import { ORDERS_MESSAGES } from './messages.js';
+
 const NUMBER = new Intl.NumberFormat('id-ID');
+const isWholeLots = (shares, lotSize) => Number.isSafeInteger(lotSize) && lotSize > 0 && shares % lotSize === 0;
 
 /** The number of an order the way the prototype shows it: at least four digits ("0987", "1042"). It is only for display: the id itself is the number. */
 export function formatOrderNumber(orderId) {
@@ -6,25 +10,25 @@ export function formatOrderNumber(orderId) {
 }
 
 /** A quantity of SHARES in lots when it is a whole number of lots ("5 lot"), else in shares ("150 lembar"); never a rounded lot. `lotSize` null = not known: shares. */
-export function formatQuantity(shares, lotSize) {
+export function formatQuantity(shares, lotSize, language = 'id') {
   if (!Number.isSafeInteger(shares) || shares < 0) return null;
-  if (Number.isSafeInteger(lotSize) && lotSize > 0 && shares % lotSize === 0) return `${NUMBER.format(shares / lotSize)} lot`;
-  return `${NUMBER.format(shares)} lembar`;
+  if (isWholeLots(shares, lotSize)) return translate(ORDERS_MESSAGES, language, 'qty.lots', { count: NUMBER.format(shares / lotSize) });
+  return translate(ORDERS_MESSAGES, language, 'qty.shares', { count: NUMBER.format(shares) });
 }
 
 /** The same with the shares beside the lots ("5 lot (500 lembar)"), when it is in lots. */
-export function formatQuantityLong(shares, lotSize) {
-  const short = formatQuantity(shares, lotSize);
-  if (short === null || short.endsWith('lembar')) return short;
-  return `${short} (${NUMBER.format(shares)} lembar)`;
+export function formatQuantityLong(shares, lotSize, language = 'id') {
+  const short = formatQuantity(shares, lotSize, language);
+  if (short === null || !isWholeLots(shares, lotSize)) return short;
+  return translate(ORDERS_MESSAGES, language, 'qty.long', { short, count: NUMBER.format(shares) });
 }
 
 /** "2 dari 5 lot" (filled of ordered); in shares when the order is not a whole number of lots. */
-export function formatFilledOf(filled, quantity, lotSize) {
+export function formatFilledOf(filled, quantity, lotSize, language = 'id') {
   if (!Number.isSafeInteger(filled) || !Number.isSafeInteger(quantity) || filled < 0 || quantity < 0 || filled > quantity) return null;
   const whole = Number.isSafeInteger(lotSize) && lotSize > 0 && quantity % lotSize === 0 && filled % lotSize === 0;
-  if (whole) return `${NUMBER.format(filled / lotSize)} dari ${NUMBER.format(quantity / lotSize)} lot`;
-  return `${NUMBER.format(filled)} dari ${NUMBER.format(quantity)} lembar`;
+  if (whole) return translate(ORDERS_MESSAGES, language, 'qty.filledLots', { filled: NUMBER.format(filled / lotSize), total: NUMBER.format(quantity / lotSize) });
+  return translate(ORDERS_MESSAGES, language, 'qty.filledShares', { filled: NUMBER.format(filled), total: NUMBER.format(quantity) });
 }
 
 /** The part not filled yet, in shares; null when the two numbers can not be right (filled above ordered). */

@@ -2,8 +2,9 @@ import { cx } from '../../utils/cx.js';
 import { DIRECTION_TONE_CLASS } from '../../components/atoms/direction.js';
 import { formatIDR } from '../../utils/money.js';
 import { computePriceChange } from '../../utils/priceChange.js';
+import { useT } from '../../i18n/index.js';
+import { MARKET_MESSAGES } from './messages.js';
 
-const WORDS = { up: 'naik', down: 'turun', flat: 'tetap' };
 const MINUS = '\u2212';
 
 function Mark({ direction }) {
@@ -27,13 +28,14 @@ function Mark({ direction }) {
  * @param {string} [props.className]
  */
 export function PriceChange({ last, previous, withAmount = false, wrap = false, className }) {
+  const t = useT(MARKET_MESSAGES);
   const change = computePriceChange(last, previous);
-  if (change === null) return <span className={cx('text-ink-2', className)}>—<span className="sr-only"> Perubahan belum tersedia</span></span>;
+  if (change === null) return <span className={cx('text-ink-2', className)}>—<span className="sr-only"> {t('change.none')}</span></span>;
   const amount = formatIDR(change.amount, { symbol: false, signed: true }).replace(/^-/, MINUS);
   return (
     <span className={cx('inline-flex items-baseline gap-1 font-bold', wrap ? 'flex-wrap' : 'whitespace-nowrap', DIRECTION_TONE_CLASS[change.direction], className)}>
       <Mark direction={change.direction} />
-      <span className="sr-only">{WORDS[change.direction]} </span>
+      <span className="sr-only">{t(`dir.${change.direction}`)} </span>
       <span>{withAmount ? `${amount} (${change.percent})` : change.percent}</span>
     </span>
   );

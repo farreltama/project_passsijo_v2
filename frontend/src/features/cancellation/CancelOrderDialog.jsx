@@ -3,9 +3,11 @@ import { createPortal } from 'react-dom';
 import { Button, DetailRow, StatusBadge } from '../../components/index.js';
 import { formatOrderNumber, formatQuantity } from '../orders/orderFormat.js';
 import { describeOrderStatus } from '../orders/orderStatus.js';
+import { useLanguage, useT } from '../../i18n/index.js';
+import { CANCEL_MESSAGES } from './messages.js';
+
 
 const FOCUSABLE = 'button:not([disabled]), [href], input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])';
-const SIDES = Object.freeze({ BUY: 'Beli', SELL: 'Jual' });
 
 /**
  * The confirmation of a cancellation (organism; FigCraft s39 "Batalkan sisa order?"), Batch 15b. It is presentation only: it draws the draft it is given (cancelController `open()` made it from the order the user sees) and calls `onConfirm` and `onBack`.
@@ -28,12 +30,14 @@ const SIDES = Object.freeze({ BUY: 'Beli', SELL: 'Jual' });
  * @param {() => void} props.onBack
  */
 export function CancelOrderDialog({ draft, lotSize = null, busy = false, onConfirm, onBack }) {
+  const t = useT(CANCEL_MESSAGES);
+  const language = useLanguage();
   const id = useId();
   const root = useRef(null);
   const heading = useRef(null);
   const { order } = draft;
-  const status = describeOrderStatus(order.status);
-  const remaining = formatQuantity(draft.assessment.remaining, lotSize);
+  const status = describeOrderStatus(order.status, language);
+  const remaining = formatQuantity(draft.assessment.remaining, lotSize, language);
   const filled = order.filledQuantity;
   const number = formatOrderNumber(order.orderId);
 
@@ -84,26 +88,26 @@ export function CancelOrderDialog({ draft, lotSize = null, busy = false, onConfi
       <div className="pointer-events-none grid min-h-full place-items-center">
         <section role="dialog" aria-modal="true" aria-labelledby={`${id}-title`} aria-describedby={`${id}-description`} className="pointer-events-auto flex w-full max-w-col-minor min-w-0 flex-col gap-5 rounded-lg bg-panel p-5 shadow-overlay sm:p-8">
           <div className="min-w-0">
-            <h2 ref={heading} id={`${id}-title`} tabIndex={-1} className="text-section text-ink outline-none">Batalkan sisa order?</h2>
-            <p id={`${id}-description`} className="mt-1 text-body text-ink-2">Order {number}, {SIDES[order.side] ?? order.side} {order.symbol}.</p>
+            <h2 ref={heading} id={`${id}-title`} tabIndex={-1} className="text-section text-ink outline-none">{t('dialog.title')}</h2>
+            <p id={`${id}-description`} className="mt-1 text-body text-ink-2">{t('dialog.description', { number, side: order.side === 'BUY' || order.side === 'SELL' ? t(`side.${order.side}`) : order.side, symbol: order.symbol })}</p>
           </div>
 
           <dl className="flex flex-col gap-3 rounded-md bg-bg px-4 py-3 text-body">
-            <DetailRow label="Status"><StatusBadge tone={status.tone} className="text-label">{status.label}</StatusBadge></DetailRow>
-            <DetailRow label="Sudah terisi">{filled === null ? 'Belum tersedia' : filled > 0 ? `${formatQuantity(filled, lotSize)}, tetap berlaku` : 'Belum ada yang terisi'}</DetailRow>
-            <DetailRow label="Sisa yang dibatalkan">{remaining}</DetailRow>
+            <DetailRow label={t('status')}><StatusBadge tone={status.tone} className="text-label">{status.label}</StatusBadge></DetailRow>
+            <DetailRow label={t('dialog.filled')}>{filled === null ? t('dialog.notAvailable') : filled > 0 ? t('dialog.filledStays', { quantity: formatQuantity(filled, lotSize, language) }) : t('dialog.noneFilled')}</DetailRow>
+            <DetailRow label={t('dialog.remaining')}>{remaining}</DetailRow>
           </dl>
 
           <p id={`${id}-warning`} className="rounded-md bg-warning-soft px-4 py-3 text-label text-warning">
-            Pembatalan tidak bisa diurungkan. Jika order berubah sebelum pembatalan diproses, misalnya sebagian terisi, server menolak pembatalan ini dan Anda diminta memeriksa order lagi.
+            {t('dialog.warning')}
           </p>
 
           <div className="flex flex-wrap justify-end gap-3">
-            <Button variant="secondary" onClick={busy ? undefined : onBack} aria-disabled={busy ? 'true' : undefined}>Tetap aktif</Button>
+            <Button variant="secondary" onClick={busy ? undefined : onBack} aria-disabled={busy ? 'true' : undefined}>{t('dialog.keep')}</Button>
             {busy ? (
-              <Button aria-disabled="true" aria-busy="true" aria-describedby={`${id}-warning`} className="!bg-action-disabled !text-ink-2 cursor-progress hover:!bg-action-disabled">Membatalkan…</Button>
+              <Button aria-disabled="true" aria-busy="true" aria-describedby={`${id}-warning`} className="!bg-action-disabled !text-ink-2 cursor-progress hover:!bg-action-disabled">{t('cancelling')}</Button>
             ) : (
-              <Button onClick={onConfirm} aria-describedby={`${id}-warning`}>Batalkan sisa {remaining}</Button>
+              <Button onClick={onConfirm} aria-describedby={`${id}-warning`}>{t('dialog.confirm', { quantity: remaining })}</Button>
             )}
           </div>
         </section>

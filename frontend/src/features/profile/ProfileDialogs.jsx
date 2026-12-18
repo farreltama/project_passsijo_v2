@@ -3,6 +3,7 @@ import { Button, FormField, ModalFrame } from '../../components/index.js';
 import { REPORT_DETAIL_MAX } from '../../utils/profileContract.js';
 import { useLanguage, useT } from '../../i18n/index.js';
 import { POST_MESSAGES } from './postMessages.js';
+import { PROFILE_MESSAGES } from './profileMessages.js';
 import { reasonWord, REPORT_REASONS } from './profileModel.js';
 import { TextArea } from './TextArea.jsx';
 
@@ -11,14 +12,15 @@ const stay = () => {};
 
 /** Asks before a block: it ends follows both ways, and opening the block again does not bring them back. */
 export function BlockDialog({ name, pending, message, onConfirm, onClose }) {
+  const t = useT(PROFILE_MESSAGES);
   return (
     <ModalFrame labelledBy="blokir-title" describedBy="blokir-text" returnFocusId={PAGE_TITLE} onClose={pending ? stay : onClose}>
-      <h2 id="blokir-title" tabIndex={-1} className="break-words text-section text-ink outline-none">Blokir {name}?</h2>
-      <p id="blokir-text" className="text-body text-ink-2">Anda dan orang ini tidak akan melihat postingan satu sama lain. Jika salah satu dari Anda mengikuti yang lain, itu juga berakhir dan tidak kembali saat blokir dibuka.</p>
+      <h2 id="blokir-title" tabIndex={-1} className="break-words text-section text-ink outline-none">{t('block.title', { name })}</h2>
+      <p id="blokir-text" className="text-body text-ink-2">{t('block.text')}</p>
       {message ? <p role="alert" className="text-label text-loss">{message}</p> : null}
       <div className="flex flex-wrap gap-3">
-        <Button onClick={onConfirm} loading={pending} loadingLabel="Memblokir…">Blokir</Button>
-        <Button variant="secondary" onClick={onClose} disabled={pending}>Batal</Button>
+        <Button onClick={onConfirm} loading={pending} loadingLabel={t('block.pending')}>{t('block')}</Button>
+        <Button variant="secondary" onClick={onClose} disabled={pending}>{t('cancel')}</Button>
       </div>
     </ModalFrame>
   );

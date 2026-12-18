@@ -1,4 +1,6 @@
 import { SimulationBanner } from '../components/index.js';
+import { useT } from '../i18n/index.js';
+import { SHELL_MESSAGES } from './layouts/messages.js';
 
 /**
  * Shown instead of the app when the configuration (src/config.js) is invalid. It lists the problems that
@@ -8,15 +10,16 @@ import { SimulationBanner } from '../components/index.js';
  * @param {{ problems: string[] }} props
  */
 export function ConfigErrorScreen({ problems }) {
+  const t = useT(SHELL_MESSAGES);
   return (
     <div className="flex min-h-screen flex-col bg-bg">
       <SimulationBanner variant="public" />
       <main className="mx-auto w-full max-w-2xl flex-1 px-4 py-10 md:px-6">
         <div role="alert" className="flex flex-col gap-3 rounded-card bg-panel p-6 shadow-card md:p-8">
-          <h1 className="text-section text-ink">Konfigurasi aplikasi tidak valid</h1>
+          <h1 className="text-section text-ink">{t('config.title')}</h1>
           <p className="text-body text-ink-2">
-            Aplikasi tidak dapat dimulai karena pengaturan lingkungannya salah. Perbaiki file <code>.env.local</code> (contoh ada di{' '}
-            <code>.env.example</code>), lalu muat ulang halaman.
+            {t('config.fix')} <code>.env.local</code> {t('config.example')}{' '}
+            <code>.env.example</code>{t('config.reload')}
           </p>
           <ul className="list-disc space-y-1 pl-5 text-label text-ink">
             {problems.map((problem) => (

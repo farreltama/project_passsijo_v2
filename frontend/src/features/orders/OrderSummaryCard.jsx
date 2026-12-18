@@ -3,6 +3,9 @@ import { formatFilledOf, formatQuantity, formatQuantityLong, remainingQuantity }
 import { describeOrderStatus } from './orderStatus.js';
 import { Card } from './Card.jsx';
 import { Missing } from './Missing.jsx';
+import { useLanguage, useT } from '../../i18n/index.js';
+import { ORDERS_MESSAGES } from './messages.js';
+
 
 function Row({ label, children }) {
   return (
@@ -14,14 +17,11 @@ function Row({ label, children }) {
 }
 
 /** What the rest of the order is doing, in words, for the statuses where it is known; nothing for the others (nothing is guessed). */
-function restText(status, rest, left) {
+const REST = { WORKING: 'rest.active', PARTIALLY_FILLED: 'rest.active', QUEUED: 'rest.queued', PENDING_ACK: 'rest.pending', CANCELED: 'rest.canceled', EXPIRED: 'rest.expired' };
+
+function restText(t, status, rest, left) {
   if (rest === null || rest === 0) return null;
-  if (status === 'WORKING' || status === 'PARTIALLY_FILLED') return `Sisa ${left} masih aktif di pasar`;
-  if (status === 'QUEUED') return `Sisa ${left} menunggu antrean`;
-  if (status === 'PENDING_ACK') return `Sisa ${left} menunggu konfirmasi`;
-  if (status === 'CANCELED') return `Sisa ${left} dibatalkan`;
-  if (status === 'EXPIRED') return `Sisa ${left} kedaluwarsa`;
-  return null;
+  return Object.hasOwn(REST, status) ? t(REST[status], { left }) : null;
 }
 
 /**
@@ -31,27 +31,29 @@ function restText(status, rest, left) {
  * @param {{ order: object, summary: { averageFillPrice: string | null, feesPaid: string | null } | null }} props
  */
 export function OrderSummaryCard({ order, summary }) {
+  const t = useT(ORDERS_MESSAGES);
+  const language = useLanguage();
   const rest = remainingQuantity(order.filledQuantity, order.quantity);
-  const left = rest === null ? null : formatQuantity(rest, order.lotSize);
-  const filledOf = formatFilledOf(order.filledQuantity, order.quantity, order.lotSize);
-  const rule = restText(order.status, rest, left);
+  const left = rest === null ? null : formatQuantity(rest, order.lotSize, language);
+  const filledOf = formatFilledOf(order.filledQuantity, order.quantity, order.lotSize, language);
+  const rule = restText(t, order.status, rest, left);
   const known = describeOrderStatus(order.status).known;
-  const type = order.orderType === 'LIMIT' ? (order.timeInForce === 'DAY' ? 'Limit, hari ini' : 'Limit') : null;
+  const type = order.orderType === 'LIMIT' ? t(order.timeInForce === 'DAY' ? 'type.limitDay' : 'type.limit') : null;
   const average = summary ? summary.averageFillPrice : null;
   const fees = summary ? summary.feesPaid : null;
 
   return (
     <Card labelledBy="ringkasan-title">
-      <h2 id="ringkasan-title" className="text-section text-ink">Ringkasan order</h2>
+      <h2 id="ringkasan-title" className="text-section text-ink">{t('summary.title')}</h2>
       {filledOf ? (
         <div className="mt-5">
           <div className="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1 text-body text-ink">
-            <p>Terisi {filledOf}</p>
+            <p>{t('summary.filled', { filled: filledOf })}</p>
             {known && rule ? <p className="text-label text-ink-2">{rule}</p> : null}
           </div>
           <div
             role="progressbar"
-            aria-label={`Terisi ${filledOf}`}
+            aria-label={t('summary.filled', { filled: filledOf })}
             aria-valuemin={0}
             aria-valuemax={order.quantity}
             aria-valuenow={order.filledQuantity}
@@ -61,18 +63,18 @@ export function OrderSummaryCard({ order, summary }) {
           </div>
         </div>
       ) : (
-        <p className="mt-5 text-body text-ink-2">Jumlah terisi belum tersedia.</p>
+        <p className="mt-5 text-body text-ink-2">{t('summary.noFilled')}</p>
       )}
       <div className="mt-6 grid gap-x-8 gap-y-3 text-label md:grid-cols-2">
         <dl className="flex flex-col gap-3">
-          <Row label="Jenis order">{type ?? <Missing />}</Row>
-          <Row label="Harga limit"><MoneyText value={order.limitPrice} symbol={false} className="font-bold" /></Row>
-          <Row label="Jumlah">{formatQuantityLong(order.quantity, order.lotSize) ?? <Missing />}</Row>
+          <Row label={t('summary.type')}>{type ?? <Missing />}</Row>
+          <Row label={t('col.limit')}><MoneyText value={order.limitPrice} symbol={false} className="font-bold" /></Row>
+          <Row label={t('col.quantity')}>{formatQuantityLong(order.quantity, order.lotSize, language) ?? <Missing />}</Row>
         </dl>
         <dl className="flex flex-col gap-3">
-          <Row label="Harga rata-rata terisi">{average === null ? <Missing /> : <MoneyText value={average} symbol={false} className="font-bold" />}</Row>
-          <Row label="Biaya terpakai">{fees === null ? <Missing /> : <MoneyText value={fees} className="font-bold" />}</Row>
-          <Row label="Versi order">{Number.isSafeInteger(order.version) ? <span className="font-bold">{order.version}</span> : <Missing />}</Row>
+          <Row label={t('summary.average')}>{average === null ? <Missing /> : <MoneyText value={average} symbol={false} className="font-bold" />}</Row>
+          <Row label={t('summary.fees')}>{fees === null ? <Missing /> : <MoneyText value={fees} className="font-bold" />}</Row>
+          <Row label={t('summary.version')}>{Number.isSafeInteger(order.version) ? <span className="font-bold">{order.version}</span> : <Missing />}</Row>
         </dl>
       </div>
     </Card>

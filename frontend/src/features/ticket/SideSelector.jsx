@@ -1,7 +1,10 @@
 import { useId } from 'react';
 import { cx } from '../../utils/cx.js';
+import { useT } from '../../i18n/index.js';
+import { TICKET_MESSAGES } from './messages.js';
 
-const SIDES = Object.freeze([Object.freeze({ value: 'BUY', label: 'Beli' }), Object.freeze({ value: 'SELL', label: 'Jual' })]);
+
+const SIDES = Object.freeze(['BUY', 'SELL']);
 
 /**
  * The Beli / Jual switch of the order ticket (molecule; FigCraft "Beli | Jual"). It is two native radio buttons in a named group, so the keyboard (arrows, Tab) and a screen reader work as everywhere:
@@ -12,22 +15,23 @@ const SIDES = Object.freeze([Object.freeze({ value: 'BUY', label: 'Beli' }), Obj
  */
 export function SideSelector({ value, onChange }) {
   const group = useId();
+  const t = useT(TICKET_MESSAGES);
   return (
     <fieldset className="mt-6 min-w-0 border-0 p-0">
-      <legend className="sr-only">Sisi order</legend>
+      <legend className="sr-only">{t('side.legend')}</legend>
       <div className="relative inline-flex w-full rounded-pill bg-disabled p-1">
         {/* The lifted segment: it slides to the chosen side (both are equally wide). The radio and the bold word change at once. */}
         <span aria-hidden="true" className="mo-thumb absolute inset-y-1 left-1 w-[calc(50%-0.25rem)] rounded-pill bg-panel shadow-card" style={{ transform: value === 'SELL' ? 'translateX(100%)' : 'translateX(0)' }} />
         {SIDES.map((side) => (
           <label
-            key={side.value}
+            key={side}
             className={cx(
               'focus-ring-within relative flex min-h-12 flex-1 cursor-pointer items-center justify-center rounded-pill px-4 text-body',
-              value === side.value ? 'font-bold text-ink' : 'text-ink-2',
+              value === side ? 'font-bold text-ink' : 'text-ink-2',
             )}
           >
-            <input type="radio" name={group} value={side.value} checked={value === side.value} onChange={() => onChange(side.value)} className="absolute inset-0 size-full cursor-pointer opacity-0" />
-            {side.label}
+            <input type="radio" name={group} value={side} checked={value === side} onChange={() => onChange(side)} className="absolute inset-0 size-full cursor-pointer opacity-0" />
+            {t(`side.${side}`)}
           </label>
         ))}
       </div>

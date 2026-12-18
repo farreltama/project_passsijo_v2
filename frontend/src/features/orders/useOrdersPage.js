@@ -4,6 +4,7 @@ import { useReadResource } from '../../hooks/useReadResource.js';
 import { getMarketApi, getOrderApi } from '../../services/readTransport.js';
 import { useAuthStore } from '../../stores/useAuthStore.js';
 import { buildHero } from '../dashboard/dashboardModel.js';
+import { useLanguage } from '../../i18n/index.js';
 import { shouldPollPage } from './orderPolling.js';
 import { usePolledValue } from './usePolledValue.js';
 import { useWorkspaceAccount } from '../market/useWorkspaceAccount.js';
@@ -53,8 +54,9 @@ export function useOrdersPage({ status, page }) {
   const answer = poll.value ?? (orders.hasLoaded ? orders.data : null);
   const lots = useReadResource(({ signal }) => marketApi.listInstruments({ page: 1, pageSize: 100, signal }), { key: 'orders:lots', context: authContext, getContext: authContextNow });
 
+  const language = useLanguage();
   return useMemo(() => {
-    const hero = workspace.account ? buildHero(workspace.account, workspace.run) : null;
+    const hero = workspace.account ? buildHero(workspace.account, workspace.run, language) : null;
     const base = { stale: false, error: null, retry: orders.refresh };
     let list;
     if (!ready) {
@@ -95,5 +97,5 @@ export function useOrdersPage({ status, page }) {
       else if (items.length === 0) list = { ...list, status: 'empty', reason: 'range' };
     }
     return { hero, list };
-  }, [orders, answer, poll.active, poll.failed, lots, ready, workspace, page, status]);
+  }, [orders, answer, poll.active, poll.failed, lots, ready, workspace, page, status, language]);
 }

@@ -8,18 +8,23 @@ import { describeSectionError } from '../dashboard/dashboardModel.js';
 import { Card } from './Card.jsx';
 import { OrderFilter } from './OrderFilter.jsx';
 import { OrderLink } from './OrderLink.jsx';
+import { useLanguage, useT } from '../../i18n/index.js';
+import { ORDERS_MESSAGES } from './messages.js';
 
-const SIDES = { BUY: { word: 'Beli', color: 'text-orange-ink' }, SELL: { word: 'Jual', color: 'text-primary-ink' } };
+
+const SIDE_COLORS = { BUY: 'text-orange-ink', SELL: 'text-primary-ink' };
 
 /** "10 Des 2026" over "14.06 WIB", as the prototype stacks them. */
 function When({ value }) {
+  const t = useT(ORDERS_MESSAGES);
+  const language = useLanguage();
   let text;
   try {
-    text = formatInstant(value);
+    text = formatInstant(value, { language });
   } catch {
     text = null;
   }
-  if (text === null) return <span className="text-ink-2">Belum tersedia</span>;
+  if (text === null) return <span className="text-ink-2">{t('notAvailable')}</span>;
   const [date, time] = text.split(', ');
   return (
     <time dateTime={value} className="block whitespace-nowrap">
@@ -29,12 +34,7 @@ function When({ value }) {
   );
 }
 
-const EMPTY = {
-  none: { title: 'Belum ada order pada run ini.', description: 'Order yang Anda kirim akan tampil di sini.' },
-  filtered: { title: 'Tidak ada order dengan status ini.', description: 'Pilih status lain, atau tampilkan semua order.' },
-  noAccount: { title: 'Belum ada akun simulasi.', description: 'Order tampil setelah ada akun simulasi.' },
-  noRun: { title: 'Belum ada run simulasi aktif.', description: 'Order tampil setelah ada run simulasi aktif.' },
-};
+const EMPTY = ['none', 'filtered', 'noAccount', 'noRun'];
 
 /**
  * "Daftar order" card (FigCraft "Daftar order"): the views, the status filter, the table of ONE page of orders, and the footer. It draws the state of the read it is given (loading, failed,
@@ -52,6 +52,8 @@ const EMPTY = {
  */
 export function OrderListCard({ section, page, status = null, onPageChange, onStatusChange }) {
   const titleRef = useRef(null);
+  const t = useT(ORDERS_MESSAGES);
+  const language = useLanguage();
   const data = section.data;
   const go = (next) => {
     onPageChange(next);
@@ -62,60 +64,60 @@ export function OrderListCard({ section, page, status = null, onPageChange, onSt
 
   return (
     <Card labelledBy="daftar-order-title">
-      <h2 id="daftar-order-title" ref={titleRef} tabIndex={-1} className="sr-only">Daftar order</h2>
+      <h2 id="daftar-order-title" ref={titleRef} tabIndex={-1} className="sr-only">{t('list.title')}</h2>
       <div className="flex flex-wrap items-center justify-between gap-x-6 gap-y-3">
-        <div role="group" aria-label="Tampilan daftar" className="inline-flex max-w-full rounded-pill bg-disabled">
+        <div role="group" aria-label={t('list.view')} className="inline-flex max-w-full rounded-pill bg-disabled">
           {status === null ? (
-            <span aria-current="true" className="inline-flex min-h-11 items-center rounded-pill bg-panel px-3 text-label font-bold text-ink shadow-card sm:px-4">Semua</span>
+            <span aria-current="true" className="inline-flex min-h-11 items-center rounded-pill bg-panel px-3 text-label font-bold text-ink shadow-card sm:px-4">{t('list.all')}</span>
           ) : (
-            <button type="button" onClick={() => onStatusChange(null)} className="focus-ring min-h-11 rounded-pill px-3 text-label text-ink sm:px-4">Semua</button>
+            <button type="button" onClick={() => onStatusChange(null)} className="focus-ring min-h-11 rounded-pill px-3 text-label text-ink sm:px-4">{t('list.all')}</button>
           )}
-          {['Terbuka', 'Selesai'].map((name) => (
-            <button key={name} type="button" disabled aria-describedby="kelompok-catatan" title="Penyaringan kelompok status belum tersedia" className="focus-ring min-h-11 cursor-not-allowed rounded-pill px-3 text-label text-ink-3 sm:px-4">
-              {name}
+          {['open', 'done'].map((name) => (
+            <button key={name} type="button" disabled aria-describedby="kelompok-catatan" title={t('list.groupSoon')} className="focus-ring min-h-11 cursor-not-allowed rounded-pill px-3 text-label text-ink-3 sm:px-4">
+              {t(`list.${name}`)}
             </button>
           ))}
-          <span id="kelompok-catatan" className="sr-only">Penyaringan kelompok status belum tersedia. Gunakan pilihan Status di samping.</span>
+          <span id="kelompok-catatan" className="sr-only">{t('list.groupNote')}</span>
         </div>
         <OrderFilter value={status} onChange={onStatusChange} />
       </div>
-      {section.status === 'ready' && section.polling === true ? <p className="mt-4 text-label text-ink-2">Status diperbarui otomatis selama ada order terbuka.</p> : null}
+      {section.status === 'ready' && section.polling === true ? <p className="mt-4 text-label text-ink-2">{t('list.polling')}</p> : null}
 
       <Reveal status={section.status}>
-        {section.status === 'loading' ? <LoadingState embedded label="Memuat order…" shape="table" rows={5} columns={7} className="mt-6 min-h-[320px]" /> : null}
+        {section.status === 'loading' ? <LoadingState embedded label={t('list.loading')} shape="table" rows={5} columns={7} className="mt-6 min-h-[320px]" /> : null}
         {section.status === 'error' ? (
-          <ErrorState embedded className="mt-6 justify-center" title="Daftar order tidak dapat dimuat" message={describeSectionError(section.error)} requestId={section.error?.requestId ?? null} onRetry={section.retry} retrying={section.retrying === true} />
+          <ErrorState embedded className="mt-6 justify-center" title={t('list.error')} message={describeSectionError(section.error, language)} requestId={section.error?.requestId ?? null} onRetry={section.retry} retrying={section.retrying === true} />
         ) : null}
         {section.status === 'empty' && section.reason !== 'range' ? (
-          <EmptyState embedded className="mt-6 justify-center" title={EMPTY[section.reason].title} description={EMPTY[section.reason].description}
-            action={section.reason === 'filtered' ? <Button variant="secondary" onClick={() => onStatusChange(null)}>Tampilkan semua order</Button> : null} />
+          <EmptyState embedded className="mt-6 justify-center" title={EMPTY.includes(section.reason) ? t(`list.${section.reason}`) : null} description={EMPTY.includes(section.reason) ? t(`list.${section.reason}Text`) : null}
+            action={section.reason === 'filtered' ? <Button variant="secondary" onClick={() => onStatusChange(null)}>{t('list.showAll')}</Button> : null} />
         ) : null}
         {section.status === 'empty' && section.reason === 'range' ? (
-          <EmptyState embedded className="mt-6 justify-center" title="Halaman ini tidak berisi order." description={`Daftar hanya sampai halaman ${pageCount}.`} action={<Button variant="secondary" onClick={() => go(1)}>Ke halaman pertama</Button>} />
+          <EmptyState embedded className="mt-6 justify-center" title={t('list.emptyPage')} description={t('list.emptyPageText', { count: pageCount })} action={<Button variant="secondary" onClick={() => go(1)}>{t('list.firstPage')}</Button>} />
         ) : null}
 
         {section.status === 'ready' ? (
           <>
-            {section.stale ? <p role="status" className="mt-4 rounded-md bg-warning-soft px-4 py-3 text-label text-warning">Pembaruan terakhir gagal. Daftar di bawah mungkin sudah tidak terbaru.</p> : null}
-            <div role="region" aria-label="Tabel daftar order, dapat digeser ke samping" tabIndex={0} className="focus-ring relative mt-6 overflow-x-auto rounded-sm">
+            {section.stale ? <p role="status" className="mt-4 rounded-md bg-warning-soft px-4 py-3 text-label text-warning">{t('list.stale')}</p> : null}
+            <div role="region" aria-label={t('list.table')} tabIndex={0} className="focus-ring relative mt-6 overflow-x-auto rounded-sm">
               <table className="w-full min-w-[880px] border-collapse text-body">
-                <caption className="sr-only">Daftar order dengan waktu, nomor order, saham, jumlah, harga limit, jumlah terisi, status, dan tautan ke detail</caption>
+                <caption className="sr-only">{t('list.caption')}</caption>
                 <thead>
                   <tr className="bg-bg text-label text-ink-2">
-                    <th scope="col" className="rounded-l-md px-4 py-3 text-left font-normal">Waktu</th>
-                    <th scope="col" className="px-4 py-3 text-left font-normal">Order</th>
-                    <th scope="col" className="px-4 py-3 text-left font-normal">Saham</th>
-                    <th scope="col" className="px-4 py-3 text-right font-normal">Jumlah</th>
-                    <th scope="col" className="px-4 py-3 text-right font-normal">Harga limit</th>
-                    <th scope="col" className="px-4 py-3 text-right font-normal">Terisi</th>
-                    <th scope="col" className="px-4 py-3 text-left font-normal">Status</th>
-                    <th scope="col" className="rounded-r-md px-4 py-3 text-right font-normal">Aksi</th>
+                    <th scope="col" className="rounded-l-md px-4 py-3 text-left font-normal">{t('col.time')}</th>
+                    <th scope="col" className="px-4 py-3 text-left font-normal">{t('col.order')}</th>
+                    <th scope="col" className="px-4 py-3 text-left font-normal">{t('col.stock')}</th>
+                    <th scope="col" className="px-4 py-3 text-right font-normal">{t('col.quantity')}</th>
+                    <th scope="col" className="px-4 py-3 text-right font-normal">{t('col.limit')}</th>
+                    <th scope="col" className="px-4 py-3 text-right font-normal">{t('col.filled')}</th>
+                    <th scope="col" className="px-4 py-3 text-left font-normal">{t('col.status')}</th>
+                    <th scope="col" className="rounded-r-md px-4 py-3 text-right font-normal">{t('col.action')}</th>
                   </tr>
                 </thead>
                 <tbody>
                   {data.rows.map((row) => {
-                    const side = SIDES[row.side] ?? { word: String(row.side), color: 'text-ink' };
-                    const state = describeOrderStatus(row.status);
+                    const side = Object.hasOwn(SIDE_COLORS, row.side) ? { word: t(`side.${row.side}`), color: SIDE_COLORS[row.side] } : { word: String(row.side), color: 'text-ink' };
+                    const state = describeOrderStatus(row.status, language);
                     const number = formatOrderNumber(row.id);
                     return (
                       <tr key={row.id} className="mo-tint border-b border-line align-middle last:border-b-0 hover:bg-primary-soft focus-within:bg-primary-soft">
@@ -125,13 +127,13 @@ export function OrderListCard({ section, page, status = null, onPageChange, onSt
                           <span className={cx('block whitespace-nowrap', side.color)}>{side.word} {row.symbol}</span>
                           {row.note ? <span className="mt-0.5 block text-label text-ink-2">{row.note}</span> : null}
                         </td>
-                        <td className="whitespace-nowrap px-4 py-4 text-right font-bold text-ink">{formatQuantity(row.quantity, row.lotSize) ?? 'Belum tersedia'}</td>
+                        <td className="whitespace-nowrap px-4 py-4 text-right font-bold text-ink">{formatQuantity(row.quantity, row.lotSize, language) ?? t('notAvailable')}</td>
                         <td className="whitespace-nowrap px-4 py-4 text-right text-ink"><MoneyText value={row.limitPrice} symbol={false} /></td>
-                        <td className="whitespace-nowrap px-4 py-4 text-right text-ink-2">{formatFilledOf(row.filledQuantity, row.quantity, row.lotSize) ?? 'Belum tersedia'}</td>
+                        <td className="whitespace-nowrap px-4 py-4 text-right text-ink-2">{formatFilledOf(row.filledQuantity, row.quantity, row.lotSize, language) ?? t('notAvailable')}</td>
                         <td className="px-4 py-4"><StatusBadge tone={state.tone} changeValue={row.status} className="whitespace-nowrap text-label">{state.label}</StatusBadge></td>
                         <td className="rounded-r-md px-4 py-3 text-right">
                           <OrderLink to={`/app/orders/${row.id}`} className="focus-ring inline-flex min-h-11 items-center whitespace-nowrap rounded-sm px-1 text-label font-bold text-ink underline">
-                            Lihat detail{' '}<span className="sr-only">order {number}</span>
+                            {t('list.detail')}{' '}<span className="sr-only">{t('list.orderNo', { number })}</span>
                           </OrderLink>
                         </td>
                       </tr>
@@ -146,13 +148,13 @@ export function OrderListCard({ section, page, status = null, onPageChange, onSt
 
       <div className="mt-6 flex flex-wrap items-center justify-between gap-4">
         <p role="status" className="text-label text-ink-2">
-          {section.status === 'ready' ? `Menampilkan ${data.from}–${data.to} dari ${data.total} order${data.runNumber ? ` di run ${data.runNumber}` : ''}, halaman ${data.page} dari ${data.pageCount}` : busy ? `Memuat halaman ${page}…` : ''}
+          {section.status === 'ready' ? t(data.runNumber ? 'list.showingRun' : 'list.showing', { from: data.from, to: data.to, total: data.total, run: data.runNumber, page: data.page, pages: data.pageCount }) : busy ? t('list.loadingPage', { page }) : ''}
         </p>
-        <div className="flex flex-wrap gap-3" role="group" aria-label="Halaman daftar">
-          <Button variant="secondary" aria-describedby="halaman-sebelumnya" disabled={section.status !== 'ready' || data.page <= 1} onClick={() => go(data.page - 1)}>Sebelumnya</Button>
-          <Button variant="secondary" aria-describedby="halaman-berikutnya" disabled={section.status !== 'ready' || data.page >= data.pageCount} onClick={() => go(data.page + 1)}>Berikutnya</Button>
-          <span id="halaman-sebelumnya" className="sr-only">{section.status === 'ready' && data.page > 1 ? `Ke halaman ${data.page - 1} dari ${data.pageCount}` : 'Tidak ada halaman sebelumnya'}</span>
-          <span id="halaman-berikutnya" className="sr-only">{section.status === 'ready' && data.page < data.pageCount ? `Ke halaman ${data.page + 1} dari ${data.pageCount}` : 'Tidak ada halaman berikutnya'}</span>
+        <div className="flex flex-wrap gap-3" role="group" aria-label={t('list.pages')}>
+          <Button variant="secondary" aria-describedby="halaman-sebelumnya" disabled={section.status !== 'ready' || data.page <= 1} onClick={() => go(data.page - 1)}>{t('previous')}</Button>
+          <Button variant="secondary" aria-describedby="halaman-berikutnya" disabled={section.status !== 'ready' || data.page >= data.pageCount} onClick={() => go(data.page + 1)}>{t('next')}</Button>
+          <span id="halaman-sebelumnya" className="sr-only">{section.status === 'ready' && data.page > 1 ? t('list.toPage', { page: data.page - 1, pages: data.pageCount }) : t('list.noPrevious')}</span>
+          <span id="halaman-berikutnya" className="sr-only">{section.status === 'ready' && data.page < data.pageCount ? t('list.toPage', { page: data.page + 1, pages: data.pageCount }) : t('list.noNext')}</span>
         </div>
       </div>
     </Card>

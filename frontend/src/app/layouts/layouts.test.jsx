@@ -38,11 +38,14 @@ describe('PublicLayout', () => {
     expect(screen.queryByRole('link', { name: 'Daftar' })).not.toBeInTheDocument();
   });
 
-  it('is Indonesian only: there is no ID | EN switch', () => {
+  it('has the ID | EN switch before signing in (ADR 0006): the page changes language at once', async () => {
     renderApp('/login');
-    expect(screen.queryByText('EN')).not.toBeInTheDocument();
-    expect(screen.queryByRole('button', { name: /bahasa|language|EN\b/i })).not.toBeInTheDocument();
-    expect(document.documentElement.lang || 'id').toBe('id');
+    const group = screen.getByRole('group', { name: 'Bahasa' });
+    expect(within(group).getByRole('radio', { name: 'ID' })).toBeChecked();
+    await userEvent.click(within(group).getByRole('radio', { name: 'EN' }));
+    expect(screen.getByRole('heading', { level: 1, name: 'Sign in' })).toBeInTheDocument();
+    expect(screen.getByRole('group', { name: 'Language' })).toBeInTheDocument();
+    expect(document.documentElement.lang).toBe('en');
   });
 
   it('has a skip link to the main content', () => {
@@ -220,10 +223,11 @@ describe('StaffLayout', () => {
   it('has the prototype sidebar: three groups, the footer items, BNI Sekuritas', () => {
     renderApp('/staff', { user: STAFF });
     const nav = screen.getByRole('navigation', { name: 'Navigasi staf' });
-    expect(STAFF_NAV_GROUPS.map((group) => group.title)).toEqual(['Operasional', 'Kepatuhan', 'Keamanan']);
+    const say = (key) => translate(SHELL_MESSAGES, 'id', key);
+    expect(STAFF_NAV_GROUPS.map((group) => say(group.titleKey))).toEqual(['Operasional', 'Kepatuhan', 'Keamanan']);
     for (const group of STAFF_NAV_GROUPS) {
-      expect(within(nav).getByText(group.title)).toBeInTheDocument();
-      for (const item of group.items) expect(within(nav).getByRole('link', { name: item.label })).toHaveAttribute('href', item.to);
+      expect(within(nav).getByText(say(group.titleKey))).toBeInTheDocument();
+      for (const item of group.items) expect(within(nav).getByRole('link', { name: say(item.labelKey) })).toHaveAttribute('href', item.to);
     }
     expect(within(nav).getAllByRole('link').map((link) => link.textContent)).toEqual([
       'Ringkasan', 'Moderasi', 'Dukungan', 'Penerbitan riset', 'Kontrol simulasi', 'Status layanan', 'Log audit', 'Peran dan akses',

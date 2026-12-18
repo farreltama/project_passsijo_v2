@@ -59,6 +59,8 @@
   --color-surface-butter: #f5ebac;
   /* Hero of Pasar (Batch 10a), measured from the FigCraft "Pasar" frame. */
   --color-surface-sky: #c9e8e9;
+  /* Banner of Komunitas, the background of its picture (adegan-07-diskusi-komunitas). The same in both themes, like the picture itself: its text is on-bright. */
+  --color-surface-blush: #ffedee;
 
   /* Colours that stay the same in both themes (src/styles/theme.md): text on the bright action and simulation fills, text on the deep-teal surfaces, and the dim layer behind a dialog. */
   --color-on-bright: #18222e;

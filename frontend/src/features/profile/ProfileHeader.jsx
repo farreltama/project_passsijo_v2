@@ -4,15 +4,19 @@ import { ProfileCover } from './ProfileCover.jsx';
 import { ProfileIdentity, ProfileStats } from './ProfileIdentity.jsx';
 import { OUTLINE_LINK, ProfileLink, TEXT_LINK } from './ProfileLink.jsx';
 import { EDIT_PROFILE_PATH, MY_PROFILE_PATH } from './profileLinks.js';
+import { useT } from '../../i18n/index.js';
+import { PROFILE_MESSAGES } from './profileMessages.js';
+
 
 /** Follow and block, for somebody else's profile. A viewer without a profile is told what is missing (the server refuses both without one). */
 function RelationActions({ profile, actions, onBlock }) {
+  const t = useT(PROFILE_MESSAGES);
   const { relation } = profile;
   if (relation === null) {
     return (
       <p className="max-w-xs text-label text-ink-2">
-        Untuk mengikuti orang dan memberi reaksi, Anda perlu profil komunitas.{' '}
-        <ProfileLink to={MY_PROFILE_PATH} className={TEXT_LINK}>Buat profil</ProfileLink>
+        {t('header.needProfile')}{' '}
+        <ProfileLink to={MY_PROFILE_PATH} className={TEXT_LINK}>{t('make')}</ProfileLink>
       </p>
     );
   }
@@ -22,11 +26,11 @@ function RelationActions({ profile, actions, onBlock }) {
       <div className="flex flex-wrap items-center gap-3">
         {relation.blocking ? null : (
           <Button variant={relation.following ? 'secondary' : 'primary'} loading={actions.pending.follow === true} onClick={() => actions.follow(!relation.following)}>
-            {relation.following ? 'Berhenti mengikuti' : 'Ikuti'}
+            {t(relation.following ? 'unfollow' : 'follow')}
           </Button>
         )}
         <Button variant="secondary" loading={relation.blocking && actions.pending.block === true} onClick={relation.blocking ? () => actions.block(false) : onBlock}>
-          {relation.blocking ? 'Buka blokir' : 'Blokir'}
+          {t(relation.blocking ? 'unblock' : 'block')}
         </Button>
       </div>
       {message ? <p role="alert" className="text-label text-loss">{message}</p> : null}
@@ -45,11 +49,12 @@ function RelationActions({ profile, actions, onBlock }) {
  * @param {() => void} props.onBlock asks first (BlockDialog)
  */
 export function ProfileHeader({ profile, actions, editing = false, onEdit = null, onBlock }) {
+  const t = useT(PROFILE_MESSAGES);
   let action = <RelationActions profile={profile} actions={actions} onBlock={onBlock} />;
   if (profile.isMe) {
     if (editing) action = null;
-    else if (onEdit) action = <Button variant="secondary" onClick={onEdit}>Edit profil</Button>;
-    else action = <ProfileLink to={EDIT_PROFILE_PATH} className={OUTLINE_LINK}><span className="mo-face">Edit profil</span></ProfileLink>;
+    else if (onEdit) action = <Button variant="secondary" onClick={onEdit}>{t('edit')}</Button>;
+    else action = <ProfileLink to={EDIT_PROFILE_PATH} className={OUTLINE_LINK}><span className="mo-face">{t('edit')}</span></ProfileLink>;
   }
   return (
     <section aria-labelledby="profil-title" className="mt-2 overflow-hidden rounded-[36px] bg-panel shadow-card">
@@ -62,7 +67,7 @@ export function ProfileHeader({ profile, actions, editing = false, onEdit = null
           <ProfileIdentity profile={profile} as="h1" nameId="profil-title" size="page" />
           {action}
         </div>
-        {profile.relation?.followedBy ? <StatusBadge tone="netral" className="mt-3">Mengikuti Anda</StatusBadge> : null}
+        {profile.relation?.followedBy ? <StatusBadge tone="netral" className="mt-3">{t('followsYou')}</StatusBadge> : null}
         {profile.bio ? <p className="mt-4 max-w-col-major whitespace-pre-line break-words text-body text-ink">{profile.bio}</p> : null}
         <div className="mt-6">
           <ProfileStats stats={profile.stats} size="page" />

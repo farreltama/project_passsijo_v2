@@ -1,8 +1,10 @@
 import { useEffect, useId, useRef, useState } from 'react';
 import { Button } from '../../components/index.js';
+import { useLanguage, useT } from '../../i18n/index.js';
 import { describeAuthError } from '../../services/authErrors.js';
 import { useAuthStore } from '../../stores/useAuthStore.js';
 import { parseUtcInstant } from '../../utils/dates.js';
+import { AUTH_MESSAGES } from './messages.js';
 
 /** The contract (openapi CodeRequired / authApi.verifyCode): a code is exactly 6 digits. */
 const CODE_LENGTH = 6;
@@ -26,11 +28,12 @@ const LOGIN_LINK = 'mo-control mo-tint focus-ring inline-flex min-h-11 items-cen
 
 /** The code screen can not continue (no challenge, ended, expired): the way out is the password step. Nothing is assumed signed in. */
 function Unavailable({ message, LoginLink }) {
+  const t = useT(AUTH_MESSAGES);
   return (
     <section aria-labelledby="judul-verifikasi" className={CARD}>
-      <h1 id="judul-verifikasi" className="text-section text-ink">Verifikasi tidak dapat dilanjutkan</h1>
+      <h1 id="judul-verifikasi" className="text-section text-ink">{t('verify.cannot')}</h1>
       <p role="status" className="mt-2 text-body text-ink-2">{message}</p>
-      <LoginLink to="/login" className={`${LOGIN_LINK} mt-6 w-full`}><span className="mo-face">Kembali ke halaman masuk</span></LoginLink>
+      <LoginLink to="/login" className={`${LOGIN_LINK} mt-6 w-full`}><span className="mo-face">{t('verify.backToLogin')}</span></LoginLink>
     </section>
   );
 }
@@ -48,10 +51,8 @@ function hasEnded(expiresAt) {
 
 const digitsOf = (text) => String(text ?? '').replace(/\D/g, '');
 
-const PURPOSE_TEXT = {
-  NEW_DEVICE_SIGN_IN: 'Anda masuk dari perangkat baru.',
-  STAFF_SIGN_IN: 'Akun staf memerlukan kode dari email setiap kali masuk.',
-};
+/** Why a code is asked for; another purpose says nothing. */
+const PURPOSES = ['NEW_DEVICE_SIGN_IN', 'STAFF_SIGN_IN'];
 
 /**
  * Device verification screen (prototype "Masukkan kode dari email", s5-s7; Batch 8e-2: the screen and its local form behaviour).
@@ -69,6 +70,8 @@ const PURPOSE_TEXT = {
  *   rejects with the AppError of the failed attempt; resolves when the parent took over (for example by navigating away)
  */
 export function VerifyDevicePage({ challenge: challengeProp, onSubmit, LoginLink = PlainLink }) {
+  const t = useT(AUTH_MESSAGES);
+  const language = useLanguage();
   const fromStore = useAuthStore((state) => (state.status === 'verificationRequired' ? state.challenge : null));
   const challenge = challengeProp === undefined ? fromStore : challengeProp;
   const [digits, setDigits] = useState(EMPTY);
@@ -98,12 +101,11 @@ export function VerifyDevicePage({ challenge: challengeProp, onSubmit, LoginLink
   }
 
   if (challenge === null || challenge === undefined) {
-    return <Unavailable LoginLink={LoginLink} message="Verifikasi tidak dapat dilanjutkan. Silakan masuk kembali untuk mendapatkan kode verifikasi baru." />;
+    return <Unavailable LoginLink={LoginLink} message={t('verify.noChallenge')} />;
   }
   if (ended) return <Unavailable LoginLink={LoginLink} message={ended} />;
 
   const code = digits.join('');
-  const EXPIRED_TEXT = 'Kode sudah kedaluwarsa. Silakan masuk kembali untuk mendapatkan kode verifikasi baru.';
 
   function clearMessages() {
     if (fieldError) setFieldError('');
@@ -168,14 +170,14 @@ export function VerifyDevicePage({ challenge: challengeProp, onSubmit, LoginLink
     if (inFlight.current) return;
 
     if (code === '') {
-      setFieldError('Kode verifikasi wajib diisi.');
+      setFieldError(t('verify.required'));
       setFailure(null);
       setUnconnected(false);
       focusBox(0);
       return;
     }
     if (code.length !== CODE_LENGTH) {
-      setFieldError(`Kode verifikasi terdiri dari ${CODE_LENGTH} digit angka.`);
+      setFieldError(t('verify.length', { count: CODE_LENGTH }));
       setFailure(null);
       setUnconnected(false);
       focusBox(code.length);
@@ -183,7 +185,7 @@ export function VerifyDevicePage({ challenge: challengeProp, onSubmit, LoginLink
     }
 
     if (hasEnded(challenge.expiresAt)) {
-      setEnded(EXPIRED_TEXT);
+      setEnded(t('verify.expired'));
       return;
     }
 
@@ -204,7 +206,7 @@ export function VerifyDevicePage({ challenge: challengeProp, onSubmit, LoginLink
       await onSubmit({ challengeId: challenge.challengeId, code, signal });
     } catch (error) {
       if (!signal.aborted) {
-        const info = describeAuthError(error);
+        const info = describeAuthError(error, language);
         if (info.kind !== 'aborted' && info.message !== null) {
           if (info.restartLogin) {
             setEnded(info.message);
@@ -227,25 +229,24 @@ export function VerifyDevicePage({ challenge: challengeProp, onSubmit, LoginLink
   const hintId = `${groupId}-hint`;
   const errorId = `${groupId}-error`;
   const describedBy = [fieldError ? errorId : null, hintId].filter(Boolean).join(' ');
-  const status = pending
-    ? 'Sedang memeriksa kode Anda. Tunggu sebentar.'
-    : attemptsLeft === null ? '' : `Sisa percobaan: ${attemptsLeft}.`;
+  let status = attemptsLeft === null ? '' : t('verify.attempts', { count: attemptsLeft });
+  if (pending) status = t('verify.pending');
 
   return (
     <section aria-labelledby="judul-verifikasi" className={`mo-enter ${CARD}`}>
-      <h1 id="judul-verifikasi" className="text-section text-ink">Masukkan kode dari email</h1>
+      <h1 id="judul-verifikasi" className="text-section text-ink">{t('verify.title')}</h1>
       <p className="mt-1 text-body text-ink-2">
-        {PURPOSE_TEXT[challenge.purpose] ?? ''}
-        {challenge.sentTo ? ` Kami mengirim kode ${CODE_LENGTH} digit ke ${challenge.sentTo}.` : ` Kami mengirim kode ${CODE_LENGTH} digit ke email Anda.`}
+        {PURPOSES.includes(challenge.purpose) ? t(`verify.${challenge.purpose}`) : ''}
+        {challenge.sentTo ? t('verify.sentTo', { count: CODE_LENGTH, to: challenge.sentTo }) : t('verify.sent', { count: CODE_LENGTH })}
       </p>
 
       <form noValidate onSubmit={handleSubmit} aria-busy={pending ? 'true' : undefined} className="mt-4 flex flex-col gap-5">
         {failure ? <Notice tone="error">{failure.message}</Notice> : null}
-        {unconnected ? <Notice tone="info">Layanan verifikasi sedang disiapkan, jadi belum dapat memproses permintaan ini.</Notice> : null}
+        {unconnected ? <Notice tone="info">{t('verify.unconnected')}</Notice> : null}
 
         <div role="group" aria-labelledby={`${groupId}-label`} aria-describedby={describedBy} className="flex flex-col gap-2">
           <span id={`${groupId}-label`} className="text-label text-ink">
-            Kode verifikasi<span className="text-ink-2"> (wajib)</span>
+            {t('verify.label')}<span className="text-ink-2">{t('required')}</span>
           </span>
           <div className="grid grid-cols-3 gap-2 min-[360px]:grid-cols-6 min-[360px]:gap-1 sm:gap-3">
             {digits.map((digit, index) => (
@@ -257,7 +258,7 @@ export function VerifyDevicePage({ challenge: challengeProp, onSubmit, LoginLink
                 inputMode="numeric"
                 pattern="[0-9]*"
                 autoComplete={index === 0 ? 'one-time-code' : 'off'}
-                aria-label={`Digit ${index + 1} dari ${CODE_LENGTH}`}
+                aria-label={t('verify.digit', { n: index + 1, count: CODE_LENGTH })}
                 aria-invalid={invalid ? 'true' : undefined}
                 aria-required="true"
                 value={digit}
@@ -271,22 +272,22 @@ export function VerifyDevicePage({ challenge: challengeProp, onSubmit, LoginLink
             ))}
           </div>
           {fieldError ? <p id={errorId} role="alert" className="text-label text-loss">{fieldError}</p> : null}
-          <p id={hintId} className="text-caption text-ink-2">Jangan bagikan kode ini ke siapa pun, termasuk tim BIONS.</p>
+          <p id={hintId} className="text-caption text-ink-2">{t('verify.secret')}</p>
         </div>
 
-        <Button type="submit" fullWidth loading={pending} loadingLabel="Memeriksa…">
-          Verifikasi
+        <Button type="submit" fullWidth loading={pending} loadingLabel={t('checking')}>
+          {t('verify.submit')}
         </Button>
         <p aria-live="polite" className="-mt-2 min-h-[18px] text-label text-ink-2">{status}</p>
       </form>
 
       <p className="mt-2 text-body text-ink-2">
-        Belum menerima kode? <LoginLink to="/login" className="focus-ring rounded-sm font-bold text-primary-ink underline">Masuk lagi</LoginLink> untuk meminta kode baru.
+        {t('verify.noCode')} <LoginLink to="/login" className="focus-ring rounded-sm font-bold text-primary-ink underline">{t('verify.again')}</LoginLink> {t('verify.newCode')}
       </p>
 
       <div className="mt-6 border-t border-line pt-6">
-        <p className="text-body text-ink-2">Tidak bisa membuka email ini? Hubungi Bantuan untuk memeriksa akun Anda.</p>
-        <p className="mt-3 font-bold text-ink underline">Hubungi Bantuan</p>
+        <p className="text-body text-ink-2">{t('verify.noEmail')}</p>
+        <p className="mt-3 font-bold text-ink underline">{t('verify.help')}</p>
       </div>
     </section>
   );

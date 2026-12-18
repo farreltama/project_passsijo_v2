@@ -1,4 +1,6 @@
 import { ComingSoon } from '../../components/index.js';
+import { useT } from '../../i18n/index.js';
+import { SHELL_MESSAGES } from '../layouts/messages.js';
 import { PlaceholderPage } from './PlaceholderPage.jsx';
 
 /**
@@ -7,9 +9,10 @@ import { PlaceholderPage } from './PlaceholderPage.jsx';
  * that a real account can be used.
  */
 export function SimulationExplainerPage() {
+  const t = useT(SHELL_MESSAGES);
   return (
-    <PlaceholderPage title="Simulasi dan akun asli" description="Apa yang sama dan apa yang berbeda di antara keduanya.">
-      <ComingSoon title="Akun asli" description="Akun asli belum tersedia di BIONS Simulasi. Semua saldo, harga, dan order di sini memakai uang virtual." />
+    <PlaceholderPage title={t('explainer.title')} description={t('explainer.text')}>
+      <ComingSoon title={t('explainer.real')} description={t('explainer.realText')} />
     </PlaceholderPage>
   );
 }

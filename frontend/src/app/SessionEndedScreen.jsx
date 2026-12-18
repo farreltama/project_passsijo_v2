@@ -1,11 +1,15 @@
 import { useId, useLayoutEffect, useRef } from 'react';
 import { Button } from '../components/index.js';
+import { useLanguage, useT } from '../i18n/index.js';
+import { noticeMessage } from '../utils/sessionNotice.js';
+import { SHELL_MESSAGES } from './layouts/messages.js';
 import { StandaloneScreen } from './StandaloneScreen.jsx';
 
-const DEFAULT_MESSAGE = 'Untuk keamanan, masuk lagi untuk melanjutkan. Order yang sudah dikirim tetap berjalan dan tidak ikut dibatalkan.';
 
 export function SessionEndedScreen({ notice, remembersPage, onConfirm }) {
   const id = useId();
+  const t = useT(SHELL_MESSAGES);
+  const language = useLanguage();
   const action = useRef(null);
 
   useLayoutEffect(() => {
@@ -38,13 +42,13 @@ export function SessionEndedScreen({ notice, remembersPage, onConfirm }) {
             onKeyDown={handleKey}
             className="mo-sheet pointer-events-auto flex w-full max-w-col-minor flex-col gap-5 rounded-lg bg-panel p-6 shadow-overlay sm:p-8"
           >
-            <h1 id={id + '-title'} className="text-section text-ink">Sesi Anda berakhir</h1>
+            <h1 id={id + '-title'} className="text-section text-ink">{t('ended.title')}</h1>
             <p id={id + '-description'} className="text-body text-ink-2">
-              {hasSpecificMessage ? notice.message : DEFAULT_MESSAGE}
+              {hasSpecificMessage ? noticeMessage(notice, language) : t('ended.text')}
             </p>
-            <Button ref={action} fullWidth onClick={onConfirm}>Masuk lagi</Button>
+            <Button ref={action} fullWidth onClick={onConfirm}>{t('ended.login')}</Button>
             {remembersPage && (
-              <p className="text-caption text-ink-3">Setelah masuk, Anda kembali ke halaman ini.</p>
+              <p className="text-caption text-ink-3">{t('ended.back')}</p>
             )}
           </section>
         </div>

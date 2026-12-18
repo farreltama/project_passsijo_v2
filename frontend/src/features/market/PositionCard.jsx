@@ -3,6 +3,9 @@ import { describeSectionError } from '../dashboard/dashboardModel.js';
 import { Card } from './Card.jsx';
 import { Missing } from './Missing.jsx';
 import { NUMBER_ID } from './format.js';
+import { useLanguage, useT } from '../../i18n/index.js';
+import { MARKET_MESSAGES } from './messages.js';
+
 
 function Row({ label, children }) {
   return (
@@ -13,12 +16,10 @@ function Row({ label, children }) {
   );
 }
 
-const UNAVAILABLE = { noAccount: 'Belum ada akun simulasi, jadi posisi belum dapat ditampilkan.', noRun: 'Belum ada run simulasi aktif, jadi posisi belum dapat ditampilkan.' };
-
 /** Whole lots when the quantity divides by the lot size; otherwise the shares alone (never a rounded lot). */
-function holding(shares, lotSize) {
-  const text = `${NUMBER_ID.format(shares)} lembar`;
-  return lotSize !== null && shares % lotSize === 0 ? `${NUMBER_ID.format(shares / lotSize)} lot (${text})` : text;
+function holding(t, shares, lotSize) {
+  const text = t('holding.shares', { count: NUMBER_ID.format(shares) });
+  return lotSize !== null && shares % lotSize === 0 ? t('holding.lots', { lots: NUMBER_ID.format(shares / lotSize), shares: text }) : text;
 }
 
 /**
@@ -32,26 +33,28 @@ function holding(shares, lotSize) {
  * @param {(() => void) | null} [props.onSell] turns the ticket to selling; null = the page has no ticket to fill in
  */
 export function PositionCard({ section, lotSize, onSell = null }) {
+  const t = useT(MARKET_MESSAGES);
+  const language = useLanguage();
   const canSell = onSell !== null && section.status === 'ready' && section.data.sellableShares !== 0;
   return (
     <Card labelledBy="posisi-anda-title">
       <div className="flex min-h-11 items-center justify-between gap-3">
-        <h2 id="posisi-anda-title" className="text-section text-ink">Posisi Anda</h2>
-        {canSell ? <button type="button" onClick={onSell} className="focus-ring min-h-11 min-w-11 cursor-pointer rounded-sm px-1 text-label font-bold text-ink underline">Jual</button> : null}
+        <h2 id="posisi-anda-title" className="text-section text-ink">{t('position.title')}</h2>
+        {canSell ? <button type="button" onClick={onSell} className="focus-ring min-h-11 min-w-11 cursor-pointer rounded-sm px-1 text-label font-bold text-ink underline">{t('position.sell')}</button> : null}
       </div>
       <Reveal status={section.status}>
-        {section.status === 'loading' ? <LoadingState embedded label="Memuat posisi…" shape="facts" rows={4} className="mt-3 min-h-24" /> : null}
+        {section.status === 'loading' ? <LoadingState embedded label={t('position.loading')} shape="facts" rows={4} className="mt-3 min-h-24" /> : null}
         {section.status === 'error' ? (
-          <ErrorState embedded className="mt-3" title="Posisi tidak dapat dimuat" message={describeSectionError(section.error)} requestId={section.error?.requestId ?? null} onRetry={section.retry} retrying={section.retrying === true} />
+          <ErrorState embedded className="mt-3" title={t('position.error')} message={describeSectionError(section.error, language)} requestId={section.error?.requestId ?? null} onRetry={section.retry} retrying={section.retrying === true} />
         ) : null}
-        {section.status === 'unavailable' ? <p className="mt-3 text-body text-ink-2">{UNAVAILABLE[section.reason]}</p> : null}
-        {section.status === 'none' ? <p className="mt-3 text-body text-ink-2">Anda belum memiliki saham ini pada run ini.</p> : null}
+        {section.status === 'unavailable' ? <p className="mt-3 text-body text-ink-2">{['noAccount', 'noRun'].includes(section.reason) ? t(`position.${section.reason}`) : null}</p> : null}
+        {section.status === 'none' ? <p className="mt-3 text-body text-ink-2">{t('position.none')}</p> : null}
         {section.status === 'ready' ? (
           <dl className="mt-3 flex flex-col gap-3 text-body">
-            <Row label="Dimiliki">{holding(section.data.shares, lotSize)}</Row>
-            <Row label="Bisa dijual sekarang">{section.data.sellableShares === null ? <Missing /> : holding(section.data.sellableShares, lotSize)}</Row>
-            <Row label="Harga rata-rata">{section.data.averageCost === null ? <Missing /> : <MoneyText value={section.data.averageCost} symbol={false} className="font-bold" />}</Row>
-            <Row label="Laba/rugi belum terealisasi">{section.data.unrealizedProfitLoss === null ? <Missing /> : <MoneyText value={section.data.unrealizedProfitLoss} symbol={false} tone="auto" signed className="font-bold" />}</Row>
+            <Row label={t('position.held')}>{holding(t, section.data.shares, lotSize)}</Row>
+            <Row label={t('position.sellable')}>{section.data.sellableShares === null ? <Missing /> : holding(t, section.data.sellableShares, lotSize)}</Row>
+            <Row label={t('position.average')}>{section.data.averageCost === null ? <Missing /> : <MoneyText value={section.data.averageCost} symbol={false} className="font-bold" />}</Row>
+            <Row label={t('position.unrealized')}>{section.data.unrealizedProfitLoss === null ? <Missing /> : <MoneyText value={section.data.unrealizedProfitLoss} symbol={false} tone="auto" signed className="font-bold" />}</Row>
           </dl>
         ) : null}
       </Reveal>

@@ -1,4 +1,6 @@
+import { translate } from '../../i18n/translate.js';
 import { formatInstant } from '../../utils/dates.js';
+import { PORTFOLIO_MESSAGES } from './messages.js';
 import { moneyToMinor } from '../../utils/money.js';
 import { runName } from '../../utils/runs.js';
 
@@ -11,7 +13,7 @@ import { runName } from '../../utils/runs.js';
  * they do not hold the screen says so instead of presenting the numbers as sound.
  */
 
-const FORMULA = 'Kas + nilai saham + piutang jual − utang beli yang belum settle';
+const sayIn = (language) => (key, values) => translate(PORTFOLIO_MESSAGES, language, key, values);
 
 const minorOf = (value) => moneyToMinor(value);
 
@@ -61,15 +63,16 @@ export function ledgerReadsDiffer(performance, cash) {
  *
  * @param {{ performance: object | null, cash: object | null }} sources the normalized answers (null = not available)
  */
-export function buildEquity({ performance, cash }) {
+export function buildEquity({ performance, cash, language = 'id' }) {
+  const say = sayIn(language);
   const consistent = performance === null ? true : isPerformanceConsistent(performance);
   const notes = [];
-  if (performance !== null && !consistent) notes.push('Sebagian angka tidak sesuai dengan rumus yang ditetapkan layanan. Gunakan angka di bawah dengan hati-hati.');
-  if (performance !== null && !performance.valuationComplete) notes.push('Nilai belum lengkap karena ada saham yang belum punya harga.');
-  if (performance !== null && performance.valuationStale) notes.push('Sebagian harga saham sudah lama. Nilai ekuitas bisa berbeda dengan kondisi saat ini.');
+  if (performance !== null && !consistent) notes.push(say('note.inconsistent'));
+  if (performance !== null && !performance.valuationComplete) notes.push(say('note.incomplete'));
+  if (performance !== null && performance.valuationStale) notes.push(say('note.stale'));
   return {
     totalEquity: performance ? performance.totalEquity : null,
-    formulaNote: performance !== null && consistent && performance.totalEquity !== null ? FORMULA : null,
+    formulaNote: performance !== null && consistent && performance.totalEquity !== null ? say('formula') : null,
     notes,
     cash: { settled: cash ? cash.settledCash : null, buyingPower: cash ? cash.buyingPower : null, withdrawable: cash ? cash.withdrawableCash : null },
     stocks: {
@@ -96,7 +99,8 @@ export function buildEquity({ performance, cash }) {
  *
  * @param {{ positions: object[], performance: object | null, lotSizes: Map<number, number | null> }} sources
  */
-export function buildHoldings({ positions, performance, lotSizes }) {
+export function buildHoldings({ positions, performance, lotSizes, language = 'id' }) {
+  const say = sayIn(language);
   const valuation = new Map((performance ? performance.holdings : []).map((holding) => [holding.instrumentId, holding]));
   let readsDiffer = false;
   const rows = positions.map((position) => {
@@ -125,19 +129,19 @@ export function buildHoldings({ positions, performance, lotSizes }) {
     const known = new Set(positions.map((position) => position.instrumentId));
     if (performance.holdings.some((holding) => holding.totalQuantity > 0 && !known.has(holding.instrumentId))) readsDiffer = true;
   }
-  const when = performance ? formatInstant(performance.asOf) : null;
+  const when = performance ? formatInstant(performance.asOf, { language }) : null;
   return {
     rows,
     valuationUnavailable: performance === null,
     readsDiffer,
     hasZero: rows.some((row) => row.zero),
-    priceNote: when ? `Nilai dihitung layanan pada ${when}, dari harga terakhir yang tersedia.` : null,
-    note: 'Bisa dijual adalah jumlah yang sudah settle dikurangi yang ditahan oleh order jual yang masih terbuka.',
+    priceNote: when ? say('priceNote', { when }) : null,
+    note: say('sellableNote'),
   };
 }
 
-const dateOf = (instant) => {
-  const text = instant ? formatInstant(instant) : null;
+const dateOf = (instant, language) => {
+  const text = instant ? formatInstant(instant, { language }) : null;
   return text === null ? null : text.split(',')[0];
 };
 
@@ -147,16 +151,17 @@ const dateOf = (instant) => {
  *
  * @param {{ run: object | null, runs: object[] | null, performance: object | null }} sources
  */
-export function buildRun({ run, runs, performance }) {
+export function buildRun({ run, runs, performance, language = 'id' }) {
+  const say = sayIn(language);
   const archived = run?.status === 'ARCHIVED';
-  const since = run ? dateOf(run.startedAt) : null;
-  const active = run ? `${runName(run)}${archived ? ', diarsipkan' : ''}${since ? `, ${archived ? 'dimulai' : 'sejak'} ${since}` : ''}` : null;
+  const since = run ? dateOf(run.startedAt, language) : null;
+  const active = run ? `${runName(run)}${archived ? say('run.archived') : ''}${since ? say(archived ? 'run.started' : 'run.since', { date: since }) : ''}` : null;
   let previous;
   if (runs !== null && run) {
     const earlier = runs.filter((item) => item.paperRunId !== run.paperRunId && item.status === 'ARCHIVED' && item.endedAt !== null);
     earlier.sort((a, b) => Date.parse(b.endedAt) - Date.parse(a.endedAt));
     const last = earlier[0] ?? null;
-    previous = last ? `${runName(last)}, ditutup ${dateOf(last.endedAt)}` : null;
+    previous = last ? say('run.closed', { name: runName(last), date: dateOf(last.endedAt, language) }) : null;
   }
-  return { active, capitalLabel: 'Modal bersih run', netContributions: performance ? performance.netContributions : null, previous };
+  return { active, capitalLabel: say('capital'), netContributions: performance ? performance.netContributions : null, previous };
 }

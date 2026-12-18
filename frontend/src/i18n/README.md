@@ -1,6 +1,6 @@
 # Language (Indonesian | English)
 
-The screens are in Indonesian by default. A customer picks English in the account menu ("Tampilan" → "Bahasa"). The choice is stored in the preference store (`language`), and `<html lang>` follows it (`src/app/usePreferenceEffects.js`).
+The screens are in Indonesian by default. A customer picks English in the account menu ("Tampilan" → "Bahasa"), or with the ID | EN switch on the sign-in pages (`src/app/layouts/PublicLayout.jsx`). The choice is stored in the preference store (`language`), and `<html lang>` follows it (`src/app/usePreferenceEffects.js`).
 
 ## A new page
 
@@ -35,7 +35,7 @@ A sentence has `{name}` gaps, or it is a function of the values when its words c
 
 ## Moving an older page over
 
-The pages written before this are listed in `legacyText.js`. They still show Indonesian whatever the choice.
+The pages written before this were listed in `legacyText.js`. Since 2026-12-18 every page is moved over and the list is empty; it stays, so that it can only stay empty.
 
 To move one over:
 1. Move its words to a `messages.js` and write the English.
@@ -44,16 +44,27 @@ To move one over:
 
 Its tests can stay in Indonesian, because Indonesian is the default.
 
-Already moved over:
+Moved over, from first to last:
 - The customer frame (`src/app/layouts`: header, main navigation, account menu, footer).
 - The mode switch, the simulation strip, Timestamp and the "(wajib)" of FormField (`src/components/messages.js`). Dates follow the language: `10 Dec 2026, 14:06 WIB` in English.
 - The community (`src/features/community/messages.js`): the feed, writing a post or a reply, the post popup, the edit popup and the page of a post, with what `communityModel.js` says.
 - A post wherever it stands (`src/features/profile/postMessages.js`): the card, its "…" list, its picture, a page of posts, the report dialog, and the post words of `profileModel.js` (`badgeWord`, `describeStatus`, `describeReadError`, `describeWriteError`, `formatCount`, `dayOf`).
 - What the post contract says before a post is sent (`src/utils/postContractMessages.js`).
+- The shared states (loading, error, stale, crash, quote), the app frame and its pages (`src/app/layouts/messages.js`, placeholder pages included: their titles are `placeholder.*` there), and the sign-in and device-check pages (`src/features/auth/messages.js`, with `src/services/authErrorMessages.js` and `src/utils/sessionNoticeMessages.js`).
+- Market, Home, Portfolio, Orders, the order ticket, cancelling an order, a new run and the rest of the profile, each with a `messages.js` in its folder. The profile form checks are in `src/utils/profileInputMessages.js`. The demo notice drawn outside React follows the language too (`src/mocks/demoBannerMessages.js`).
+- `englishScreens.test.jsx` draws every state of the ticket result, the cancel and new-run panels and the profile in English, and finds no Indonesian word.
+
+## Numbers on the trading screens
+
+Prices, amounts, volumes, lots and index levels on Market, Home, Portfolio, Orders and the order ticket keep the Indonesian style (`5.500,50`) in both languages. They are what a customer types into the order ticket, which reads that style only (`parseMoneyInput`), so the screen and the field never disagree. Counts in the community and on profiles follow the language (`1,200` in English).
+
+Names that come from the server (stocks, indices, accounts) and what people wrote (posts, research titles) are data: they are shown as received, in whatever language they were written. The mock data is Indonesian.
 
 A model or contract takes the language as its last argument (Indonesian when it is left out) and imports from `src/i18n/translate.js`, which has no React and no store, so the mock API can use it too. Where a folder has more than one word list, the second is `<name>Messages.js`; `messages.test.js` checks those too.
 
 ## Not done yet
 
 - The backend keeps the same choice as `languageCode` in `/me/preferences`, and uses it for e-mails and PDFs. The screen choice is not sent there yet.
-- Text that models and hooks build in plain JavaScript (for example `describeReadError`, the sign-out error) is not checked by `rawText.test.js`. It moves over together with its page.
+- Text that models and hooks build in plain JavaScript is not checked by `rawText.test.js`; `englishScreens.test.jsx` and the browser check covered it this time. The message inside an `AppError` (services) stays Indonesian: no screen shows it, each screen says the error in its own words.
+- The mock API answers in Indonesian. The screens do not show its words.
+- The English screens are not designed in FigCraft yet.

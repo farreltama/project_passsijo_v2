@@ -1,3 +1,6 @@
+import { translate } from '../../i18n/translate.js';
+import { ORDERS_MESSAGES } from './messages.js';
+
 /**
  * How an order status is shown (Batch 11a). The statuses are the ones of the contract (backend/docs/openapi.yaml, schema Order: QUEUED, PENDING_ACK, WORKING, PARTIALLY_FILLED,
  * FILLED, CANCELED, REJECTED, EXPIRED, UNKNOWN). Every status has a WORD (a status is never told by colour alone) and a tone of the design system.
@@ -10,16 +13,17 @@
  */
 export const ORDER_STATUSES = Object.freeze(['QUEUED', 'PENDING_ACK', 'WORKING', 'PARTIALLY_FILLED', 'FILLED', 'CANCELED', 'REJECTED', 'EXPIRED', 'UNKNOWN']);
 
+/** The tone of each status; the words are in messages.js (`status.<STATUS>`). */
 const VIEWS = Object.freeze({
-  PARTIALLY_FILLED: { label: 'Terisi sebagian', tone: 'aktif' },
-  FILLED: { label: 'Terisi', tone: 'naik' },
-  WORKING: { label: 'Menunggu', tone: 'menunggu' },
-  QUEUED: { label: 'Dalam antrean', tone: 'menunggu' },
-  PENDING_ACK: { label: 'Menunggu konfirmasi', tone: 'menunggu' },
-  CANCELED: { label: 'Dibatalkan', tone: 'netral' },
-  REJECTED: { label: 'Ditolak', tone: 'turun' },
-  EXPIRED: { label: 'Kedaluwarsa', tone: 'netral' },
-  UNKNOWN: { label: 'Hasil belum pasti', tone: 'menunggu' },
+  PARTIALLY_FILLED: { tone: 'aktif' },
+  FILLED: { tone: 'naik' },
+  WORKING: { tone: 'menunggu' },
+  QUEUED: { tone: 'menunggu' },
+  PENDING_ACK: { tone: 'menunggu' },
+  CANCELED: { tone: 'netral' },
+  REJECTED: { tone: 'turun' },
+  EXPIRED: { tone: 'netral' },
+  UNKNOWN: { tone: 'menunggu' },
 });
 
 /**
@@ -42,8 +46,8 @@ const OPEN = new Set(['QUEUED', 'PENDING_ACK', 'WORKING', 'PARTIALLY_FILLED']);
  * @param {unknown} status the order's status as the server wrote it
  * @returns {{ label: string, tone: string, known: boolean, open: boolean, unsure: boolean, terminal: boolean }}
  */
-export function describeOrderStatus(status) {
+export function describeOrderStatus(status, language = 'id') {
   const view = typeof status === 'string' && Object.hasOwn(VIEWS, status) ? VIEWS[status] : null;
-  if (view === null) return { label: 'Status belum dikenal', tone: 'netral', known: false, open: false, unsure: true, terminal: false };
-  return { label: view.label, tone: view.tone, known: true, open: OPEN.has(status), unsure: status === 'UNKNOWN', terminal: TERMINAL.has(status) };
+  if (view === null) return { label: translate(ORDERS_MESSAGES, language, 'status.unrecognised'), tone: 'netral', known: false, open: false, unsure: true, terminal: false };
+  return { label: translate(ORDERS_MESSAGES, language, `status.${status}`), tone: view.tone, known: true, open: OPEN.has(status), unsure: status === 'UNKNOWN', terminal: TERMINAL.has(status) };
 }

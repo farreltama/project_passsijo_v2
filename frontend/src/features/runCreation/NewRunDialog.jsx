@@ -1,6 +1,9 @@
 import { useId, useLayoutEffect, useRef } from 'react';
 import { createPortal } from 'react-dom';
 import { Button, DetailRow, Timestamp } from '../../components/index.js';
+import { useT } from '../../i18n/index.js';
+import { NEW_RUN_MESSAGES } from './messages.js';
+
 
 const FOCUSABLE = 'button:not([disabled]), [href], input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])';
 
@@ -25,6 +28,7 @@ const FOCUSABLE = 'button:not([disabled]), [href], input:not([disabled]), select
  * @param {() => void} props.onBack
  */
 export function NewRunDialog({ draft, busy = false, onConfirm, onBack }) {
+  const t = useT(NEW_RUN_MESSAGES);
   const id = useId();
   const root = useRef(null);
   const heading = useRef(null);
@@ -77,30 +81,30 @@ export function NewRunDialog({ draft, busy = false, onConfirm, onBack }) {
       <div className="pointer-events-none grid min-h-full place-items-center">
         <section role="dialog" aria-modal="true" aria-labelledby={`${id}-title`} aria-describedby={`${id}-description`} className="pointer-events-auto flex w-full max-w-col-minor min-w-0 flex-col gap-5 rounded-lg bg-panel p-5 shadow-overlay sm:p-8">
           <div className="min-w-0">
-            <h2 ref={heading} id={`${id}-title`} tabIndex={-1} className="text-section text-ink outline-none">Mulai run baru?</h2>
-            <p id={`${id}-description`} className="mt-1 text-body text-ink-2">Run {run.paperRunId} ditutup dan run baru dibuka untuk akun ini.</p>
+            <h2 ref={heading} id={`${id}-title`} tabIndex={-1} className="text-section text-ink outline-none">{t('dialog.title')}</h2>
+            <p id={`${id}-description`} className="mt-1 text-body text-ink-2">{t('dialog.description', { id: run.paperRunId })}</p>
           </div>
 
           <dl className="flex flex-col gap-3 rounded-md bg-bg px-4 py-3 text-body">
-            <DetailRow label="Run yang ditutup">Run {run.paperRunId}{run.startedAt ? <>, sejak <Timestamp value={run.startedAt} kind="datetime" /></> : null}</DetailRow>
-            <DetailRow label="Riwayat run lama">Tetap tersimpan</DetailRow>
-            <DetailRow label="Modal awal run baru">Ditentukan server</DetailRow>
+            <DetailRow label={t('dialog.closed')}>{t('run', { id: run.paperRunId })}{run.startedAt ? <>{t('dialog.since')} <Timestamp value={run.startedAt} kind="datetime" /></> : null}</DetailRow>
+            <DetailRow label={t('dialog.history')}>{t('dialog.kept')}</DetailRow>
+            <DetailRow label={t('dialog.capital')}>{t('dialog.byServer')}</DetailRow>
           </dl>
 
           <p className="text-label text-ink-2">
-            Run lama ditutup dan diarsipkan; riwayatnya tetap tersimpan di server. Run baru mulai dari modal awal yang ditetapkan server.
+            {t('dialog.note')}
           </p>
 
           <p id={`${id}-warning`} className="rounded-md bg-warning-soft px-4 py-3 text-label text-warning">
-            Mulai run baru tidak bisa diurungkan: run yang ditutup tidak dapat dibuka lagi dari aplikasi ini. Server menolaknya jika run ini masih punya order terbuka, dana yang masih ditahan, transaksi yang belum diselesaikan, atau transfer yang menunggu.
+            {t('dialog.warning')}
           </p>
 
           <div className="flex flex-wrap justify-end gap-3">
-            <Button variant="secondary" onClick={busy ? undefined : onBack} aria-disabled={busy ? 'true' : undefined}>Batal</Button>
+            <Button variant="secondary" onClick={busy ? undefined : onBack} aria-disabled={busy ? 'true' : undefined}>{t('dialog.cancel')}</Button>
             {busy ? (
-              <Button aria-disabled="true" aria-busy="true" aria-describedby={`${id}-warning`} className="!bg-action-disabled !text-ink-2 cursor-progress hover:!bg-action-disabled">Memulai…</Button>
+              <Button aria-disabled="true" aria-busy="true" aria-describedby={`${id}-warning`} className="!bg-action-disabled !text-ink-2 cursor-progress hover:!bg-action-disabled">{t('starting')}</Button>
             ) : (
-              <Button onClick={onConfirm} aria-describedby={`${id}-warning`}>Mulai run baru</Button>
+              <Button onClick={onConfirm} aria-describedby={`${id}-warning`}>{t('dialog.confirm')}</Button>
             )}
           </div>
         </section>

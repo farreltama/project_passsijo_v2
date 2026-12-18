@@ -1,9 +1,11 @@
 import { Link, Outlet, useLocation } from 'react-router';
-import { SimulationBanner } from '../../components/index.js';
+import { ChoiceGroup, SimulationBanner } from '../../components/index.js';
 import { leaveVerification } from '../../features/auth/authActions.js';
-import { DISCLAIMER_PUBLIC } from '../navigation.js';
+import { LANGUAGES, useT } from '../../i18n/index.js';
+import { usePreferencesStore } from '../../stores/usePreferencesStore.js';
 import { useRouteFocus } from '../useRouteFocus.js';
 import { BrandLogo } from './BrandLogo.jsx';
+import { SHELL_MESSAGES } from './messages.js';
 
 const PILL = 'mo-tint focus-ring inline-flex min-h-11 items-center rounded-pill border border-ink px-5 font-bold text-ink hover:bg-bg';
 
@@ -15,6 +17,9 @@ const PILL = 'mo-tint focus-ring inline-flex min-h-11 items-center rounded-pill 
  */
 export function PublicLayout() {
   const { pathname } = useLocation();
+  const t = useT(SHELL_MESSAGES);
+  const language = usePreferencesStore((state) => state.language);
+  const setPreferences = usePreferencesStore((state) => state.setPreferences);
   const mainRef = useRouteFocus();
   const onLanding = pathname === '/';
   const onRegister = pathname === '/register';
@@ -23,46 +28,56 @@ export function PublicLayout() {
   return (
     <div className="flex min-h-screen flex-col bg-bg">
       <a href="#konten-utama" className="focus-ring sr-only rounded-sm bg-panel px-4 py-2 font-bold focus:not-sr-only focus:absolute focus:left-2 focus:top-2 focus:z-50">
-        Lewati ke konten
+        {t('skip')}
       </a>
       <header className="bg-panel">
         <div className="mx-auto flex w-full max-w-[1440px] flex-wrap items-center justify-between gap-x-4 gap-y-2 px-4 py-3 md:px-6 xl:px-20">
-          <Link to="/" aria-label="BIONS, ke halaman awal" className="focus-ring inline-flex min-h-11 items-center rounded-sm">
+          <Link to="/" aria-label={t('public.home')} className="focus-ring inline-flex min-h-11 items-center rounded-sm">
             <BrandLogo />
           </Link>
-          <nav aria-label="Akses akun" className="flex flex-wrap items-center gap-3 text-body text-ink-2">
+          <div className="flex flex-wrap items-center gap-3">
+          <ChoiceGroup
+            hideLegend
+            legend={t('language')}
+            value={language}
+            onChange={(value) => setPreferences({ language: value })}
+            options={LANGUAGES.map((value) => ({ value, label: value.toUpperCase(), lang: value }))}
+            className="w-28"
+          />
+          <nav aria-label={t('public.account')} className="flex flex-wrap items-center gap-3 text-body text-ink-2">
             {onVerify ? (
               <>
-                <span className="hidden sm:inline">Bukan akun Anda?</span>
+                <span className="hidden sm:inline">{t('public.notYou')}</span>
                 <Link to="/login" onClick={leaveVerification} className={PILL}>
-                  Ganti akun
+                  {t('public.switch')}
                 </Link>
               </>
             ) : onLanding ? (
               <>
                 <Link to="/register" className={PILL}>
-                  Daftar
+                  {t('public.register')}
                 </Link>
                 <Link to="/login" className={PILL}>
-                  Masuk
+                  {t('public.login')}
                 </Link>
               </>
             ) : onRegister ? (
               <>
-                <span>Sudah punya akun?</span>
+                <span>{t('public.haveAccount')}</span>
                 <Link to="/login" className={PILL}>
-                  Masuk
+                  {t('public.login')}
                 </Link>
               </>
             ) : (
               <>
-                <span className="hidden sm:inline">Belum punya akun?</span>
+                <span className="hidden sm:inline">{t('public.noAccount')}</span>
                 <Link to="/register" className={PILL}>
-                  Daftar
+                  {t('public.register')}
                 </Link>
               </>
             )}
           </nav>
+          </div>
         </div>
       </header>
       <SimulationBanner variant="public" />
@@ -70,7 +85,7 @@ export function PublicLayout() {
         <Outlet />
       </main>
       <footer className="border-t border-line">
-        <p className="mx-auto w-full max-w-[1440px] px-4 py-6 text-label text-ink-2 md:px-6 xl:px-20">{DISCLAIMER_PUBLIC}</p>
+        <p className="mx-auto w-full max-w-[1440px] px-4 py-6 text-label text-ink-2 md:px-6 xl:px-20">{t('public.disclaimer')}</p>
       </footer>
     </div>
   );

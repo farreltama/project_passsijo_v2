@@ -1,6 +1,8 @@
 import { parseUtcInstant } from './dates.js';
 import { isValidId } from './identifiers.js';
 import { utf8ByteLength } from './textLimits.js';
+import { translate } from '../i18n/translate.js';
+import { PROFILE_INPUT_MESSAGES } from './profileInputMessages.js';
 
 /**
  * Pure helpers for the community profile: the checked shapes of what the server answers, and the checks of what the customer types.
@@ -222,13 +224,14 @@ export function normalizeReactions(body) {
  * @param {{ handle: string, displayName: string, bio: string }} input the text as typed
  * @returns {{ body: { handle: string, displayName: string, bio: string | null }, errors: { handle?: string, displayName?: string, bio?: string } }}
  */
-export function checkProfileInput({ handle: rawHandle, displayName: rawName, bio: rawBio }) {
+export function checkProfileInput({ handle: rawHandle, displayName: rawName, bio: rawBio }, language = 'id') {
+  const say = (key, values) => translate(PROFILE_INPUT_MESSAGES, language, key, values);
   const body = { handle: rawHandle.trim().replace(/^@/, '').toLowerCase(), displayName: rawName.normalize('NFC').trim(), bio: rawBio.normalize('NFC').trim() || null };
   const errors = {};
-  if (body.handle === '') errors.handle = 'Isi handle Anda.';
-  else if (!HANDLE_NEW.test(body.handle)) errors.handle = `Gunakan ${HANDLE_MIN} sampai ${HANDLE_MAX} huruf kecil, angka, atau garis bawah (_).`;
-  if (body.displayName === '') errors.displayName = 'Isi nama yang ditampilkan.';
-  else if ([...body.displayName].length > DISPLAY_NAME_MAX || utf8ByteLength(body.displayName) > DISPLAY_NAME_MAX_BYTES) errors.displayName = `Nama terlalu panjang. Paling banyak ${DISPLAY_NAME_MAX} karakter (huruf khusus dan emoji dihitung lebih).`;
-  if (body.bio !== null && body.bio.length > BIO_MAX) errors.bio = `Bio terlalu panjang. Paling banyak ${BIO_MAX} karakter.`;
+  if (body.handle === '') errors.handle = say('handle.empty');
+  else if (!HANDLE_NEW.test(body.handle)) errors.handle = say('handle.format', { min: HANDLE_MIN, max: HANDLE_MAX });
+  if (body.displayName === '') errors.displayName = say('name.empty');
+  else if ([...body.displayName].length > DISPLAY_NAME_MAX || utf8ByteLength(body.displayName) > DISPLAY_NAME_MAX_BYTES) errors.displayName = say('name.long', { max: DISPLAY_NAME_MAX });
+  if (body.bio !== null && body.bio.length > BIO_MAX) errors.bio = say('bio.long', { max: BIO_MAX });
   return { body, errors };
 }

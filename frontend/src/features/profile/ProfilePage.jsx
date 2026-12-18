@@ -6,18 +6,23 @@ import { ProfileHeader } from './ProfileHeader.jsx';
 import { ProfileLink } from './ProfileLink.jsx';
 import { ProfilePosts } from './ProfilePosts.jsx';
 import { describeReadError } from './profileModel.js';
+import { useLanguage, useT } from '../../i18n/index.js';
+import { PROFILE_MESSAGES } from './profileMessages.js';
+
 
 /** The page while there is no profile to show: loading, failed, nobody has this handle, or (on my own page) not made yet. */
 function WithoutProfile({ profile, making, saving, onSave }) {
+  const t = useT(PROFILE_MESSAGES);
+  const language = useLanguage();
   return (
     <div className="flex flex-col gap-6">
       <div>
-        <h1 className="text-page font-bold text-ink">{making ? 'Buat profil komunitas' : 'Profil'}</h1>
-        {making ? <p className="mt-1 max-w-col-major text-body text-ink-2">Dengan profil, Anda bisa mengikuti orang dan memberi reaksi. Username, email, saldo, dan order Anda tidak ikut tampil.</p> : null}
+        <h1 className="text-page font-bold text-ink">{t(making ? 'page.makeTitle' : 'page.title')}</h1>
+        {making ? <p className="mt-1 max-w-col-major text-body text-ink-2">{t('page.makeText')}</p> : null}
       </div>
-      {profile.status === 'loading' ? <LoadingState label="Memuat profil…" shape="figure" rows={3} /> : null}
-      {profile.status === 'error' ? <ErrorState title="Profil tidak dapat dimuat" message={describeReadError(profile.error)} requestId={profile.error?.requestId ?? null} onRetry={profile.retry} retrying={profile.retrying} /> : null}
-      {profile.status === 'notFound' ? <EmptyState title="Profil tidak ditemukan." description="Handle ini salah, atau pemiliknya sudah menggantinya." action={<ProfileLink to="/app/community">Ke Komunitas</ProfileLink>} /> : null}
+      {profile.status === 'loading' ? <LoadingState label={t('loading')} shape="figure" rows={3} /> : null}
+      {profile.status === 'error' ? <ErrorState title={t('page.error')} message={describeReadError(profile.error, language)} requestId={profile.error?.requestId ?? null} onRetry={profile.retry} retrying={profile.retrying} /> : null}
+      {profile.status === 'notFound' ? <EmptyState title={t('page.notFound')} description={t('page.notFoundText')} action={<ProfileLink to="/app/community">{t('page.toCommunity')}</ProfileLink>} /> : null}
       {making ? <ProfileForm profile={null} saving={saving} onSave={onSave} /> : null}
     </div>
   );
@@ -35,6 +40,7 @@ function WithoutProfile({ profile, making, saving, onSave }) {
  * @param {(page: number) => void} props.onPageChange
  */
 export function ProfilePage({ profile, posts, actions, editing = false, onEditingChange = null, onPageChange }) {
+  const t = useT(PROFILE_MESSAGES);
   const [dialog, setDialog] = useState(null); // { kind: 'block' } | { kind: 'report', post }
   const [saved, setSaved] = useState(false);
   const own = onEditingChange !== null;
@@ -75,7 +81,7 @@ export function ProfilePage({ profile, posts, actions, editing = false, onEditin
         onEdit={own ? () => { setSaved(false); onEditingChange(true); } : null}
         onBlock={() => open({ kind: 'block' })}
       />
-      {saved && !formOpen ? <p role="status" className="rounded-md bg-gain-soft px-4 py-3 text-label text-gain">Profil tersimpan.</p> : null}
+      {saved && !formOpen ? <p role="status" className="rounded-md bg-gain-soft px-4 py-3 text-label text-gain">{t('page.saved')}</p> : null}
       {formOpen ? <ProfileForm profile={person} saving={saving} onSave={save} onCancel={closeForm} /> : null}
       <ProfilePosts section={posts} isMe={person.isMe} canReact={person.isMe || person.relation !== null} actions={actions} onPageChange={onPageChange} onReport={(post) => open({ kind: 'report', post })} />
       {dialog?.kind === 'block' ? <BlockDialog name={person.displayName} pending={actions.pending.block === true} message={actions.messages.block} onConfirm={block} onClose={() => setDialog(null)} /> : null}

@@ -1,4 +1,6 @@
+import { useT } from '../../i18n/index.js';
 import { cx } from '../../utils/cx.js';
+import { COMPONENT_MESSAGES } from '../messages.js';
 import { warnUnknownOption } from '../warn.js';
 import { Spinner } from './Spinner.jsx';
 
@@ -22,7 +24,7 @@ const VARIANTS = {
  * @param {'primary' | 'secondary' | 'link'} [props.variant='primary']
  * @param {'button' | 'submit' | 'reset'} [props.type='button']
  * @param {boolean} [props.loading=false]
- * @param {string} [props.loadingLabel='Memproses…'] replaces the label while loading
+ * @param {string} [props.loadingLabel] replaces the label while loading; "Memproses…" / "Working…" when left out
  * @param {boolean} [props.disabled=false]
  * @param {boolean} [props.fullWidth=false]
  * @param {(event: React.MouseEvent<HTMLButtonElement>) => void} [props.onClick]
@@ -33,7 +35,7 @@ export function Button({
   variant = 'primary',
   type = 'button',
   loading = false,
-  loadingLabel = 'Memproses…',
+  loadingLabel,
   disabled = false,
   fullWidth = false,
   onClick,
@@ -46,6 +48,7 @@ export function Button({
     warnUnknownOption('Button', 'variant', variant, 'primary');
     variantClass = VARIANTS.primary;
   }
+  const t = useT(COMPONENT_MESSAGES);
   const blocked = disabled || loading;
   const handleClick = (event) => {
     if (blocked) {
@@ -68,7 +71,7 @@ export function Button({
         {loading ? (
           <>
             <Spinner size="sm" decorative />
-            {loadingLabel}
+            {loadingLabel ?? t('working')}
           </>
         ) : (
           children

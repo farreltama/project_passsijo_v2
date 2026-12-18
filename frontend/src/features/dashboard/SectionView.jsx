@@ -1,8 +1,11 @@
 import { EmptyState, ErrorState, LoadingState, Reveal, StaleNotice } from '../../components/index.js';
 import { describeSectionError } from './dashboardModel.js';
+import { useLanguage, useT } from '../../i18n/index.js';
+import { DASHBOARD_MESSAGES } from './messages.js';
+
 
 // Why a card has no data to show although nothing failed: there is no account, or the account has no run to read.
-const EMPTY_REASONS = { noAccount: 'Belum ada akun simulasi.', noRun: 'Belum ada run simulasi aktif.' };
+const EMPTY_REASONS = ['noAccount', 'noRun'];
 
 /**
  * The body of a card for the state of its read (Batch 9b), so every card says the same things the same way:
@@ -30,6 +33,8 @@ export function SectionView(props) {
 }
 
 function SectionBody({ section, loadingLabel, emptyTitle, emptyDescription, placeholderClass = 'min-h-32', skeleton, children }) {
+  const t = useT(DASHBOARD_MESSAGES);
+  const language = useLanguage();
   const place = 'mt-6 min-h-32';
   // Only the loading body holds the height of the finished card, so the page does not jump when the data arrives; an error or an empty body is as tall as its words.
   if (section.status === 'loading') return <LoadingState embedded label={loadingLabel} {...skeleton} className={`mt-6 ${placeholderClass}`} />;
@@ -38,8 +43,8 @@ function SectionBody({ section, loadingLabel, emptyTitle, emptyDescription, plac
       <ErrorState
         embedded
         className={`${place} justify-center`}
-        title="Data tidak dapat dimuat"
-        message={describeSectionError(section.error)}
+        title={t('section.error')}
+        message={describeSectionError(section.error, language)}
         requestId={section.error?.requestId ?? null}
         onRetry={section.retry}
         retrying={section.retrying === true}
@@ -47,7 +52,7 @@ function SectionBody({ section, loadingLabel, emptyTitle, emptyDescription, plac
     );
   }
   if (section.status === 'empty') {
-    const own = EMPTY_REASONS[section.reason];
+    const own = EMPTY_REASONS.includes(section.reason) ? t(`section.${section.reason}`) : null;
     return <EmptyState embedded className={`${place} justify-center`} title={own ?? emptyTitle} description={own ? undefined : emptyDescription} />;
   }
   return (

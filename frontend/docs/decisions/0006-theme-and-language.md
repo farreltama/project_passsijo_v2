@@ -27,7 +27,8 @@ Aplikasi perlu tema gelap dengan aksen BIONS yang sama, dan pilihan ID | EN. Tid
 4. **Bahasa bawaan Indonesia, tema bawaan terang.** Tes yang ada tetap berbahasa Indonesia.
 
 ## Konsekuensi
-- Halaman lama tetap berbahasa Indonesia sampai dipindahkan (73 file; Komunitas dan kartu postingan sudah dipindahkan).
-- Yang sudah pindah: bingkai pelanggan, ModeSwitch dan SimulationBanner.
+- Semua halaman sudah dipindahkan (2026-12-18). Daftar `legacyText.js` sekarang kosong dan harus tetap kosong.
+- Angka di layar perdagangan (harga, nilai, volume, lot, indeks) tetap bergaya Indonesia (`5.500,50`) dalam kedua bahasa, karena tiket order hanya membaca gaya itu. Hitungan di komunitas dan profil mengikuti bahasa.
+- Di halaman masuk ada tombol ID | EN, jadi bahasa bisa dipilih sebelum masuk.
 - Pilihan bahasa belum dikirim ke `languageCode` backend. Bawaan tema backend `SYSTEM` berbeda dengan bawaan frontend `light`. Keduanya perlu disamakan.
 - Nilai warna gelap belum didesain di FigCraft. Tampilan bahasa Inggris juga belum.

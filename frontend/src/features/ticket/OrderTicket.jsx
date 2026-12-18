@@ -3,20 +3,30 @@ import { Button, FormField, MoneyText, TextInput } from '../../components/index.
 import { SideSelector } from './SideSelector.jsx';
 import { StepperField } from './StepperField.jsx';
 import { TicketRow } from './TicketRow.jsx';
+import { useT } from '../../i18n/index.js';
+import { TICKET_MESSAGES } from './messages.js';
 
-const REASON = 'Tiket order belum dapat diisi.';
-const ACTIVE_REASON = 'Tulis harga dan jumlah langsung di kolomnya. Order baru dikirim setelah Anda meninjau dan menekan "Kirim order".';
-const ON_REVIEW = <span className="font-normal text-ink-2">Dihitung saat ditinjau</span>;
+
+function OnReview() {
+  const t = useT(TICKET_MESSAGES);
+  return <span className="font-normal text-ink-2">{t('ticket.onReview')}</span>;
+}
+
+function NotAvailable() {
+  const t = useT(TICKET_MESSAGES);
+  return <span className="font-normal text-ink-2">{t('notAvailable')}</span>;
+}
 
 /** The side's own figure: money (buying power), a text (sellable shares), or why it is not known, with a retry of that one read when it failed. */
 function FundsFigure({ funds }) {
+  const t = useT(TICKET_MESSAGES);
   if (funds.status === 'ready') return funds.kind === 'money' ? <MoneyText value={funds.value} className="font-bold" /> : <span>{funds.value}</span>;
-  if (funds.status === 'loading') return <span className="font-normal text-ink-2">Memuat…</span>;
+  if (funds.status === 'loading') return <span className="font-normal text-ink-2">{t('loading')}</span>;
   return (
     <span className="flex flex-col items-end gap-2 font-normal text-ink-2">
-      <span>Belum tersedia</span>
+      <span>{t('notAvailable')}</span>
       {funds.message ? <span className="text-caption">{funds.message}</span> : null}
-      {funds.retry ? <Button variant="secondary" onClick={funds.retry} disabled={funds.retrying === true}>Coba lagi</Button> : null}
+      {funds.retry ? <Button variant="secondary" onClick={funds.retry} disabled={funds.retrying === true}>{t('retry')}</Button> : null}
     </span>
   );
 }
@@ -43,28 +53,29 @@ function FundsFigure({ funds }) {
  * @param {null | { price?: string, lots?: string, priceRule?: string, lotExample?: string, estimate?: string | null, feeNote?: string, buyingPower?: string | null, sellable?: string | null, footnote?: { BUY?: string, SELL?: string } }} [props.figures]
  */
 export function OrderTicket({ symbol, lotSize = null, figures = null, ticket = null }) {
+  const t = useT(TICKET_MESSAGES);
   const [localSide, setSide] = useState('BUY');
   const side = ticket ? ticket.side : localSide;
   const onSideChange = ticket ? ticket.onSideChange : setSide;
   const reasonId = useId();
   const pendingId = useId();
   const buy = side === 'BUY';
-  const word = buy ? 'beli' : 'jual';
-  const lotHint = lotSize === null ? 'Ukuran lot belum tersedia.' : `1 lot = ${lotSize} lembar.${figures?.lotExample ? ` ${figures.lotExample}` : ''}`;
+  const word = t(buy ? 'word.BUY' : 'word.SELL');
+  const lotHint = lotSize === null ? t('ticket.lotUnknown') : `${t('ticket.lot', { size: lotSize })}${figures?.lotExample ? ` ${figures.lotExample}` : ''}`;
 
   return (
     <section aria-labelledby="order-panel-title" className="min-w-0 rounded-card bg-panel p-5 sm:p-8">
       <div className="flex items-baseline justify-between gap-3">
-        <h2 id="order-panel-title" tabIndex={-1} className="text-section text-ink outline-none">Order {symbol}</h2>
-        <span className="text-label text-ink-2">Uang virtual</span>
+        <h2 id="order-panel-title" tabIndex={-1} className="text-section text-ink outline-none">{t('ticket.title', { symbol })}</h2>
+        <span className="text-label text-ink-2">{t('ticket.virtual')}</span>
       </div>
       <SideSelector value={side} onChange={onSideChange} />
       {ticket?.notice ? <p role="status" className="mt-4 rounded-md bg-warning-soft px-4 py-3 text-label text-warning">{ticket.notice}</p> : null}
       <div id={reasonId} className="mt-4 rounded-md bg-bg px-4 py-3 text-label text-ink-2">
-        <p>{ticket ? ACTIVE_REASON : REASON}</p>
+        <p>{t(ticket ? 'ticket.active' : 'ticket.reason')}</p>
         {ticket && ticket.requirements.length > 0 ? (
           <>
-            <p className="mt-2 font-bold text-ink">Yang belum terpenuhi:</p>
+            <p className="mt-2 font-bold text-ink">{t('ticket.missing')}</p>
             <ul className="mt-1 list-disc pl-5">
               {ticket.requirements.map((item) => <li key={item}>{item}</li>)}
             </ul>
@@ -74,31 +85,31 @@ export function OrderTicket({ symbol, lotSize = null, figures = null, ticket = n
       </div>
 
       <div className="mt-6 flex flex-col gap-6">
-        <FormField label="Jenis order" hint="Simulasi hanya menerima order limit harian.">
-          {(control) => <TextInput {...control} value="Limit, berlaku hari ini" readOnly />}
+        <FormField label={t('ticket.type')} hint={t('ticket.typeHint')}>
+          {(control) => <TextInput {...control} value={t('orderType')} readOnly />}
         </FormField>
         <StepperField
-          label="Harga limit per lembar"
-          hint={ticket ? ticket.price.hint : figures?.priceRule ?? 'Kelipatan dan rentang harga belum tersedia.'}
+          label={t('ticket.price')}
+          hint={ticket ? ticket.price.hint : figures?.priceRule ?? t('ticket.priceRuleUnknown')}
           error={ticket?.price.error ?? undefined}
           value={ticket ? ticket.price.text : figures?.price ?? ''}
           onChange={ticket?.price.onChange}
           disabled={ticket ? ticket.price.disabled : true}
-          placeholder="Belum diisi"
-          decrementLabel="Kurangi harga limit"
-          incrementLabel="Tambah harga limit"
+          placeholder={t('ticket.empty')}
+          decrementLabel={t('ticket.priceDown')}
+          incrementLabel={t('ticket.priceUp')}
           reasonId={reasonId}
         />
         <StepperField
-          label="Jumlah (lot)"
+          label={t('ticket.lots')}
           hint={ticket ? ticket.lots.reading ?? lotHint : lotHint}
           error={ticket?.lots.error ?? undefined}
           value={ticket ? ticket.lots.text : figures?.lots ?? ''}
           onChange={ticket?.lots.onChange}
           disabled={ticket ? ticket.lots.disabled : true}
-          placeholder="Belum diisi"
-          decrementLabel="Kurangi jumlah lot"
-          incrementLabel="Tambah jumlah lot"
+          placeholder={t('ticket.empty')}
+          decrementLabel={t('ticket.lotsDown')}
+          incrementLabel={t('ticket.lotsUp')}
           reasonId={reasonId}
           inputMode="numeric"
         />
@@ -106,16 +117,16 @@ export function OrderTicket({ symbol, lotSize = null, figures = null, ticket = n
 
       <hr className="my-6 border-line" />
       <dl className="flex flex-col gap-3 text-body">
-        <TicketRow label="Perkiraan nilai order">{ticket && !ticket.figures ? ON_REVIEW : <MoneyText value={(ticket ? ticket.figures.value : figures?.estimate) ?? null} className="font-bold" />}</TicketRow>
-        <TicketRow label="Biaya">{ticket ? (ticket.figures ? <MoneyText value={ticket.figures.fees} className="font-bold" /> : ON_REVIEW) : figures?.feeNote ?? <span className="font-normal text-ink-2">Belum tersedia</span>}</TicketRow>
+        <TicketRow label={t('ticket.value')}>{ticket && !ticket.figures ? <OnReview /> : <MoneyText value={(ticket ? ticket.figures.value : figures?.estimate) ?? null} className="font-bold" />}</TicketRow>
+        <TicketRow label={t('ticket.fees')}>{ticket ? (ticket.figures ? <MoneyText value={ticket.figures.fees} className="font-bold" /> : <OnReview />) : figures?.feeNote ?? <NotAvailable />}</TicketRow>
         {ticket ? (
-          <TicketRow label={buy ? 'Daya beli' : 'Bisa dijual'}>
+          <TicketRow label={t(buy ? 'buyingPower' : 'sellable')}>
             <FundsFigure funds={ticket.funds} />
           </TicketRow>
         ) : buy ? (
-          <TicketRow label="Daya beli"><MoneyText value={figures?.buyingPower ?? null} className="font-bold" /></TicketRow>
+          <TicketRow label={t('buyingPower')}><MoneyText value={figures?.buyingPower ?? null} className="font-bold" /></TicketRow>
         ) : (
-          <TicketRow label="Bisa dijual">{figures?.sellable ?? <span className="font-normal text-ink-2">Belum tersedia</span>}</TicketRow>
+          <TicketRow label={t('sellable')}>{figures?.sellable ?? <NotAvailable />}</TicketRow>
         )}
       </dl>
 
@@ -127,7 +138,7 @@ export function OrderTicket({ symbol, lotSize = null, figures = null, ticket = n
         onClick={ticket?.pending ? ticket.pending.onOpen : ticket?.review.onOpen}
         className="mt-6"
       >
-        {ticket?.pending ? 'Lihat status order' : `Tinjau order ${word}`}
+        {ticket?.pending ? t('ticket.seeStatus') : t('ticket.review', { word })}
       </Button>
       {figures?.footnote?.[side] ? <p className="mt-4 text-label text-ink-2">{figures.footnote[side]}</p> : null}
     </section>

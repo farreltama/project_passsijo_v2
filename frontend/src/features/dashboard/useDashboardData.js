@@ -6,6 +6,7 @@ import { getDashboardApi } from '../../services/readTransport.js';
 import { useAuthStore } from '../../stores/useAuthStore.js';
 import { useWorkspaceStore } from '../../stores/useWorkspaceStore.js';
 import { buildCommunity, buildEquity, buildHero, buildIndex, buildOrders, buildPositions, buildResearch } from './dashboardModel.js';
+import { useLanguage } from '../../i18n/index.js';
 
 /**
  * The data of the customer Beranda (Batch 9b): independent reads, one per endpoint of the contract, shown section by section.
@@ -32,6 +33,7 @@ export function useDashboardData() {
   const runId = useWorkspaceStore((state) => state.runId);
   const run = useWorkspaceStore((state) => state.runs.find((item) => item.paperRunId === state.runId) ?? null);
   const ready = accountId !== null && runId !== null;
+  const language = useLanguage();
 
   const who = { context: authContext, getContext: authContextNow };
   const where = { context: requestContext, getContext: readRequestContext, enabled: ready };
@@ -101,13 +103,13 @@ export function useDashboardData() {
 
     const indexView = view(indices, (data) => data, { key: 'indices', empty: (data) => data.indices.length === 0 });
     return {
-      hero: accounts.hasLoaded ? { status: 'ready', data: buildHero(account, run), stale: false, error: null, retry: accountsRetry } : { status: accounts.error ? 'error' : 'loading', data: null, stale: false, error: accounts.error, retry: accountsRetry },
+      hero: accounts.hasLoaded ? { status: 'ready', data: buildHero(account, run, language), stale: false, error: null, retry: accountsRetry } : { status: accounts.error ? 'error' : 'loading', data: null, stale: false, error: accounts.error, retry: accountsRetry },
       equity,
       index: indexView.status === 'ready' ? { ...indexView, data: buildIndex({ indices: indexView.data }) } : indexView,
       positions: positionRows,
       orders: orderRows,
-      research: view(research, buildResearch, { key: 'research', empty: (rows) => rows.length === 0 }),
-      community: view(feed, buildCommunity, { key: 'feed', empty: (rows) => rows.length === 0 }),
+      research: view(research, (items) => buildResearch(items, language), { key: 'research', empty: (rows) => rows.length === 0 }),
+      community: view(feed, (items) => buildCommunity(items, language), { key: 'feed', empty: (rows) => rows.length === 0 }),
     };
-  }, [accounts, account, accountId, cash, feed, guard, indices, instruments, orders, performance, positions, ready, research, run, runId]);
+  }, [accounts, account, accountId, cash, feed, guard, indices, instruments, orders, performance, positions, ready, research, run, runId, language]);
 }

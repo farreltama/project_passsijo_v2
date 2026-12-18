@@ -3,6 +3,10 @@ import { readdirSync, readFileSync, statSync } from 'node:fs';
 import { join, relative, sep } from 'node:path';
 import { describe, expect, it } from 'vitest';
 
+/** A word list (src/i18n) is pure data: importing one keeps a module pure. */
+const withoutWords = (list) => list.filter((reference) => !/(^|\/)i18n\/translate\.js$|(^|\/)\w*[Mm]essages\.js$/.test(reference));
+
+
 const root = join(import.meta.dirname, '..', '..');
 const src = join(root, 'src');
 const walk = (dir) => readdirSync(dir).flatMap((name) => (statSync(join(dir, name)).isDirectory() ? walk(join(dir, name)) : [join(dir, name)]));
@@ -202,7 +206,7 @@ describe('Batch 8c-5b (refresh identity verification)', () => {
 describe('Batch 8c-5c (session failure policy)', () => {
   it('keeps the policy independent of the store, transport, coordinator and API', () => {
     expect(importsOf('src/services/sessionPolicy.js')).toEqual(['./appError.js']);
-    expect(importsOf('src/utils/sessionNotice.js')).toEqual([]);
+    expect(withoutWords(importsOf('src/utils/sessionNotice.js'))).toEqual([]);
   });
 });
 
@@ -323,8 +327,8 @@ describe('Batch 8f-1 (the exit button)', () => {
   });
 
   it('the exit hook and the result reader know only the sign-in door and each other: no store, transport, lock, marker, storage or timer', () => {
-    expect(importsOf('src/app/layouts/useExit.js').sort()).toEqual(['../../features/auth/authActions.js', '../../features/auth/exitFeedback.js', 'react']);
-    expect(importsOf('src/features/auth/exitFeedback.js')).toEqual([]);
+    expect(importsOf('src/app/layouts/useExit.js').sort()).toEqual(['../../features/auth/authActions.js', '../../features/auth/exitFeedback.js', '../../i18n/index.js', 'react']);
+    expect(withoutWords(importsOf('src/features/auth/exitFeedback.js'))).toEqual(['../../utils/sessionNotice.js']); // its words, and the notice words
     for (const file of ['src/app/layouts/useExit.js', 'src/features/auth/exitFeedback.js', 'src/app/layouts/AccountMenu.jsx', 'src/app/layouts/StaffLayout.jsx']) {
       expect(read(file), file).not.toMatch(/localStorage|sessionStorage|document\.cookie|setTimeout|setInterval|navigator\.locks|signOutMarker|getState\(|\bnavigate\(|<Navigate/);
     }
@@ -355,7 +359,7 @@ describe('Batch 8f-2 (the notice on /login is shown once per event)', () => {
 
   it('the notice text of the sign-out kinds is read by kind in one pure place', () => {
     expect(read('src/features/auth/exitFeedback.js')).toMatch(/notice\.kind === 'signOutUnconfirmed'/);
-    expect(importsOf('src/features/auth/exitFeedback.js')).toEqual([]);
+    expect(withoutWords(importsOf('src/features/auth/exitFeedback.js'))).toEqual(['../../utils/sessionNotice.js']);
   });
 });
 
@@ -380,6 +384,6 @@ describe('Batch 8g-3b (marker gate of an active refresh)', () => {
 
   it('only the gate, the policy, the notice allowlist and the existing dialog (which shows the specific text) know its codes; the store and guards do not', () => {
     const owners = sources.filter((file) => /REFRESH_SIGN_OUT_PENDING|REFRESH_MARKER_UNAVAILABLE/.test(read(file))).sort();
-    expect(owners).toEqual(['src/app/SessionEndedScreen.jsx', 'src/services/refreshMarkerGate.js', 'src/services/sessionPolicy.js', 'src/utils/sessionNotice.js']);
+    expect(owners).toEqual(['src/app/SessionEndedScreen.jsx', 'src/services/refreshMarkerGate.js', 'src/services/sessionPolicy.js', 'src/utils/sessionNoticeMessages.js']); // the notice allowlist is its word list
   });
 });

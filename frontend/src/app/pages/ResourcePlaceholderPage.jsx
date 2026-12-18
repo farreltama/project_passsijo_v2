@@ -9,8 +9,8 @@ import { PlaceholderPage } from './PlaceholderPage.jsx';
  *
  * @param {{ param: string, title: string }} props `param` is the route parameter name, e.g. "orderId"
  */
-export function ResourcePlaceholderPage({ param, title }) {
+export function ResourcePlaceholderPage({ param, titleKey }) {
   const params = useParams();
   if (parseRouteId(params[param]) === null) return <NotFoundPage />;
-  return <PlaceholderPage title={title} />;
+  return <PlaceholderPage titleKey={titleKey} />;
 }

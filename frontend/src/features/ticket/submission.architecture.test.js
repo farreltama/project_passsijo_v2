@@ -89,7 +89,7 @@ describe('Batch 14c: the result panel and the recovery service', () => {
     const text = strip(read('src/features/ticket/SubmissionResultPanel.jsx'));
     expect(text).not.toMatch(/\bfetch\s*\(|useAuthStore|useWorkspaceStore|useReadResource|react-router|navigate|localStorage|sessionStorage|document\.cookie|\bset(?:Timeout|Interval)\b|useEffect\b|Date\.now|new Date|randomUUID|services\/|stores\/|hooks\//);
     expect(text).not.toMatch(/BigInt|parseFloat|parseInt|Number\(|\*\s*\d|toFixed|\bMath\./);
-    for (const spec of importsOf('src/features/ticket/SubmissionResultPanel.jsx')) expect(spec).toMatch(/^(react|\.\.\/\.\.\/components\/index\.js|\.\.\/orders\/orderStatus\.js|\.\/TicketRow\.jsx)$/);
+    for (const spec of importsOf('src/features/ticket/SubmissionResultPanel.jsx')) expect(spec).toMatch(/^(react|\.\.\/\.\.\/components\/index\.js|\.\.\/orders\/orderStatus\.js|\.\/TicketRow\.jsx|\.\.\/\.\.\/i18n\/index\.js|\.\/messages\.js)$/);
   });
   it('the result panel is drawn by the dialogs of the ticket and the development preview; its fixture only by the preview, which only the route (behind the build-time gate) imports', () => {
     expect(importersOf('src/features/ticket/SubmissionResultPanel.jsx').sort()).toEqual(['src/features/ticket/OrderDialogs.jsx', 'src/features/ticket/SubmissionResultPreview.jsx']);
@@ -98,7 +98,7 @@ describe('Batch 14c: the result panel and the recovery service', () => {
     expect(strip(read('src/app/pages/StockDetailRoute.jsx'))).toMatch(/const ResultPreview = import\.meta\.env\.DEV && \(import\.meta\.env\.VITE_API_MODE === 'mock' \|\| !import\.meta\.env\.VITE_API_MODE\)/);
   });
   it('the result panel says nothing of execution, settlement, certain reservation or failure of an order that is not known to have failed', () => {
-    const text = strip(read('src/features/ticket/SubmissionResultPanel.jsx'));
+    const text = strip(read('src/features/ticket/SubmissionResultPanel.jsx')) + strip(read('src/features/ticket/messages.js')); // the words live in the word list
     expect(text).not.toMatch(/berhasil dieksekusi|sudah terisi|pasti sudah ditahan|transaksi gagal|Order gagal|Pengiriman gagal/i);
     expect(text).toMatch(/Status pengiriman order belum dapat dipastikan\./);
     expect(text).toMatch(/Order diterima untuk diproses\./);

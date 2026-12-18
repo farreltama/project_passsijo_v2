@@ -9,7 +9,7 @@ describe('Batch 8e-2 scope of the verification screen', () => {
   it('does not use the router (only src/app does), imports no service that sends a request, no transport and no mock; it only reads the store', () => {
     const imports = [...text.matchAll(/from\s+['"]([^'"]+)['"]/g)].map((m) => m[1]);
     expect(imports.sort()).toEqual([
-      '../../components/index.js', '../../services/authErrors.js', '../../stores/useAuthStore.js', '../../utils/dates.js', 'react',
+      '../../components/index.js', '../../i18n/index.js', '../../services/authErrors.js', '../../stores/useAuthStore.js', '../../utils/dates.js', './messages.js', 'react',
     ]);
     expect(text).not.toMatch(/\bfetch\s*\(|XMLHttpRequest|getAuthApi|authServices|authApi|authTransport|httpClient|mocks\//);
   });

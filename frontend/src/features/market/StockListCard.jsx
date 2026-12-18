@@ -6,10 +6,14 @@ import { Card } from './Card.jsx';
 import { Missing } from './Missing.jsx';
 import { MarketLink } from './MarketLink.jsx';
 import { PriceChange } from './PriceChange.jsx';
+import { useLanguage, useT } from '../../i18n/index.js';
+import { MARKET_MESSAGES } from './messages.js';
+
 
 const NUMBER = new Intl.NumberFormat('id-ID');
 
 function Star({ watched }) {
+  const t = useT(MARKET_MESSAGES);
   return (
     <>
       <svg width="24" height="24" viewBox="0 0 24 24" aria-hidden="true" className={cx('mx-auto', watched ? 'text-orange' : 'text-ink-3')}>
@@ -21,22 +25,23 @@ function Star({ watched }) {
           strokeLinejoin="round"
         />
       </svg>
-      <span className="sr-only">{watched ? 'Ada di pantauan' : 'Tidak ada di pantauan'}</span>
+      <span className="sr-only">{t(watched ? 'watched.yes' : 'watched.no')}</span>
     </>
   );
 }
 
 function PriceCell({ row, loading }) {
+  const t = useT(MARKET_MESSAGES);
   if (row.last !== null) {
     return (
       <>
         <MoneyText value={row.last} symbol={false} className="font-bold" />
-        {row.observedAt ? <span className="sr-only"> per <Timestamp value={row.observedAt} /></span> : null}
-        {row.stale ? <span className="block text-caption font-normal text-warning">Data lama</span> : null}
+        {row.observedAt ? <span className="sr-only"> {t('per')} <Timestamp value={row.observedAt} /></span> : null}
+        {row.stale ? <span className="block text-caption font-normal text-warning">{t('stale')}</span> : null}
       </>
     );
   }
-  if (loading) return <><span aria-hidden="true" className="text-ink-3">…</span><span className="sr-only">Memuat harga</span></>;
+  if (loading) return <><span aria-hidden="true" className="text-ink-3">…</span><span className="sr-only">{t('price.loading')}</span></>;
   return <Missing />;
 }
 
@@ -58,6 +63,8 @@ const dash = (value, render) => (value === null ? <Missing /> : render(value));
  */
 export function StockListCard({ section, page, onPageChange }) {
   const titleRef = useRef(null);
+  const t = useT(MARKET_MESSAGES);
+  const language = useLanguage();
   const data = section.data;
   const go = (next) => {
     onPageChange(next);
@@ -70,50 +77,50 @@ export function StockListCard({ section, page, onPageChange }) {
     <Card labelledBy="daftar-saham-title">
       <div className="flex flex-wrap items-start justify-between gap-x-6 gap-y-4">
         <div className="min-w-0">
-          <h2 id="daftar-saham-title" ref={titleRef} tabIndex={-1} className="text-section text-ink outline-none">Daftar saham</h2>
-          <p className="mt-1 text-label text-ink-2">Harga sintetis terakhir tiap saham</p>
+          <h2 id="daftar-saham-title" ref={titleRef} tabIndex={-1} className="text-section text-ink outline-none">{t('list.title')}</h2>
+          <p className="mt-1 text-label text-ink-2">{t('list.intro')}</p>
         </div>
-        <div role="group" aria-label="Tampilan daftar" className="inline-flex rounded-pill bg-disabled">
-          <span aria-current="true" className="inline-flex min-h-11 items-center rounded-pill bg-panel px-4 text-label font-bold text-ink shadow-card">Semua saham</span>
-          <button type="button" disabled title="Tampilan pantauan belum tersedia" className="focus-ring min-h-11 cursor-not-allowed rounded-pill px-4 text-label text-ink-3">
-            Pantauan saya
+        <div role="group" aria-label={t('list.view')} className="inline-flex rounded-pill bg-disabled">
+          <span aria-current="true" className="inline-flex min-h-11 items-center rounded-pill bg-panel px-4 text-label font-bold text-ink shadow-card">{t('list.all')}</span>
+          <button type="button" disabled title={t('list.watchedSoon')} className="focus-ring min-h-11 cursor-not-allowed rounded-pill px-4 text-label text-ink-3">
+            {t('list.mine')}
           </button>
         </div>
         <SearchBar
           value=""
-          label="Cari saham"
-          placeholder="Cari kode atau nama saham"
-          hint="Pencarian saham belum tersedia."
+          label={t('list.search')}
+          placeholder={t('list.searchPlaceholder')}
+          hint={t('list.searchSoon')}
           disabled
           className="md:w-[360px]"
         />
       </div>
 
       <Reveal status={section.status}>
-        {section.status === 'loading' ? <LoadingState embedded label="Memuat daftar saham…" shape="table" rows={5} columns={6} className="mt-6 min-h-[360px]" /> : null}
+        {section.status === 'loading' ? <LoadingState embedded label={t('list.loading')} shape="table" rows={5} columns={6} className="mt-6 min-h-[360px]" /> : null}
         {section.status === 'error' ? (
-          <ErrorState embedded className="mt-6 justify-center" title="Daftar saham tidak dapat dimuat" message={describeSectionError(section.error)} requestId={section.error?.requestId ?? null} onRetry={section.retry} retrying={section.retrying === true} />
+          <ErrorState embedded className="mt-6 justify-center" title={t('list.error')} message={describeSectionError(section.error, language)} requestId={section.error?.requestId ?? null} onRetry={section.retry} retrying={section.retrying === true} />
         ) : null}
-        {section.status === 'empty' && section.reason === 'catalog' ? <EmptyState embedded className="mt-6 justify-center" title="Belum ada saham yang dapat ditampilkan." description="Daftar saham simulasi masih kosong." /> : null}
+        {section.status === 'empty' && section.reason === 'catalog' ? <EmptyState embedded className="mt-6 justify-center" title={t('list.emptyCatalog')} description={t('list.emptyCatalogText')} /> : null}
         {section.status === 'empty' && section.reason === 'range' ? (
-          <EmptyState embedded className="mt-6 justify-center" title="Halaman ini tidak berisi saham." description={`Daftar hanya sampai halaman ${pageCount}.`} action={<Button variant="secondary" onClick={() => go(1)}>Ke halaman pertama</Button>} />
+          <EmptyState embedded className="mt-6 justify-center" title={t('list.emptyPage')} description={t('list.emptyPageText', { count: pageCount })} action={<Button variant="secondary" onClick={() => go(1)}>{t('list.firstPage')}</Button>} />
         ) : null}
 
         {section.status === 'ready' ? (
           <>
-            {section.stale ? <p role="status" className="mt-4 rounded-md bg-warning-soft px-4 py-3 text-label text-warning">Pembaruan terakhir gagal. Daftar di bawah mungkin sudah tidak terbaru.</p> : null}
-            <div role="region" aria-label="Tabel daftar saham, dapat digeser ke samping" tabIndex={0} className="focus-ring relative mt-6 overflow-x-auto rounded-sm">
+            {section.stale ? <p role="status" className="mt-4 rounded-md bg-warning-soft px-4 py-3 text-label text-warning">{t('list.stale')}</p> : null}
+            <div role="region" aria-label={t('list.table')} tabIndex={0} className="focus-ring relative mt-6 overflow-x-auto rounded-sm">
               <table className="w-full min-w-[880px] border-collapse whitespace-nowrap text-body">
-                <caption className="sr-only">Daftar saham simulasi dengan harga terakhir, perubahan, harga tertinggi dan terendah, dan volume</caption>
+                <caption className="sr-only">{t('list.caption')}</caption>
                 <thead>
                   <tr className="bg-bg text-label text-ink-2">
-                    <th scope="col" className="rounded-l-md px-4 py-3 text-left font-normal">Saham</th>
-                    <th scope="col" className="px-4 py-3 text-right font-normal">Harga terakhir</th>
-                    <th scope="col" className="px-4 py-3 text-right font-normal">Perubahan</th>
-                    <th scope="col" className="px-4 py-3 text-right font-normal">Tertinggi</th>
-                    <th scope="col" className="px-4 py-3 text-right font-normal">Terendah</th>
-                    <th scope="col" className="px-4 py-3 text-right font-normal">Volume (lot)</th>
-                    <th scope="col" className="rounded-r-md px-4 py-3 text-center font-normal">Pantau</th>
+                    <th scope="col" className="rounded-l-md px-4 py-3 text-left font-normal">{t('col.stock')}</th>
+                    <th scope="col" className="px-4 py-3 text-right font-normal">{t('col.last')}</th>
+                    <th scope="col" className="px-4 py-3 text-right font-normal">{t('col.change')}</th>
+                    <th scope="col" className="px-4 py-3 text-right font-normal">{t('col.high')}</th>
+                    <th scope="col" className="px-4 py-3 text-right font-normal">{t('col.low')}</th>
+                    <th scope="col" className="px-4 py-3 text-right font-normal">{t('col.volumeLots')}</th>
+                    <th scope="col" className="rounded-r-md px-4 py-3 text-center font-normal">{t('col.watch')}</th>
                   </tr>
                 </thead>
                 <tbody>
@@ -139,8 +146,8 @@ export function StockListCard({ section, page, onPageChange }) {
             </div>
             {!data.quotes.loading && data.quotes.failed > 0 ? (
               <div role="status" className="mt-4 flex flex-wrap items-center gap-3 rounded-md bg-warning-soft px-4 py-3 text-label text-warning">
-                <span>Harga {data.quotes.failed === data.rows.length ? 'semua saham' : `${data.quotes.failed} saham`} di halaman ini belum dapat dimuat.</span>
-                <Button variant="secondary" onClick={data.quotes.retry}>Coba lagi</Button>
+                <span>{data.quotes.failed === data.rows.length ? t('list.failedAll') : t('list.failedSome', { count: data.quotes.failed })}</span>
+                <Button variant="secondary" onClick={data.quotes.retry}>{t('retry')}</Button>
               </div>
             ) : null}
           </>
@@ -149,11 +156,11 @@ export function StockListCard({ section, page, onPageChange }) {
 
       <div className="mt-6 flex flex-wrap items-center justify-between gap-4">
         <p role="status" className="text-label text-ink-2">
-          {section.status === 'ready' ? `Menampilkan ${data.from}–${data.to} dari ${data.total} saham, halaman ${data.page} dari ${data.pageCount}` : busy ? `Memuat halaman ${page}…` : ''}
+          {section.status === 'ready' ? t('list.showing', { from: data.from, to: data.to, total: data.total, page: data.page, pages: data.pageCount }) : busy ? t('list.loadingPage', { page }) : ''}
         </p>
-        <div className="flex flex-wrap gap-3" role="group" aria-label="Halaman daftar">
-          <Button variant="secondary" disabled={section.status !== 'ready' || data.page <= 1} onClick={() => go(data.page - 1)}>Sebelumnya</Button>
-          <Button variant="secondary" disabled={section.status !== 'ready' || data.page >= data.pageCount} onClick={() => go(data.page + 1)}>Berikutnya</Button>
+        <div className="flex flex-wrap gap-3" role="group" aria-label={t('list.pages')}>
+          <Button variant="secondary" disabled={section.status !== 'ready' || data.page <= 1} onClick={() => go(data.page - 1)}>{t('previous')}</Button>
+          <Button variant="secondary" disabled={section.status !== 'ready' || data.page >= data.pageCount} onClick={() => go(data.page + 1)}>{t('next')}</Button>
         </div>
       </div>
     </Card>

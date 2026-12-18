@@ -1,5 +1,26 @@
 import { Component } from 'react';
+import { useT } from '../../i18n/index.js';
 import { Button } from '../atoms/Button.jsx';
+import { COMPONENT_MESSAGES } from '../messages.js';
+
+/** What is shown in the place of the broken screen. A class can not use hooks, so this is a function component of its own. */
+function Fallback({ onRetry, onReload }) {
+  const t = useT(COMPONENT_MESSAGES);
+  return (
+    <div role="alert" className="mx-auto my-10 flex max-w-xl flex-col items-start gap-3 rounded-card bg-panel p-6 shadow-card md:p-8">
+      <h1 className="text-section text-ink">{t('crash.title')}</h1>
+      <p className="text-body text-ink-2">{t('crash.text')}</p>
+      <div className="flex flex-wrap gap-3">
+        <Button variant="secondary" onClick={onRetry}>
+          {t('retry')}
+        </Button>
+        <Button variant="link" onClick={onReload}>
+          {t('crash.reload')}
+        </Button>
+      </div>
+    </div>
+  );
+}
 
 function sameKeys(a = [], b = []) {
   return a.length === b.length && a.every((value, index) => Object.is(value, b[index]));
@@ -36,19 +57,6 @@ export class ErrorBoundary extends Component {
 
   render() {
     if (!this.state.failed) return this.props.children;
-    return (
-      <div role="alert" className="mx-auto my-10 flex max-w-xl flex-col items-start gap-3 rounded-card bg-panel p-6 shadow-card md:p-8">
-        <h1 className="text-section text-ink">Terjadi kesalahan pada halaman ini</h1>
-        <p className="text-body text-ink-2">Tampilan tidak dapat dimuat. Data Anda tidak berubah. Coba lagi, atau muat ulang halaman.</p>
-        <div className="flex flex-wrap gap-3">
-          <Button variant="secondary" onClick={this.retry}>
-            Coba lagi
-          </Button>
-          <Button variant="link" onClick={this.reload}>
-            Muat ulang halaman
-          </Button>
-        </div>
-      </div>
-    );
+    return <Fallback onRetry={this.retry} onReload={this.reload} />;
   }
 }

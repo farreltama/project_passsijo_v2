@@ -1,4 +1,6 @@
+import { translate } from '../../i18n/translate.js';
 import { formatBusinessDate } from '../../utils/dates.js';
+import { MARKET_MESSAGES } from './messages.js';
 import { formatIDR, moneyToMinor } from '../../utils/money.js';
 import { NUMBER_ID as NUMBER } from './format.js';
 import { computePriceChange } from '../../utils/priceChange.js';
@@ -33,8 +35,12 @@ function axisOf(bars, lastPrice) {
 const money = (value) => formatIDR(value, { symbol: false });
 
 /** One bar in words, for the readout under the chart and for a screen reader. */
-export function describeBar(bar) {
-  return `${formatBusinessDate(bar.sessionDate)}: dibuka ${money(bar.open)}, tertinggi ${money(bar.high)}, terendah ${money(bar.low)}, ditutup ${money(bar.close)}, volume ${NUMBER.format(bar.volume)}${bar.isFinal ? '' : ' (sesi masih berjalan)'}.`;
+export function describeBar(bar, language = 'id') {
+  const say = (key, values) => translate(MARKET_MESSAGES, language, key, values);
+  return say('bar.text', {
+    date: formatBusinessDate(bar.sessionDate, { language }), open: money(bar.open), high: money(bar.high), low: money(bar.low), close: money(bar.close),
+    volume: NUMBER.format(bar.volume), running: bar.isFinal ? '' : say('bar.running'),
+  });
 }
 
 /**
@@ -43,7 +49,7 @@ export function describeBar(bar) {
  * @param {{ lastPrice?: string | null }} options the last price of the quote (a line on the chart); it is NOT a price of any bar
  * @returns {null | { axis, candles, volumes, xLabels, lastY, lastPrice, rows, summary, text }}
  */
-export function buildChart(bars, { lastPrice = null } = {}) {
+export function buildChart(bars, { lastPrice = null, language = 'id' } = {}) {
   const priced = Array.isArray(bars) ? bars.filter((bar) => bar.close !== null) : [];
   if (priced.length === 0) return null;
   const axis = axisOf(priced, lastPrice);
@@ -69,7 +75,7 @@ export function buildChart(bars, { lastPrice = null } = {}) {
   // Labels: the first session, every fifth, and the last (the one before is dropped when it would sit on top of the last).
   const picks = priced.map((_, index) => index).filter((index) => index === 0 || index === n - 1 || index % 5 === 0);
   const labelIndexes = picks.filter((index, position) => !(position === picks.length - 2 && n - 1 - index < 4));
-  const xLabels = labelIndexes.map((index) => ({ index, x: x(index), text: formatBusinessDate(priced[index].sessionDate).replace(/ \d{4}$/, '') }));
+  const xLabels = labelIndexes.map((index) => ({ index, x: x(index), text: formatBusinessDate(priced[index].sessionDate, { language }).replace(/ \d{4}$/, '') }));
 
   const first = priced[0];
   const last = priced[n - 1];
@@ -84,9 +90,11 @@ export function buildChart(bars, { lastPrice = null } = {}) {
   const change = computePriceChange(last.close, first.open);
 
   const summary = { change, highest, lowest, averageVolume: Math.round(totalVolume / n), from: first.sessionDate, to: last.sessionDate, sessions: n, inProgress: !last.isFinal };
-  const text = `Grafik lilin harian, ${n} sesi, dari ${formatBusinessDate(first.sessionDate)} sampai ${formatBusinessDate(last.sessionDate)}. Dibuka ${money(first.open)}, `
-    + `ditutup ${money(last.close)}${last.isFinal ? '' : ' (sesi terakhir masih berjalan)'}, tertinggi ${money(highest)}, terendah ${money(lowest)}.`
-    + `${lastPrice === null ? '' : ` Garis putus-putus: harga terakhir ${money(lastPrice)}.`}`;
+  const say = (key, values) => translate(MARKET_MESSAGES, language, key, values);
+  const text = say('chart.text', {
+    count: n, from: formatBusinessDate(first.sessionDate, { language }), to: formatBusinessDate(last.sessionDate, { language }), open: money(first.open),
+    close: money(last.close), running: last.isFinal ? '' : say('chart.textRunning'), high: money(highest), low: money(lowest),
+  }) + (lastPrice === null ? '' : say('chart.textLast', { price: money(lastPrice) }));
 
   return { axis, candles, volumes, xLabels, lastY: lastPrice === null ? null : y(toNumber(lastPrice)), lastPrice, rows: priced, summary, text };
 }

@@ -6,13 +6,14 @@ import { useAuthStore } from '../../stores/useAuthStore.js';
 import { buildHero, describeSectionError } from '../dashboard/dashboardModel.js';
 import { useWorkspaceAccount } from '../market/useWorkspaceAccount.js';
 import { buildEquity, buildHoldings, buildRun } from './portfolioModel.js';
+import { useLanguage } from '../../i18n/index.js';
 
 const authContextNow = () => `auth:${useAuthStore.getState().generation}`;
 const UNAVAILABLE = Object.freeze({ status: 'unavailable', data: null });
 
 /** The state of one read as a card section: loading, error (a safe sentence and its retry) or ready with the data. */
-function sectionOf(read, build) {
-  if (read.error && !read.hasLoaded) return { status: 'error', data: null, errorMessage: describeSectionError(read.error), requestId: read.error?.requestId ?? null, retry: read.refresh, retrying: read.isLoading };
+function sectionOf(read, build, language) {
+  if (read.error && !read.hasLoaded) return { status: 'error', data: null, errorMessage: describeSectionError(read.error, language), requestId: read.error?.requestId ?? null, retry: read.refresh, retrying: read.isLoading };
   if (!read.hasLoaded) return { status: 'loading', data: null };
   return { status: 'ready', data: build(read.data), stale: read.isStale };
 }
@@ -40,6 +41,7 @@ export function usePortfolio() {
   const requestContext = useRequestContext();
   const workspace = useWorkspaceAccount();
   const { accountId, runId, ready } = workspace;
+  const language = useLanguage();
 
   const scoped = { context: requestContext, getContext: readRequestContext };
   const performance = useReadResource(({ signal }) => api.getPerformance({ accountId, paperRunId: runId, signal }), { key: 'portfolio:performance', enabled: ready, ...scoped });
@@ -49,7 +51,7 @@ export function usePortfolio() {
   const lots = useReadResource(({ signal }) => marketApi.listInstruments({ page: 1, pageSize: 100, signal }), { key: 'portfolio:lots', context: authContext, getContext: authContextNow });
 
   return useMemo(() => {
-    const account = workspace.account ? buildHero(workspace.account, workspace.run) : null;
+    const account = workspace.account ? buildHero(workspace.account, workspace.run, language) : null;
     if (!ready) {
       if (workspace.accountsStatus === 'error') return { status: 'error', account, retry: workspace.retryAccounts };
       if (workspace.accountsStatus === 'loading') return { status: 'loading', account };
@@ -60,16 +62,16 @@ export function usePortfolio() {
 
     // Equity: ready as soon as one of its two reads has answered (the other's figures say "Belum tersedia"); an error only when neither has and one failed.
     let equity;
-    if (performance.hasLoaded || cash.hasLoaded) equity = { status: 'ready', data: buildEquity({ performance: perf, cash: cashData }), stale: performance.isStale || cash.isStale, reload: () => Promise.all([performance.refresh(), cash.refresh()]) };
+    if (performance.hasLoaded || cash.hasLoaded) equity = { status: 'ready', data: buildEquity({ performance: perf, cash: cashData, language }), stale: performance.isStale || cash.isStale, reload: () => Promise.all([performance.refresh(), cash.refresh()]) };
     else if (performance.error || cash.error) {
       const failed = [performance, cash].filter((read) => read.error);
-      equity = { status: 'error', data: null, errorMessage: describeSectionError(failed[0].error), requestId: failed[0].error?.requestId ?? null, retry: () => Promise.all(failed.map((read) => read.refresh())), retrying: failed.some((read) => read.isLoading) };
+      equity = { status: 'error', data: null, errorMessage: describeSectionError(failed[0].error, language), requestId: failed[0].error?.requestId ?? null, retry: () => Promise.all(failed.map((read) => read.refresh())), retrying: failed.some((read) => read.isLoading) };
     } else equity = { status: 'loading', data: null };
 
     const lotSizes = new Map(lots.hasLoaded ? lots.data.items.map((item) => [item.instrumentId, item.lotSize]) : []);
-    const holdings = sectionOf(positions, (answer) => buildHoldings({ positions: answer.positions, performance: perf, lotSizes }));
+    const holdings = sectionOf(positions, (answer) => buildHoldings({ positions: answer.positions, performance: perf, lotSizes, language }), language);
     if (holdings.status === 'ready') holdings.reload = () => Promise.all([positions.refresh(), performance.refresh()]);
-    const run = { status: 'ready', data: buildRun({ run: workspace.run, runs: runs.hasLoaded ? runs.data.runs : null, performance: perf }) };
+    const run = { status: 'ready', data: buildRun({ run: workspace.run, runs: runs.hasLoaded ? runs.data.runs : null, performance: perf, language }) };
     return { status: 'ready', account, equity, allocation: UNAVAILABLE, holdings, run, ledger: UNAVAILABLE };
-  }, [workspace.account, workspace.run, workspace.accountsStatus, workspace.accountId, workspace.retryAccounts, ready, performance, cash, positions, runs, lots]);
+  }, [workspace.account, workspace.run, workspace.accountsStatus, workspace.accountId, workspace.retryAccounts, ready, performance, cash, positions, runs, lots, language]);
 }

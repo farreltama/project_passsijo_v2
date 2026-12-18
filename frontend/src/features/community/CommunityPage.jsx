@@ -15,6 +15,7 @@ import { PostForm } from './PostForm.jsx';
 import { CARD, ProfileNeeded } from './writingParts.jsx';
 
 const TITLE_ID = 'komunitas-title';
+const BASE = import.meta.env.BASE_URL;
 const SCOPES = ['all', 'following'];
 
 /** What the feed shows: everybody or the people I follow, and one topic or all of them. The choice goes to the address (the caller does that). */
@@ -106,10 +107,19 @@ export function CommunityPage({ filters, onFilter, onPageChange, me, topics, fee
 
   return (
     <div className="flex flex-col gap-6">
-      <div>
-        <h1 id={TITLE_ID} tabIndex={-1} className="text-page font-bold text-ink outline-none">{t('title')}</h1>
-        <p className="mt-1 text-body text-ink-2">{t('intro')}</p>
-      </div>
+      <section aria-labelledby={TITLE_ID} className="relative isolate mt-2 overflow-hidden rounded-[36px] bg-surface-blush">
+        <div className="relative z-10 flex min-h-[200px] flex-col justify-center px-6 py-8 sm:px-12 md:max-w-[52%] lg:min-h-[280px] lg:py-0">
+          <h1 id={TITLE_ID} tabIndex={-1} className="text-page font-bold text-on-bright outline-none">{t('title')}</h1>
+          <p className="mt-1 text-body text-on-bright">{t('intro')}</p>
+        </div>
+        <img
+          src={`${BASE}assets/illustrations/komunitas-hero.webp`}
+          alt=""
+          width={1200}
+          height={798}
+          className="pointer-events-none absolute bottom-0 right-0 hidden h-full w-auto max-w-[56%] object-contain object-right-bottom md:block"
+        />
+      </section>
       <div className="grid items-start gap-6 lg:grid-cols-[minmax(0,776fr)_minmax(0,480fr)]">
         <div className="flex min-w-0 flex-col gap-6">
           <section aria-label={t('writePost')} className={CARD}>

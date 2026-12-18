@@ -25,12 +25,13 @@ const SERVICES = ['src/services/orderCancelApi.js', 'src/services/orderCancelRec
 const LOGIC = [`${FEATURE}/cancelModel.js`, `${FEATURE}/cancelController.js`, `${FEATURE}/cancelContext.js`, `${FEATURE}/orderReconcile.js`, 'src/utils/cancelOrderContract.js'];
 const PRESENTATION = [`${FEATURE}/CancelOrderDialog.jsx`, `${FEATURE}/CancelResultPanel.jsx`];
 const PREVIEW = [`${FEATURE}/CancelPreview.jsx`, `${FEATURE}/cancelFixture.js`];
+const WORDS = [`${FEATURE}/messages.js`]; // the ID/EN word list (src/i18n/README.md)
 const CANCEL_FILES = [...SERVICES, ...LOGIC, ...PRESENTATION, ...PREVIEW];
 
 describe('Batch 15b: the cancellation files are exactly these, and nothing else was added to the application', () => {
   it('the feature folder holds the logic, the two organisms and the preview, and nothing else (Batch 15d: the private row copy is gone; the shared DetailRow is used)', () => {
     const files = app.filter((p) => p.startsWith(`${FEATURE}/`)).sort();
-    expect(files).toEqual([...LOGIC.filter((p) => p.startsWith(FEATURE)), ...PRESENTATION, ...PREVIEW].sort());
+    expect(files).toEqual([...LOGIC.filter((p) => p.startsWith(FEATURE)), ...PRESENTATION, ...PREVIEW, ...WORDS].sort());
   });
 
   it('no application file outside the cancellation files names the cancel services, the controller, the context or the reconciliation', () => {
@@ -53,7 +54,8 @@ describe('Batch 15b: the cancellation files are exactly these, and nothing else 
     for (const file of app.filter((p) => p.startsWith('src/features/orders/') || /^src\/app\/pages\/(Orders|OrderDetail)Route/.test(p))) {
       expect(strip(read(file)), file).not.toMatch(/features\/cancellation|orderCancel|cancelController|cancelOrderContract|CancelOrderDialog|CancelResultPanel/);
     }
-    expect(read('src/features/orders/OrderHeaderCard.jsx')).toMatch(/Pembatalan order belum tersedia\./);
+    expect(read('src/features/orders/OrderHeaderCard.jsx')).toMatch(/t\('header\.cancelSoon'\)/);
+    expect(read('src/features/orders/messages.js')).toMatch(/'header\.cancelSoon': 'Pembatalan order belum tersedia\.'/);
   });
 
   it('no route, layout, store or app file exposes a cancellation: the only app file that names it is the gated preview host', () => {
@@ -126,7 +128,7 @@ describe('Batch 15b: layering of the cancellation files', () => {
       const text = strip(read(file));
       expect(text, file).not.toMatch(/\bfetch\s*\(|useAuthStore|useWorkspaceStore|useReadResource|react-router|navigate|localStorage|sessionStorage|document\.cookie|\bset(?:Timeout|Interval)\b|Date\.now|new Date|randomUUID|Math\.random/);
       expect(text, file).not.toMatch(/BigInt|parseFloat|parseInt|\bNumber\(|toFixed|\bMath\.|toLocaleString|Intl\./);
-      for (const spec of importsOf(file)) expect(spec, file).toMatch(/^(react|react-dom|\.\.\/\.\.\/components\/index\.js|\.\.\/orders\/orderFormat\.js|\.\.\/orders\/orderStatus\.js)$/);
+      for (const spec of importsOf(file)) expect(spec, file).toMatch(/^(react|react-dom|\.\.\/\.\.\/components\/index\.js|\.\.\/orders\/orderFormat\.js|\.\.\/orders\/orderStatus\.js|\.\.\/\.\.\/i18n\/index\.js|\.\/messages\.js)$/);
     }
   });
 

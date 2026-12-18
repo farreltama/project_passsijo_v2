@@ -1,5 +1,8 @@
 import { OrderListCard } from './OrderListCard.jsx';
 import { OrdersHero } from './OrdersHero.jsx';
+import { useT } from '../../i18n/index.js';
+import { ORDERS_MESSAGES } from './messages.js';
+
 
 /**
  * The customer order list (FigCraft "Daftar order"), as presentation: the hero and the list. It draws the state of each read it is given and fetches nothing, mutates nothing and decides
@@ -15,10 +18,11 @@ import { OrdersHero } from './OrdersHero.jsx';
  * @param {(status: string | null) => void} props.onStatusChange
  */
 export function OrdersPage({ hero, list, page, status = null, invalidStatus = false, onPageChange, onStatusChange }) {
+  const t = useT(ORDERS_MESSAGES);
   return (
     <div className="flex flex-col gap-8">
       <OrdersHero account={hero} />
-      {invalidStatus ? <p role="status" className="rounded-card bg-warning-soft px-5 py-4 text-label text-warning sm:px-8">Filter status pada alamat tidak dikenal, jadi diabaikan. Daftar menampilkan semua order.</p> : null}
+      {invalidStatus ? <p role="status" className="rounded-card bg-warning-soft px-5 py-4 text-label text-warning sm:px-8">{t('page.invalidStatus')}</p> : null}
       <OrderListCard section={list} page={page} status={status} onPageChange={onPageChange} onStatusChange={onStatusChange} />
     </div>
   );

@@ -1,7 +1,9 @@
 import { useEffect, useRef } from 'react';
 import { Link, Navigate, Outlet, useLocation, useNavigate } from 'react-router';
 import { LoadingState, UnavailableState } from '../components/index.js';
+import { useT } from '../i18n/index.js';
 import { useAuthStore } from '../stores/useAuthStore.js';
+import { SHELL_MESSAGES } from './layouts/messages.js';
 import { SessionEndedScreen } from './SessionEndedScreen.jsx';
 import { SessionIntro } from './SessionIntro.jsx';
 import { StandaloneScreen } from './StandaloneScreen.jsx';
@@ -38,6 +40,7 @@ function LoginRedirect({ to }) {
  * @param {string[]} [props.staffRoles] staff pages: at least one of these ACTIVE role codes is required (none: any)
  */
 export function RequireSession({ area, staffRoles }) {
+  const t = useT(SHELL_MESSAGES);
   const status = useAuthStore((state) => state.status);
   const user = useAuthStore((state) => state.user);
   const notice = useAuthStore((state) => (
@@ -57,7 +60,7 @@ export function RequireSession({ area, staffRoles }) {
   if (status === 'temporarilyUnavailable') {
     return (
       <StandaloneScreen>
-        <UnavailableState title="Layanan belum dapat dihubungi" message="Sesi Anda belum dapat diperiksa. Coba muat ulang halaman sebentar lagi." />
+        <UnavailableState title={t('guard.unreachable')} message={t('guard.unreachableText')} />
       </StandaloneScreen>
     );
   }
@@ -83,7 +86,7 @@ export function RequireSession({ area, staffRoles }) {
   if (area === 'staff' && user?.role === 'STAFF' && !staffRolesLoaded(user)) {
     return (
       <StandaloneScreen>
-        <LoadingState label="Memeriksa sesi…" />
+        <LoadingState label={t('checking')} />
       </StandaloneScreen>
     );
   }
@@ -91,10 +94,10 @@ export function RequireSession({ area, staffRoles }) {
     return (
       <StandaloneScreen>
         <div role="alert" className="flex flex-col items-start gap-3 rounded-card bg-panel p-6 shadow-card md:p-8">
-          <h1 className="text-section text-ink">Anda tidak memiliki akses</h1>
-          <p className="text-body text-ink-2">Akun Anda tidak dapat membuka halaman ini.</p>
+          <h1 className="text-section text-ink">{t('guard.forbidden')}</h1>
+          <p className="text-body text-ink-2">{t('guard.forbiddenText')}</p>
           <Link to="/" className="focus-ring inline-flex min-h-11 items-center rounded-sm font-bold text-ink underline">
-            Kembali ke halaman awal
+            {t('backHome')}
           </Link>
         </div>
       </StandaloneScreen>

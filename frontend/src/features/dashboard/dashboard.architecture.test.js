@@ -18,7 +18,7 @@ describe('Batch 9a/9b: the Beranda is presentation on top of a data layer', () =
     expect(dashboard.map((p) => p.split(sep).pop()).sort()).toEqual([
       'CommunityCard.jsx', 'DashboardHero.jsx', 'DashboardLink.jsx', 'DashboardPage.jsx', 'EquityCard.jsx', 'IndexCard.jsx', 'Missing.jsx', 'NextStepCards.jsx',
       'Panel.jsx', 'PositionsCard.jsx', 'RecentOrdersCard.jsx', 'ResearchCard.jsx', 'SectionView.jsx', 'dashboardFormat.js', 'dashboardLinks.js', 'dashboardModel.js',
-      'useDashboardData.js',
+      'messages.js', 'useDashboardData.js',
     ]);
   });
 
@@ -37,7 +37,7 @@ describe('Batch 9a/9b: the Beranda is presentation on top of a data layer', () =
     const users = dashboard.filter((p) => importsOf(rel(p)).some((i) => /services\/|stores\/|hooks\//.test(i))).map(rel);
     expect(users).toEqual(['src/features/dashboard/useDashboardData.js']);
     expect(importsOf('src/features/dashboard/useDashboardData.js').sort()).toEqual([
-      '../../hooks/requestContext.js', '../../hooks/syncWorkspaceAccounts.js', '../../hooks/useReadResource.js', '../../services/readTransport.js', '../../stores/useAuthStore.js', '../../stores/useWorkspaceStore.js',
+      '../../hooks/requestContext.js', '../../hooks/syncWorkspaceAccounts.js', '../../hooks/useReadResource.js', '../../i18n/index.js', '../../services/readTransport.js', '../../stores/useAuthStore.js', '../../stores/useWorkspaceStore.js',
       './dashboardModel.js', 'react',
     ]);
   });

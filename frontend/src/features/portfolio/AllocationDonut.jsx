@@ -1,4 +1,7 @@
 import { canDrawSlices, SWATCHES } from './portfolioFormat.js';
+import { useT } from '../../i18n/index.js';
+import { PORTFOLIO_MESSAGES } from './messages.js';
+
 
 const SIZE = 150;
 const STROKE = 24;
@@ -14,8 +17,9 @@ const GAP = 3;
  * @param {{ slices: { id: string, share: number }[], centerLabel: string }} props
  */
 export function AllocationDonut({ slices, centerLabel }) {
+  const t = useT(PORTFOLIO_MESSAGES);
   if (!canDrawSlices(slices)) {
-    return <p className="flex size-[150px] max-w-full items-center justify-center rounded-pill border border-dashed border-line p-6 text-center text-label text-ink-2">Grafik komposisi belum tersedia.</p>;
+    return <p className="flex size-[150px] max-w-full items-center justify-center rounded-pill border border-dashed border-line p-6 text-center text-label text-ink-2">{t('allocation.noChart')}</p>;
   }
   const starts = slices.map((_, index) => slices.slice(0, index).reduce((sum, slice) => sum + (slice.share / 100) * CIRCUMFERENCE, 0));
   return (

@@ -2,6 +2,9 @@ import { MoneyText, Reveal } from '../../components/index.js';
 import { CardState } from './CardState.jsx';
 import { DeferredAction } from './DeferredAction.jsx';
 import { PortfolioCard } from './PortfolioCard.jsx';
+import { useT } from '../../i18n/index.js';
+import { PORTFOLIO_MESSAGES } from './messages.js';
+
 
 function Row({ label, children }) {
   return (
@@ -12,7 +15,10 @@ function Row({ label, children }) {
   );
 }
 
-const Missing = () => <span className="text-ink-2">Belum tersedia</span>;
+function Missing() {
+  const t = useT(PORTFOLIO_MESSAGES);
+  return <span className="text-ink-2">{t('notAvailable')}</span>;
+}
 
 /**
  * "Run simulasi" (FigCraft "Portofolio"): the run on screen, its net contributions and the run before it, as GIVEN text and money (nothing is worked out), and "Mulai run baru". The contract gives no
@@ -23,23 +29,24 @@ const Missing = () => <span className="text-ink-2">Belum tersedia</span>;
  * @param {{ section: { status: string, data: null | { active: string | null, capitalLabel?: string, netContributions: string | null, previous?: string | null } } }} props
  */
 export function RunCard({ section }) {
+  const t = useT(PORTFOLIO_MESSAGES);
   const run = section.data;
   return (
     <PortfolioCard labelledBy="run-title" className="flex flex-col">
-      <h2 id="run-title" className="text-section text-ink">Run simulasi</h2>
+      <h2 id="run-title" className="text-section text-ink">{t('run.title')}</h2>
       <Reveal status={section.status}>
         {section.status !== 'ready' ? (
-          <CardState section={section} loadingLabel="Memuat run simulasi…" skeleton={{ shape: 'facts', rows: 3 }} unavailableText="Run simulasi belum tersedia." title="Run simulasi tidak dapat dimuat" />
+          <CardState section={section} loadingLabel={t('run.loading')} skeleton={{ shape: 'facts', rows: 3 }} unavailableText={t('run.unavailable')} title={t('run.error')} />
         ) : (
           <dl className="mt-6 flex flex-col gap-3 text-body">
-            <Row label="Run aktif">{run.active ?? <Missing />}</Row>
-            <Row label={run.capitalLabel ?? 'Modal bersih run'}><MoneyText value={run.netContributions} className="font-bold" /></Row>
-            <Row label="Run sebelumnya">{run.previous === undefined ? <Missing /> : run.previous === null ? <span className="text-ink-2">Tidak ada</span> : <span className="text-orange-ink">{run.previous}</span>}</Row>
+            <Row label={t('run.active')}>{run.active ?? <Missing />}</Row>
+            <Row label={run.capitalLabel ?? t('capital')}><MoneyText value={run.netContributions} className="font-bold" /></Row>
+            <Row label={t('run.previous')}>{run.previous === undefined ? <Missing /> : run.previous === null ? <span className="text-ink-2">{t('run.none')}</span> : <span className="text-orange-ink">{run.previous}</span>}</Row>
           </dl>
         )}
       </Reveal>
       <div className="mt-auto pt-8">
-        <DeferredAction reason="Memulai run baru belum tersedia." className="w-full">Mulai run baru</DeferredAction>
+        <DeferredAction reason={t('run.newReason')} className="w-full">{t('run.new')}</DeferredAction>
       </div>
     </PortfolioCard>
   );

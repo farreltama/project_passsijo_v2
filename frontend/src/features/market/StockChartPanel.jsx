@@ -8,14 +8,18 @@ import { NUMBER_ID as NUMBER } from './format.js';
 import { Missing } from './Missing.jsx';
 import { PriceChange } from './PriceChange.jsx';
 import { buildChart, describeBar } from './chartModel.js';
+import { useLanguage, useT } from '../../i18n/index.js';
+import { MARKET_MESSAGES } from './messages.js';
+
 
 const TICK = new Intl.NumberFormat('id-ID');
 const yOf = (chart, price) => ((chart.axis.high - price) / (chart.axis.high - chart.axis.low)) * 100;
 
 /** Range switch (FigCraft: 1 bln / 3 bln / 6 bln / 1 thn). Each is a real range of the contract; the chosen one is marked in words (aria-pressed) and by weight, not by colour alone. */
 function RangeSwitch({ range }) {
+  const t = useT(MARKET_MESSAGES);
   return (
-    <div role="group" aria-label="Rentang grafik" className="inline-flex rounded-pill bg-disabled">
+    <div role="group" aria-label={t('chart.range')} className="inline-flex rounded-pill bg-disabled">
       {range.options.map((option) => {
         const active = option.id === range.id;
         return (
@@ -26,7 +30,7 @@ function RangeSwitch({ range }) {
             onClick={() => range.onChange(option.id)}
             className={cx('mo-tint focus-ring min-h-11 min-w-12 whitespace-nowrap rounded-pill px-3 text-label sm:min-w-14 sm:px-4', active ? 'bg-panel font-bold text-ink shadow-card' : 'text-ink-2 hover:text-ink')}
           >
-            {option.label}
+            {t(`range.${option.id}`)}
           </button>
         );
       })}
@@ -36,32 +40,34 @@ function RangeSwitch({ range }) {
 
 /** The same bars as a table: a real table, in a scroll region that can be reached with the keyboard. A day without a price says so; nothing is filled in. */
 function BarsTable({ symbol, bars, id }) {
+  const t = useT(MARKET_MESSAGES);
+  const language = useLanguage();
   const price = (value) => (value === null ? <Missing /> : <MoneyText value={value} symbol={false} />);
   return (
-    <div role="region" id={id} aria-label={`Tabel harga harian ${symbol}, dapat digeser`} tabIndex={0} className="mo-enter focus-ring mt-4 max-h-80 overflow-auto rounded-sm">
+    <div role="region" id={id} aria-label={t('bars.region', { symbol })} tabIndex={0} className="mo-enter focus-ring mt-4 max-h-80 overflow-auto rounded-sm">
       <table className="w-full min-w-[640px] border-collapse whitespace-nowrap text-label">
-        <caption className="sr-only">Harga harian {symbol}: dibuka, tertinggi, terendah, ditutup, volume dan status sesi, dari yang paling lama</caption>
+        <caption className="sr-only">{t('bars.caption', { symbol })}</caption>
         <thead className="sticky top-0 bg-bg text-ink-2">
           <tr>
-            <th scope="col" className="px-3 py-2 text-left font-normal">Tanggal</th>
-            <th scope="col" className="px-3 py-2 text-right font-normal">Dibuka</th>
-            <th scope="col" className="px-3 py-2 text-right font-normal">Tertinggi</th>
-            <th scope="col" className="px-3 py-2 text-right font-normal">Terendah</th>
-            <th scope="col" className="px-3 py-2 text-right font-normal">Ditutup</th>
-            <th scope="col" className="px-3 py-2 text-right font-normal">Volume</th>
-            <th scope="col" className="px-3 py-2 text-left font-normal">Status</th>
+            <th scope="col" className="px-3 py-2 text-left font-normal">{t('bars.date')}</th>
+            <th scope="col" className="px-3 py-2 text-right font-normal">{t('bars.open')}</th>
+            <th scope="col" className="px-3 py-2 text-right font-normal">{t('col.high')}</th>
+            <th scope="col" className="px-3 py-2 text-right font-normal">{t('col.low')}</th>
+            <th scope="col" className="px-3 py-2 text-right font-normal">{t('bars.close')}</th>
+            <th scope="col" className="px-3 py-2 text-right font-normal">{t('bars.volume')}</th>
+            <th scope="col" className="px-3 py-2 text-left font-normal">{t('bars.status')}</th>
           </tr>
         </thead>
         <tbody>
           {bars.map((bar) => (
             <tr key={bar.sessionDate} className="border-b border-line last:border-b-0">
-              <th scope="row" className="px-3 py-2 text-left font-normal text-ink">{formatBusinessDate(bar.sessionDate)}</th>
+              <th scope="row" className="px-3 py-2 text-left font-normal text-ink">{formatBusinessDate(bar.sessionDate, { language })}</th>
               <td className="px-3 py-2 text-right">{price(bar.open)}</td>
               <td className="px-3 py-2 text-right">{price(bar.high)}</td>
               <td className="px-3 py-2 text-right">{price(bar.low)}</td>
               <td className="px-3 py-2 text-right">{price(bar.close)}</td>
               <td className="px-3 py-2 text-right">{NUMBER.format(bar.volume)}</td>
-              <td className="px-3 py-2 text-left text-ink-2">{bar.close === null ? 'Belum ada harga' : bar.isFinal ? 'Final' : 'Berjalan'}</td>
+              <td className="px-3 py-2 text-left text-ink-2">{t(bar.close === null ? 'bars.noPrice' : bar.isFinal ? 'bars.final' : 'bars.running')}</td>
             </tr>
           ))}
         </tbody>
@@ -76,6 +82,9 @@ function BarsTable({ symbol, bars, id }) {
  * (so it resizes with its card) and HTML labels (so text never scales). The figures are all in text too (the summary, the readout, and the table under the toggle).
  */
 function Plot({ symbol, chart, range }) {
+  const t = useT(MARKET_MESSAGES);
+  const language = useLanguage();
+  const long = t(`range.long.${range.id}`);
   const [active, setActive] = useState({ index: null, keyboard: false });
   const summaryId = useId();
   const count = chart.candles.length;
@@ -105,7 +114,7 @@ function Plot({ symbol, chart, range }) {
         <div
           role="group"
           tabIndex={0}
-          aria-label={`Grafik harga ${symbol}, rentang ${range.long}. Gunakan tombol panah kiri dan kanan untuk membaca tiap sesi.`}
+          aria-label={t('chart.plot', { symbol, range: long })}
           aria-describedby={summaryId}
           onKeyDown={onKeyDown}
           onPointerMove={onPointerMove}
@@ -174,9 +183,9 @@ function Plot({ symbol, chart, range }) {
         ))}
       </div>
       <p aria-live={active.keyboard ? 'polite' : 'off'} className="mt-3 min-h-10 text-label text-ink-2">
-        {current ? describeBar(current) : 'Arahkan kursor ke grafik, atau fokuskan lalu gunakan tombol panah, untuk membaca satu sesi.'}
+        {current ? describeBar(current, language) : t('chart.hint')}
       </p>
-      <figcaption className="sr-only">Harga {symbol}, {chart.summary.sessions} sesi harian, rentang {range.long}</figcaption>
+      <figcaption className="sr-only">{t('chart.caption', { symbol, count: chart.summary.sessions, range: long })}</figcaption>
     </figure>
   );
 }
@@ -197,35 +206,38 @@ function Plot({ symbol, chart, range }) {
  * @param {{ id: string, long: string, options: { id: string, label: string }[], onChange: (id: string) => void }} props.range
  */
 export function StockChartPanel({ symbol, section, lastPrice, range }) {
+  const t = useT(MARKET_MESSAGES);
+  const language = useLanguage();
+  const long = t(`range.long.${range.id}`);
   const [tableShown, setTableShown] = useState(false);
   const tableId = useId();
   const bars = section.status === 'ready' ? section.data : null;
-  const chart = useMemo(() => (bars ? buildChart(bars, { lastPrice }) : null), [bars, lastPrice]);
+  const chart = useMemo(() => (bars ? buildChart(bars, { lastPrice, language }) : null), [bars, lastPrice, language]);
   const empty = section.status === 'empty' || (section.status === 'ready' && chart === null);
 
   return (
     <Card labelledBy="grafik-title" className="flex flex-col">
       <div className="flex flex-wrap items-start justify-between gap-x-4 gap-y-3">
         <div className="min-w-0">
-          <h2 id="grafik-title" className="text-section text-ink">Grafik harga harian</h2>
+          <h2 id="grafik-title" className="text-section text-ink">{t('chart.title')}</h2>
           <p className="mt-1 text-label text-ink-2">
-            Lilin terbuka = naik, lilin penuh = turun
-            {lastPrice !== null && chart ? '. Garis putus-putus = harga terakhir' : ''}
-            {chart?.summary.inProgress ? '. Sesi terakhir masih berjalan (garis putus-putus pada lilin)' : ''}
+            {t('chart.legend')}
+            {lastPrice !== null && chart ? t('chart.legendLast') : ''}
+            {chart?.summary.inProgress ? t('chart.legendRunning') : ''}
           </p>
         </div>
         <RangeSwitch range={range} />
       </div>
 
-      {section.status === 'loading' ? <LoadingState embedded label="Memuat grafik…" shape="chart" className="mt-6 h-[260px]" /> : null}
+      {section.status === 'loading' ? <LoadingState embedded label={t('chart.loading')} shape="chart" className="mt-6 h-[260px]" /> : null}
       {section.status === 'error' ? (
-        <ErrorState embedded className="mt-6 min-h-[260px] justify-center" title="Grafik tidak dapat dimuat" message={describeSectionError(section.error)} requestId={section.error?.requestId ?? null} onRetry={section.retry} retrying={section.retrying === true} />
+        <ErrorState embedded className="mt-6 min-h-[260px] justify-center" title={t('chart.error')} message={describeSectionError(section.error, language)} requestId={section.error?.requestId ?? null} onRetry={section.retry} retrying={section.retrying === true} />
       ) : null}
       {section.status === 'unavailable' ? (
-        <ErrorState embedded className="mt-6 min-h-[260px] justify-center" title="Rentang ini belum dapat ditampilkan" message="Tanggal acuan dari server belum diterima, jadi rentang ini belum dapat dihitung. Coba lagi, atau pilih 1 bln." onRetry={section.retry} retrying={section.retrying === true} />
+        <ErrorState embedded className="mt-6 min-h-[260px] justify-center" title={t('chart.unavailable')} message={t('chart.unavailableText')} onRetry={section.retry} retrying={section.retrying === true} />
       ) : null}
       {empty ? (
-        <EmptyState embedded className="mt-6 min-h-[260px] justify-center" title="Riwayat harga harian belum tersedia." description={`Belum ada sesi dengan harga pada rentang ${range.long}.`} />
+        <EmptyState embedded className="mt-6 min-h-[260px] justify-center" title={t('chart.empty')} description={t('chart.emptyText', { range: long })} />
       ) : null}
 
       {chart ? (
@@ -238,7 +250,7 @@ export function StockChartPanel({ symbol, section, lastPrice, range }) {
             onClick={() => setTableShown((shown) => !shown)}
             className="focus-ring mt-3 inline-flex min-h-11 w-fit items-center gap-2 rounded-sm text-label font-bold text-ink underline"
           >
-            {tableShown ? 'Sembunyikan tabel data' : 'Tampilkan tabel data'}
+            {t(tableShown ? 'chart.hideTable' : 'chart.showTable')}
             <span className="mo-chevron"><Icon name="chevron-down" size={16} /></span>
           </button>
           {tableShown ? <BarsTable symbol={symbol} bars={bars} id={tableId} /> : null}
@@ -246,14 +258,14 @@ export function StockChartPanel({ symbol, section, lastPrice, range }) {
           <hr className="my-5 border-line" />
           <dl className="grid grid-cols-1 gap-x-4 gap-y-4 text-label min-[480px]:grid-cols-2 min-[1400px]:grid-cols-[1.3fr_1fr_1fr_1fr]">
             <div>
-              <dt className="text-ink-2">Perubahan {range.long}</dt>
+              <dt className="text-ink-2">{t('chart.changeOf', { range: long })}</dt>
               <dd className="mt-1 text-sub">
-                {chart.summary.change ? <PriceChange last={chart.rows.at(-1).close} previous={chart.rows[0].open} withAmount wrap /> : <span className="text-ink-2">Belum tersedia</span>}
+                {chart.summary.change ? <PriceChange last={chart.rows.at(-1).close} previous={chart.rows[0].open} withAmount wrap /> : <span className="text-ink-2">{t('notAvailable')}</span>}
               </dd>
             </div>
-            <div><dt className="text-ink-2">Tertinggi {range.long}</dt><dd className="mt-1 text-sub font-bold text-ink"><MoneyText value={chart.summary.highest} symbol={false} className="font-bold" /></dd></div>
-            <div><dt className="text-ink-2">Terendah {range.long}</dt><dd className="mt-1 text-sub font-bold text-ink"><MoneyText value={chart.summary.lowest} symbol={false} className="font-bold" /></dd></div>
-            <div><dt className="text-ink-2">Rata-rata volume per sesi</dt><dd className="mt-1 text-sub text-ink">{NUMBER.format(chart.summary.averageVolume)}</dd></div>
+            <div><dt className="text-ink-2">{t('chart.highOf', { range: long })}</dt><dd className="mt-1 text-sub font-bold text-ink"><MoneyText value={chart.summary.highest} symbol={false} className="font-bold" /></dd></div>
+            <div><dt className="text-ink-2">{t('chart.lowOf', { range: long })}</dt><dd className="mt-1 text-sub font-bold text-ink"><MoneyText value={chart.summary.lowest} symbol={false} className="font-bold" /></dd></div>
+            <div><dt className="text-ink-2">{t('chart.avgVolume')}</dt><dd className="mt-1 text-sub text-ink">{NUMBER.format(chart.summary.averageVolume)}</dd></div>
           </dl>
         </>
       ) : null}

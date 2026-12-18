@@ -5,6 +5,7 @@ import { getMarketApi, getOrderApi } from '../../services/readTransport.js';
 import { useAuthStore } from '../../stores/useAuthStore.js';
 import { useWorkspaceAccount } from '../market/useWorkspaceAccount.js';
 import { buildEvents, buildFills, buildFunds } from './orderDetailModel.js';
+import { useLanguage } from '../../i18n/index.js';
 import { shouldPollOrder } from './orderPolling.js';
 import { usePolledValue } from './usePolledValue.js';
 
@@ -39,6 +40,7 @@ export function useOrderDetail(orderId) {
 
   const readOrder = ({ signal }) => orderApi.getOrder({ orderId, signal });
   const order = useReadResource(readOrder, { key: `orders:detail:${orderId}`, context: requestContext, getContext: readRequestContext, enabled: ready });
+  const language = useLanguage();
   const belongsHere = (value) => value.accountId === accountId && value.paperRunId === runId;
   const poll = usePolledValue({
     task: readOrder,
@@ -89,8 +91,8 @@ export function useOrderDetail(orderId) {
         },
         funds: buildFunds(value),
         fills: buildFills(value.fills),
-        events: buildEvents(value.events),
+        events: buildEvents(value.events, language),
       },
     };
-  }, [order, current, poll, lot, ready, inContext, workspace]);
+  }, [order, current, poll, lot, ready, inContext, workspace, language]);
 }

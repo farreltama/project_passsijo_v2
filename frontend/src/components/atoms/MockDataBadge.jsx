@@ -1,4 +1,6 @@
+import { useT } from '../../i18n/index.js';
 import { cx } from '../../utils/cx.js';
+import { COMPONENT_MESSAGES } from '../messages.js';
 import { Icon } from './Icon.jsx';
 
 /**
@@ -9,15 +11,16 @@ import { Icon } from './Icon.jsx';
  * replace that env read with the shared config module; callers may always pass `visible`.
  *
  * @param {object} props
- * @param {string} [props.label='Data contoh']
+ * @param {string} [props.label] defaults to "Data contoh" / "Sample data" (components/messages.js, mockData)
  * @param {boolean} [props.visible] defaults to VITE_API_MODE === 'mock'
  * @param {string} [props.className]
  */
 export function MockDataBadge({
-  label = 'Data contoh',
+  label,
   visible = import.meta.env.VITE_API_MODE === 'mock',
   className,
 }) {
+  const t = useT(COMPONENT_MESSAGES);
   if (!visible) return null;
   return (
     <span
@@ -27,7 +30,7 @@ export function MockDataBadge({
       )}
     >
       <Icon name="info" size={16} />
-      {label}
+      {label ?? t('mockData')}
     </span>
   );
 }

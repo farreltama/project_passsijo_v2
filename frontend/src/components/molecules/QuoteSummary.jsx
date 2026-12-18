@@ -1,10 +1,12 @@
 import { useState } from 'react';
+import { useT } from '../../i18n/index.js';
 import { cx } from '../../utils/cx.js';
 import { isSameJakartaDay } from '../../utils/dates.js';
 import { directionToneClass } from '../atoms/direction.js';
 import { ChangeMark } from '../atoms/ChangeMark.jsx';
 import { MoneyText } from '../atoms/MoneyText.jsx';
 import { Timestamp } from '../atoms/Timestamp.jsx';
+import { COMPONENT_MESSAGES } from '../messages.js';
 import { Skeleton } from './Skeleton.jsx';
 
 /** Avatar letter: the last part of a synthetic code ("DEMO-A" → "A"), else the first letter. */
@@ -56,25 +58,26 @@ export function QuoteSummary({
   status,
   actions,
   stale = false,
-  staleMessage = 'Data mungkin sudah berubah. Nilai bisa berbeda dengan kondisi saat ini.',
+  staleMessage,
   loading = false,
   className,
 }) {
+  const t = useT(COMPONENT_MESSAGES);
   const [mountedAt] = useState(() => new Date());
   // FigCraft cards are flat on the page background, so no shadow here (review decision K).
   const cardClass = cx('rounded-card bg-panel p-4 md:p-6 lg:px-8', className);
 
   if (loading) {
     return (
-      <section aria-label={`Kutipan ${symbol}`} aria-busy="true" className={cx(cardClass, 'flex min-h-28 flex-col justify-center gap-3')}>
-        <p role="status" className="text-label text-ink-2">Memuat harga…</p>
+      <section aria-label={t('quote.label', { symbol })} aria-busy="true" className={cx(cardClass, 'flex min-h-28 flex-col justify-center gap-3')}>
+        <p role="status" className="text-label text-ink-2">{t('quote.loading')}</p>
         <Skeleton shape="text" rows={1} className="max-w-sm" />
       </section>
     );
   }
 
   return (
-    <section aria-label={`Kutipan ${symbol}`} className={cardClass}>
+    <section aria-label={t('quote.label', { symbol })} className={cardClass}>
       <div className="flex flex-col gap-4 lg:flex-row lg:items-center lg:gap-6">
         <div className="flex items-center gap-4">
           <div
@@ -103,7 +106,7 @@ export function QuoteSummary({
                 {change.percent ? <span>({change.percent})</span> : null}
               </span>
             ) : (
-              <span className="text-label text-ink-2">Perubahan belum tersedia</span>
+              <span className="text-label text-ink-2">{t('quote.noChange')}</span>
             )}
             {caption || asOf ? (
               <span className="text-caption text-ink-3">
@@ -124,7 +127,7 @@ export function QuoteSummary({
 
       {stale ? (
         <p role="note" className="mt-4 rounded-lg bg-warning-soft px-4 py-3 text-label text-warning">
-          {staleMessage}
+          {staleMessage ?? t('quote.stale')}
         </p>
       ) : null}
     </section>

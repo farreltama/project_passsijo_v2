@@ -1,6 +1,8 @@
+import { translate } from '../../i18n/translate.js';
 import { formatInstant } from '../../utils/dates.js';
 import { runName } from '../../utils/runs.js';
 import { formatIndexChange, sharePercent } from './dashboardFormat.js';
+import { DASHBOARD_MESSAGES } from './messages.js';
 
 /**
  * Pure builders: the checked answers of utils/dashboardContract.js become the view models the cards draw. A value the answers do not
@@ -8,8 +10,8 @@ import { formatIndexChange, sharePercent } from './dashboardFormat.js';
  */
 
 /** "8 Des 2026" from a UTC instant (the date in Jakarta), or null. */
-export function formatDateOnly(instant) {
-  const text = formatInstant(instant);
+export function formatDateOnly(instant, language = 'id') {
+  const text = formatInstant(instant, { language });
   return text === null ? null : text.split(',')[0];
 }
 
@@ -17,13 +19,14 @@ export function formatDateOnly(instant) {
  * The hero's account box: the account's label and the RUN THE CARDS SHOW (the selected run of the workspace, which is the active run unless
  * another one was chosen).
  */
-export function buildHero(account, run = account?.activeRun ?? null) {
+export function buildHero(account, run = account?.activeRun ?? null, language = 'id') {
   if (!account) return null;
-  if (!run) return { name: account.label, detail: 'Belum ada run aktif' };
-  const date = run.startedAt ? formatDateOnly(run.startedAt) : null;
+  const say = (key, values) => translate(DASHBOARD_MESSAGES, language, key, values);
+  if (!run) return { name: account.label, detail: say('hero.noRun') };
+  const date = run.startedAt ? formatDateOnly(run.startedAt, language) : null;
   const archived = run.status === 'ARCHIVED';
-  const since = date ? `${archived ? ', dimulai' : ', aktif sejak'} ${date}` : '';
-  return { name: account.label, detail: `${runName(run)}${archived ? ', diarsipkan' : ''}${since}` };
+  const since = date ? say(archived ? 'hero.started' : 'hero.activeSince', { date }) : '';
+  return { name: account.label, detail: `${runName(run)}${archived ? say('hero.archived') : ''}${since}` };
 }
 
 const minorOf = (value) => BigInt(value.replace('.', ''));
@@ -167,23 +170,23 @@ export function buildIndex({ indices }) {
   return { code: index.code, isComposite: index.code === COMPOSITE_INDEX, title: index.name, close, sessionDate: index.sessionDate, isStale: index.isStale, change, percent };
 }
 
-export function buildResearch(items) {
+export function buildResearch(items, language = 'id') {
   return items.map((item) => {
-    const date = item.publishedAt ? formatDateOnly(item.publishedAt) : null;
-    const parts = [item.publisher, date, item.versionNo === null ? null : `versi ${item.versionNo}`].filter(Boolean);
+    const date = item.publishedAt ? formatDateOnly(item.publishedAt, language) : null;
+    const parts = [item.publisher, date, item.versionNo === null ? null : translate(DASHBOARD_MESSAGES, language, 'research.version', { n: item.versionNo })].filter(Boolean);
     return { id: String(item.documentId), title: item.title, meta: parts.join(', ') };
   });
 }
 
 const initialsOf = (name) => name.split(/\s+/).filter(Boolean).slice(0, 2).map((word) => [...word][0]).join('').toUpperCase() || '?';
 
-export function buildCommunity(items) {
+export function buildCommunity(items, language = 'id') {
   return items.map((item, index) => ({
     id: String(item.postId),
     author: item.authorName,
     handle: item.authorHandle ?? null,
     initials: initialsOf(item.authorName),
-    when: item.publishedAt ? formatInstant(item.publishedAt) : null,
+    when: item.publishedAt ? formatInstant(item.publishedAt, { language }) : null,
     tone: index % 2 === 0 ? 'orange' : 'teal',
     replies: item.replyCount,
     text: item.title ? `${item.title}. ${item.body}` : item.body,
@@ -191,16 +194,14 @@ export function buildCommunity(items) {
 }
 
 /** Words for a failed read. Nothing of the server's text, code or body is shown. */
-export function describeSectionError(error) {
+export function describeSectionError(error, language = 'id') {
   const status = error?.status ?? null;
   const code = error?.code ?? '';
-  if (code === 'INVALID_RESPONSE') return 'Data yang diterima tidak dapat dibaca. Coba lagi sebentar lagi.';
+  const say = (key) => translate(DASHBOARD_MESSAGES, language, `sectionError.${key}`);
+  if (code === 'INVALID_RESPONSE') return say('invalid');
   // 409: the run was reset on the server.
-  if (status === 409) return 'Run simulasi sudah diganti. Muat ulang untuk melihat run aktif.';
-  if (status === 403) return 'Akun Anda tidak memiliki akses ke data ini.';
-  if (status === 404) return 'Akun atau run simulasi tidak ditemukan.';
-  if (status === 429) return 'Terlalu banyak permintaan. Coba lagi sebentar lagi.';
-  return 'Data belum dapat dimuat. Coba lagi sebentar lagi.';
+  if ([409, 403, 404, 429].includes(status)) return say(String(status));
+  return say('other');
 }
 
 export { formatIndexChange };

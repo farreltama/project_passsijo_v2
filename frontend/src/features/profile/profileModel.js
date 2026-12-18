@@ -1,6 +1,7 @@
 import { NUMBER_LOCALES, translate, wordsIn } from '../../i18n/translate.js';
 import { formatInstant } from '../../utils/dates.js';
 import { POST_MESSAGES } from './postMessages.js';
+import { PROFILE_MESSAGES } from './profileMessages.js';
 
 /**
  * Words of the profile screens. Pure: no React, no store, no request. Nothing of the server's own error text is ever shown.
@@ -21,8 +22,6 @@ const wordOf = (group) => (value, language = 'id') => (Object.hasOwn(POST_MESSAG
 
 /** What a badge says. NONE has no words: most profiles have none. */
 export const badgeWord = wordOf('badge');
-/** The same in Indonesian, for the screens that are not in two languages yet (src/i18n/legacyText.js). */
-export const BADGE_WORDS = Object.freeze({ OFFICIAL: badgeWord('OFFICIAL'), APPROVED_ANALYST: badgeWord('APPROVED_ANALYST') });
 
 /** What became of my own post when it is not published. Other people never get these states. */
 export const statusWord = wordOf('status');
@@ -69,20 +68,19 @@ export function describeWriteError(error, language = 'id') {
   return say('write.failed');
 }
 
-const HANDLE_ISSUES = {
-  HANDLE_RESERVED: 'Handle ini mirip akun resmi BIONS. Pilih yang lain.',
-  HANDLE_FORMAT: 'Gunakan 3 sampai 30 huruf kecil, angka, atau garis bawah (_).',
-};
-const FIELD_PROBLEMS = { handle: 'Handle ini tidak dapat dipakai. Pilih yang lain.', displayName: 'Nama ini tidak dapat dipakai. Perpendek atau ubah.', bio: 'Bio ini tidak dapat disimpan. Perpendek atau ubah.' };
+/** The handle refusals with words of their own (profileMessages.js, issue.*), and the fields a refusal can name (field.*). */
+const HANDLE_ISSUES = ['HANDLE_RESERVED', 'HANDLE_FORMAT'];
+const FIELDS = ['handle', 'displayName', 'bio'];
 
 /** The failure of saving the form, per field; `form` when it is about none of them. */
-export function describeProfileProblem(error) {
-  if (error?.code === 'HANDLE_TAKEN') return { handle: 'Handle ini sudah dipakai orang lain. Pilih yang lain.' };
+export function describeProfileProblem(error, language = 'id') {
+  const say = wordsIn(PROFILE_MESSAGES, language);
+  if (error?.code === 'HANDLE_TAKEN') return { handle: say('handle.taken') };
   const problems = {};
   for (const { field, issue } of error?.details?.fieldErrors ?? []) {
-    if (Object.hasOwn(FIELD_PROBLEMS, field ?? '')) problems[field] = (field === 'handle' && HANDLE_ISSUES[issue]) || FIELD_PROBLEMS[field];
+    if (FIELDS.includes(field)) problems[field] = field === 'handle' && HANDLE_ISSUES.includes(issue) ? say(`issue.${issue}`) : say(`field.${field}`);
   }
   if (Object.keys(problems).length > 0) return problems;
-  if (error?.code === 'HANDLE_NOT_ALLOWED') return { handle: FIELD_PROBLEMS.handle };
-  return { form: describeWriteError(error) };
+  if (error?.code === 'HANDLE_NOT_ALLOWED') return { handle: say('field.handle') };
+  return { form: describeWriteError(error, language) };
 }

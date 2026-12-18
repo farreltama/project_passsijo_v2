@@ -1,6 +1,9 @@
 import { DashboardLink } from './DashboardLink.jsx';
 import { Panel, PanelHeader } from './Panel.jsx';
 import { SectionView } from './SectionView.jsx';
+import { useT } from '../../i18n/index.js';
+import { DASHBOARD_MESSAGES } from './messages.js';
+
 
 /**
  * "Riset terbaru" card (FigCraft Beranda): the latest published research and the announced AI assistant. The assistant does not exist
@@ -11,10 +14,11 @@ import { SectionView } from './SectionView.jsx';
  * @param {{ section: object }} props
  */
 export function ResearchCard({ section }) {
+  const t = useT(DASHBOARD_MESSAGES);
   return (
     <Panel labelledBy="riset-title" busy={section.status === 'loading'}>
-      <PanelHeader id="riset-title" title="Riset terbaru" pillar="learn" pillarLabel="LEARN" action={<DashboardLink to="/app/research">Semua riset</DashboardLink>} />
-      <SectionView section={section} loadingLabel="Memuat riset…" emptyTitle="Belum ada riset yang terbit." placeholderClass="min-h-[140px]" skeleton={{ shape: 'text', rows: 2 }}>
+      <PanelHeader id="riset-title" title={t('research.title')} pillar="learn" pillarLabel="LEARN" action={<DashboardLink to="/app/research">{t('research.all')}</DashboardLink>} />
+      <SectionView section={section} loadingLabel={t('research.loading')} emptyTitle={t('research.empty')} placeholderClass="min-h-[140px]" skeleton={{ shape: 'text', rows: 2 }}>
         {(research) => (
           <ul className="mt-4">
             {research.map((item) => (
@@ -28,10 +32,10 @@ export function ResearchCard({ section }) {
       </SectionView>
       <div className="flex items-start justify-between gap-3 pt-4">
         <div className="min-w-0">
-          <p className="text-body text-ink-2">Asisten riset AI</p>
-          <p className="mt-1 text-label text-ink-3">Nanti Anda bisa bertanya tentang riset yang sudah terbit, lengkap dengan sumbernya.</p>
+          <p className="text-body text-ink-2">{t('research.assistant')}</p>
+          <p className="mt-1 text-label text-ink-3">{t('research.assistantText')}</p>
         </div>
-        <span className="shrink-0 rounded-badge bg-disabled px-3 py-1 text-label text-ink-2">Segera hadir</span>
+        <span className="shrink-0 rounded-badge bg-disabled px-3 py-1 text-label text-ink-2">{t('research.soon')}</span>
       </div>
     </Panel>
   );

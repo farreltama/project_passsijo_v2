@@ -1,4 +1,6 @@
 import { useState } from 'react';
+import { useT } from '../i18n/index.js';
+import { SHELL_MESSAGES } from './layouts/messages.js';
 
 const BARS = [
   { height: 24, color: 'bg-primary', offset: '0ms' },
@@ -27,8 +29,9 @@ function Orbit() {
  */
 export function SessionIntro() {
   const [skipped, setSkipped] = useState(false);
+  const t = useT(SHELL_MESSAGES);
   return (
-    <section aria-label="Membuka BIONS" className="relative flex min-h-96 flex-col items-center justify-center gap-4 overflow-hidden text-center">
+    <section aria-label={t('intro.label')} className="relative flex min-h-96 flex-col items-center justify-center gap-4 overflow-hidden text-center">
       {skipped ? null : (
         <>
           <Orbit />
@@ -38,14 +41,14 @@ export function SessionIntro() {
         </>
       )}
       <p className="text-page font-bold text-ink">BIONS</p>
-      <p role="status" className="text-body text-ink-2">Memeriksa sesi…</p>
+      <p role="status" className="text-body text-ink-2">{t('checking')}</p>
       <button
         type="button"
         aria-disabled={skipped ? 'true' : undefined}
         onClick={() => setSkipped(true)}
         className="focus-ring relative min-h-11 rounded-sm px-3 text-label font-bold text-ink underline aria-disabled:cursor-default aria-disabled:text-ink-3 aria-disabled:no-underline"
       >
-        {skipped ? 'Menunggu verifikasi' : 'Lewati animasi'}
+        {t(skipped ? 'intro.waiting' : 'intro.skip')}
       </button>
     </section>
   );

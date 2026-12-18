@@ -19,7 +19,7 @@
 PURE UNIT · COMPONENT · MOCK INTEGRATION (MSW + app penuh di jsdom) · BROWSER MOCK (preview manual di batch lama) ·
 PRODUCTION BUILD · REAL BACKEND (**hanya manual**, lihat §7) · MANUAL USER ACCEPTANCE (**belum ada**).
 
-Baseline otomatis (2026-12-18): 220 file / 6.047 tes, lint 0 error. Stabilitas: lihat §5 (tidak stabil di bawah beban).
+Baseline otomatis (2026-12-18, setelah semua halaman pindah ke ID/EN): 221 file / 6.066 tes, lint 0 error. Stabilitas: lihat §5 (tidak stabil di bawah beban).
 
 ## 3. Matriks 40 ID
 

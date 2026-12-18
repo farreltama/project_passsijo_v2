@@ -1,6 +1,9 @@
 import { useId } from 'react';
 import { FILTER_STATUSES } from '../../utils/orderFilters.js';
 import { describeOrderStatus } from './orderStatus.js';
+import { useLanguage, useT } from '../../i18n/index.js';
+import { ORDERS_MESSAGES } from './messages.js';
+
 
 /**
  * The status filter of the order list: ONE status of the contract at a time (the contract's `status` parameter takes one value; "open" and "finished" groups are not in it, ORD-09).
@@ -10,18 +13,20 @@ import { describeOrderStatus } from './orderStatus.js';
  */
 export function OrderFilter({ value, onChange }) {
   const id = useId();
+  const t = useT(ORDERS_MESSAGES);
+  const language = useLanguage();
   return (
     <div className="flex min-w-0 max-w-full items-center gap-2">
-      <label htmlFor={id} className="text-label text-ink-2">Status</label>
+      <label htmlFor={id} className="text-label text-ink-2">{t('col.status')}</label>
       <select
         id={id}
         value={value ?? ''}
         onChange={(event) => onChange(event.target.value === '' ? null : event.target.value)}
         className="focus-ring min-h-11 min-w-0 max-w-full flex-1 rounded-pill border border-line bg-panel px-4 text-label text-ink"
       >
-        <option value="">Semua status</option>
+        <option value="">{t('filter.all')}</option>
         {FILTER_STATUSES.map((status) => (
-          <option key={status} value={status}>{describeOrderStatus(status).label}</option>
+          <option key={status} value={status}>{describeOrderStatus(status, language).label}</option>
         ))}
       </select>
     </div>

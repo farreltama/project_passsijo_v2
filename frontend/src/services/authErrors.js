@@ -1,9 +1,11 @@
+import { translate } from '../i18n/translate.js';
 import { AppError, ERROR_CODES } from './appError.js';
+import { AUTH_ERROR_MESSAGES } from './authErrorMessages.js';
 
 /**
  * Turns the failure of an authentication call into one small, safe description for the screens.
  *
- * - The text is written here, in Indonesian. The server's own `message` is NEVER shown (it is English and not for users).
+ * - The text is in authErrorMessages.js, in Indonesian and English (the language is the last argument). The server's own `message` is NEVER shown (it is English and not for users).
  * - The login answers are deliberately alike: every wrong password, unknown user and locked account is
  *   INVALID_CREDENTIALS, so this layer must not try to tell them apart.
  * - Nothing secret is copied: no password, code, token or challenge id.
@@ -36,40 +38,13 @@ export const REFRESH_LOCK_UNAVAILABLE_CODE = 'REFRESH_LOCK_UNAVAILABLE';
 /** Codes after which the code screen can not continue: the user must start again with the password. */
 const RESTART_LOGIN_CODES = Object.freeze(['TOO_MANY_ATTEMPTS', 'CODE_EXPIRED', 'CODE_CHALLENGE_ENDED', 'CODE_CHALLENGE_INVALID', 'CODE_NOT_SENT']);
 
-const TEXT = Object.freeze({
-  aborted: null,
-  network: 'Tidak dapat terhubung ke server. Periksa koneksi Anda, lalu coba lagi.',
-  timeout: 'Server terlalu lama menjawab. Coba lagi sebentar lagi.',
-  uncertain: 'Kami belum dapat memastikan hasilnya. Muat ulang halaman untuk memeriksa apakah Anda sudah masuk.',
-  validation: 'Periksa data yang dimasukkan.',
-  invalidCredentials: 'Nama pengguna atau sandi tidak cocok.',
-  deviceRevoked: 'Perangkat ini sudah dihapus dari akun Anda. Masuk lagi, dan kami akan meminta kode verifikasi.',
-  verificationUnavailable: 'Akun ini belum punya alamat email untuk menerima kode. Hubungi Bantuan.',
-  tooManyCodes: 'Terlalu banyak kode yang diminta. Coba lagi nanti.',
-  tooManyRequests: 'Terlalu banyak percobaan. Tunggu sebentar, lalu coba lagi.',
-  codeNotSent: 'Kode belum dapat dikirim ke email Anda. Masuk lagi untuk mencoba.',
-  codeInvalid: 'Kode salah. Periksa kode di email Anda.',
-  tooManyAttempts: 'Terlalu banyak percobaan kode. Masuk lagi untuk meminta kode baru.',
-  codeExpired: 'Kode sudah kedaluwarsa. Masuk lagi untuk meminta kode baru.',
-  challengeEnded: 'Langkah verifikasi sudah berakhir. Masuk lagi untuk melanjutkan.',
-  tokenExpired: 'Sesi perlu diperbarui.',
-  verificationDeferred: 'Verifikasi sesi sedang ditunda. Coba lagi setelah waktu tunggu.',
-  verificationExhausted: 'Sesi tidak dapat diverifikasi saat ini. Masuk lagi untuk melanjutkan.',
-  sessionEnded: 'Sesi Anda berakhir. Masuk lagi untuk melanjutkan.',
-  refreshUnavailable: 'Sesi tidak dapat diperbarui dengan aman di browser ini. Masuk lagi untuk melanjutkan.',
-  authLockUnavailable: 'Autentikasi tidak dapat dijalankan dengan aman di browser ini.',
-  sessionReused: 'Demi keamanan, sesi Anda diakhiri. Masuk lagi untuk melanjutkan.',
-  originNotAllowed: 'Permintaan ditolak karena asal halaman tidak diizinkan.',
-  forbidden: 'Akun Anda tidak dapat melakukan tindakan ini.',
-  accountNotAllowed: 'Akun ini tidak dapat membuka aplikasi web BIONS.',
-  unavailable: 'Layanan sedang sibuk atau tidak dapat dihubungi. Coba lagi sebentar lagi.',
-  unknown: 'Terjadi kesalahan. Coba lagi.',
-});
+/** The kinds that have words of their own; `aborted` has none (nothing is shown). */
+const TEXT = Object.freeze(Object.keys(AUTH_ERROR_MESSAGES.id));
 
 /**
  * @typedef {object} AuthErrorInfo
  * @property {string} kind stable name for the screen to branch on
- * @property {string | null} message user-facing Indonesian text (null: show nothing, for example an aborted request)
+ * @property {string | null} message user-facing text in the language asked for (null: show nothing, for example an aborted request)
  * @property {number | null} retryAfterSeconds from Retry-After (429, 503), when valid
  * @property {number | null} attemptsLeft wrong-code attempts that remain (kind "codeInvalid")
  * @property {boolean} restartLogin the code screen can not continue: go back to the password step. Only for the steps of a sign-in that
@@ -80,10 +55,12 @@ const TEXT = Object.freeze({
  * @property {string | null} requestId reference to quote to support
  */
 
-function info(kind, source, extra = {}) {
+function describe(kind, source, extra = {}, language = 'id') {
+  let message = null;
+  if (kind !== 'aborted') message = translate(AUTH_ERROR_MESSAGES, language, TEXT.includes(kind) ? kind : 'unknown');
   return Object.freeze({
     kind,
-    message: Object.hasOwn(TEXT, kind) ? TEXT[kind] : TEXT.unknown,
+    message,
     retryAfterSeconds: source.retryAfterSeconds ?? null,
     attemptsLeft: null,
     restartLogin: false,
@@ -97,9 +74,11 @@ function info(kind, source, extra = {}) {
 /**
  * Describe the failure of an authentication call.
  * @param {unknown} error normally an AppError from the HTTP client
+ * @param {string} [language] of the message (src/i18n)
  * @returns {AuthErrorInfo}
  */
-export function describeAuthError(error) {
+export function describeAuthError(error, language = 'id') {
+  const info = (kind, source, extra = {}) => describe(kind, source, extra, language);
   const source = error instanceof AppError ? error : new AppError('unknown', { code: ERROR_CODES.UNKNOWN_ERROR });
   const { code, status } = source;
 

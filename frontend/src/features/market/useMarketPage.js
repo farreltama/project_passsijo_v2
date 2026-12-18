@@ -4,6 +4,9 @@ import { isAbortError } from '../../services/appError.js';
 import { getMarketApi } from '../../services/readTransport.js';
 import { useAuthStore } from '../../stores/useAuthStore.js';
 import { buildHero } from '../dashboard/dashboardModel.js';
+import { useLanguage } from '../../i18n/index.js';
+import { translate } from '../../i18n/translate.js';
+import { MARKET_MESSAGES } from './messages.js';
 import { useWatchedIds } from './pantauanContext.js';
 import { useWorkspaceAccount } from './useWorkspaceAccount.js';
 
@@ -15,7 +18,6 @@ const authContextNow = () => `auth:${useAuthStore.getState().generation}`;
 /** 404 QUOTE_NOT_FOUND: the server answered, and this instrument has no price. Asking again would not help, so it is not a failure. */
 const hasNoPrice = (answer) => answer?.error?.status === 404;
 
-const STATUS_LABEL = { SUSPENDED: 'Dihentikan sementara', DELISTED: 'Tidak diperdagangkan' };
 
 /**
  * The data of Pasar (Batch 10b), one independent read per endpoint of the contract:
@@ -36,6 +38,7 @@ export function useMarketPage(page) {
   const api = getMarketApi();
   const authContext = useAuthStore((state) => `auth:${state.generation}`);
   const who = { context: authContext, getContext: authContextNow };
+  const language = useLanguage();
   const workspace = useWorkspaceAccount();
   const watchedIds = useWatchedIds(); // from the layout's one read of the Pantauan: null = not known, so the star says nothing
 
@@ -89,7 +92,7 @@ export function useMarketPage(page) {
           low: null,
           volumeLots: null,
           watched: watchedIds ? watchedIds.has(item.instrumentId) : null,
-          suspended: item.status !== 'ACTIVE' ? STATUS_LABEL[item.status] : null,
+          suspended: ['SUSPENDED', 'DELISTED'].includes(item.status) ? translate(MARKET_MESSAGES, language, `status.${item.status}`) : null,
         };
       });
       const failed = quoteMap ? pageItems.filter((item) => !quoteMap.get(item.instrumentId)?.quote && !hasNoPrice(quoteMap.get(item.instrumentId))).length : quotes.error ? pageItems.length : 0;
@@ -107,7 +110,7 @@ export function useMarketPage(page) {
       else listView = { ...listSection, data: body };
     }
 
-    const hero = workspace.account ? buildHero(workspace.account, workspace.run) : null;
+    const hero = workspace.account ? buildHero(workspace.account, workspace.run, language) : null;
     return { hero, indices: indexView, list: listView };
-  }, [indices, list, quotes, workspace.account, workspace.run, page, watchedIds]);
+  }, [indices, list, quotes, workspace.account, workspace.run, page, watchedIds, language]);
 }

@@ -21,8 +21,9 @@ import { ResearchPlaceholderPage } from './pages/ResearchPlaceholderPage.jsx';
 import { ResourcePlaceholderPage } from './pages/ResourcePlaceholderPage.jsx';
 import { SimulationExplainerPage } from './pages/SimulationExplainerPage.jsx';
 
-const page = (title, description) => <PlaceholderPage title={title} description={description} />;
-const resource = (param, title) => <ResourcePlaceholderPage param={param} title={title} />;
+/** `name` and `text` are words of SHELL_MESSAGES (layouts/messages.js): placeholder.<name>, placeholder.<text>. */
+const page = (name, text) => <PlaceholderPage titleKey={`placeholder.${name}`} descriptionKey={text ? `placeholder.${text}` : undefined} />;
+const resource = (param, name) => <ResourcePlaceholderPage param={param} titleKey={`placeholder.${name}`} />;
 
 /**
  * The route tree (FE guide §6). Layouts are parents that render their page through <Outlet />.
@@ -42,9 +43,9 @@ export function AppRoutes() {
   return (
     <Routes>
       <Route element={<PublicLayout />}>
-        <Route index element={page('BIONS', 'Latihan investasi saham dengan uang virtual.')} />
+        <Route index element={page('home', 'homeText')} />
         <Route path="login" element={<LoginRoute />} />
-        <Route path="register" element={page('Daftar')} />
+        <Route path="register" element={page('register')} />
         <Route path="verify-device" element={<VerifyDeviceRoute />} />
 
         <Route path="*" element={<NotFoundPage />} />
@@ -53,7 +54,7 @@ export function AppRoutes() {
       {/* The guard is OUTSIDE the layout, so a visitor whose session is unknown or refused never sees the layout around it. */}
       <Route element={<RequireSession area="customer" />}>
         <Route element={<PublicLayout />}>
-          <Route path="onboarding" element={page('Penyiapan akun')} />
+          <Route path="onboarding" element={page('onboarding')} />
         </Route>
       </Route>
 
@@ -62,22 +63,22 @@ export function AppRoutes() {
           <Route index element={<DashboardRoute />} />
           <Route path="market" element={<MarketRoute />} />
           <Route path="market/:instrumentId" element={<StockDetailRoute />} />
-          <Route path="watchlists" element={page('Pantauan')} />
+          <Route path="watchlists" element={page('watchlists')} />
           <Route path="orders" element={<OrdersRoute />} />
           <Route path="orders/:orderId" element={<OrderDetailRoute />} />
           <Route path="portfolio" element={<PortfolioRoute />} />
-          <Route path="funding" element={page('Dana virtual')} />
-          <Route path="documents" element={page('Dokumen')} />
+          <Route path="funding" element={page('funding')} />
+          <Route path="documents" element={page('documents')} />
           <Route path="research" element={<ResearchPlaceholderPage />} />
-          <Route path="research/:researchId" element={resource('researchId', 'Detail riset')} />
+          <Route path="research/:researchId" element={resource('researchId', 'research')} />
           <Route path="community" element={<CommunityRoute />} />
           <Route path="community/posts/:postId" element={<PostDetailRoute />} />
           <Route path="community/profiles/:handle" element={<PublicProfileRoute />} />
           <Route path="profile" element={<MyProfileRoute />} />
-          <Route path="notifications" element={page('Notifikasi')} />
-          <Route path="support" element={page('Bantuan')} />
-          <Route path="support/:caseId" element={resource('caseId', 'Detail kasus bantuan')} />
-          <Route path="settings" element={page('Pengaturan')} />
+          <Route path="notifications" element={page('notifications')} />
+          <Route path="support" element={page('support')} />
+          <Route path="support/:caseId" element={resource('caseId', 'supportCase')} />
+          <Route path="settings" element={page('settings')} />
           <Route path="simulasi-dan-akun-asli" element={<SimulationExplainerPage />} />
           <Route path="*" element={<NotFoundPage />} />
         </Route>
@@ -85,16 +86,16 @@ export function AppRoutes() {
 
       <Route element={<RequireSession area="staff" />}>
         <Route path="staff" element={<StaffLayout />}>
-          <Route index element={page('Ringkasan', 'Pekerjaan yang menunggu Anda hari ini, sesuai peran Anda.')} />
-          <Route path="moderasi" element={page('Moderasi')} />
-          <Route path="dukungan" element={page('Dukungan')} />
-          <Route path="riset" element={page('Penerbitan riset')} />
-          <Route path="kontrol-simulasi" element={page('Kontrol simulasi')} />
-          <Route path="status-layanan" element={page('Status layanan')} />
-          <Route path="log-audit" element={page('Log audit')} />
-          <Route path="peran-akses" element={page('Peran dan akses')} />
-          <Route path="panduan" element={page('Panduan staf')} />
-          <Route path="pengaturan" element={page('Pengaturan')} />
+          <Route index element={page('staffHome', 'staffHomeText')} />
+          <Route path="moderasi" element={page('moderation')} />
+          <Route path="dukungan" element={page('staffSupport')} />
+          <Route path="riset" element={page('publishing')} />
+          <Route path="kontrol-simulasi" element={page('simControl')} />
+          <Route path="status-layanan" element={page('serviceStatus')} />
+          <Route path="log-audit" element={page('audit')} />
+          <Route path="peran-akses" element={page('roles')} />
+          <Route path="panduan" element={page('guide')} />
+          <Route path="pengaturan" element={page('settings')} />
           <Route path="*" element={<NotFoundPage />} />
         </Route>
       </Route>

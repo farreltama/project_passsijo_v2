@@ -1,13 +1,16 @@
+import { translate } from '../../i18n/translate.js';
+import { PORTFOLIO_MESSAGES } from './messages.js';
+
 const NUMBER = new Intl.NumberFormat('id-ID');
 
 /**
  * A quantity of SHARES in lots when it is a whole number of lots ("10 lot"), else in shares ("150 lembar"); never a rounded lot. `lotSize` null = not known: shares. `null` for a quantity
  * that cannot be right. Display only: nothing is derived from it. (The same rule as the order screens; each feature keeps its own formatter, see findings PORT-02.)
  */
-export function formatHolding(shares, lotSize) {
+export function formatHolding(shares, lotSize, language = 'id') {
   if (!Number.isSafeInteger(shares) || shares < 0) return null;
-  if (Number.isSafeInteger(lotSize) && lotSize > 0 && shares % lotSize === 0) return `${NUMBER.format(shares / lotSize)} lot`;
-  return `${NUMBER.format(shares)} lembar`;
+  if (Number.isSafeInteger(lotSize) && lotSize > 0 && shares % lotSize === 0) return translate(PORTFOLIO_MESSAGES, language, 'lots', { count: NUMBER.format(shares / lotSize) });
+  return translate(PORTFOLIO_MESSAGES, language, 'shares', { count: NUMBER.format(shares) });
 }
 
 /** A share of the whole as the prototype writes it ("47,6%"), from a number given with its tenths; null when it is not a number from 0 to 100. */

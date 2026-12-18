@@ -10,43 +10,49 @@ import { OrderTicket } from '../ticket/OrderTicket.jsx';
 import { PositionCard } from './PositionCard.jsx';
 import { StockChartPanel } from './StockChartPanel.jsx';
 import { TradingInfoCard } from './TradingInfoCard.jsx';
+import { useLanguage, useT } from '../../i18n/index.js';
+import { translate } from '../../i18n/translate.js';
+import { MARKET_MESSAGES } from './messages.js';
 
 // Where the customer can read more: the research and community areas (the contract has no per-instrument research or discussion, so these are the areas, not items).
 const LEARN_ITEMS = Object.freeze([
-  Object.freeze({ pillar: 'learn', label: 'LEARN', title: 'Baca riset terbaru', to: '/app/research' }),
-  Object.freeze({ pillar: 'connect', label: 'CONNECT', title: 'Lihat diskusi komunitas', to: '/app/community' }),
+  Object.freeze({ pillar: 'learn', label: 'LEARN', titleKey: 'learn.research', to: '/app/research' }),
+  Object.freeze({ pillar: 'connect', label: 'CONNECT', titleKey: 'learn.community', to: '/app/community' }),
 ]);
 
-const BACK = <MarketLink to="/app/market" className="focus-ring inline-flex min-h-11 items-center rounded-sm text-ink underline">Kembali ke Pasar</MarketLink>;
+function Back() {
+  const t = useT(MARKET_MESSAGES);
+  return <MarketLink to="/app/market" className="focus-ring inline-flex min-h-11 items-center rounded-sm text-ink underline">{t('detail.back')}</MarketLink>;
+}
 
 /** The trading state in words: the instrument's own status first (a suspended or delisted instrument is not tradable whatever the quote says), then the quote's. */
-function sessionBadge(instrument, quote) {
-  if (instrument.status === 'SUSPENDED') return <StatusBadge tone="menunggu" className="text-label">Dihentikan sementara</StatusBadge>;
-  if (instrument.status === 'DELISTED') return <StatusBadge tone="netral" className="text-label">Tidak diperdagangkan</StatusBadge>;
+function sessionBadge(t, instrument, quote) {
+  if (instrument.status === 'SUSPENDED') return <StatusBadge tone="menunggu" className="text-label">{t('status.SUSPENDED')}</StatusBadge>;
+  if (instrument.status === 'DELISTED') return <StatusBadge tone="netral" className="text-label">{t('status.DELISTED')}</StatusBadge>;
   if (quote.status !== 'ready') return null;
   const state = quote.data.tradingStatus;
-  if (state === 'TRADING') return <StatusBadge tone="aktif" className="text-label">Sesi simulasi buka</StatusBadge>;
-  if (state === 'CLOSED') return <StatusBadge tone="netral" className="text-label">Sesi simulasi tutup</StatusBadge>;
-  return <StatusBadge tone="menunggu" className="text-label">{state === 'HALTED' ? 'Dihentikan sementara' : 'Ditangguhkan'}</StatusBadge>;
+  if (state === 'TRADING') return <StatusBadge tone="aktif" className="text-label">{t('session.open')}</StatusBadge>;
+  if (state === 'CLOSED') return <StatusBadge tone="netral" className="text-label">{t('session.closed')}</StatusBadge>;
+  return <StatusBadge tone="menunggu" className="text-label">{t(state === 'HALTED' ? 'session.halted' : 'session.paused')}</StatusBadge>;
 }
 
 /** How old the price was when the server read it (the contract's ageSeconds, and its limit when it has one). Never "real-time": it says what the server said. */
-function freshnessOf(quote) {
+function freshnessOf(quote, language) {
   if (quote.status !== 'ready') return null;
-  const age = formatAge(quote.data.ageSeconds);
+  const age = formatAge(quote.data.ageSeconds, language);
   if (age === null) return null;
-  const limit = quote.data.maxQuoteAgeSeconds === null ? null : formatAge(quote.data.maxQuoteAgeSeconds);
-  return `Umur harga saat dibaca server: ${age}${limit ? `, batas ${limit}` : ''}.`;
+  const limit = quote.data.maxQuoteAgeSeconds === null ? null : formatAge(quote.data.maxQuoteAgeSeconds, language);
+  return translate(MARKET_MESSAGES, language, limit ? 'detail.ageLimit' : 'detail.age', { age, limit });
 }
 
 /** The rules of the instrument as the contract gives them: the price step at the last price (it changes with the price level), and today's lowest and highest price from today's bar. */
-function rulesOf(instrument, price, today) {
+function rulesOf(t, instrument, price, today) {
   const step = price ? priceStepAt(price.lastPrice, instrument.priceSteps) : null;
   return {
-    lotSize: instrument.lotSize === null ? null : `${instrument.lotSize} lembar`,
-    tick: step === null ? null : `${formatIDR(step)} (di harga terakhir)`,
-    range: today?.lowerLimit && today?.upperLimit ? `${formatIDR(today.lowerLimit)} sampai ${formatIDR(today.upperLimit)}` : null,
-    orderType: 'Limit, berlaku hari ini',
+    lotSize: instrument.lotSize === null ? null : t('rule.shares', { count: instrument.lotSize }),
+    tick: step === null ? null : t('rule.tick', { step: formatIDR(step) }),
+    range: today?.lowerLimit && today?.upperLimit ? t('rule.range', { low: formatIDR(today.lowerLimit), high: formatIDR(today.upperLimit) }) : null,
+    orderType: t('rule.orderType'),
     settlement: instrument.settlementDays === null ? null : `T+${instrument.settlementDays}`,
   };
 }
@@ -77,6 +83,8 @@ export function StockDetailPage(props) {
 
 function DetailBody({ instrument, quote, position, chart, range, reference, watched = null, renderTicket = null, ticket = null }) {
   const ticketRow = useRef(null);
+  const t = useT(MARKET_MESSAGES);
+  const language = useLanguage();
   /** "Jual" of the position: the ticket turns to Jual (what was typed for a sale stays) and gets the focus, which also brings it into view on a small screen. */
   const sell = () => {
     if (ticket.side !== 'SELL') ticket.onSideChange('SELL');
@@ -85,25 +93,25 @@ function DetailBody({ instrument, quote, position, chart, range, reference, watc
   if (instrument.status === 'loading') {
     return (
       <div className="flex flex-col gap-4">
-        <h1 className="text-page font-bold text-ink">Detail saham</h1>
-        <LoadingState label="Memuat detail saham…" shape="figure" rows={6} />
+        <h1 className="text-page font-bold text-ink">{t('detail.title')}</h1>
+        <LoadingState label={t('detail.loading')} shape="figure" rows={6} />
       </div>
     );
   }
   if (instrument.status === 'notFound') {
     return (
       <div className="flex flex-col gap-4">
-        <h1 className="text-page font-bold text-ink">Saham tidak ditemukan</h1>
-        <EmptyState title="Saham ini tidak ada di pasar simulasi." description="Periksa kembali alamatnya, atau pilih saham dari daftar." action={BACK} />
+        <h1 className="text-page font-bold text-ink">{t('detail.notFound')}</h1>
+        <EmptyState title={t('detail.notFoundTitle')} description={t('detail.notFoundText')} action={<Back />} />
       </div>
     );
   }
   if (instrument.status === 'error') {
     return (
       <div className="flex flex-col gap-4">
-        <h1 className="text-page font-bold text-ink">Detail saham</h1>
-        <ErrorState title="Detail saham tidak dapat dimuat" message={describeSectionError(instrument.error)} requestId={instrument.error?.requestId ?? null} onRetry={instrument.retry} retrying={instrument.retrying === true} />
-        <div>{BACK}</div>
+        <h1 className="text-page font-bold text-ink">{t('detail.title')}</h1>
+        <ErrorState title={t('detail.error')} message={describeSectionError(instrument.error, language)} requestId={instrument.error?.requestId ?? null} onRetry={instrument.retry} retrying={instrument.retrying === true} />
+        <div><Back /></div>
       </div>
     );
   }
@@ -112,10 +120,10 @@ function DetailBody({ instrument, quote, position, chart, range, reference, watc
   const price = quote.status === 'ready' ? quote.data : null;
   return (
     <div className="flex flex-col gap-8">
-      <h1 className="sr-only">Detail saham {stock.symbol}</h1>
-      <nav aria-label="Jalur halaman" className="text-label text-ink-2">
+      <h1 className="sr-only">{t('detail.titleOf', { symbol: stock.symbol })}</h1>
+      <nav aria-label={t('detail.breadcrumb')} className="text-label text-ink-2">
         <ol className="flex flex-wrap items-center gap-x-2">
-          <li><MarketLink to="/app/market" className="focus-ring inline-flex min-h-11 min-w-11 items-center justify-center rounded-sm text-ink underline">Pasar</MarketLink></li>
+          <li><MarketLink to="/app/market" className="focus-ring inline-flex min-h-11 min-w-11 items-center justify-center rounded-sm text-ink underline">{t('hero.title')}</MarketLink></li>
           <li aria-hidden="true">/</li>
           <li aria-current="page" className="text-ink">{stock.symbol}</li>
         </ol>
@@ -128,24 +136,24 @@ function DetailBody({ instrument, quote, position, chart, range, reference, watc
           price={price ? price.lastPrice : null}
           change={reference.change ? { amount: reference.change.amount, percent: reference.change.percent } : null}
           asOf={price ? price.observedAt : null}
-          caption={reference.change ? 'dari penutupan sebelumnya, harga sintetis' : 'harga sintetis'}
+          caption={t(reference.change ? 'detail.fromClose' : 'detail.synthetic')}
           loading={quote.status === 'loading'}
           stale={price ? price.isStale : false}
-          status={sessionBadge(stock, quote)}
+          status={sessionBadge(t, stock, quote)}
           actions={
-            <button type="button" disabled title="Mengelola pantauan belum tersedia" className="focus-ring inline-flex min-h-11 cursor-not-allowed items-center rounded-pill border border-line px-5 text-body font-bold text-ink-3">
-              {watched === true ? 'Hapus dari pantauan' : watched === false ? 'Tambah ke pantauan' : 'Pantauan'}
+            <button type="button" disabled title={t('detail.watchSoon')} className="focus-ring inline-flex min-h-11 cursor-not-allowed items-center rounded-pill border border-line px-5 text-body font-bold text-ink-3">
+              {t(watched === true ? 'detail.unwatch' : watched === false ? 'detail.watch' : 'pantauan.title')}
             </button>
           }
         />
-        {freshnessOf(quote) ? <p className="px-2 text-caption text-ink-3">{freshnessOf(quote)}</p> : null}
+        {freshnessOf(quote, language) ? <p className="px-2 text-caption text-ink-3">{freshnessOf(quote, language)}</p> : null}
         {quote.status === 'error' ? (
           <div role="alert" className="flex flex-wrap items-center gap-3 rounded-md bg-warning-soft px-4 py-3 text-label text-warning">
-            <span>Harga {stock.symbol} belum dapat dimuat.</span>
-            <Button variant="secondary" onClick={quote.retry} disabled={quote.retrying === true}>Coba lagi</Button>
+            <span>{t('detail.priceError', { symbol: stock.symbol })}</span>
+            <Button variant="secondary" onClick={quote.retry} disabled={quote.retrying === true}>{t('retry')}</Button>
           </div>
         ) : null}
-        {quote.status === 'missing' ? <p role="status" className="rounded-md bg-bg px-4 py-3 text-label text-ink-2">Belum ada harga untuk saham ini.</p> : null}
+        {quote.status === 'missing' ? <p role="status" className="rounded-md bg-bg px-4 py-3 text-label text-ink-2">{t('detail.noPrice')}</p> : null}
       </div>
 
       <div ref={ticketRow} className="grid gap-6 lg:grid-cols-[minmax(0,776fr)_minmax(0,480fr)]">
@@ -153,7 +161,7 @@ function DetailBody({ instrument, quote, position, chart, range, reference, watc
         {renderTicket ? renderTicket({ symbol: stock.symbol, lotSize: stock.lotSize }) : <OrderTicket symbol={stock.symbol} lotSize={stock.lotSize} ticket={ticket} />}
       </div>
       <div className="grid gap-6 lg:grid-cols-[minmax(0,776fr)_minmax(0,480fr)]">
-        <TradingInfoCard today={reference.today ?? { open: null, high: null, low: null, previousClose: null, volume: null }} rules={rulesOf(stock, price, reference.today)} />
+        <TradingInfoCard today={reference.today ?? { open: null, high: null, low: null, previousClose: null, volume: null }} rules={rulesOf(t, stock, price, reference.today)} />
         <PositionCard section={position} lotSize={stock.lotSize} onSell={ticket ? sell : null} />
       </div>
       <LearnDiscussCard items={LEARN_ITEMS} />

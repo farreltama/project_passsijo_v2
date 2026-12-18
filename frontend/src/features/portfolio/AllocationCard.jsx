@@ -5,7 +5,10 @@ import { AllocationLegendItem } from './AllocationLegendItem.jsx';
 import { DeferredAction } from './DeferredAction.jsx';
 import { PILL_LINK_CLASS, PortfolioLink } from './PortfolioLink.jsx';
 import { PortfolioCard } from './PortfolioCard.jsx';
-import { canDrawSlices, SWATCHES } from './portfolioFormat.js';
+import { canDrawSlices, formatShare, SWATCHES } from './portfolioFormat.js';
+import { useT } from '../../i18n/index.js';
+import { PORTFOLIO_MESSAGES } from './messages.js';
+
 
 /**
  * "Komposisi aset" (FigCraft "Portofolio"): a ring of the shares given, a legend with each name, share and amount, and the two funding actions. The shares and the amounts are GIVEN; this
@@ -17,20 +20,21 @@ import { canDrawSlices, SWATCHES } from './portfolioFormat.js';
  * @param {{ section: { status: string, data: null | { slices: { id: string, label: string, share: number | null, amount: string | null }[] } } }} props
  */
 export function AllocationCard({ section }) {
+  const t = useT(PORTFOLIO_MESSAGES);
   const slices = section.status === 'ready' && section.data ? section.data.slices : null;
   const drawable = slices !== null && canDrawSlices(slices.map((slice) => ({ id: slice.id, share: slice.share })));
   return (
     <PortfolioCard labelledBy="komposisi-title" className="flex flex-col">
-      <h2 id="komposisi-title" className="text-section text-ink">Komposisi aset</h2>
+      <h2 id="komposisi-title" className="text-section text-ink">{t('allocation.title')}</h2>
       <Reveal status={section.status}>
         {slices === null ? (
-          <CardState section={section.status === 'ready' ? { status: 'unavailable' } : section} loadingLabel="Memuat komposisi aset…" skeleton={{ shape: 'facts', rows: 4 }} unavailableText="Komposisi aset belum tersedia." title="Komposisi aset tidak dapat dimuat" />
+          <CardState section={section.status === 'ready' ? { status: 'unavailable' } : section} loadingLabel={t('allocation.loading')} skeleton={{ shape: 'facts', rows: 4 }} unavailableText={t('allocation.unavailable')} title={t('allocation.error')} />
         ) : (
           <div className="mt-6 flex flex-wrap items-center gap-x-8 gap-y-6">
-            <div role="img" aria-label={`Komposisi aset: ${slices.map((slice) => `${slice.label} ${slice.share === null ? 'belum tersedia' : `${slice.share.toLocaleString('id-ID', { minimumFractionDigits: 1, maximumFractionDigits: 1 })}%`}`).join(', ')}`}>
-              <AllocationDonut slices={drawable ? slices.map((slice) => ({ id: slice.id, share: slice.share })) : []} centerLabel={`${slices.length} jenis aset`} />
+            <div role="img" aria-label={t('allocation.label', { parts: slices.map((slice) => `${slice.label} ${formatShare(slice.share) ?? t('allocation.missing')}`).join(', ') })}>
+              <AllocationDonut slices={drawable ? slices.map((slice) => ({ id: slice.id, share: slice.share })) : []} centerLabel={t('allocation.kinds', { count: slices.length })} />
             </div>
-            <ul aria-label="Rincian komposisi aset" className="flex min-w-0 flex-col gap-4">
+            <ul aria-label={t('allocation.list')} className="flex min-w-0 flex-col gap-4">
               {slices.map((slice, index) => (
                 <AllocationLegendItem key={slice.id} label={slice.label} share={slice.share} amount={slice.amount} swatchClass={SWATCHES[index] ?? 'text-ink-3'} />
               ))}
@@ -39,8 +43,8 @@ export function AllocationCard({ section }) {
         )}
       </Reveal>
       <div className="mt-auto flex flex-wrap gap-3 pt-8">
-        <div className="min-w-[180px] flex-1"><PortfolioLink to="/app/funding" className={PILL_LINK_CLASS}><span className="mo-face">Tambah dana virtual</span></PortfolioLink></div>
-        <DeferredAction reason="Tarik dana belum tersedia.">Tarik dana</DeferredAction>
+        <div className="min-w-[180px] flex-1"><PortfolioLink to="/app/funding" className={PILL_LINK_CLASS}><span className="mo-face">{t('addFunds')}</span></PortfolioLink></div>
+        <DeferredAction reason={t('withdraw.reason')}>{t('withdraw')}</DeferredAction>
       </div>
     </PortfolioCard>
   );

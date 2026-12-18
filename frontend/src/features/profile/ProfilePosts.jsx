@@ -1,9 +1,9 @@
 import { PostCard } from './PostCard.jsx';
 import { PostSection } from './PostSection.jsx';
+import { useT } from '../../i18n/index.js';
+import { PROFILE_MESSAGES } from './profileMessages.js';
 
-const BLOCKED = { title: 'Postingan disembunyikan.', description: 'Anda memblokir profil ini. Buka blokir untuk melihat postingannya lagi.' };
-const NONE_OF_MINE = { title: 'Anda belum punya postingan.', description: 'Postingan yang sudah terbit akan tampil di sini.' };
-const NONE = { title: 'Belum ada postingan yang dapat ditampilkan.' };
+
 
 /**
  * The published posts of one profile, one page of the server at a time, newest first. Fetches nothing.
@@ -17,10 +17,14 @@ const NONE = { title: 'Belum ada postingan yang dapat ditampilkan.' };
  * @param {(post: object) => void} props.onReport
  */
 export function ProfilePosts({ section, isMe, canReact, actions, onPageChange, onReport }) {
+  const t = useT(PROFILE_MESSAGES);
+  const BLOCKED = { title: t('posts.blocked'), description: t('posts.blockedText') };
+  const NONE_OF_MINE = { title: t('posts.noneMine'), description: t('posts.noneMineText') };
+  const NONE = { title: t('posts.none') };
   return (
     <PostSection
       id="postingan-title"
-      title="Postingan"
+      title={t('posts.title')}
       section={section}
       empty={section.status === 'blocked' ? BLOCKED : isMe ? NONE_OF_MINE : NONE}
       onPageChange={onPageChange}

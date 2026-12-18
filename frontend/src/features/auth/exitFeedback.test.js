@@ -52,10 +52,11 @@ describe('describeExit: the result of the sign-out service, read as it is (Batch
     }
   });
 
-  it('imports nothing (pure)', async () => {
+  it('imports only words (pure): its word list, the pure translate of src/i18n, and the notice words', async () => {
     const { readFileSync } = await import('node:fs');
     const { join } = await import('node:path');
-    expect(readFileSync(join(import.meta.dirname, 'exitFeedback.js'), 'utf8')).not.toMatch(/^import /m);
+    const imports = [...readFileSync(join(import.meta.dirname, 'exitFeedback.js'), 'utf8').matchAll(/^import .* from '([^']+)';$/gm)].map((match) => match[1]).sort();
+    expect(imports).toEqual(['../../i18n/translate.js', '../../utils/sessionNotice.js', './messages.js']);
   });
 });
 

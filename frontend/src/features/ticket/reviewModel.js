@@ -1,4 +1,6 @@
 import { ORDER_TYPE, TIME_IN_FORCE, groupDigits } from './ticketModel.js';
+import { translate } from '../../i18n/translate.js';
+import { TICKET_MESSAGES } from './messages.js';
 
 /**
  * The model of the order REVIEW, PURE: no React, no request, no store. It turns the exact request the customer is about to send and the server's estimate of that request into the one object the review dialog draws.
@@ -16,27 +18,29 @@ import { ORDER_TYPE, TIME_IN_FORCE, groupDigits } from './ticketModel.js';
  * @param {string | null} [input.lastPrice]
  * @param {{ status: 'loading' } | { status: 'ready', data: object } | { status: 'refused' | 'failed', message: string }} input.estimate
  */
-export function buildReview({ instrument, request, lots, funds, lastPrice = null, estimate }) {
+export function buildReview({ instrument, request, lots, funds, lastPrice = null, estimate, language = 'id' }) {
   const buy = request.side === 'BUY';
+  const say = (key) => translate(TICKET_MESSAGES, language, key);
+  const side = buy ? 'BUY' : 'SELL';
   const data = estimate.status === 'ready' ? estimate.data : null;
   return {
     status: estimate.status,
     message: estimate.message ?? null,
     side: request.side,
-    sideLabel: buy ? 'Beli' : 'Jual',
-    word: buy ? 'beli' : 'jual',
+    sideLabel: say(`side.${side}`),
+    word: say(`word.${side}`),
     instrument: { symbol: instrument.symbol, name: instrument.name },
     orderType: ORDER_TYPE,
     timeInForce: TIME_IN_FORCE,
-    orderTypeLabel: 'Limit, berlaku hari ini',
+    orderTypeLabel: say('orderType'),
     price: request.limitPrice,
     lots,
     sharesText: groupDigits(String(request.quantity)),
     funds,
-    fundsLabel: buy ? 'Daya beli' : 'Bisa dijual',
+    fundsLabel: say(buy ? 'buyingPower' : 'sellable'),
     lastPrice,
     estimates: { value: data?.grossValue ?? null, fees: data?.estimatedFees ?? null, total: data?.estimatedTotal ?? null },
-    totalLabel: buy ? 'Total dana ditahan' : 'Perkiraan diterima',
+    totalLabel: say(`total.${side}`),
     session: data ? { queued: data.firstStatus === 'QUEUED', date: data.sessionDate, expiresAt: data.expiresAt } : null,
     confirmable: data !== null,
   };

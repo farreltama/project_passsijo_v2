@@ -2,6 +2,9 @@ import { cx } from '../../utils/cx.js';
 import { DashboardLink } from './DashboardLink.jsx';
 import { Panel, PanelHeader } from './Panel.jsx';
 import { SectionView } from './SectionView.jsx';
+import { useT } from '../../i18n/index.js';
+import { DASHBOARD_MESSAGES } from './messages.js';
+
 
 const AVATARS = {
   orange: 'bg-orange-soft text-orange-ink',
@@ -16,10 +19,11 @@ const AVATARS = {
  * @param {{ section: object }} props
  */
 export function CommunityCard({ section }) {
+  const t = useT(DASHBOARD_MESSAGES);
   return (
     <Panel labelledBy="komunitas-title" busy={section.status === 'loading'}>
-      <PanelHeader id="komunitas-title" title="Diskusi komunitas" pillar="connect" pillarLabel="CONNECT" action={<DashboardLink to="/app/community">Buka komunitas</DashboardLink>} />
-      <SectionView section={section} loadingLabel="Memuat diskusi…" emptyTitle="Belum ada diskusi." placeholderClass="min-h-[180px]" skeleton={{ shape: 'text', rows: 3 }}>
+      <PanelHeader id="komunitas-title" title={t('community.title')} pillar="connect" pillarLabel="CONNECT" action={<DashboardLink to="/app/community">{t('community.open')}</DashboardLink>} />
+      <SectionView section={section} loadingLabel={t('community.loading')} emptyTitle={t('community.empty')} placeholderClass="min-h-[180px]" skeleton={{ shape: 'text', rows: 3 }}>
         {(posts) => (
           <ul className="mt-4">
             {posts.map((post) => (
@@ -32,7 +36,7 @@ export function CommunityCard({ section }) {
                   </p>
                   <DashboardLink to={`/app/community/posts/${post.id}`} className="focus-ring block min-h-11 rounded-sm text-left no-underline">
                     <span className="line-clamp-3 block text-body text-ink">{post.text}</span>
-                    <span className="mt-1 block text-label text-ink-2">{post.replies} balasan</span>
+                    <span className="mt-1 block text-label text-ink-2">{t('community.replies', { count: post.replies })}</span>
                   </DashboardLink>
                 </div>
               </li>

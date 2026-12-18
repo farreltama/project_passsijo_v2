@@ -5,6 +5,9 @@ import { OrderHeaderCard } from './OrderHeaderCard.jsx';
 import { OrderLink } from './OrderLink.jsx';
 import { OrderSummaryCard } from './OrderSummaryCard.jsx';
 import { formatOrderNumber, formatQuantity, remainingQuantity } from './orderFormat.js';
+import { useLanguage, useT } from '../../i18n/index.js';
+import { ORDERS_MESSAGES } from './messages.js';
+
 
 /**
  * The customer order detail (FigCraft "Detail order"), as presentation: the path back to the list, the identity and status, the summary, the funds, the fills and the history. It
@@ -20,17 +23,19 @@ import { formatOrderNumber, formatQuantity, remainingQuantity } from './orderFor
  * @param {object[] | null} props.events see OrderEventsCard
  */
 export function OrderDetailPage({ order, summary = null, funds = null, fills = null, events = null }) {
+  const t = useT(ORDERS_MESSAGES);
+  const language = useLanguage();
   const rest = remainingQuantity(order.filledQuantity, order.quantity);
   const canceledRest = order.status === 'CANCELED' && order.filledQuantity > 0 && rest !== null && rest > 0;
   return (
     <div className="flex flex-col gap-6">
       <h1 className="text-page font-bold text-ink">
-        <OrderLink to="/app/orders" className="mo-link focus-ring inline-flex min-h-11 items-center rounded-sm"><span className="mo-link-text">Order</span></OrderLink> / {formatOrderNumber(order.id)}
+        <OrderLink to="/app/orders" className="mo-link focus-ring inline-flex min-h-11 items-center rounded-sm"><span className="mo-link-text">{t('detail.crumb')}</span></OrderLink> / {formatOrderNumber(order.id)}
       </h1>
       <OrderHeaderCard order={order} />
       {canceledRest ? (
         <p role="status" className="rounded-card bg-primary-soft px-5 py-4 text-body text-primary-ink sm:px-8">
-          Sisa {formatQuantity(rest, order.lotSize)} sudah dibatalkan. {formatQuantity(order.filledQuantity, order.lotSize)} yang terisi tetap berlaku.
+          {t('detail.canceledRest', { rest: formatQuantity(rest, order.lotSize, language), filled: formatQuantity(order.filledQuantity, order.lotSize, language) })}
         </p>
       ) : null}
       <div className="grid gap-6 lg:grid-cols-[minmax(0,776fr)_minmax(0,480fr)]">

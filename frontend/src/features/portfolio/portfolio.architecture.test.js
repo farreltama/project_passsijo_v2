@@ -23,7 +23,7 @@ const MOLECULES = ['AllocationDonut.jsx', 'AllocationLegendItem.jsx', 'CardState
 const ORGANISMS = ['AllocationCard.jsx', 'EquitySummaryCard.jsx', 'HoldingsCard.jsx', 'LedgerCard.jsx', 'PortfolioHero.jsx', 'RunCard.jsx'];
 const TEMPLATE = ['PortfolioTemplate.jsx'];
 const PAGE = ['PortfolioPage.jsx'];
-const HELPERS = ['portfolioFormat.js', 'portfolioLinks.js'];
+const HELPERS = ['portfolioFormat.js', 'portfolioLinks.js', 'messages.js'];
 const DATA = ['portfolioModel.js', 'usePortfolio.js'];
 const LAYERS = { molecule: MOLECULES, organism: ORGANISMS, template: TEMPLATE, page: PAGE };
 const PRESENTATION = [...MOLECULES, ...ORGANISMS, ...TEMPLATE, ...PAGE, ...HELPERS];
@@ -40,7 +40,7 @@ describe('Batch 12b: the files of the Portofolio', () => {
     const routes = read('src/app/routes.jsx');
     expect(routes).toContain('<Route path="portfolio" element={<PortfolioRoute />} />');
     expect(routes).not.toMatch(/path="portfolio[^"]*\/|portfolio\/:/);
-    for (const kept of ['<Route index element={<DashboardRoute />} />', '<Route path="orders" element={<OrdersRoute />} />', '<Route path="market" element={<MarketRoute />} />', "<Route path=\"funding\" element={page('Dana virtual')} />"]) expect(routes).toContain(kept);
+    for (const kept of ['<Route index element={<DashboardRoute />} />', '<Route path="orders" element={<OrdersRoute />} />', '<Route path="market" element={<MarketRoute />} />', "<Route path=\"funding\" element={page('funding')} />"]) expect(routes).toContain(kept);
   });
 });
 
@@ -133,8 +133,8 @@ describe('the shared atoms are reused, not copied; the layers hold no data acces
 
   it('the data layer is separate: the hook reads through the read transport and the read hook only, the model is pure (no React, no request, no store), and neither touches the router, a mock or storage', () => {
     const hook = importsOf('src/features/portfolio/usePortfolio.js').sort();
-    expect(hook).toEqual(['../../hooks/requestContext.js', '../../hooks/useReadResource.js', '../../services/readTransport.js', '../../stores/useAuthStore.js', '../dashboard/dashboardModel.js', '../market/useWorkspaceAccount.js', './portfolioModel.js', 'react'].sort());
-    expect(importsOf('src/features/portfolio/portfolioModel.js').sort()).toEqual(['../../utils/dates.js', '../../utils/money.js', '../../utils/runs.js']);
+    expect(hook).toEqual(['../../hooks/requestContext.js', '../../hooks/useReadResource.js', '../../i18n/index.js', '../../services/readTransport.js', '../../stores/useAuthStore.js', '../dashboard/dashboardModel.js', '../market/useWorkspaceAccount.js', './portfolioModel.js', 'react'].sort());
+    expect(importsOf('src/features/portfolio/portfolioModel.js').sort()).toEqual(['../../i18n/translate.js', '../../utils/dates.js', '../../utils/money.js', '../../utils/runs.js', './messages.js']);
     for (const file of ['usePortfolio.js', 'portfolioModel.js']) {
       const raw = read(`src/features/portfolio/${file}`);
       expect(strip(raw), file).not.toMatch(/\bfetch\s*\(|XMLHttpRequest|createHttpClient|localStorage|sessionStorage|document\.cookie|navigator\.locks|BroadcastChannel|\bset(?:Timeout|Interval)\b|createPoller|usePolling/);

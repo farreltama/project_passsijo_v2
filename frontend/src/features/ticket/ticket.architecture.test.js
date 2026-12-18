@@ -33,11 +33,12 @@ const SUBMISSION = ['submissionModel.js', 'submissionController.js', 'submission
 const PRESENTATION = [...MOLECULES, ...ORGANISMS];
 /** Batch 14b: the ONLY service allowed to name a write to /orders. Who reaches it: submission.architecture.test.js. */
 const SUBMISSION_SERVICE = 'src/services/orderSubmissionApi.js';
-const localImports = (file) => importsOf(file).filter((i) => i.startsWith('./')).map((i) => i.replace(/^\.\//, ''));
+const WORDS = ['messages.js']; // the ID/EN word list of the ticket (src/i18n/README.md); any file of the folder may read it
+const localImports = (file) => importsOf(file).filter((i) => i.startsWith('./') && i !== './messages.js').map((i) => i.replace(/^\.\//, ''));
 
 describe('Batch 13b: the files of the ticket', () => {
   it('has exactly its molecules, its organism, the review dialog, its pure rules, its hook and the development preview of the review; nothing else (no service of its own)', () => {
-    expect(folder.map(name).sort()).toEqual([...PRESENTATION, ...RESULT, ...LOGIC, ...SUBMISSION, ...PREVIEW].sort());
+    expect(folder.map(name).sort()).toEqual([...PRESENTATION, ...RESULT, ...LOGIC, ...SUBMISSION, ...PREVIEW, ...WORDS].sort());
   });
 
   it('the old inert placeholder of Detail saham is gone, and the page draws the ticket (or the preview, through the route) in its place', () => {
@@ -66,7 +67,7 @@ describe('Atomic Design: dependencies point one way (page → organism → molec
     expect(localImports('src/features/ticket/ticketModel.js')).toEqual([]);
     expect(localImports('src/features/ticket/reviewModel.js')).toEqual(['ticketModel.js']);
     expect(localImports('src/features/ticket/estimateModel.js')).toEqual(['ticketModel.js']);
-    for (const file of MODELS) expect(importsOf(`src/features/ticket/${file}`).filter((i) => !i.startsWith('./') && !/utils\/(money|priceSteps)\.js$|services\/appError\.js$/.test(i)), file).toEqual([]);
+    for (const file of MODELS) expect(importsOf(`src/features/ticket/${file}`).filter((i) => !i.startsWith('./') && !/utils\/(money|priceSteps)\.js$|services\/appError\.js$|i18n\/translate\.js$/.test(i)), file).toEqual([]);
     expect(localImports('src/features/ticket/useOrderTicket.js').sort()).toEqual(['estimateModel.js', 'reviewModel.js', 'ticketModel.js', 'useOrderSubmission.js']);
     const importersOf = (target) => app.filter((p) => importsOf(p).some((i) => i.endsWith(`/${target}`) || i === `./${target}`)).map(name).sort();
     expect(importersOf('useOrderTicket.js')).toEqual(['StockDetailRoute.jsx']);

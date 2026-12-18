@@ -1,5 +1,9 @@
+import { translate } from '../../i18n/translate.js';
+import { AUTH_MESSAGES } from './messages.js';
+import { noticeMessage } from '../../utils/sessionNotice.js';
+
 /**
- * What the screen shows for the result of the explicit sign-out service (services/signOutService.js, Batch 8c-5f). Pure: no imports.
+ * What the screen shows for the result of the explicit sign-out service (services/signOutService.js, Batch 8c-5f). Pure: no React, no store. The language is the last argument (Indonesian when it is left out).
  * The result is read as it is, not collapsed to success/failure:
  *
  *   done         the local session ended (localCleared). Nothing is shown here: the route guard takes the user to /login, where the
@@ -14,28 +18,24 @@
  * @returns {{ kind: 'done' | 'superseded' | 'notStarted', message: string | null }}
  */
 
-const STILL_IN = 'Anda masih masuk.';
-
 const NOT_STARTED = Object.freeze({
-  SIGN_OUT_MARKER_BLOCKED: `Keluar belum dapat dijalankan karena proses keluar sebelumnya belum selesai di browser ini. ${STILL_IN} Muat ulang halaman, lalu coba lagi.`,
-  SIGN_OUT_MARKER_READ_FAILED: `Browser ini tidak mengizinkan penyimpanan yang dibutuhkan untuk keluar dengan aman, jadi keluar belum dijalankan. ${STILL_IN}`,
-  SIGN_OUT_MARKER_WRITE_FAILED: `Browser ini tidak mengizinkan penyimpanan yang dibutuhkan untuk keluar dengan aman, jadi keluar belum dijalankan. ${STILL_IN}`,
-  REFRESH_LOCK_UNAVAILABLE: `Keluar tidak dapat dijalankan dengan aman di browser ini, jadi belum dijalankan. ${STILL_IN}`,
-  AUTH_LOCK_UNAVAILABLE: `Keluar tidak dapat dijalankan dengan aman di browser ini, jadi belum dijalankan. ${STILL_IN}`,
-  REQUEST_TIMEOUT: `Keluar belum dijalankan karena terlalu lama menunggu. ${STILL_IN} Coba lagi.`,
+  SIGN_OUT_MARKER_BLOCKED: 'exit.SIGN_OUT_MARKER_BLOCKED',
+  SIGN_OUT_MARKER_READ_FAILED: 'exit.storage',
+  SIGN_OUT_MARKER_WRITE_FAILED: 'exit.storage',
+  REFRESH_LOCK_UNAVAILABLE: 'exit.unsafe',
+  AUTH_LOCK_UNAVAILABLE: 'exit.unsafe',
+  REQUEST_TIMEOUT: 'exit.REQUEST_TIMEOUT',
 });
-const GENERIC = `Keluar belum berhasil dijalankan. ${STILL_IN} Coba lagi sebentar lagi.`;
+const say = (language, key) => translate(AUTH_MESSAGES, language, key, { stillIn: translate(AUTH_MESSAGES, language, 'stillIn') });
 
-export function describeExit(result) {
+export function describeExit(result, language = 'id') {
   if (result?.localCleared === true) return { kind: 'done', message: null };
   if (result?.logoutStarted === true) return { kind: 'superseded', message: null };
   const code = result?.error?.code;
   // The context changed before anything was sent (no abort signal is passed, so this is the only source of an abort).
   if (code === 'REQUEST_ABORTED') return { kind: 'superseded', message: null };
-  return { kind: 'notStarted', message: Object.hasOwn(NOT_STARTED, code ?? '') ? NOT_STARTED[code] : GENERIC };
+  return { kind: 'notStarted', message: say(language, Object.hasOwn(NOT_STARTED, code ?? '') ? NOT_STARTED[code] : 'exit.generic') };
 }
-
-const ORDERS_NOTE = 'Order yang sudah dikirim tetap berjalan. Statusnya bisa dicek saat Anda masuk lagi.';
 
 /**
  * What /login shows for the notice the store keeps about how the last session ended (prototype s33). Only the two kinds the
@@ -49,13 +49,13 @@ const ORDERS_NOTE = 'Order yang sudah dikirim tetap berjalan. Statusnya bisa dic
  * @param {{ kind?: unknown, reason?: unknown, message?: unknown } | null | undefined} notice
  * @returns {{ tone: 'info' | 'warning', title: string, detail?: string } | null}
  */
-export function describeExitNotice(notice) {
+export function describeExitNotice(notice, language = 'id') {
   if (typeof notice?.message !== 'string' || notice.message === '') return null;
-  if (notice.kind === 'signOutUnconfirmed') return { tone: 'warning', title: notice.message, detail: ORDERS_NOTE };
+  const title = noticeMessage(notice, language) ?? notice.message;
+  const detail = translate(AUTH_MESSAGES, language, 'ordersNote');
+  if (notice.kind === 'signOutUnconfirmed') return { tone: 'warning', title, detail };
   if (notice.kind === 'signedOut') {
-    return notice.reason === 'SIGNED_OUT'
-      ? { tone: 'info', title: notice.message, detail: ORDERS_NOTE }
-      : { tone: 'info', title: notice.message };
+    return notice.reason === 'SIGNED_OUT' ? { tone: 'info', title, detail } : { tone: 'info', title };
   }
   return null;
 }
