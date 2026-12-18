@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { EmptyState, ErrorState, LoadingState, Reveal, StaleNotice } from '../../components/index.js';
-import { PostCard } from '../profile/PostCard.jsx';
+import { POST_PAD, PostCard } from '../profile/PostCard.jsx';
 import { PostSection } from '../profile/PostSection.jsx';
 import { ReportDialog } from '../profile/ProfileDialogs.jsx';
 import { ProfileLink, TEXT_LINK } from '../profile/ProfileLink.jsx';
@@ -146,8 +146,8 @@ export function PostDetailPage({ post: section, replies, me, topics, stocks, act
       <div className="grid items-start gap-6 lg:grid-cols-[minmax(0,776fr)_minmax(0,480fr)]">
         <div className="flex min-w-0 flex-col gap-6">
           {saved && !formOpen ? <Notice what="edit" post={saved} /> : null}
-          <section aria-label={isReply ? 'Balasan ini' : 'Postingan ini'} className={CARD}>
-            {isReply ? <p className="mb-4 text-label text-ink-2">Ini balasan untuk sebuah postingan. <ProfileLink to={postPath(post.parentPostId)} className={TEXT_LINK}>Lihat postingannya</ProfileLink></p> : null}
+          <section aria-label={isReply ? 'Balasan ini' : 'Postingan ini'} className={formOpen ? CARD : 'min-w-0 overflow-hidden rounded-card bg-panel pb-1 shadow-card'}>
+            {isReply ? <p className={formOpen ? 'mb-4 text-label text-ink-2' : `${POST_PAD} pt-4 text-label text-ink-2`}>Ini balasan untuk sebuah postingan. <ProfileLink to={postPath(post.parentPostId)} className={TEXT_LINK}>Lihat postingannya</ProfileLink></p> : null}
             {formOpen ? (
               isReply ? <ReplyForm reply={post} {...form} /> : <PostForm post={post} topics={topics} {...postForm} />
             ) : (

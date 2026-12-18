@@ -2,10 +2,10 @@ import { Button, Icon } from '../../components/index.js';
 import { BlobImage } from './BlobImage.jsx';
 import { usePostPicture } from './usePostPicture.js';
 
-const NOTE = 'mt-4 flex gap-2 rounded-md px-4 py-3 text-label';
+const NOTE = 'mx-4 mb-3 flex gap-2 rounded-md px-4 py-3 text-label sm:mx-6';
 
 /**
- * The one picture of a post, below its text, as wide as the card: the picture is shown whole in the middle, a blurred copy of it fills the sides. While it loads its place is kept; a picture that is still being scanned or was refused is only ever the writer's own, and is said in words.
+ * The one picture of a post, below its text, from edge to edge of the card: the picture is shown whole in the middle, a blurred copy of it fills the sides. While it loads its place is kept; a picture that is still being scanned or was refused is only ever the writer's own, and is said in words.
  * @param {{ post: { postId: number, authorName: string, image: object | null } }} props
  */
 export function PostPicture({ post }) {
@@ -35,7 +35,7 @@ export function PostPicture({ post }) {
     );
   }
   return (
-    <figure className="mt-4 overflow-hidden rounded-lg border border-line bg-bg">
+    <figure className="overflow-hidden border-y border-line bg-bg">
       {picture.status === 'loading' ? (
         <div role="status" className="relative aspect-video w-full">
           <span aria-hidden="true" className="mo-bone absolute inset-0 rounded-none" />

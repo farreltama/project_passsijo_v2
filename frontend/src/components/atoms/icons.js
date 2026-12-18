@@ -36,6 +36,7 @@ export const MATERIAL_ICON_FILES = {
   close: 'ms-close.svg',
   forum: 'ms-forum.svg',
   image: 'ms-image.svg',
+  'more-horiz': 'ms-more-horiz.svg',
 };
 
 /**

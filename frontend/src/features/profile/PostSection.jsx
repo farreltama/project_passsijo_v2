@@ -52,7 +52,7 @@ export function PostSection({ id, title, noun = 'postingan', section, empty, ren
         {section.status === 'ready' ? (
           <>
             {section.stale ? <p role="status" className="mt-4 rounded-md bg-warning-soft px-4 py-3 text-label text-warning">Pembaruan terakhir gagal. {Noun} di bawah mungkin sudah tidak terbaru.</p> : null}
-            <div className="mt-4 flex flex-col gap-4">{data.posts.map(renderPost)}</div>
+            <div className={noun === 'balasan' ? 'mt-4 flex flex-col gap-3' : 'mt-4 flex flex-col gap-4'}>{data.posts.map(renderPost)}</div>
           </>
         ) : null}
       </Reveal>

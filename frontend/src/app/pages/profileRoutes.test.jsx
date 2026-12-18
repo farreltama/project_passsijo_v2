@@ -204,7 +204,8 @@ describe('/app/community/profiles/:handle, a public profile', () => {
 
   it('a report needs a reason and names the revision that was on the screen; a second one is said to be known', async () => {
     open('/app/community/profiles/dimas_analis');
-    await userEvent.click(await screen.findByRole('button', { name: 'Laporkan postingan nomor 203' }));
+    await userEvent.click(await screen.findByRole('button', { name: 'Pilihan untuk postingan nomor 203' }));
+    await userEvent.click(screen.getByRole('button', { name: 'Laporkan postingan nomor 203' }));
     await press('Kirim laporan');
     expect(screen.getByText('Pilih satu alasan.')).toBeInTheDocument();
     expect(writes).toEqual([]);
@@ -214,6 +215,7 @@ describe('/app/community/profiles/:handle, a public profile', () => {
     expect(await screen.findByRole('dialog', { name: 'Laporan terkirim' })).toBeInTheDocument();
     expect(writes).toEqual([{ call: 'POST /posts/203/reports', body: { revisionNo: 2, reasonCode: 'GUARANTEED_PROFIT', detail: 'Janji untung.' } }]);
     await press('Tutup');
+    await press('Pilihan untuk postingan nomor 203');
     await press('Laporkan postingan nomor 203');
     await userEvent.click(screen.getByRole('radio', { name: 'Alasan lain' }));
     await press('Kirim laporan');
@@ -228,6 +230,7 @@ describe('/app/community/profiles/:handle, a public profile', () => {
     expect(screen.queryByRole('button', { name: 'Ikuti' })).not.toBeInTheDocument();
     await screen.findByText(/Order beli DEMO-B saya kedaluwarsa/);
     expect(screen.queryByRole('button', { name: /Suka/ })).not.toBeInTheDocument();
+    await userEvent.click(screen.getByRole('button', { name: 'Pilihan untuk postingan nomor 201' }));
     expect(screen.getByRole('button', { name: 'Laporkan postingan nomor 201' })).toBeInTheDocument();
   });
 

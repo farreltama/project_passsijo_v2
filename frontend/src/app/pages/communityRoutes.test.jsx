@@ -47,6 +47,12 @@ const DIMAS = 103;
 const TEXT = { body: 'Teks', conflictDisclosure: 'Tidak ada' };
 const open = (path) => renderApp(path, { user: CUSTOMER });
 const press = async (name, where = screen) => userEvent.click(await where.findByRole('button', { name }));
+/** Edit and Laporkan stand in the "…" list of a post: open it, then choose. */
+const option = async (name) => {
+  await press(`Pilihan untuk ${name.replace(/^(Edit|Laporkan) /, '')}`);
+  return screen.queryByRole('link', { name }) ?? screen.getByRole('button', { name }); // Edit: a link in a list, a button on the page of the post
+};
+const pick = async (name) => userEvent.click(await option(name));
 const field = (name) => screen.findByRole('textbox', { name });
 const fill = async (name, text) => {
   const control = await field(name);
@@ -132,10 +138,13 @@ describe('/app/community, reading', () => {
     open('/app/community');
     await press('Suka 14');
     const liked = await screen.findByRole('button', { name: 'Suka 15' });
+    const card = liked.closest('article');
+    expect(within(card).getByText(/^Anda dan \d+ lainnya$/)).toBeInTheDocument(); // the line of reactions says mine first
+    expect(within(card).getByText(/^15 suka, \d+ berguna$/)).toHaveClass('sr-only');
     expect(liked).toHaveAttribute('aria-pressed', 'true');
     expect(liked.querySelector('[data-icon]')).toHaveAttribute('data-icon', 'thumb-up-fill'); // given: the filled icon, beside the pressed state
     expect(screen.getAllByRole('button', { name: /^Berguna/ })[0].querySelector('[data-icon]')).toHaveAttribute('data-icon', 'lightbulb');
-    await press('Laporkan postingan nomor 203');
+    await pick('Laporkan postingan nomor 203');
     await userEvent.click(screen.getByRole('radio', { name: 'Spam atau promosi berulang' }));
     await press('Kirim laporan');
     expect(await screen.findByRole('dialog', { name: 'Laporan terkirim' })).toBeInTheDocument();
@@ -362,7 +371,7 @@ describe('/app/community, a post with a picture', () => {
     expect(writes[0].body).not.toHaveProperty('attachments');
     expect(await screen.findByRole('img', { name: 'Gambar dari Raka D.' })).toBeInTheDocument();
 
-    await press(`Edit postingan nomor ${postId}`);
+    await pick(`Edit postingan nomor ${postId}`);
     await press('Hapus gambar');
     expect(screen.getByText('Gambar postingan ini akan dihapus saat Anda menyimpan.')).toBeInTheDocument();
     await press('Simpan perubahan');
@@ -527,7 +536,8 @@ describe('/app/community/posts/:postId?edit=1, changing my post', () => {
 
   it('opens from the feed and from the post itself, and sends the revision it started from; topics that did not change are not sent', async () => {
     open('/app/community');
-    await userEvent.click(await screen.findByRole('link', { name: 'Edit postingan nomor 204' }));
+    expect(await option('Edit postingan nomor 204')).toHaveAttribute('href', '/app/community/posts/204?edit=1');
+    await userEvent.click(screen.getByRole('link', { name: 'Edit postingan nomor 204' }));
     expect(currentLocation()).toBe('/app/community/posts/204?edit=1');
     expect(await screen.findByRole('heading', { name: 'Edit postingan' })).toHaveFocus();
     expect(await screen.findByRole('checkbox', { name: 'Rencana latihan' })).toBeChecked();
@@ -538,7 +548,7 @@ describe('/app/community/posts/:postId?edit=1, changing my post', () => {
     expect(writes).toHaveLength(1);
     expect(writes[0]).toMatchObject({ call: 'PUT /posts/204', body: { body: 'Tulisan baru saya.', expectedRevisionNo: 1 } });
     expect(writes[0].body).not.toHaveProperty('topics');
-    await press('Edit postingan nomor 204');
+    await pick('Edit postingan nomor 204');
     expect(currentLocation()).toBe('/app/community/posts/204?edit=1');
   });
 
@@ -599,7 +609,7 @@ describe('/app/community/posts/:postId?edit=1, changing my post', () => {
     expect(await screen.findByText('Perubahan tersimpan.')).toBeInTheDocument();
     expect(writes).toHaveLength(1);
     loseAnswer('put', '/posts/:postId', () => {});
-    await press('Edit postingan nomor 204');
+    await pick('Edit postingan nomor 204');
     await change('Sekali lagi.');
     expect(await screen.findByText(/mengulang tidak akan menggandakannya/)).toBeInTheDocument();
     await press('Simpan perubahan');

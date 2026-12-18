@@ -1,6 +1,7 @@
 import { Icon, StatusBadge, Timestamp } from '../../components/index.js';
 import { cx } from '../../utils/cx.js';
 import { REACTIONS } from '../../utils/profileContract.js';
+import { PostOptions } from './PostOptions.jsx';
 import { PostPicture } from './PostPicture.jsx';
 import { ProfileAvatar } from './ProfileAvatar.jsx';
 import { ProfileLink, TEXT_LINK } from './ProfileLink.jsx';
@@ -13,61 +14,27 @@ const SECTIONS = [['thesis', 'Tesis'], ['evidenceText', 'Bukti'], ['riskStatemen
 /** A longer text than this is cut in the feed; the whole of it is on the page of the post. */
 const LONG_TEXT = 600;
 
-/** The icon of each reaction: outlined, and filled while it is mine. */
+/** The icon of each reaction: outlined, and filled while it is mine; and the colour of the round mark that stands for it in the count of reactions. */
 const REACTION_ICONS = { LIKE: 'thumb-up', USEFUL: 'lightbulb' };
+const REACTION_MARKS = { LIKE: 'bg-primary', USEFUL: 'bg-orange-strong' };
 
+/** The space at the sides of a post: only its picture goes from edge to edge. */
+export const POST_PAD = 'px-4 sm:px-6';
 const CHIP = 'inline-flex min-h-6 items-center rounded-pill px-3 py-1 text-label';
-/** A round icon button (Edit, Laporkan): 44 px, its name for assistive technology in sr-only text, a short name above it for the eye. */
-const ICON_BUTTON = 'mo-control mo-tint mo-tip mo-tip-end focus-ring inline-flex size-11 shrink-0 items-center justify-center rounded-pill text-ink-2 hover:bg-bg hover:text-ink';
 
-/** The face of an icon button: the icon moves a little on hover (A13), the whole face answers a press (A02). */
-function IconFace({ name, children }) {
-  return (
-    <span className="mo-face">
-      <span className="mo-icon"><Icon name={name} size={20} /></span>
-      {children}
-    </span>
-  );
-}
-
-function Reaction({ type, post, pending, onReact }) {
-  const mine = post.myReaction === type;
-  const word = REACTION_WORDS[type];
-  const icon = mine ? `${REACTION_ICONS[type]}-fill` : REACTION_ICONS[type];
-  const count = <span className="font-bold tabular-nums">{formatCount(post.reactions[type])}</span>;
-  if (!onReact) {
-    return (
-      <span className="inline-flex min-h-11 items-center gap-1.5 px-2 text-label text-ink-2">
-        <Icon name={icon} size={20} />
-        <span className="sr-only">{word}</span>{' '}
-        {count}
-      </span>
-    );
-  }
-  return (
-    <button
-      type="button"
-      aria-pressed={mine}
-      aria-busy={pending ? 'true' : undefined}
-      data-tip={word}
-      onClick={() => onReact(post, mine ? null : type)}
-      className={cx(
-        'mo-control mo-tint mo-tip focus-ring inline-flex min-h-11 min-w-11 items-center justify-center rounded-pill border px-3 text-label',
-        mine ? 'border-primary bg-primary-soft text-primary-ink' : 'border-transparent bg-bg text-ink hover:bg-primary-soft',
-      )}
-    >
-      <IconFace name={icon}>
-        <span className="sr-only">{word}</span>{' '}
-        {count}
-      </IconFace>
-    </button>
-  );
+/** The "…" list of a post: Edit when it is mine (a link from a list, the form on its own page), Laporkan when it is someone else's. */
+function Options({ post, inList, onEdit, onReport }) {
+  const label = `${post.parentPostId === null ? 'postingan' : 'balasan'} nomor ${post.postId}`;
+  let edit = null;
+  if (canEdit(post) && inList) edit = { to: editPostPath(post.postId) };
+  else if (canEdit(post) && onEdit) edit = { onClick: () => onEdit(post) };
+  return <PostOptions label={label} edit={edit} onReport={post.isMine ? null : () => onReport(post)} />;
 }
 
 /** When it was posted, and what became of it: small, so the text of the post reads first. */
 function Meta({ post }) {
   return (
-    <p className="flex flex-wrap items-center gap-x-2 gap-y-1 text-caption text-ink-2">
+    <p className="flex flex-wrap items-center gap-x-1.5 gap-y-1 text-caption text-ink-2">
       {post.publishedAt ? <Timestamp value={post.publishedAt} /> : null}
       {post.edited ? <span><span aria-hidden="true">· </span>Diedit</span> : null}
       {STATUS_WORDS[post.status] ? <StatusBadge tone="menunggu">{STATUS_WORDS[post.status]}</StatusBadge> : null}
@@ -76,30 +43,115 @@ function Meta({ post }) {
   );
 }
 
-function Author({ post }) {
+/** The name of the writer, as a link to their profile: 44 px high for a finger, without pushing the lines around it apart (negative margin). */
+function AuthorName({ post, className }) {
   return (
-    <div className="flex min-w-0 items-start gap-3">
-      <ProfileAvatar name={post.authorName} size="post" />
-      <div className="min-w-0 flex-1">
-        <div className="flex min-w-0 flex-wrap items-center gap-x-2">
-          <ProfileLink to={profilePath(post.authorHandle)} className="focus-ring inline-flex min-h-11 min-w-0 items-center rounded-sm text-body font-bold text-ink hover:underline">
-            <span className="min-w-0 break-words">{post.authorName}</span>
-          </ProfileLink>
-          <span className="break-all text-caption text-ink-2">@{post.authorHandle}</span>
-          {BADGE_WORDS[post.authorBadge] ? <StatusBadge tone="aktif">{BADGE_WORDS[post.authorBadge]}</StatusBadge> : null}
-        </div>
-        <Meta post={post} />
-      </div>
-    </div>
+    <ProfileLink to={profilePath(post.authorHandle)} className={cx('focus-ring inline-flex min-w-0 items-center rounded-sm font-bold text-ink hover:underline', className)}>
+      <span className="min-w-0 break-words">{post.authorName}</span>
+    </ProfileLink>
+  );
+}
+
+/** The marks of the reactions a post has and their total ("Anda dan 95 lainnya" once one is mine); each count in words for assistive technology. */
+function ReactionCount({ post, small = false }) {
+  const total = REACTIONS.reduce((sum, type) => sum + post.reactions[type], 0);
+  if (total === 0) return null;
+  const given = REACTIONS.filter((type) => post.reactions[type] > 0);
+  let words = formatCount(total);
+  if (post.myReaction) words = total > 1 ? `Anda dan ${formatCount(total - 1)} lainnya` : 'Anda';
+  return (
+    <p className={cx('flex min-w-0 items-center gap-1.5 text-ink-2', small ? 'text-caption' : 'text-label')}>
+      <span aria-hidden="true" className="flex shrink-0">
+        {given.map((type, index) => (
+          <span key={type} className={cx('inline-flex items-center justify-center rounded-pill text-panel ring-2 ring-panel', small ? 'size-4' : 'size-5', REACTION_MARKS[type], index > 0 && '-ml-1')}>
+            <Icon name={`${REACTION_ICONS[type]}-fill`} size={small ? 10 : 12} />
+          </span>
+        ))}
+      </span>
+      <span aria-hidden="true" className="min-w-0 truncate">{words}</span>
+      <span className="sr-only">{REACTIONS.map((type) => `${formatCount(post.reactions[type])} ${REACTION_WORDS[type].toLowerCase()}`).join(', ')}</span>
+    </p>
   );
 }
 
 /**
- * One post or reply, as a card of its own. Every text is the writer's and is drawn as plain text. Sponsorship and the writer's interest are always shown when there are any.
- * The text of the post is set larger than what is said about it (when, by whom, what became of it), so it reads first; the actions are icon buttons with their names in words for assistive technology.
+ * One reaction as an action: its word and its icon, outlined or filled while it is mine. Its count stands in the line above and, for assistive technology, in its name ("Suka 96").
+ * In a reply (`compact`) it is a small word under the bubble.
+ */
+function Reaction({ type, post, pending, onReact, compact = false }) {
+  const mine = post.myReaction === type;
+  return (
+    <button
+      type="button"
+      aria-pressed={mine}
+      aria-busy={pending ? 'true' : undefined}
+      onClick={() => onReact(post, mine ? null : type)}
+      className={cx(
+        'mo-control mo-tint focus-ring inline-flex min-h-11 items-center justify-center font-bold',
+        compact ? 'min-w-11 rounded-sm px-2 text-caption' : 'min-w-0 flex-1 rounded-md px-2 text-label hover:bg-bg',
+        mine ? 'text-primary-ink' : 'text-ink-2 hover:text-ink',
+      )}
+    >
+      <span className="mo-face">
+        {compact ? null : <span className="mo-icon"><Icon name={mine ? `${REACTION_ICONS[type]}-fill` : REACTION_ICONS[type]} size={20} /></span>}
+        <span>{REACTION_WORDS[type]}</span>{' '}
+        <span className="sr-only">{formatCount(post.reactions[type])}</span>
+      </span>
+    </button>
+  );
+}
+
+const SMALL_ACTION = 'mo-tint focus-ring inline-flex min-h-11 min-w-11 items-center justify-center rounded-sm px-2 text-caption font-bold text-ink-2 hover:text-ink';
+
+/**
+ * A reply, as a comment under its post: the writer's picture, the name and the text in a soft bubble, then the time and a line of small actions, with the count of reactions at its end.
+ */
+function ReplyCard({ post, pending, message, onReact, onReport, onEdit }) {
+  const titleId = `postingan-${post.postId}`;
+  const react = post.status === 'PUBLISHED' ? onReact : null;
+  const statusNote = describeStatus(post);
+  return (
+    <article aria-labelledby={titleId} className="flex min-w-0 gap-2 sm:gap-3">
+      <ProfileAvatar name={post.authorName} size="post" />
+      <div className="min-w-0 flex-1">
+        <div className="inline-block min-w-0 max-w-full rounded-card bg-bg px-4 py-2.5">
+          <div className="flex min-w-0 flex-wrap items-center gap-x-2">
+            <AuthorName post={post} className="-my-[13px] min-h-11 text-label" />
+            {BADGE_WORDS[post.authorBadge] ? <StatusBadge tone="aktif">{BADGE_WORDS[post.authorBadge]}</StatusBadge> : null}
+          </div>
+          <h3 id={titleId} className="sr-only">Balasan nomor {post.postId}</h3>
+          <p className="mt-0.5 whitespace-pre-line break-words text-post text-ink">{post.body}</p>
+          {post.conflictDisclosure ? <p className="mt-1 whitespace-pre-line break-words text-caption text-ink-2">Kepentingan penulis: {post.conflictDisclosure}</p> : null}
+        </div>
+        {statusNote ? <p className="mt-2 whitespace-pre-line break-words rounded-md bg-warning-soft px-4 py-3 text-label text-warning">{statusNote}</p> : null}
+        <div className="flex flex-wrap items-center gap-x-1 pl-2">
+          <span className="mr-1 text-caption text-ink-2">
+            {post.publishedAt ? <Timestamp value={post.publishedAt} /> : null}
+            {post.edited ? ' · Diedit' : null}
+          </span>
+          {STATUS_WORDS[post.status] ? <StatusBadge tone="menunggu">{STATUS_WORDS[post.status]}</StatusBadge> : null}
+          {react ? (
+            <div role="group" aria-label="Reaksi" className="flex items-center">
+              {REACTIONS.map((type) => <Reaction key={type} compact type={type} post={post} pending={pending} onReact={react} />)}
+            </div>
+          ) : null}
+          {canEdit(post) && onEdit ? <button type="button" onClick={() => onEdit(post)} className={SMALL_ACTION}><span>Edit</span>{' '}<span className="sr-only">balasan nomor {post.postId}</span></button> : null}
+          {post.isMine ? null : <button type="button" onClick={() => onReport(post)} className={SMALL_ACTION}><span>Laporkan</span>{' '}<span className="sr-only">balasan nomor {post.postId}</span></button>}
+          <span className="ml-auto"><ReactionCount post={post} small /></span>
+        </div>
+        {message ? <p role="alert" className="pl-2 text-label text-loss">{message}</p> : null}
+      </div>
+    </article>
+  );
+}
+
+/**
+ * One post, as a card in the shape people know from social feeds: who wrote it and when, with a "…" list of what I may do with it; the text; the picture from edge to edge;
+ * how many reacted and replied; then a row of actions of equal width. Every text is the writer's and is drawn as plain text. Sponsorship and the writer's interest are always shown when there are any.
+ * A reply in the list under a post is drawn as a comment (ReplyCard).
  *
  * @param {object} props
- * @param {'profile' | 'feed' | 'detail' | 'reply'} [props.variant] where it stands: on a profile the writer is known, on its own page (`detail`) and in the list of replies there is no link to the replies
+ * @param {'profile' | 'feed' | 'detail' | 'reply'} [props.variant] in a list (profile, feed) the replies are a link away; on its own page (`detail`) they stand below it; `reply`: a comment under its post
  * @param {object} props.post utils/profileContract.js
  * @param {boolean} props.pending a reaction to this post is on its way
  * @param {string | undefined} props.message why the last reaction failed
@@ -108,9 +160,9 @@ function Author({ post }) {
  * @param {((post: object) => void) | null} [props.onEdit] opens the form on this page; without it my own post links to its page with the form open
  */
 export function PostCard({ post, variant = 'profile', pending, message, onReact, onReport, onEdit = null }) {
+  if (variant === 'reply') return <ReplyCard post={post} pending={pending} message={message} onReact={onReact} onReport={onReport} onEdit={onEdit} />;
   const titleId = `postingan-${post.postId}`;
   const isReply = post.parentPostId !== null;
-  const noun = isReply ? 'balasan' : 'postingan';
   const name = `${isReply ? 'Balasan' : 'Postingan'} nomor ${post.postId}`;
   const inList = variant === 'profile' || variant === 'feed';
   const cut = inList && post.body.length > LONG_TEXT;
@@ -119,78 +171,88 @@ export function PostCard({ post, variant = 'profile', pending, message, onReact,
   const react = post.status === 'PUBLISHED' ? onReact : null;
   const statusNote = describeStatus(post);
   return (
-    <article aria-labelledby={titleId} className={cx('min-w-0', variant !== 'detail' && 'mo-post rounded-card bg-panel p-4 sm:p-6')}>
-      {variant === 'profile' ? <Meta post={post} /> : <Author post={post} />}
-      <Heading id={titleId} className={post.title ? 'mt-3 break-words text-section text-ink' : 'sr-only'}>{post.title ?? name}</Heading>
-      <p className={cx('mt-2 whitespace-pre-line break-words text-post text-ink', cut && 'line-clamp-8')}>{post.body}</p>
-      {cut ? <ProfileLink to={postPath(post.postId)} className={TEXT_LINK}>Baca selengkapnya</ProfileLink> : null}
-      {isReply ? null : <PostPicture post={post} />}
-      {statusNote ? <p className="mt-3 whitespace-pre-line break-words rounded-md bg-warning-soft px-4 py-3 text-label text-warning">{statusNote}</p> : null}
-      {isReply && post.conflictDisclosure ? <p className="mt-2 whitespace-pre-line break-words text-label text-ink-2">Kepentingan penulis: {post.conflictDisclosure}</p> : null}
-
-      {sections.length > 0 ? (
-        <dl className="mt-4 flex flex-col gap-3 rounded-md border-l-4 border-primary bg-bg p-4">
-          {sections.map(([key, label]) => (
-            <div key={key}>
-              <dt className="text-label font-bold text-ink">{label}</dt>
-              <dd className="whitespace-pre-line break-words text-body text-ink-2">{post[key]}</dd>
-            </div>
-          ))}
-        </dl>
-      ) : null}
-
-      {post.researchLinks.length > 0 ? (
-        <ul className="mt-3 flex flex-col">
-          {post.researchLinks.map((link, index) => (
-            <li key={index} className="flex flex-wrap items-center gap-x-1 text-label text-ink-2">
-              <span>{RESEARCH_WORDS[link.relationship]}:</span>
-              {link.documentId ? <ProfileLink to={`/app/research/${link.documentId}`} className={TEXT_LINK}>{link.title}</ProfileLink> : <span className="inline-flex min-h-11 items-center">tidak lagi tersedia</span>}
-            </li>
-          ))}
-        </ul>
-      ) : null}
-
-      {post.symbols.length + post.topics.length + post.attachmentCount > 0 ? (
-        <ul aria-label="Saham, topik, dan lampiran" className="mt-4 flex flex-wrap gap-2">
-          {post.symbols.map((symbol) => <li key={symbol} className={cx(CHIP, 'bg-primary-soft font-bold text-primary-ink')}>{symbol}</li>)}
-          {post.topics.map((topic) => <li key={topic.slug} className={cx(CHIP, 'bg-pillar-connect text-ink')}>{topic.name}</li>)}
-          {post.attachmentCount > 0 ? <li className={cx(CHIP, 'bg-bg text-ink-2')}>{post.attachmentCount} lampiran</li> : null}
-        </ul>
-      ) : null}
-
-      <div className="mt-4 flex flex-wrap items-center gap-2 border-t border-line pt-3">
-        <div role="group" aria-label="Reaksi" className="flex flex-wrap items-center gap-2">
-          {REACTIONS.map((type) => <Reaction key={type} type={type} post={post} pending={pending} onReact={react} />)}
+    <article aria-labelledby={titleId} className={cx('min-w-0', variant !== 'detail' && 'mo-post overflow-hidden rounded-card bg-panel')}>
+      <header className={cx('flex min-w-0 items-start gap-3 pt-4', POST_PAD)}>
+        <ProfileAvatar name={post.authorName} size="post" />
+        <div className="min-w-0 flex-1">
+          <div className="flex min-w-0 flex-wrap items-center gap-x-2">
+            <AuthorName post={post} className="-my-[11px] min-h-11 text-body" />
+            <span className="break-all text-caption text-ink-2">@{post.authorHandle}</span>
+            {BADGE_WORDS[post.authorBadge] ? <StatusBadge tone="aktif">{BADGE_WORDS[post.authorBadge]}</StatusBadge> : null}
+          </div>
+          <Meta post={post} />
         </div>
-        {inList ? (
-          <ProfileLink to={postPath(post.postId)} className="mo-link mo-tint focus-ring inline-flex min-h-11 items-center gap-1.5 rounded-pill px-3 text-label text-ink hover:bg-bg">
-            <span className="mo-icon"><Icon name="chat-bubble" size={20} /></span>
-            <span className="font-bold tabular-nums">{formatCount(post.replyCount)}</span>
-            <span className="max-sm:sr-only">balasan</span>
-          </ProfileLink>
+        <Options post={post} inList={inList} onEdit={onEdit} onReport={onReport} />
+      </header>
+
+      <div className={cx('pb-3', POST_PAD)}>
+        <Heading id={titleId} className={post.title ? 'mt-3 break-words text-section text-ink' : 'sr-only'}>{post.title ?? name}</Heading>
+        <p className={cx('mt-2 whitespace-pre-line break-words text-post text-ink', cut && 'line-clamp-8')}>{post.body}</p>
+        {cut ? <ProfileLink to={postPath(post.postId)} className={TEXT_LINK}>Baca selengkapnya</ProfileLink> : null}
+        {statusNote ? <p className="mt-3 whitespace-pre-line break-words rounded-md bg-warning-soft px-4 py-3 text-label text-warning">{statusNote}</p> : null}
+
+        {sections.length > 0 ? (
+          <dl className="mt-4 flex flex-col gap-3 rounded-md border-l-4 border-primary bg-bg p-4">
+            {sections.map(([key, label]) => (
+              <div key={key}>
+                <dt className="text-label font-bold text-ink">{label}</dt>
+                <dd className="whitespace-pre-line break-words text-body text-ink-2">{post[key]}</dd>
+              </div>
+            ))}
+          </dl>
         ) : null}
-        <div className="ml-auto flex items-center gap-1">
-          {canEdit(post) && inList ? (
-            <ProfileLink to={editPostPath(post.postId)} data-tip="Edit" className={ICON_BUTTON}>
-              <IconFace name="edit" />
-              <span className="sr-only">Edit postingan nomor {post.postId}</span>
-            </ProfileLink>
-          ) : null}
-          {canEdit(post) && onEdit ? (
-            <button type="button" data-tip="Edit" onClick={() => onEdit(post)} className={ICON_BUTTON}>
-              <IconFace name="edit" />
-              <span className="sr-only">Edit {noun} nomor {post.postId}</span>
-            </button>
-          ) : null}
-          {post.isMine ? null : (
-            <button type="button" data-tip="Laporkan" onClick={() => onReport(post)} className={ICON_BUTTON}>
-              <IconFace name="flag" />
-              <span className="sr-only">Laporkan {noun} nomor {post.postId}</span>
-            </button>
-          )}
-        </div>
+
+        {post.researchLinks.length > 0 ? (
+          <ul className="mt-3 flex flex-col">
+            {post.researchLinks.map((link, index) => (
+              <li key={index} className="flex flex-wrap items-center gap-x-1 text-label text-ink-2">
+                <span>{RESEARCH_WORDS[link.relationship]}:</span>
+                {link.documentId ? <ProfileLink to={`/app/research/${link.documentId}`} className={TEXT_LINK}>{link.title}</ProfileLink> : <span className="inline-flex min-h-11 items-center">tidak lagi tersedia</span>}
+              </li>
+            ))}
+          </ul>
+        ) : null}
+
+        {post.symbols.length + post.topics.length + post.attachmentCount > 0 ? (
+          <ul aria-label="Saham, topik, dan lampiran" className="mt-3 flex flex-wrap gap-2">
+            {post.symbols.map((symbol) => <li key={symbol} className={cx(CHIP, 'bg-primary-soft font-bold text-primary-ink')}>{symbol}</li>)}
+            {post.topics.map((topic) => <li key={topic.slug} className={cx(CHIP, 'bg-pillar-connect text-ink')}>{topic.name}</li>)}
+            {post.attachmentCount > 0 ? <li className={cx(CHIP, 'bg-bg text-ink-2')}>{post.attachmentCount} lampiran</li> : null}
+          </ul>
+        ) : null}
       </div>
-      {message ? <p role="alert" className="mt-2 text-label text-loss">{message}</p> : null}
+
+      {isReply ? null : <PostPicture post={post} />}
+
+      <div className={cx('flex min-h-11 items-center justify-between gap-3 py-1', POST_PAD)}>
+        <ReactionCount post={post} />
+        {inList ? (
+          <ProfileLink to={postPath(post.postId)} className="mo-link focus-ring ml-auto inline-flex min-h-11 shrink-0 items-center rounded-sm text-label text-ink-2 hover:text-ink hover:underline">
+            {formatCount(post.replyCount)} balasan
+          </ProfileLink>
+        ) : (
+          <span className="ml-auto shrink-0 text-label text-ink-2">{formatCount(post.replyCount)} balasan</span>
+        )}
+      </div>
+
+      {react || inList ? (
+        <div className={cx('pb-1', POST_PAD)}>
+          <div className="flex items-stretch gap-1 border-t border-line py-1">
+            {react ? (
+              <div role="group" aria-label="Reaksi" className="flex min-w-0 flex-[2] gap-1">
+                {REACTIONS.map((type) => <Reaction key={type} type={type} post={post} pending={pending} onReact={react} />)}
+              </div>
+            ) : null}
+            {inList ? (
+              <ProfileLink to={postPath(post.postId)} className="mo-link mo-tint focus-ring inline-flex min-h-11 min-w-0 flex-1 items-center justify-center gap-2 rounded-md px-2 text-label font-bold text-ink-2 hover:bg-bg hover:text-ink">
+                <span className="mo-icon"><Icon name="chat-bubble" size={20} /></span>
+                <span>Balas</span>{' '}<span className="sr-only">{name.toLowerCase()}</span>
+              </ProfileLink>
+            ) : null}
+          </div>
+        </div>
+      ) : null}
+      {message ? <p role="alert" className={cx('pb-3 text-label text-loss', POST_PAD)}>{message}</p> : null}
     </article>
   );
 }
