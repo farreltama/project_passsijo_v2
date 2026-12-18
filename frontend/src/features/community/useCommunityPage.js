@@ -1,4 +1,4 @@
-import { useMemo } from 'react';
+import { useMemo, useRef } from 'react';
 import { useReadResource } from '../../hooks/useReadResource.js';
 import { getCommunityWriteApi } from '../../services/communityTransport.js';
 import { getCommunityApi } from '../../services/readTransport.js';
@@ -25,6 +25,7 @@ export function useCommunityPage({ scope, topic, page }) {
   const me = useMyProfile();
   const topics = useTopics();
   const { pending, messages, run, clearMessages } = useWrites(me.retry);
+  const uploads = useRef(0);
   const { section: feed, react, refresh } = usePostPage({
     key: `feed:${scope}:${topic}:${page}`,
     load: (which) => getCommunityApi().listFeed({ scope, topic, pageSize: FEED_PAGE_SIZE, ...which }),
@@ -39,6 +40,8 @@ export function useCommunityPage({ scope, topic, page }) {
     clearMessages,
     react,
     report: (report) => run('report', (generation) => getCommunityWriteApi().reportPost({ ...report, generation })),
+    /** Uploads a picture for a post; each upload has its own name, so a second choice is not refused while the first is on its way. */
+    upload: (file) => run(`upload:${(uploads.current += 1)}`, (generation) => getCommunityWriteApi().uploadPicture({ file, generation })),
     write: async (post) => {
       const result = await run('write', (generation) => sendPost({ post, shown: (shown ?? []).map(({ postId }) => postId), generation }));
       if (result.ok || result.error?.outcomeUncertain) refresh(); // shows it, or helps to look for it

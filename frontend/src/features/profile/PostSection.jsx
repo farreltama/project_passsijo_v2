@@ -1,9 +1,10 @@
 import { useRef } from 'react';
-import { Button, EmptyState, ErrorState, LoadingState, Reveal } from '../../components/index.js';
-import { describeReadError } from './profileModel.js';
+import { Button, EmptyState, ErrorState, Icon, LoadingState, Reveal } from '../../components/index.js';
+import { describeReadError, formatCount } from './profileModel.js';
 
 /**
  * One page of posts with its states and its pager: the posts of a profile, the feed, or the replies to a post. Fetches nothing.
+ * Its heading stands in a coloured box (the CONNECT colour of the community), with how many posts there are; each post below is a card of its own.
  *
  * @param {object} props
  * @param {string} props.id of the heading
@@ -26,8 +27,18 @@ export function PostSection({ id, title, noun = 'postingan', section, empty, ren
   };
   const Noun = noun === 'balasan' ? 'Balasan' : 'Postingan';
   return (
-    <section aria-labelledby={id} className="min-w-0 rounded-card bg-panel p-5 shadow-card sm:p-8">
-      <h2 id={id} ref={heading} tabIndex={-1} className="text-section text-ink outline-none">{title}</h2>
+    <section aria-labelledby={id} className="min-w-0 rounded-card bg-panel p-4 shadow-card sm:p-8">
+      <div className="flex min-w-0 items-center gap-3 rounded-lg bg-pillar-connect px-4 py-3 sm:px-5">
+        <span aria-hidden="true" className="inline-flex size-10 shrink-0 items-center justify-center rounded-md bg-panel text-proposal">
+          <Icon name={noun === 'balasan' ? 'chat-bubble' : 'forum'} size={22} />
+        </span>
+        <h2 id={id} ref={heading} tabIndex={-1} className="min-w-0 flex-1 break-words text-section text-ink outline-none">{title}</h2>
+        {noun === 'postingan' && section.status === 'ready' ? (
+          <span className="shrink-0 rounded-pill bg-panel px-3 py-1 text-label font-bold tabular-nums text-ink">
+            {formatCount(data.total)}<span className="sr-only"> postingan</span>
+          </span>
+        ) : null}
+      </div>
       {toolbar}
       <Reveal status={section.status}>
         {section.status === 'loading' ? <LoadingState embedded label={`Memuat ${noun}…`} shape="text" rows={4} className="mt-4" /> : null}
@@ -41,7 +52,7 @@ export function PostSection({ id, title, noun = 'postingan', section, empty, ren
         {section.status === 'ready' ? (
           <>
             {section.stale ? <p role="status" className="mt-4 rounded-md bg-warning-soft px-4 py-3 text-label text-warning">Pembaruan terakhir gagal. {Noun} di bawah mungkin sudah tidak terbaru.</p> : null}
-            {data.posts.map(renderPost)}
+            <div className="mt-4 flex flex-col gap-4">{data.posts.map(renderPost)}</div>
           </>
         ) : null}
       </Reveal>

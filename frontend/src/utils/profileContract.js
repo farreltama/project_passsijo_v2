@@ -130,11 +130,34 @@ function researchLink(value) {
   };
 }
 
+/** The scan states of an attached file (schema PostAttachment). Others only ever get CLEAN files, without a state. */
+export const ATTACHMENT_STATUSES = Object.freeze(['PENDING', 'CLEAN', 'BLOCKED', 'FAILED', 'DELETED']);
+
+/** One attached file. Its address is made from the ids (never taken from the answer); `fileId` and a state other than CLEAN reach only the writer. */
+function attachment(value) {
+  const file = object(value, 'attachment');
+  return {
+    attachmentId: id(file.attachmentId, 'attachmentId'),
+    type: typeof file.type === 'string' ? file.type.slice(0, 100).toLowerCase() : '', // a file of no known type is counted, never drawn
+    status: file.status === undefined ? 'CLEAN' : ATTACHMENT_STATUSES.includes(file.status) ? file.status : fail('attachment status is not known'),
+    fileId: file.fileId === undefined || file.fileId === null ? null : id(file.fileId, 'fileId'),
+  };
+}
+
+/** The picture of a post: its first image that is still there. A post shows at most one; any other file is counted. */
+const pictureOf = (attachments) => attachments.find((file) => file.type.startsWith('image/') && file.status !== 'DELETED') ?? null;
+
 /** The newest decision of moderation on my own post. The reason is kept only when a person wrote it: that text is meant for the writer; the screening's own text is not. */
 function moderationDecision(value) {
   if (value === null || value === undefined) return null;
   const decision = object(value, 'moderation');
   return { action: text(decision.action, 'action', { max: 40 }), reason: decision.decidedBy === 'HUMAN' ? text(decision.reason, 'reason', { max: 2000, nullable: true }) : null };
+}
+
+/** attachments: all of them (an edit has to name those it keeps); image: the one picture that is shown; attachmentCount: the other files. */
+function files(attachments) {
+  const image = pictureOf(attachments);
+  return { attachments, image, attachmentCount: attachments.filter((file) => file !== image && file.status !== 'DELETED').length };
 }
 
 /** One post or reply (schema CommunityPost). */
@@ -167,7 +190,7 @@ export function normalizePost(value) {
     sponsorName: text(sponsorship.sponsorName, 'sponsorName', { max: 500, nullable: true }),
     topics: array(post.topics, 'topics').map((topic) => ({ slug: text(object(topic, 'topic').slug, 'slug', { max: 200 }), name: text(topic.name, 'name', { max: 400 }) })),
     symbols: array(post.symbols, 'symbols').map((symbol) => text(symbol, 'symbol', { max: 40 })),
-    attachmentCount: array(post.attachments, 'attachments').length,
+    ...files(array(post.attachments, 'attachments').map(attachment)),
     researchLinks: array(post.researchLinks, 'researchLinks').map(researchLink),
     replyCount: whole(post.replyCount, 'replyCount'),
     reactions: reactionCounts(post.reactions),

@@ -43,8 +43,8 @@ describe('who does what', () => {
     }
   });
 
-  it('only the four hooks reach the data; only the page hook and the posts hook can change something, and useWrites sends nothing by itself', () => {
-    expect(folder.filter((p) => importsOf(p).some((i) => /services\/|stores\//.test(i))).sort()).toEqual(['src/features/profile/useOwnProfile.js', 'src/features/profile/usePosts.js', 'src/features/profile/useProfilePage.js', 'src/features/profile/useWrites.js']);
+  it('only five hooks reach the data; only the page hook and the posts hook can change something, and useWrites sends nothing by itself', () => {
+    expect(folder.filter((p) => importsOf(p).some((i) => /services\/|stores\//.test(i))).sort()).toEqual(['src/features/profile/useOwnProfile.js', 'src/features/profile/usePostPicture.js', 'src/features/profile/usePosts.js', 'src/features/profile/useProfilePage.js', 'src/features/profile/useWrites.js']); // usePostPicture only reads
     expect(folder.filter((p) => importsOf(p).some((i) => /communityTransport/.test(i))).sort()).toEqual(['src/features/profile/usePosts.js', 'src/features/profile/useProfilePage.js']); // the community pages: features/community/community.architecture.test.js
     expect(importsOf('src/features/profile/useWrites.js').filter((i) => /services\//.test(i))).toEqual([]); // it runs the call it is given and reads only which sign-in it belongs to
     expect(app.filter((p) => importsOf(p).some((i) => /communityWriteApi/.test(i)))).toEqual(['src/services/communityTransport.js']);
@@ -57,7 +57,7 @@ describe('who does what', () => {
     expect(calls.sort()).toEqual([
       'delete /posts/${postId}/reaction', 'delete path', // `path` is the follow or the block of one profile (below)
       'post /posts', 'post /posts/${postId}/replies', 'post /posts/${postId}/reports',
-      'put /me/profile', 'put /posts/${postId}', 'put /posts/${postId}/reaction', 'put path',
+      'post /uploads', 'put /me/profile', 'put /posts/${postId}', 'put /posts/${postId}/reaction', 'put path',
     ]);
     expect(text.match(/transport\.(put|post|delete)\(/g)).toHaveLength(calls.length); // none is written in a way the list above misses
     expect([...text.matchAll(/relation\('(\w+)'\)/g)].map((match) => match[1]).sort()).toEqual(['block', 'follow']);

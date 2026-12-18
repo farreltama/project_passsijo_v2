@@ -85,6 +85,11 @@
   --text-section--line-height: 32px;
   --text-sub: 15px;
   --text-sub--line-height: 20px;
+  /* What a person wrote in the community: a little larger than the words around it, so it reads first. */
+  --text-post-title: 19px;
+  --text-post-title--line-height: 28px;
+  --text-post: 16px;
+  --text-post--line-height: 26px;
   --text-body: 14px;
   --text-body--line-height: 22px;
   --text-label: 13px;

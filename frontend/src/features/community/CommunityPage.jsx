@@ -107,7 +107,7 @@ export function CommunityPage({ filters, onFilter, onPageChange, me, topics, fee
             {me.status === 'ready' || me.status === 'error' ? (
               <div className="flex min-w-0 items-start gap-4">
                 <span className="hidden sm:block"><ProfileAvatar name={me.data?.displayName} size="post" /></span>
-                <PostForm post={null} topics={topics} saving={actions.pending.write === true} onSend={write} />
+                <PostForm post={null} topics={topics} saving={actions.pending.write === true} onSend={write} onUpload={actions.upload} />
               </div>
             ) : null}
           </section>

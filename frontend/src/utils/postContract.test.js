@@ -1,7 +1,7 @@
 // @vitest-environment node
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { feed, replies, topics } from '../mocks/data/community.js';
-import { checkPostInput, checkReplyInput, isTopicSlug, normalizeFeedPage, normalizeOnePost, normalizeReplies, normalizeTopics, normalizeWritten, parseSymbols, saysTheSame, toPostInput, toReplyInput } from './postContract.js';
+import { checkImageFile, checkPostInput, checkReplyInput, IMAGE_MAX_BYTES, isTopicSlug, normalizeFeedPage, normalizeOnePost, normalizeReplies, normalizeTopics, normalizeWritten, parseSymbols, saysTheSame, toPostInput, toReplyInput } from './postContract.js';
 
 const page = (data) => ({ data: structuredClone(data), page: 1, pageSize: 10, total: data.length });
 const raw = (changes = {}) => ({ ...structuredClone(feed[2]), ...changes });
@@ -83,5 +83,26 @@ describe('the form of a post', () => {
     expect(saysTheSame(post, body)).toBe(true);
     expect(saysTheSame(post, { ...body, symbols: ['DEMO-A'] })).toBe(true);
     for (const other of [{ title: null }, { body: 'x' }, { symbols: [] }, { topics: ['jenis-order'] }]) expect(saysTheSame(post, { ...body, ...other })).toBe(false);
+  });
+
+  it('a lost edit with a picture is found by the file ids the writer sees', () => {
+    const post = normalizeOnePost({ ...raw(), isMine: true, attachments: [{ attachmentId: 31, type: 'image/png', status: 'CLEAN', fileId: 77 }] }, 203);
+    const { body } = checkPostInput(toPostInput(post), post);
+    expect(saysTheSame(post, { ...body, attachments: [77] })).toBe(true);
+    expect(saysTheSame(post, { ...body, attachments: [] })).toBe(false);
+    expect(saysTheSame(post, { ...body, attachments: [78] })).toBe(false);
+  });
+});
+
+describe('a picture for a post', () => {
+  it('is a PNG, JPG or WebP of at most 5 MB, and not empty', () => {
+    expect(checkImageFile({ type: 'image/png', size: 1 })).toBeNull();
+    expect(checkImageFile({ type: 'IMAGE/JPEG', size: IMAGE_MAX_BYTES })).toBeNull();
+    expect(checkImageFile({ type: 'image/webp', size: 10 })).toBeNull();
+    expect(checkImageFile({ type: 'image/gif', size: 10 })).toBe('Pilih gambar PNG, JPG, atau WebP.');
+    expect(checkImageFile({ type: 'image/svg+xml', size: 10 })).toBe('Pilih gambar PNG, JPG, atau WebP.'); // a drawing that can carry a script
+    expect(checkImageFile({ type: '', size: 10 })).toBe('Pilih gambar PNG, JPG, atau WebP.');
+    expect(checkImageFile({ type: 'image/png', size: 0 })).toBe('File gambar ini kosong. Pilih gambar lain.');
+    expect(checkImageFile({ type: 'image/png', size: IMAGE_MAX_BYTES + 1 })).toBe('Gambar terlalu besar. Paling besar 5 MB.');
   });
 });

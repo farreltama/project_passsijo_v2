@@ -1,7 +1,7 @@
 import { http } from 'msw';
 import { FEED_SCOPES, isTopicSlug } from '../../utils/postContract.js';
 import { isProfileHandle } from '../../utils/profileContract.js';
-import { editPost, listTopics, profileExists, readMyProfile, readPost, readProfile, reportPost, saveMyProfile, setReaction, setRelation, visiblePosts, visibleReplies, writePost } from '../communityState.js';
+import { editPost, listTopics, profileExists, readAttachment, readMyProfile, readPost, readProfile, receiveUpload, reportPost, saveMyProfile, setReaction, setRelation, visiblePosts, visibleReplies, writePost } from '../communityState.js';
 import { USER_ID } from '../data/anchor.js';
 import { apiPath, fieldIssue, jsonResponse, notFound, paginate, parseId, readPagination, validationError } from '../http.js';
 import { withScenario } from '../scenarios.js';
@@ -18,8 +18,10 @@ import { authenticateBearer } from './bearer.js';
  *   GET  /profiles/{handle}, /profiles/{handle}/posts
  *   PUT, DELETE /profiles/{handle}/follow, /profiles/{handle}/block, /posts/{id}/reaction
  *   POST /posts/{id}/reports
+ *   POST /uploads                                  the raw file of a picture (PNG, JPEG, WebP), for a post to name
+ *   GET  /posts/{id}/attachments/{attachmentId}    the picture of a post
  *
- * Attachments, research links and the history of a post are not mocked for writing. What changes is kept in src/mocks/communityState.js.
+ * Research links and the history of a post are not mocked for writing. What changes is kept in src/mocks/communityState.js.
  * Like the other business handlers these refuse nobody for a missing token; when the token names a mock session, the answers are that user's, otherwise those of the dataset's customer.
  */
 const callerOf = (request) => authenticateBearer(request).userId ?? USER_ID;
@@ -62,6 +64,18 @@ export const communityHandlers = [
   ),
   http.get(apiPath('/community/topics'), withScenario('community', listTopics)),
 
+  http.post(
+    apiPath('/uploads'),
+    withScenario('community', async ({ request }) => receiveUpload(callerOf(request), { contentType: request.headers.get('Content-Type'), bytes: new Uint8Array(await request.arrayBuffer()) })),
+  ),
+  http.get(
+    apiPath('/posts/:postId/attachments/:attachmentId'),
+    onPost(({ params, userId, postId }) => {
+      const attachmentId = parseId(params.attachmentId);
+      if (attachmentId === null) return validationError([fieldIssue('params', 'attachmentId', 'INVALID_VALUE', 'attachmentId must be a positive whole number.')]);
+      return readAttachment(userId, postId, attachmentId);
+    }),
+  ),
   http.post(apiPath('/posts'), withScenario('community', async ({ request }) => writePost(callerOf(request), await bodyOf(request)))),
   http.get(apiPath('/posts/:postId'), onPost(({ userId, postId }) => readPost(userId, postId))),
   http.put(apiPath('/posts/:postId'), onPost(async ({ request, userId, postId }) => editPost(userId, postId, await bodyOf(request)))),

@@ -1,4 +1,4 @@
-import { useEffect, useMemo } from 'react';
+import { useEffect, useMemo, useRef } from 'react';
 import { useReadResource } from '../../hooks/useReadResource.js';
 import { getCommunityWriteApi } from '../../services/communityTransport.js';
 import { getCommunityApi, getMarketApi } from '../../services/readTransport.js';
@@ -32,6 +32,7 @@ export function usePostDetail({ postId, page, editing }) {
   const me = useMyProfile();
   const topics = useTopics({ enabled: editing });
   const { pending, messages, run, clearMessages } = useWrites(me.retry);
+  const uploads = useRef(0);
 
   const read = useReadResource(({ signal }) => getCommunityApi().getPost({ postId, signal }), { key: `post:${postId}`, ...who });
   const { keep: keepPost, react: reactToPost, withAnswer } = usePostAnswers(read.data, run);
@@ -65,6 +66,8 @@ export function usePostDetail({ postId, page, editing }) {
       return result;
     },
     report: (report) => run('report', (generation) => getCommunityWriteApi().reportPost({ ...report, generation })),
+    /** Uploads a picture for a post; each upload has its own name, so a second choice is not refused while the first is on its way. */
+    upload: (file) => run(`upload:${(uploads.current += 1)}`, (generation) => getCommunityWriteApi().uploadPicture({ file, generation })),
     /** @returns the result, with the page a new reply stands on */
     reply: async (reply) => {
       const lastPage = Math.max(1, Math.ceil((total + 1) / REPLIES_PAGE_SIZE));

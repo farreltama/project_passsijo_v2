@@ -62,3 +62,50 @@ describe('createCommunityWriteApi, posts and replies', () => {
     await expect(writing(mine).api.createReply({ postId: 201, reply: {}, generation: 7 })).rejects.toMatchObject({ outcomeUncertain: true });
   });
 });
+
+describe('the picture of a post', () => {
+  it('is read as a file of a picture type, at an address made from the ids', async () => {
+    const blob = new Blob([new Uint8Array([0x89, 0x50])], { type: 'image/png' });
+    const { get, api } = reading(blob);
+    expect(await api.getPicture({ postId: 203, attachmentId: 31 })).toBe(blob);
+    expect(get).toHaveBeenCalledWith('/posts/203/attachments/31', { signal: undefined, query: undefined, parseAs: 'blob' });
+  });
+
+  it('anything but a picture is not read as one, and an impossible id is never asked for', async () => {
+    for (const answer of [new Blob(['<svg/>'], { type: 'image/svg+xml' }), new Blob(['x'], { type: 'text/html' }), 'text', null]) {
+      await expect(reading(answer).api.getPicture({ postId: 203, attachmentId: 31 })).rejects.toMatchObject({ code: 'INVALID_RESPONSE' });
+    }
+    const { get, api } = reading(null);
+    for (const [postId, attachmentId] of [[203, 0], [203, '31'], [0, 31]]) await expect(api.getPicture({ postId, attachmentId })).rejects.toMatchObject({ code: 'INVALID_REQUEST' });
+    expect(get).not.toHaveBeenCalled();
+  });
+});
+
+describe('uploading a picture', () => {
+  const writing = (data) => {
+    const post = vi.fn(async () => ({ data }));
+    return { post, api: createCommunityWriteApi({ post, put: vi.fn(), delete: vi.fn() }) };
+  };
+
+  it('sends the raw file once, with its own type, and keeps the file id and its scan state', async () => {
+    const file = new Blob([new Uint8Array([1, 2, 3])], { type: 'image/webp' });
+    const { post, api } = writing({ fileId: 9001, status: 'PENDING', purpose: 'POST_ATTACHMENT', sha256: 'abc' });
+    expect(await api.uploadPicture({ file, generation: 4 })).toEqual({ fileId: 9001, status: 'PENDING' });
+    expect(post).toHaveBeenCalledTimes(1);
+    expect(post).toHaveBeenCalledWith('/uploads', expect.any(ArrayBuffer), { auth: 'bearer', generation: 4, headers: { 'Content-Type': 'image/webp' } });
+    expect([...new Uint8Array(post.mock.calls[0][1])]).toEqual([1, 2, 3]);
+  });
+
+  it('a file that can no longer be read is not sent', async () => {
+    const { post, api } = writing({ fileId: 1, status: 'CLEAN' });
+    const gone = { type: 'image/png', arrayBuffer: () => Promise.reject(new DOMException('gone', 'NotReadableError')) };
+    await expect(api.uploadPicture({ file: gone, generation: 1 })).rejects.toMatchObject({ code: 'FILE_UNREADABLE' });
+    expect(post).not.toHaveBeenCalled();
+  });
+
+  it('an answer without a usable file id may still have stored the file: it is said to be uncertain', async () => {
+    for (const answer of [null, {}, { fileId: 0, status: 'CLEAN' }, { fileId: 3, status: 'GOOD' }]) {
+      await expect(writing(answer).api.uploadPicture({ file: new Blob([]), generation: 1 })).rejects.toMatchObject({ code: 'INVALID_RESPONSE', outcomeUncertain: true });
+    }
+  });
+});

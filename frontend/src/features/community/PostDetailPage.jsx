@@ -135,6 +135,7 @@ export function PostDetailPage({ post: section, replies, me, topics, stocks, act
     setReported(target);
   };
   const form = { saving: actions.pending[`edit:${post.postId}`] === true, onSend: save, onCancel: closeForm };
+  const postForm = { ...form, onUpload: actions.upload };
 
   return (
     <div className="flex flex-col gap-6">
@@ -148,7 +149,7 @@ export function PostDetailPage({ post: section, replies, me, topics, stocks, act
           <section aria-label={isReply ? 'Balasan ini' : 'Postingan ini'} className={CARD}>
             {isReply ? <p className="mb-4 text-label text-ink-2">Ini balasan untuk sebuah postingan. <ProfileLink to={postPath(post.parentPostId)} className={TEXT_LINK}>Lihat postingannya</ProfileLink></p> : null}
             {formOpen ? (
-              isReply ? <ReplyForm reply={post} {...form} /> : <PostForm post={post} topics={topics} {...form} />
+              isReply ? <ReplyForm reply={post} {...form} /> : <PostForm post={post} topics={topics} {...postForm} />
             ) : (
               <PostCard
                 variant="detail"

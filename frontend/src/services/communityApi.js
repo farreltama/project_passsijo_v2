@@ -1,6 +1,6 @@
 import { AppError, ERROR_CODES } from './appError.js';
 import { isValidId } from '../utils/identifiers.js';
-import { normalizeFeedPage, normalizeOnePost, normalizeReplies, normalizeTopics } from '../utils/postContract.js';
+import { IMAGE_TYPES, normalizeFeedPage, normalizeOnePost, normalizeReplies, normalizeTopics } from '../utils/postContract.js';
 
 /**
  * Reads of the community, on top of the read transport (GET only):
@@ -9,6 +9,7 @@ import { normalizeFeedPage, normalizeOnePost, normalizeReplies, normalizeTopics 
  *   listTopics    GET /community/topics
  *   getPost       GET /posts/{id}                           a post or a reply; my own in any state, with the last moderation decision
  *   listReplies   GET /posts/{id}/replies?page&pageSize     ONE page, oldest first
+ *   getPicture    GET /posts/{id}/attachments/{attachmentId}  the picture of a post, as a Blob (the address needs the sign-in, so an <img> can not load it by itself)
  *
  * A failure is the transport's AppError; an answer that is not what the contract promises, or that is about another post or page, is INVALID_RESPONSE. Nothing is kept.
  *
@@ -17,8 +18,8 @@ import { normalizeFeedPage, normalizeOnePost, normalizeReplies, normalizeTopics 
 export function createCommunityApi(transport) {
   if (!transport || typeof transport.get !== 'function') throw new TypeError('createCommunityApi needs a read transport.');
 
-  async function read(path, normalize, { signal, query } = {}) {
-    const { data } = await transport.get(path, { signal, query });
+  async function read(path, normalize, { signal, query, parseAs } = {}) {
+    const { data } = await transport.get(path, { signal, query, ...(parseAs ? { parseAs } : {}) });
     try {
       return normalize(data);
     } catch (cause) {
@@ -36,10 +37,20 @@ export function createCommunityApi(transport) {
     return answer;
   };
 
+  /** Only a picture of a type a post may have is drawn; anything else is not read as one. */
+  const picture = (blob) => {
+    if (typeof Blob === 'undefined' || !(blob instanceof Blob) || !IMAGE_TYPES.includes(blob.type.split(';')[0].trim().toLowerCase())) throw new TypeError('not a picture');
+    return blob;
+  };
+
   return Object.freeze({
     listFeed: ({ scope = 'all', topic = null, page, pageSize, signal }) => read('/feed', onPage(page, normalizeFeedPage), { signal, query: { scope, ...(topic === null ? {} : { topic }), page, pageSize } }),
     listTopics: ({ signal } = {}) => read('/community/topics', normalizeTopics, { signal }),
     getPost: async ({ postId, signal }) => read(postPath(postId), (body) => normalizeOnePost(body, postId), { signal }),
     listReplies: async ({ postId, page, pageSize, signal }) => read(`${postPath(postId)}/replies`, onPage(page, (body) => normalizeReplies(body, postId)), { signal, query: { page, pageSize } }),
+    getPicture: async ({ postId, attachmentId, signal }) => {
+      if (!isValidId(attachmentId)) throw new AppError('Not an attachment id.', { code: ERROR_CODES.INVALID_REQUEST });
+      return read(`${postPath(postId)}/attachments/${attachmentId}`, picture, { signal, parseAs: 'blob' });
+    },
   });
 }

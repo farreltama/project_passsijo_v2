@@ -2,7 +2,7 @@ import { existsSync, readFileSync } from 'node:fs';
 import { render, screen } from '@testing-library/react';
 import { describe, expect, it, vi } from 'vitest';
 import { Icon } from './Icon.jsx';
-import { ICON_FILES, iconUrl } from './icons.js';
+import { ICON_FILES, iconUrl, MATERIAL_ICON_FILES } from './icons.js';
 
 describe('icon registry', () => {
   it('maps each name to the matching original FigCraft file', () => {
@@ -20,6 +20,19 @@ describe('icon registry', () => {
     expect(svg).toContain('stroke-width="1.75"');
     expect(svg).toContain('stroke-linejoin="round"');
     expect(name).toBe(file.replace(/^icon-/, '').replace(/\.svg$/, ''));
+  });
+
+  it.each(Object.entries(MATERIAL_ICON_FILES))('"%s" points to an unchanged Material Symbol (%s), whose licence is beside it', (name, file) => {
+    const path = `public/assets/icons/material/${file}`;
+    expect(existsSync(path)).toBe(true);
+    const svg = readFileSync(path, 'utf8');
+    expect(svg.startsWith('<svg')).toBe(true);
+    expect(svg).toContain('viewBox="0 -960 960 960"');
+    expect(svg).not.toMatch(/fill="#|stroke="#|<script|href=/); // painted by currentColor through the mask; nothing to run or load
+    expect(`ms-${name}.svg`).toBe(file);
+    expect(Object.hasOwn(ICON_FILES, name)).toBe(false); // one name, one icon
+    expect(iconUrl(name)).toMatch(new RegExp(`/assets/icons/material/${file.replace('.', '\\.')}$`));
+    expect(existsSync('public/assets/icons/material/LICENSE')).toBe(true);
   });
 
   it.each(['nope', '', 'constructor', 'toString', '__proto__', null, undefined, 3])(

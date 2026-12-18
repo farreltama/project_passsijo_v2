@@ -73,6 +73,40 @@
   .mo-tile:hover .mo-tile-edge { border-color: var(--color-primary); }
 }
 
+/* O15 for a post: the card answers the pointer with its edge only; its text, numbers and controls stay where they are. */
+.mo-post { border: 1px solid var(--color-line); }
+
+/* A13 for icon buttons: the icon of a control moves up 2 px on hover and focus (only with motion), its target stays still. */
+.mo-icon { display: inline-flex; }
+
+/* A short name above an icon button, for the eye: the button's own name (often in sr-only text) is what assistive technology reads.
+   It starts at the leading edge of the button, or ends at its trailing edge (.mo-tip-end), so it never reaches past the card. */
+.mo-tip { position: relative; }
+.mo-tip::after {
+  content: attr(data-tip);
+  position: absolute;
+  bottom: calc(100% + 6px);
+  left: 0;
+  z-index: 10;
+  padding: 2px 8px;
+  border-radius: 6px;
+  background: var(--color-ink);
+  color: var(--color-panel);
+  font-size: 12px;
+  font-weight: 400;
+  line-height: 18px;
+  white-space: nowrap;
+  pointer-events: none;
+  opacity: 0;
+}
+.mo-tip-end::after { right: 0; left: auto; }
+.mo-tip:focus-visible::after { opacity: 1; }
+
+@media (hover: hover) and (pointer: fine) {
+  .mo-post:hover { border-color: var(--color-primary); }
+  .mo-tip:hover::after { opacity: 1; }
+}
+
 /* A16, M13, O03: a placeholder bar. The bar is there at once; the light over it comes later, twice. */
 .mo-bone { display: block; position: relative; overflow: hidden; border-radius: 6px; background: var(--color-disabled); }
 .mo-bone::after {
@@ -138,6 +172,12 @@
   :root:not([data-motion='reduce']) .mo-piece { animation: mo-piece 320ms var(--mo-out) var(--mo-offset, 0ms) backwards; }
   :root:not([data-motion='reduce']) .mo-orbit { animation: mo-orbit 720ms var(--mo-out) backwards; transform-origin: center; }
 
+  /* O15 for a post, A13 for the icon of a button, and its short name */
+  :root:not([data-motion='reduce']) .mo-post { transition: border-color var(--mo-fast) var(--mo-out); }
+  :root:not([data-motion='reduce']) .mo-icon { transition: transform var(--mo-enter) var(--mo-out); }
+  :root:not([data-motion='reduce']) :is(.mo-control, .mo-link):focus-visible .mo-icon { transform: translateY(-2px); }
+  :root:not([data-motion='reduce']) .mo-tip::after { transition: opacity var(--mo-fast) var(--mo-out); }
+
   /* M11, M12, A13 */
   :root:not([data-motion='reduce']) :is(.mo-tile-face, .mo-arrow) { transition: transform var(--mo-enter) var(--mo-out); }
   :root:not([data-motion='reduce']) .mo-tile-edge { transition: border-color var(--mo-fast) var(--mo-out); }
@@ -148,4 +188,5 @@
 @media (prefers-reduced-motion: no-preference) and (hover: hover) and (pointer: fine) {
   :root:not([data-motion='reduce']) .mo-tile:hover .mo-tile-face { transform: translateY(-3px); }
   :root:not([data-motion='reduce']) .mo-tile:hover .mo-arrow { transform: translateX(3px); }
+  :root:not([data-motion='reduce']) :is(.mo-control, .mo-link):hover:not(:disabled, [aria-disabled='true']) .mo-icon { transform: translateY(-2px); }
 }

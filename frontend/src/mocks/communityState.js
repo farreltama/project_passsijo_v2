@@ -1,9 +1,11 @@
-import { isTopicSlug, MAX_SYMBOLS, MAX_TOPICS, POST_LIMITS } from '../utils/postContract.js';
+import { HttpResponse } from 'msw';
+import { IMAGE_MAX_BYTES, IMAGE_TYPES, isTopicSlug, MAX_SYMBOLS, MAX_TOPICS, POST_LIMITS } from '../utils/postContract.js';
 import { checkProfileInput, REACTIONS, REPORT_DETAIL_MAX, REPORT_REASONS } from '../utils/profileContract.js';
 import { utf8ByteLength } from '../utils/textLimits.js';
 import { clone, errorResponse, fieldIssue, jsonResponse, notFound, validationError } from './http.js';
 import { MOCK_NOW } from './data/anchor.js';
 import { feed, profiles as seedProfiles, replies as seedReplies, topics as knownTopics } from './data/community.js';
+import { postPictures } from './data/postPictures.js';
 import { instruments } from './data/instruments.js';
 
 /**
@@ -15,6 +17,9 @@ import { instruments } from './data/instruments.js';
  *
  * Writing: at most 10 posts and replies in an hour, an edit names the revision it started from, and a text that promises a sure profit is HELD_FOR_REVIEW. ASUMSI: only that screening rule of the backend is here, the
  * clock stands still (so "an hour" is "since the page was loaded"), and nobody ever decides about a held post.
+ *
+ * Pictures: POST /uploads keeps the file of a customer, and a post names it by its id (at most 4, each used by one post only); GET /posts/{id}/attachments/{id} gives it back to whoever may see the post.
+ * ASUMSI: there is no virus scanner here, so an upload is CLEAN at once, and only the picture types a post may have are taken (no PDF).
  */
 const MAX_POSTS_PER_HOUR = 10;
 const SURE_PROFIT = /\b(pasti (naik|untung|cuan)|dijamin (untung|naik|cuan)|tanpa risiko)\b/i;
@@ -30,6 +35,9 @@ let follows = new Set(); // "actorUserId>targetUserId"
 let blocks = new Set();
 let reactions = new Map(); // "userId:postId" -> type
 let reports = new Map(); // "userId:postId:revisionNo" -> report
+let uploads = new Map(); // fileId -> { fileId, userId, type, bytes, usedBy: postId | null }
+let pictures = new Map(); // attachmentId -> { type, bytes }
+let lastId = 0; // of uploads and attachments
 
 /**
  * Back to the dataset (tests and the developer controls).
@@ -43,6 +51,9 @@ export function resetCommunity({ ownProfile = true } = {}) {
   blocks = new Set();
   reactions = new Map(ownProfile ? [['1:202', 'USEFUL']] : []);
   reports = new Map();
+  uploads = new Map();
+  pictures = new Map(Object.entries(postPictures).map(([attachmentId, { type, base64 }]) => [Number(attachmentId), { type, bytes: Uint8Array.from(atob(base64), (char) => char.charCodeAt(0)) }]));
+  lastId = 9000;
 }
 resetCommunity();
 
@@ -87,6 +98,10 @@ function asSeenBy({ authorUserId, moderation = null, ...post }, viewerId) {
     ...(isMine ? { moderation: clone(moderation) } : {}),
     replyCount: posts.filter((reply) => reply.parentPostId === post.postId && isPublic(reply)).length,
     ...countsOf(post, viewerId),
+    // others see clean files only, without their state or file id (schema PostAttachment)
+    attachments: post.attachments
+      .filter((file) => isMine || file.status === 'CLEAN')
+      .map(({ attachmentId, type, status, sizeBytes, fileId = null }) => ({ attachmentId, type, sizeBytes, ...(isMine ? { fileId, status } : {}), url: `/api/v1/posts/${post.postId}/attachments/${attachmentId}` })),
   };
 }
 
@@ -240,6 +255,59 @@ function screen(content, revisionNo) {
   return { action: 'HIDE', reason: 'Held automatically: GUARANTEED_PROFIT', decidedBy: 'SYSTEM', revisionNo, decidedAt: MOCK_NOW };
 }
 
+/** The type of a file by its first bytes (as the backend does), or null. */
+function typeOfBytes(bytes) {
+  const starts = (...head) => head.every((value, index) => bytes[index] === value);
+  if (starts(0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a)) return 'image/png';
+  if (starts(0xff, 0xd8, 0xff)) return 'image/jpeg';
+  if (starts(0x52, 0x49, 0x46, 0x46) && String.fromCharCode(...bytes.slice(8, 12)) === 'WEBP') return 'image/webp';
+  return null;
+}
+
+/** POST /uploads: the raw file of a customer, kept for a post to name. */
+export function receiveUpload(userId, { contentType, bytes }) {
+  const type = String(contentType ?? '').split(';')[0].trim().toLowerCase();
+  if (!IMAGE_TYPES.includes(type)) return errorResponse({ status: 415, code: 'UNSUPPORTED_FILE_TYPE', message: 'Send a PNG, JPEG or WebP picture.' });
+  if (bytes.length === 0) return errorResponse({ status: 400, code: 'EMPTY_FILE', message: 'The file is empty.' });
+  if (bytes.length > IMAGE_MAX_BYTES) return errorResponse({ status: 413, code: 'FILE_TOO_LARGE', message: 'The file is too large.', details: [{ maxBytes: IMAGE_MAX_BYTES }] });
+  if (typeOfBytes(bytes) !== type) return errorResponse({ status: 415, code: 'FILE_TYPE_MISMATCH', message: 'The bytes are not the declared type.' });
+  lastId += 1;
+  uploads.set(lastId, { fileId: lastId, userId, type, bytes, usedBy: null });
+  return jsonResponse({ fileId: lastId, purpose: 'POST_ATTACHMENT', status: 'CLEAN', usable: true, type, sizeBytes: bytes.length, uploadedAt: MOCK_NOW }, { status: 202 });
+}
+
+/** The files a post names, as its attachments, or why they can not be used. A file that this post already had keeps its attachment. */
+function attachFiles(userId, ids, postId, before = []) {
+  if (!Array.isArray(ids) || ids.length > 4 || new Set(ids).size !== ids.length || !ids.every((value) => Number.isSafeInteger(value) && value > 0)) return { refusal: validationError([fieldIssue('body', 'attachments', 'INVALID_VALUE', 'At most 4 different file ids.')]) };
+  for (const fileId of ids) {
+    const file = uploads.get(fileId);
+    if (!file || file.userId !== userId) return { refusal: notFound('FILE_NOT_FOUND', `File ${fileId} not found.`) };
+    if (file.usedBy !== null && file.usedBy !== postId) return { refusal: conflict('FILE_ALREADY_USED', `File ${fileId} is attached to another post.`) };
+  }
+  return {
+    attachments: ids.map((fileId) => {
+      const file = uploads.get(fileId);
+      file.usedBy = postId;
+      const kept = before.find((item) => item.fileId === fileId);
+      if (kept) return kept;
+      lastId += 1;
+      pictures.set(lastId, { type: file.type, bytes: file.bytes });
+      return { attachmentId: lastId, fileId, type: file.type, status: 'CLEAN', sizeBytes: file.bytes.length };
+    }),
+  };
+}
+
+/** GET /posts/{id}/attachments/{attachmentId}: the file, for whoever may see the post (others: a clean one only). */
+export function readAttachment(userId, postId, attachmentId) {
+  const post = findPost(postId, userId);
+  if (!post) return postNotFound();
+  const file = post.attachments.find((item) => item.attachmentId === attachmentId);
+  const picture = pictures.get(attachmentId);
+  if (!file || !picture || (file.status !== 'CLEAN' && post.authorUserId !== userId)) return notFound('ATTACHMENT_NOT_FOUND', 'Attachment not found.');
+  if (file.status !== 'CLEAN') return conflict('FILE_NOT_AVAILABLE', 'This file is not available.');
+  return new HttpResponse(picture.bytes, { status: 200, headers: { 'Content-Type': picture.type, 'Cache-Control': 'private, no-store', 'X-Content-Type-Options': 'nosniff' } });
+}
+
 const refuseExtra = (extra) => errorResponse({ status: 400, code: 'FIELD_NOT_ALLOWED_ON_REPLY', message: 'A reply has only a body and a conflict disclosure.', details: extra.map((field) => fieldIssue('body', field, 'NOT_ALLOWED_ON_REPLY', 'Remove this field.')) });
 
 /** POST /posts (parentPostId null) and POST /posts/{id}/replies. */
@@ -258,9 +326,12 @@ export function writePost(userId, input, parentPostId = null) {
   if (written >= MAX_POSTS_PER_HOUR) return errorResponse({ status: 429, code: 'TOO_MANY_POSTS', message: `You can write at most ${MAX_POSTS_PER_HOUR} posts and replies per hour.`, retryAfterSeconds: 3600 });
   const { refusal, topics = [], symbols = [] } = readTags(input);
   if (refusal) return refusal;
+  const postId = Math.max(...posts.map((post) => post.postId)) + 1;
+  const { refusal: fileRefusal, attachments = [] } = input.attachments === undefined ? {} : attachFiles(userId, input.attachments, postId);
+  if (fileRefusal) return fileRefusal;
   const moderation = screen(content, 1);
   const created = {
-    postId: Math.max(...posts.map((post) => post.postId)) + 1,
+    postId,
     parentPostId,
     status: moderation ? 'HELD_FOR_REVIEW' : 'PUBLISHED',
     authorUserId: userId,
@@ -273,7 +344,7 @@ export function writePost(userId, input, parentPostId = null) {
     sponsorship: { sponsored: sponsorName !== null, sponsorName },
     topics,
     symbols,
-    attachments: [],
+    attachments,
     researchLinks: [],
     reactions: { LIKE: 0, USEFUL: 0 },
     moderation,
@@ -298,9 +369,11 @@ export function editPost(userId, postId, input) {
   if (post.revisionNo !== input.expectedRevisionNo) return conflict('REVISION_CONFLICT', 'The post changed since you opened it. Reload it and edit again.');
   const { refusal, ...tags } = readTags(input);
   if (refusal) return refusal;
+  const { refusal: fileRefusal, attachments } = input.attachments === undefined ? { attachments: post.attachments } : attachFiles(userId, input.attachments, post.postId, post.attachments); // left out: kept
+  if (fileRefusal) return fileRefusal;
   const revisionNo = post.revisionNo + 1;
   const moderation = screen(content, revisionNo);
-  Object.assign(post, { content, sponsorship: { sponsored: sponsorName !== null, sponsorName }, ...tags, revisionNo, edited: true, updatedAt: MOCK_NOW });
+  Object.assign(post, { content, sponsorship: { sponsored: sponsorName !== null, sponsorName }, ...tags, attachments, revisionNo, edited: true, updatedAt: MOCK_NOW });
   if (moderation) Object.assign(post, { status: 'HELD_FOR_REVIEW', moderation }); // a held post stays held, also when the new text is fine
   return jsonResponse(asSeenBy(post, userId));
 }

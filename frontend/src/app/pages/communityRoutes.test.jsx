@@ -4,7 +4,7 @@ import userEvent from '@testing-library/user-event';
 import { http, HttpResponse } from 'msw';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import * as mockAuth from '../../mocks/auth/index.js';
-import { editPost, moderatePost, resetCommunity, writePost } from '../../mocks/communityState.js';
+import { editPost, moderatePost, receiveUpload, resetCommunity, writePost } from '../../mocks/communityState.js';
 import { apiPath, errorResponse, jsonResponse } from '../../mocks/http.js';
 import { server } from '../../mocks/server.js';
 import { resetAuthStoreForTests, useAuthStore } from '../../stores/useAuthStore.js';
@@ -19,8 +19,10 @@ setupMockServer();
 let writes;
 const observe = async ({ request }) => {
   if (request.method === 'GET') return;
+  const call = `${request.method} ${new URL(request.url).pathname.replace('/api/v1', '')}`;
+  if (!(request.headers.get('Content-Type') ?? '').includes('json')) return void writes.push({ call, type: request.headers.get('Content-Type') }); // a file
   const text = await request.clone().text();
-  writes.push({ call: `${request.method} ${new URL(request.url).pathname.replace('/api/v1', '')}`, body: text ? JSON.parse(text) : null });
+  writes.push({ call, body: text ? JSON.parse(text) : null });
 };
 
 beforeEach(() => {
@@ -129,7 +131,10 @@ describe('/app/community, reading', () => {
   it('reacts and reports from the feed', async () => {
     open('/app/community');
     await press('Suka 14');
-    expect(await screen.findByRole('button', { name: 'Suka 15' })).toHaveAttribute('aria-pressed', 'true');
+    const liked = await screen.findByRole('button', { name: 'Suka 15' });
+    expect(liked).toHaveAttribute('aria-pressed', 'true');
+    expect(liked.querySelector('[data-icon]')).toHaveAttribute('data-icon', 'thumb-up-fill'); // given: the filled icon, beside the pressed state
+    expect(screen.getAllByRole('button', { name: /^Berguna/ })[0].querySelector('[data-icon]')).toHaveAttribute('data-icon', 'lightbulb');
     await press('Laporkan postingan nomor 203');
     await userEvent.click(screen.getByRole('radio', { name: 'Spam atau promosi berulang' }));
     await press('Kirim laporan');
@@ -286,6 +291,84 @@ describe('/app/community, writing a post', () => {
       useAuthStore.setState((state) => ({ generation: state.generation + 1, user: { ...state.user, userId: 2 } }));
     });
     expect(await field(/Isi postingan/)).toHaveValue('');
+  });
+});
+
+describe('/app/community, a post with a picture', () => {
+  /** The first bytes of a PNG: the mock, like the backend, looks at them. */
+  const PNG = new Uint8Array([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 0, 0, 0, 13]);
+  const png = (name = 'grafik.png') => new File([PNG], name, { type: 'image/png' });
+  const picker = () => document.querySelector('input[type="file"]');
+  const choose = (file, options) => userEvent.setup(options).upload(picker(), file);
+
+  it('shows the picture of a post in the feed, and only one', async () => {
+    open('/app/community');
+    const post = await screen.findByRole('article', { name: 'Tiga angka yang saya baca lebih dulu' });
+    expect(await within(post).findByRole('img', { name: 'Gambar dari Dimas W.' })).toBeInTheDocument();
+    expect(within(post).getAllByRole('img')).toHaveLength(1);
+    expect(within(post).queryByText(/lampiran/)).not.toBeInTheDocument();
+  });
+
+  it('a chosen picture is uploaded at once, then sent with the post by its file id, and shown in it', async () => {
+    open('/app/community');
+    await writeNew();
+    await choose(png());
+    expect(await screen.findByText(/Siap dikirim/)).toBeInTheDocument();
+    expect(screen.getByText('grafik.png')).toBeInTheDocument();
+    await press('Posting');
+    expect(await screen.findByText('Postingan Anda sudah terbit.')).toBeInTheDocument();
+    expect(writes.map((write) => write.call)).toEqual(['POST /uploads', 'POST /posts']);
+    expect(writes[0].type).toBe('image/png');
+    expect(writes[1].body.attachments).toEqual([9001]);
+    const mine = screen.getAllByRole('article')[0];
+    expect(await within(mine).findByRole('img', { name: 'Gambar dari Raka D.' })).toBeInTheDocument();
+    expect(screen.queryByText('grafik.png')).not.toBeInTheDocument(); // the form starts empty again
+  });
+
+  it('a file that is not a picture is refused before anything is sent', async () => {
+    open('/app/community');
+    await writeNew();
+    await choose(new File(['halo'], 'catatan.txt', { type: 'text/plain' }), { applyAccept: false });
+    expect(await screen.findByRole('alert')).toHaveTextContent('Pilih gambar PNG, JPG, atau WebP.');
+    expect(writes).toEqual([]);
+  });
+
+  it('a picture that could not be uploaded holds the post back until it is taken away; the post then goes without it', async () => {
+    refuse('post', '/uploads', { status: 503, code: 'UPLOADS_DISABLED' });
+    open('/app/community');
+    await writeNew();
+    await choose(png());
+    expect(await screen.findByText('Unggah gambar belum tersedia saat ini. Anda tetap bisa mengirim tanpa gambar.')).toHaveAttribute('role', 'alert');
+    expect(screen.queryByText(/secret/)).not.toBeInTheDocument();
+    await press('Posting');
+    expect(await screen.findByText('Gambar belum terunggah. Unggah lagi, atau hapus gambarnya.')).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Ganti' })).toHaveFocus();
+    expect(writes.map((write) => write.call)).toEqual(['POST /uploads']);
+    await press('Hapus gambar');
+    await press('Posting');
+    expect(await screen.findByText('Postingan Anda sudah terbit.')).toBeInTheDocument();
+    expect(writes.map((write) => write.call)).toEqual(['POST /uploads', 'POST /posts']);
+    expect(writes[1].body).not.toHaveProperty('attachments');
+  });
+
+  it('an edit keeps the picture unless it is changed; taking it away sends no files', async () => {
+    const fileId = (await receiveUpload(RAKA, { contentType: 'image/png', bytes: PNG }).json()).fileId;
+    const postId = (await writePost(RAKA, { ...TEXT, attachments: [fileId] }).json()).postId;
+    open(`/app/community/posts/${postId}?edit=1`);
+    expect(await screen.findByText('Gambar yang sudah ada tetap dipakai.')).toBeInTheDocument();
+    await fill(/Isi postingan/, 'Teks baru');
+    await press('Simpan perubahan');
+    expect(await screen.findByText('Perubahan tersimpan.')).toBeInTheDocument();
+    expect(writes[0].body).not.toHaveProperty('attachments');
+    expect(await screen.findByRole('img', { name: 'Gambar dari Raka D.' })).toBeInTheDocument();
+
+    await press(`Edit postingan nomor ${postId}`);
+    await press('Hapus gambar');
+    expect(screen.getByText('Gambar postingan ini akan dihapus saat Anda menyimpan.')).toBeInTheDocument();
+    await press('Simpan perubahan');
+    expect(await screen.findByText('Perubahan tersimpan.')).toBeInTheDocument();
+    expect(writes[1].body.attachments).toEqual([]);
+    expect(screen.queryByRole('img', { name: 'Gambar dari Raka D.' })).not.toBeInTheDocument();
   });
 });
 

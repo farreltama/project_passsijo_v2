@@ -55,6 +55,30 @@ describe('the posts of a profile', () => {
   });
 });
 
+describe('the files of a post', () => {
+  const read = (attachments, changes = {}) => normalizeProfilePosts(page([post({ attachments, ...changes })]), 'nadia_p').posts[0];
+
+  it('shows its first picture and counts the other files; others see clean files without a state or file id', () => {
+    const answer = read([{ attachmentId: 1, type: 'application/pdf', sizeBytes: 10 }, { attachmentId: 2, type: 'image/PNG', sizeBytes: 20, url: 'https://elsewhere.example/x.png' }, { attachmentId: 3, type: 'image/jpeg' }]);
+    expect(answer.image).toEqual({ attachmentId: 2, type: 'image/png', status: 'CLEAN', fileId: null }); // the address is made from the ids, never taken from the answer
+    expect(answer.attachmentCount).toBe(2);
+    expect(answer.attachments.map((file) => file.attachmentId)).toEqual([1, 2, 3]);
+  });
+
+  it('the writer sees the scan state and the file ids; a deleted file is neither shown nor counted', () => {
+    const answer = read([{ attachmentId: 4, type: 'image/png', status: 'DELETED', fileId: 40 }, { attachmentId: 5, type: 'image/webp', status: 'PENDING', fileId: 50 }], { isMine: true });
+    expect(answer.image).toEqual({ attachmentId: 5, type: 'image/webp', status: 'PENDING', fileId: 50 });
+    expect(answer.attachmentCount).toBe(0);
+  });
+
+  it('no picture, no count; an unknown scan state or an impossible id makes the answer unreadable', () => {
+    expect(read([])).toMatchObject({ image: null, attachmentCount: 0, attachments: [] });
+    for (const bad of [[{ attachmentId: 1, type: 'image/png', status: 'MAYBE' }], [{ attachmentId: 0, type: 'image/png' }], [{ attachmentId: 1, type: 'image/png', fileId: -2 }], {}]) {
+      expect(() => read(bad)).toThrow(TypeError);
+    }
+  });
+});
+
 describe('handles', () => {
   it.each([['nadia_p', true], ['1', true], ['a'.repeat(40), true], ['a'.repeat(41), false], ['', false], ['Nadia', false], ['a/b', false], ['..', false], [null, false]])('%s in an address: %s', (value, expected) => {
     expect(isProfileHandle(value)).toBe(expected);

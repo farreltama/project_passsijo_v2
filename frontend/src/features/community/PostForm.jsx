@@ -3,12 +3,14 @@ import { Button, FormField, TextInput } from '../../components/index.js';
 import { checkPostInput, MAX_SYMBOLS, MAX_TOPICS, toPostInput } from '../../utils/postContract.js';
 import { TextArea } from '../profile/TextArea.jsx';
 import { describeWritingProblem } from './communityModel.js';
+import { PictureField } from './PictureField.jsx';
+import { usePicture } from './usePicture.js';
 import { useDraft } from './useDraft.js';
 import { BodyField, DisclosureField, DraftProblems } from './writingParts.jsx';
 
 /** The parts a post can have beside its text. They are behind a button: most posts have none. */
 const MORE = ['title', 'thesis', 'evidenceText', 'riskStatement', 'investmentHorizon', 'symbols', 'topics', 'sponsorName'];
-const FIELDS = ['body', 'conflictDisclosure', ...MORE];
+const FIELDS = ['body', 'conflictDisclosure', 'attachments', ...MORE];
 
 const LONG = [
   ['thesis', 'Tesis', 'Pendapat Anda dalam satu atau dua kalimat.'],
@@ -56,12 +58,15 @@ function Topics({ draft, topics }) {
  * @param {boolean} props.saving
  * @param {(body: object, from: object | null) => Promise<object>} props.onSend see useDraft
  * @param {() => void} [props.onCancel] closes the form of an edit
+ * @param {(file: File) => Promise<object>} [props.onUpload] uploads a picture (see usePicture); without it the form has no picture
  */
-export function PostForm({ post, topics, saving, onSend, onCancel }) {
+export function PostForm({ post, topics, saving, onSend, onCancel, onUpload }) {
   const isEdit = post !== null;
   const [opened, setOpened] = useState(isEdit);
   const [more, setMore] = useState(() => isEdit && MORE.some((field) => toPostInput(post)[field].length > 0));
   const form = useRef(null);
+  const [held, setHeld] = useState(false); // the post was sent while its picture was not uploaded
+  const picture = usePicture({ original: post, onUpload, onChange: () => draft.change('attachments', null) }); // clears what the server said about the picture
   const draft = useDraft({
     form,
     original: post,
@@ -69,8 +74,11 @@ export function PostForm({ post, topics, saving, onSend, onCancel }) {
     check: checkPostInput,
     fields: FIELDS,
     describe: (error) => describeWritingProblem(error, isEdit ? 'edit' : 'post'),
-    onSend,
-    onSent: isEdit ? undefined : () => close(),
+    onSend: (body, from) => onSend({ ...body, ...picture.toSend() }, from),
+    onSent: () => {
+      picture.reset();
+      if (!isEdit) close();
+    },
     onProblems: (found) => {
       setOpened(true);
       if (MORE.some((field) => found[field])) setMore(true);
@@ -91,12 +99,18 @@ export function PostForm({ post, topics, saving, onSend, onCancel }) {
   };
   const submit = (event) => {
     event.preventDefault();
-    if (!saving) draft.submit();
+    if (saving) return;
+    const wait = picture.holdsBack();
+    setHeld(wait !== null);
+    if (wait) form.current?.elements.namedItem('attachments')?.focus?.();
+    else draft.submit();
   };
   const cancel = () => {
     if (isEdit) onCancel();
     else {
       draft.clear();
+      picture.reset();
+      setHeld(false);
       close();
     }
   };
@@ -113,6 +127,7 @@ export function PostForm({ post, topics, saving, onSend, onCancel }) {
       {open ? (
         <>
           <DisclosureField draft={draft} />
+          {onUpload ? <PictureField picture={picture} error={problems.attachments ?? (held ? picture.holdsBack() : null) ?? undefined} saving={saving} /> : null}
           <div>
             <button type="button" aria-expanded={more} aria-controls={moreId} onClick={() => setMore(!more)} className="mo-tint focus-ring inline-flex min-h-11 items-center rounded-sm px-1 text-label font-bold text-ink underline">
               {more ? 'Tutup judul, saham, dan rincian' : 'Tambah judul, saham, dan rincian'}

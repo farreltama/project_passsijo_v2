@@ -1,7 +1,7 @@
 // @vitest-environment node
 import { describe, expect, it } from 'vitest';
 import { describeStatus } from '../profile/profileModel.js';
-import { describeEmptyFeed, describeSent, describeWritingProblem } from './communityModel.js';
+import { describeEmptyFeed, describeSent, describeUploadProblem, describeWritingProblem } from './communityModel.js';
 
 const refusal = (fieldErrors) => ({ code: 'VALIDATION_FAILED', status: 400, details: { fieldErrors, values: {} } });
 
@@ -63,5 +63,22 @@ describe('what became of it', () => {
     expect(describeEmptyFeed({ scope: 'following', topic: null }).title).toMatch(/Anda ikuti/);
     expect(describeEmptyFeed({ scope: 'following', topic: 'x' }).title).toMatch(/pilihan ini/);
     expect(describeEmptyFeed({ scope: 'all', topic: null }).title).toBe('Belum ada postingan.');
+  });
+});
+
+describe('a picture', () => {
+  it('an upload that failed is said in the words of the app, by its code', () => {
+    expect(describeUploadProblem({ code: 'UPLOADS_DISABLED', status: 503, message: 'no scanner' })).toBe('Unggah gambar belum tersedia saat ini. Anda tetap bisa mengirim tanpa gambar.');
+    expect(describeUploadProblem({ code: 'FILE_TOO_LARGE', status: 413 })).toBe('Gambar terlalu besar untuk server. Pilih gambar yang lebih kecil.');
+    expect(describeUploadProblem({ code: 'FILE_TYPE_MISMATCH', status: 415 })).toBe('Isi file ini tidak cocok dengan jenis gambarnya. Pilih gambar lain.');
+    expect(describeUploadProblem({ code: 'TOO_MANY_UPLOADS', status: 429 })).toMatch(/terlalu banyak file/);
+    expect(describeUploadProblem({ code: 'NETWORK_ERROR', outcomeUncertain: true })).toBe('Gambar belum terunggah. Coba unggah lagi.');
+    expect(describeUploadProblem(null)).toBe('Gambar belum terunggah. Coba unggah lagi.');
+  });
+
+  it('a picture that the post can not use is said at the picture', () => {
+    const atPicture = { attachments: 'Gambar ini tidak dapat dipakai lagi. Hapus gambarnya, lalu pilih gambar lagi.' };
+    for (const code of ['FILE_NOT_USABLE', 'FILE_ALREADY_USED', 'FILE_NOT_FOUND']) expect(describeWritingProblem({ code, status: 409 }, 'post')).toEqual(atPicture);
+    expect(describeWritingProblem(refusal([{ field: 'attachments', message: 'secret' }]), 'edit')).toEqual(atPicture);
   });
 });

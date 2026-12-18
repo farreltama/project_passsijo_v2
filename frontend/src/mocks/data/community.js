@@ -100,7 +100,7 @@ const FEED = [
       title: 'Tiga angka yang saya baca lebih dulu', thesis: 'Kualitas laba DEMO-A membaik karena arus kas operasinya ikut naik.', evidenceText: 'Laporan kuartal terakhir: arus kas operasi naik lebih cepat daripada laba bersih.',
       riskStatement: 'Satu kuartal belum menjadi pola. Penilaian ini bisa salah bila piutang naik di kuartal berikutnya.', investmentHorizon: '6 sampai 12 bulan', conflictDisclosure: 'Penulis tidak memegang saham yang disebut.',
     },
-    attachments: [{ attachmentId: 31, type: 'IMAGE', status: 'CLEAN', sizeBytes: 182000, url: null }],
+    attachments: [{ attachmentId: 31, type: 'image/png', status: 'CLEAN', sizeBytes: 3366, url: null }], // the picture is in postPictures.js
     researchLinks: [{ relationship: 'SUPPORTS', available: true, documentId: 101, versionNo: 2, title: 'Cara membaca laporan keuangan emiten' }, { relationship: 'DISCUSSES', available: false }],
   }),
   post({ postId: 204, handle: 'raka_demo', publishedAt: '2026-12-07T06:40:00Z', reactions: { LIKE: 4, USEFUL: 2 }, topics: [PLAN_TOPIC], body: 'Minggu ini saya menulis alasan sebelum mengirim order. Ternyata dua dari lima order tidak punya alasan yang jelas, jadi tidak saya kirim.', content: { conflictDisclosure: 'Tidak memegang saham yang disebut.' } }),

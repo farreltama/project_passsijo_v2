@@ -14,6 +14,24 @@ export const FEED_SCOPES = Object.freeze(['all', 'following']);
 export const MAX_TOPICS = 3;
 export const MAX_SYMBOLS = 5;
 
+/**
+ * A post has at most ONE picture in this app (the contract allows up to 4 files of any kind; nothing here attaches another). It is uploaded first (POST /uploads, the raw file) and then named by its file id.
+ * The size is the backend's default UPLOAD_IMAGE_MAX_BYTES: a server with another limit says so itself (413 FILE_TOO_LARGE).
+ */
+export const IMAGE_TYPES = Object.freeze(['image/png', 'image/jpeg', 'image/webp']);
+export const IMAGE_MAX_BYTES = 5 * 1024 * 1024;
+
+/**
+ * What is wrong with a chosen picture before it is sent, or null. The server looks at the bytes themselves; this only spares a wasted upload.
+ * @param {{ type: string, size: number }} file
+ */
+export function checkImageFile(file) {
+  if (!IMAGE_TYPES.includes(String(file?.type ?? '').toLowerCase())) return 'Pilih gambar PNG, JPG, atau WebP.';
+  if (!(file.size > 0)) return 'File gambar ini kosong. Pilih gambar lain.';
+  if (file.size > IMAGE_MAX_BYTES) return 'Gambar terlalu besar. Paling besar 5 MB.';
+  return null;
+}
+
 /** Limits of the contract, in characters AND in UTF-8 bytes (an emoji counts as four). */
 export const POST_LIMITS = Object.freeze({
   title: { label: 'Judul', max: 150, maxBytes: 200 },
@@ -128,6 +146,7 @@ export function saysTheSame(post, sent) {
   return Object.entries(sent).every(([field, value]) => {
     if (field === 'topics') return sameList(post.topics.map((topic) => topic.slug), value);
     if (field === 'symbols') return sameList(post.symbols, value);
+    if (field === 'attachments') return sameList(post.attachments.map((file) => file.fileId), value); // only the writer sends them, and the writer sees the file ids
     return (post[field] ?? null) === value;
   });
 }

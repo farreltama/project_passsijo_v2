@@ -28,6 +28,28 @@ const UNCERTAIN = {
   edit: 'Belum pasti apakah perubahan tersimpan. Coba lagi: mengulang tidak akan menggandakannya.',
 };
 
+/** A picture that was uploaded but can not be attached (any more): it is said at the picture, where it can be changed. */
+const PICTURE_REFUSED = 'Gambar ini tidak dapat dipakai lagi. Hapus gambarnya, lalu pilih gambar lagi.';
+const PICTURE_CODES = ['FILE_NOT_USABLE', 'FILE_ALREADY_USED', 'FILE_NOT_FOUND', 'FILE_WRONG_PURPOSE', 'FILE_UNAVAILABLE', 'FILE_MISSING'];
+
+/** Why a picture could not be uploaded (POST /uploads). Nothing of the server's own text is shown. */
+const UPLOAD_REFUSALS = {
+  FILE_TOO_LARGE: 'Gambar terlalu besar untuk server. Pilih gambar yang lebih kecil.',
+  EMPTY_FILE: 'File gambar ini kosong. Pilih gambar lain.',
+  UNSUPPORTED_FILE_TYPE: 'File ini bukan gambar PNG, JPG, atau WebP. Pilih gambar lain.',
+  FILE_TYPE_MISMATCH: 'Isi file ini tidak cocok dengan jenis gambarnya. Pilih gambar lain.',
+  TOO_MANY_UPLOADS: 'Anda sudah mengunggah terlalu banyak file dalam satu jam. Coba lagi nanti, atau kirim tanpa gambar.',
+  UPLOADS_DISABLED: 'Unggah gambar belum tersedia saat ini. Anda tetap bisa mengirim tanpa gambar.',
+  SERVICE_PAUSED: 'Unggah gambar sedang dijeda sementara. Anda tetap bisa mengirim tanpa gambar.',
+};
+
+/** @param {any} error the failure of POST /uploads */
+export function describeUploadProblem(error) {
+  if (Object.hasOwn(UPLOAD_REFUSALS, error?.code ?? '')) return UPLOAD_REFUSALS[error.code];
+  if (['PROFILE_REQUIRED', 'CUSTOMERS_ONLY', 'TOKEN_EXPIRED'].includes(error?.code)) return describeWriteError(error);
+  return 'Gambar belum terunggah. Coba unggah lagi.';
+}
+
 const UNKNOWN = {
   topics: 'Ada topik yang sudah tidak tersedia. Pilih topik lain.',
   symbols: 'Ada kode saham yang tidak dikenal. Periksa lagi penulisannya.',
@@ -53,10 +75,12 @@ export function describeWritingProblem(error, what) {
   for (const issue of error?.details?.fieldErrors ?? []) {
     const field = String(issue.field ?? '').split('.')[0]; // the server names one code or topic of a list: "symbols.0"
     if (Object.hasOwn(UNKNOWN, field)) problems[field] = UNKNOWN[field];
+    else if (field === 'attachments') problems.attachments = PICTURE_REFUSED;
     else if (Object.hasOwn(POST_LIMITS, field)) problems[field] = `${POST_LIMITS[field].label} tidak dapat dikirim. Perpendek atau ubah.`;
   }
   if (Object.keys(problems).length > 0) return problems;
   if (error?.code === 'COMMUNITY_RESTRICTED') return { form: describeRestriction(error) };
+  if (PICTURE_CODES.includes(error?.code)) return { attachments: PICTURE_REFUSED };
   if (Object.hasOwn(REFUSALS, error?.code ?? '')) return { form: REFUSALS[error.code] };
   if (error?.outcomeUncertain) return { form: UNCERTAIN[what] };
   if (['PROFILE_REQUIRED', 'CUSTOMERS_ONLY', 'TOKEN_EXPIRED'].includes(error?.code) || error?.status === 429) return { form: describeWriteError(error) };
