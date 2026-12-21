@@ -1,0 +1,124 @@
+/**
+ * Aturan pasar untuk tampilan Detail saham (guide §13.1, §13.5). Fungsi murni.
+ */
+import { formatPrice, toCents } from './money';
+
+/** Periode grafik (frame I3: 1 bln, 3 bln, 6 bln, 1 thn). API membatasi 366 hari per request. */
+export const CHART_PERIODS = [
+  { key: '1M', label: '1 bln', months: 1 },
+  { key: '3M', label: '3 bln', months: 3 },
+  { key: '6M', label: '6 bln', months: 6 },
+  { key: '1Y', label: '1 thn', months: 12 },
+];
+
+/** Status perdagangan (quote.tradingStatus) dalam bahasa Indonesia. */
+export const TRADING_STATUS_LABEL = {
+  TRADING: 'Diperdagangkan',
+  HALTED: 'Dihentikan sementara',
+  SUSPENDED: 'Disuspensi',
+  CLOSED: 'Pasar tutup',
+};
+
+/** Tanggal kalender Jakarta (YYYY-MM-DD) dari waktu milidetik. */
+export function jakartaDate(millis = Date.now()) {
+  return new Date(millis + 7 * 60 * 60 * 1000).toISOString().slice(0, 10);
+}
+
+/**
+ * Rentang tanggal untuk GET /bars (kalender Jakarta, inklusif).
+ * @param {string} periodKey '1M' | '3M' | '6M' | '1Y'
+ * @param {number} [now]
+ * @returns {{ from: string, to: string }}
+ */
+export function periodRange(periodKey, now = Date.now()) {
+  const period = CHART_PERIODS.find((item) => item.key === periodKey) ?? CHART_PERIODS[0];
+  const to = jakartaDate(now);
+  const start = new Date(`${to}T00:00:00Z`);
+  start.setUTCMonth(start.getUTCMonth() - period.months);
+  start.setUTCDate(start.getUTCDate() + 1);
+  return { from: start.toISOString().slice(0, 10), to };
+}
+
+/** Bar milik tanggal tertentu, atau null. */
+export function barForDate(bars, date) {
+  return (bars ?? []).find((bar) => bar.sessionDate === date) ?? null;
+}
+
+/**
+ * Titik grafik dari harga penutupan. Hari tanpa harga dilewati: kurva tidak dibuat dari data yang tidak ada.
+ * high/low ikut dibawa (string, bisa null) untuk keterangan hari yang disentuh di grafik.
+ * @returns {Array<{ date: string, cents: bigint, close: string, high: string|null, low: string|null }>}
+ */
+export function chartPoints(bars) {
+  return (bars ?? [])
+    .map((bar) => ({
+      date: bar.sessionDate,
+      close: bar.close,
+      cents: toCents(bar.close),
+      high: bar.high ?? null,
+      low: bar.low ?? null,
+    }))
+    .filter((point) => point.cents !== null);
+}
+
+/**
+ * Rentang harga terendah–tertinggi pada periode, mis. "4.960–5.525". Null bila tidak ada data.
+ */
+export function priceRange(bars) {
+  let low = null;
+  let high = null;
+  for (const bar of bars ?? []) {
+    const barLow = toCents(bar.low);
+    const barHigh = toCents(bar.high);
+    if (barLow !== null && (low === null || barLow < low.cents)) low = { cents: barLow, text: bar.low };
+    if (barHigh !== null && (high === null || barHigh > high.cents)) high = { cents: barHigh, text: bar.high };
+  }
+  if (!low || !high) return null;
+  return `${formatPrice(low.text, { cents: false })}–${formatPrice(high.text, { cents: false })}`;
+}
+
+/**
+ * Fraksi harga yang berlaku untuk harga ini, dari `priceStepRules.bands` server (bukan tabel hardcode).
+ * @param {{ bands?: Array<{ below?: number, tick: number }> } | undefined} rules
+ * @param {string|null} price
+ * @returns {number | null}
+ */
+export function tickForPrice(rules, price) {
+  const cents = toCents(price);
+  const bands = rules?.bands;
+  if (cents === null || !Array.isArray(bands)) return null;
+  const band = bands.find((item) => item.below == null || cents < BigInt(item.below) * 100n);
+  return band?.tick ?? null;
+}
+
+/**
+ * Baris "Aturan perdagangan" (frame I3c). Semua dari server; biaya tidak ditampilkan di sini
+ * karena tarif tidak boleh di-hardcode (guide §13.4) dan baru ada saat Tinjau.
+ *
+ * @param {{ instrument: any, lastPrice: string|null, todayBar: any, session: any, texts: any, formatTime: (iso: string) => string }} input
+ * @returns {Array<{ label: string, value: string|null }>}
+ */
+export function tradingRulesRows({ instrument, lastPrice, todayBar, session, texts, formatTime }) {
+  const tick = tickForPrice(instrument?.priceStepRules, lastPrice);
+  let hours = null;
+  if (session) {
+    hours =
+      session.isTradingDay && session.opensAt && session.closesAt
+        ? `${formatTime(session.opensAt).replace(' WIB', '')}–${formatTime(session.closesAt)}`
+        : texts.ruleNoTrading;
+  }
+  return [
+    { label: texts.ruleInstrumentType, value: instrument ? texts.ruleSyntheticStock : null },
+    { label: texts.ruleLot, value: instrument?.lotSize ? texts.ruleLotValue(instrument.lotSize) : null },
+    { label: texts.ruleTick, value: tick == null ? null : String(tick) },
+    {
+      label: texts.rulePriceLimit,
+      value:
+        todayBar?.lowerLimit && todayBar?.upperLimit
+          ? `${formatPrice(todayBar.lowerLimit, { cents: false })}–${formatPrice(todayBar.upperLimit, { cents: false })}`
+          : null,
+    },
+    { label: texts.ruleOrderType, value: texts.ruleOrderTypeValue },
+    { label: texts.ruleMarketHours, value: hours },
+  ];
+}

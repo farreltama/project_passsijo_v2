@@ -1,0 +1,97 @@
+import { StyleSheet, View } from 'react-native';
+import { colors, space } from '../../theme';
+import { formatDayHeading, jakartaDayKey } from '../../utils/datetime';
+import { texts } from '../../utils/texts';
+import AppText from '../atoms/AppText';
+import Skeleton from '../atoms/Skeleton';
+import InlineError from './InlineError';
+import TransferRow from './TransferRow';
+
+/**
+ * Riwayat singkat dana virtual di bawah form (Tahap 15 butir 4; tidak ada frame khusus).
+ * Paling banyak 5 baris, jadi dirender langsung seperti pantauan di Beranda (bukan FlatList).
+ * Baris dikelompokkan per tanggal WIB dengan judul tanggal bergaris bawah (mengikuti daftar transaksi wondr).
+ * Urutan state: memuat → error → kosong → isi.
+ *
+ * @param {object} props
+ * @param {{ data: import('../../services/transferService').Transfer[] | null, error: any, isLoading: boolean,
+ *   refetch: () => void }} props.query Hasil useTransfers.
+ * @returns {JSX.Element}
+ */
+export default function TransferHistory({ query }) {
+  let body;
+  if (!query.data && query.isLoading) {
+    body = [0, 1].map((row) => (
+      <View key={row} style={styles.skeleton}>
+        <Skeleton width={40} height={40} />
+        <Skeleton width="60%" height={18} />
+      </View>
+    ));
+  } else if (!query.data && query.error) {
+    body = <InlineError title={texts.transferHistoryErrorTitle} error={query.error} onRetry={query.refetch} />;
+  } else if (!query.data?.length) {
+    body = (
+      <AppText variant="small" color={colors.textSubtle}>
+        {texts.transferHistoryEmpty}
+      </AppText>
+    );
+  } else {
+    body = groupByDay(query.data).map((group) => (
+      <View key={group.day} style={styles.group}>
+        <View style={styles.dayHeading} accessibilityRole="header">
+          <AppText variant="label">{formatDayHeading(group.day, texts.historyToday)}</AppText>
+        </View>
+        {group.items.map((transfer) => (
+          <TransferRow key={transfer.transferId} transfer={transfer} />
+        ))}
+      </View>
+    ));
+  }
+
+  return (
+    <View style={styles.wrapper}>
+      <View accessibilityRole="header">
+        <AppText variant="sectionTitle">{texts.transferHistoryTitle}</AppText>
+      </View>
+      <View>{body}</View>
+    </View>
+  );
+}
+
+/**
+ * Kelompokkan transfer (sudah terbaru dulu) per tanggal WIB, urutan tetap.
+ * @param {import('../../services/transferService').Transfer[]} transfers
+ * @returns {{ day: string, items: import('../../services/transferService').Transfer[] }[]}
+ */
+function groupByDay(transfers) {
+  const groups = [];
+  for (const transfer of transfers) {
+    const day = jakartaDayKey(transfer.completedAt ?? transfer.failedAt ?? transfer.createdAt) || 'unknown';
+    const last = groups[groups.length - 1];
+    if (last && last.day === day) last.items.push(transfer);
+    else groups.push({ day, items: [transfer] });
+  }
+  return groups;
+}
+
+const styles = StyleSheet.create({
+  wrapper: {
+    paddingTop: space.s20,
+    paddingHorizontal: space.s20,
+    gap: space.s8,
+  },
+  group: {
+    paddingTop: space.s8,
+  },
+  dayHeading: {
+    paddingBottom: space.s8,
+    borderBottomWidth: 1,
+    borderBottomColor: colors.line,
+  },
+  skeleton: {
+    minHeight: 64,
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: space.s12,
+  },
+});
