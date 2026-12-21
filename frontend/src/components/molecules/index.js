@@ -2,6 +2,7 @@
 export { ChoiceGroup } from './ChoiceGroup.jsx';
 export { DetailRow } from './DetailRow.jsx';
 export { FormField } from './FormField.jsx';
+export { InlineNotice } from './InlineNotice.jsx';
 export { ModeSwitch } from './ModeSwitch.jsx';
 export { QuoteSummary } from './QuoteSummary.jsx';
 export { Reveal } from './Reveal.jsx';

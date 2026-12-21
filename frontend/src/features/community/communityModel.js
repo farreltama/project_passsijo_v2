@@ -72,7 +72,8 @@ export function describeWritingProblem(error, what, language = 'id') {
   if (error?.code === 'COMMUNITY_RESTRICTED') return { form: describeRestriction(error, say, language) };
   if (PICTURE_CODES.includes(error?.code)) return { attachments: say('pictureRefused') };
   if (Object.hasOwn(REFUSALS, error?.code ?? '')) return { form: say(REFUSALS[error.code]) };
-  if (error?.outcomeUncertain) return { form: say(`uncertain.${what}`) };
+  // An answer got lost and the list holds a post or reply that says the same (Batch 20c, COM-03): a candidate, never "it was sent".
+  if (error?.outcomeUncertain) return { form: say(error.candidatePostId !== undefined && ['post', 'reply'].includes(what) ? `candidate.${what}` : `uncertain.${what}`) };
   if (['PROFILE_REQUIRED', 'CUSTOMERS_ONLY', 'TOKEN_EXPIRED'].includes(error?.code) || error?.status === 429) return { form: describeWriteError(error, language) };
   return { form: say(`failed.${what}`) };
 }

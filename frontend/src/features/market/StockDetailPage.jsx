@@ -1,5 +1,5 @@
 import { useRef } from 'react';
-import { Button, EmptyState, ErrorState, LoadingState, QuoteSummary, Reveal, StatusBadge } from '../../components/index.js';
+import { Button, EmptyState, ErrorState, InlineNotice, LoadingState, QuoteSummary, Reveal, StatusBadge } from '../../components/index.js';
 import { formatIDR } from '../../utils/money.js';
 import { priceStepAt } from '../../utils/priceSteps.js';
 import { describeSectionError } from '../dashboard/dashboardModel.js';
@@ -13,6 +13,7 @@ import { TradingInfoCard } from './TradingInfoCard.jsx';
 import { useLanguage, useT } from '../../i18n/index.js';
 import { translate } from '../../i18n/translate.js';
 import { MARKET_MESSAGES } from './messages.js';
+import { WatchlistAction } from './WatchlistAction.jsx';
 
 // Where the customer can read more: the research and community areas (the contract has no per-instrument research or discussion, so these are the areas, not items).
 const LEARN_ITEMS = Object.freeze([
@@ -64,7 +65,7 @@ function rulesOf(t, instrument, price, today) {
  *
  * The identity decides the page: while it loads there is a heading and a loading state, an unknown instrument says so (and is never another instrument), a failure offers a retry.
  * The price is its own read: while it loads the price card says so; when it fails or is not found the identity stays and the price is "Belum tersedia". The price change
- * is shown only when the quote and the latest session are the same trading day (sessionReference.js); otherwise it says "Perubahan belum tersedia". "Hapus dari pantauan" is drawn and disabled: the Pantauan lists are another batch.
+ * is shown only when the quote and the latest session are the same trading day (sessionReference.js); otherwise it says "Perubahan belum tersedia". "Hapus dari pantauan" is the button of the Pantauan controller (Batch 17b, `watchlist`); without it the old disabled button is drawn.
  *
  * @param {object} props
  * @param {{ status: 'loading' | 'error' | 'notFound' | 'ready', data?: object, error?: any, retry?: () => void, retrying?: boolean }} props.instrument
@@ -72,7 +73,8 @@ function rulesOf(t, instrument, price, today) {
  * @param {object} props.position see PositionCard
  * @param {object} props.chart the daily bars of the chosen range (see StockChartPanel)
  * @param {object} props.range the chart range switch (see StockChartPanel)
- * @param {boolean | null} [props.watched] whether the instrument is on the Pantauan (null = not known); the button says so and stays disabled: adding and removing is the watchlist batch
+ * @param {boolean | null} [props.watched] whether the instrument is on the Pantauan (null = not known); it only words the old disabled button
+ * @param {object | null} [props.watchlist] the Pantauan controller (features/watchlists/useWatchlistToggle): state, busy, notice and the toggle; null = the old disabled button
  * @param {{ change: object | null, today: object | null }} props.reference what the quote and the latest session may say together (sessionReference.js)
  * @param {object | null} [props.ticket] the data and form of the order ticket (Batch 13b, from useOrderTicket); null = the static ticket
  * @param {((args: { symbol: string, lotSize: number | null }) => React.ReactNode) | null} [props.renderTicket] draws the order ticket in its place (the development preview only; by default the ticket without figures)
@@ -81,7 +83,7 @@ export function StockDetailPage(props) {
   return <Reveal status={props.instrument.status}><DetailBody {...props} /></Reveal>;
 }
 
-function DetailBody({ instrument, quote, position, chart, range, reference, watched = null, renderTicket = null, ticket = null }) {
+function DetailBody({ instrument, quote, position, chart, range, reference, watched = null, watchlist = null, renderTicket = null, ticket = null }) {
   const ticketRow = useRef(null);
   const t = useT(MARKET_MESSAGES);
   const language = useLanguage();
@@ -140,12 +142,11 @@ function DetailBody({ instrument, quote, position, chart, range, reference, watc
           loading={quote.status === 'loading'}
           stale={price ? price.isStale : false}
           status={sessionBadge(t, stock, quote)}
-          actions={
-            <button type="button" disabled title={t('detail.watchSoon')} className="focus-ring inline-flex min-h-11 cursor-not-allowed items-center rounded-pill border border-line px-5 text-body font-bold text-ink-3">
-              {t(watched === true ? 'detail.unwatch' : watched === false ? 'detail.watch' : 'pantauan.title')}
-            </button>
-          }
+          actions={<WatchlistAction watchlist={watchlist} watched={watched} />}
         />
+        {watchlist?.notice ? (
+          <InlineNotice tone={watchlist.notice.tone} onDismiss={watchlist.onDismissNotice} action={watchlist.notice.recheck ? { label: t('detail.recheck'), onClick: watchlist.onRecheck } : undefined}>{watchlist.notice.text}</InlineNotice>
+        ) : null}
         {freshnessOf(quote, language) ? <p className="px-2 text-caption text-ink-3">{freshnessOf(quote, language)}</p> : null}
         {quote.status === 'error' ? (
           <div role="alert" className="flex flex-wrap items-center gap-3 rounded-md bg-warning-soft px-4 py-3 text-label text-warning">

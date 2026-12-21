@@ -230,7 +230,7 @@ export function PostCard({ post, variant = 'profile', pending, message, onReact,
             {post.researchLinks.map((link, index) => (
               <li key={index} className="flex flex-wrap items-center gap-x-1 text-label text-ink-2">
                 <span>{researchWord(link.relationship, language)}:</span>
-                {link.documentId ? <ProfileLink to={`/app/research/${link.documentId}`} className={TEXT_LINK}>{link.title}</ProfileLink> : <span className="inline-flex min-h-11 items-center">{t('researchGone')}</span>}
+                {link.documentId ? <ProfileLink to={`/app/research/${link.documentId}${link.versionNo === null ? '' : `?version=${link.versionNo}`}`} className={TEXT_LINK}>{link.title}</ProfileLink> : <span className="inline-flex min-h-11 items-center">{t('researchGone')}</span>}
               </li>
             ))}
           </ul>
