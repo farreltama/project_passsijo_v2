@@ -27,14 +27,14 @@ export function ProfileIdentity({ profile, as: Name = 'p', nameId, size = 'page'
 
 const STATS = ['followers', 'following', 'posts'];
 
-/** The three public numbers of a profile. */
+/** The three public numbers of a profile. On the page they stand in a row; in the card (`size="card"`) they are three tiles of the same width and height, the number over its word, centred. */
 export function ProfileStats({ stats, size = 'page' }) {
   const t = useT(PROFILE_MESSAGES);
   const language = useLanguage();
   return (
-    <dl className={cx('flex flex-wrap', size === 'page' ? 'gap-x-10 gap-y-3' : 'justify-between gap-x-4 gap-y-2')}>
+    <dl className={size === 'page' ? 'flex flex-wrap gap-x-10 gap-y-3' : 'grid grid-cols-3 gap-2'}>
       {STATS.map((key) => (
-        <div key={key} className="flex flex-col-reverse">
+        <div key={key} className={size === 'page' ? 'flex flex-col-reverse' : 'flex min-w-0 flex-col-reverse items-center justify-center rounded-lg bg-bg px-2 py-3 text-center'}>
           <dt className="text-label text-ink-2">{t(`stats.${key}`)}</dt>
           <dd className={cx('font-bold text-ink', size === 'page' ? 'text-section' : 'text-sub')}>{formatCount(stats[key], language)}</dd>
         </div>
