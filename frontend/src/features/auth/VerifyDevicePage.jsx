@@ -235,7 +235,7 @@ export function VerifyDevicePage({ challenge: challengeProp, onSubmit, LoginLink
   return (
     <section aria-labelledby="judul-verifikasi" className={`mo-enter ${CARD}`}>
       <h1 id="judul-verifikasi" className="text-section text-ink">{t('verify.title')}</h1>
-      <p className="mt-1 text-body text-ink-2">
+      <p className="mt-1 break-words text-body text-ink-2">
         {PURPOSES.includes(challenge.purpose) ? t(`verify.${challenge.purpose}`) : ''}
         {challenge.sentTo ? t('verify.sentTo', { count: CODE_LENGTH, to: challenge.sentTo }) : t('verify.sent', { count: CODE_LENGTH })}
       </p>

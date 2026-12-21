@@ -72,7 +72,7 @@ export function OrderTicket({ symbol, lotSize = null, figures = null, ticket = n
       <SideSelector value={side} onChange={onSideChange} />
       {ticket?.notice ? <p role="status" className="mt-4 rounded-md bg-warning-soft px-4 py-3 text-label text-warning">{ticket.notice}</p> : null}
       <div id={reasonId} className="mt-4 rounded-md bg-bg px-4 py-3 text-label text-ink-2">
-        <p>{t(ticket ? 'ticket.active' : 'ticket.reason')}</p>
+        <p>{t(ticket ? (ticket.review.gated ? 'ticket.gated' : 'ticket.active') : 'ticket.reason')}</p>
         {ticket && ticket.requirements.length > 0 ? (
           <>
             <p className="mt-2 font-bold text-ink">{t('ticket.missing')}</p>
@@ -130,6 +130,12 @@ export function OrderTicket({ symbol, lotSize = null, figures = null, ticket = n
         )}
       </dl>
 
+      {ticket?.expiredNote ? (
+        <p role="status" className="mt-6 rounded-md bg-warning-soft px-4 py-3 text-label text-warning">
+          {ticket.expiredNote.message}{' '}
+          <button type="button" onClick={ticket.expiredNote.onDismiss} className="focus-ring inline-flex min-h-11 items-center rounded-sm font-bold underline">{t('expired.ok')}</button>
+        </p>
+      ) : null}
       {ticket?.pending ? <p id={pendingId} role="status" className="mt-6 rounded-md bg-warning-soft px-4 py-3 text-label text-warning">{ticket.pending.message}</p> : null}
       <Button
         fullWidth

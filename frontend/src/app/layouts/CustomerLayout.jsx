@@ -6,12 +6,15 @@ import { PantauanContext } from '../../features/market/pantauanContext.js';
 import { PantauanStrip } from '../../features/market/PantauanStrip.jsx';
 import { MarketLinkContext } from '../../features/market/marketLinks.js';
 import { usePantauan } from '../../features/market/usePantauan.js';
+import { NotificationFeedContext } from '../../features/notifications/notificationContext.js';
+import { useNotificationFeed } from '../../features/notifications/useNotificationFeed.js';
 import { useT } from '../../i18n/index.js';
 import { CUSTOMER_NAV } from '../navigation.js';
 import { useRouteFocus } from '../useRouteFocus.js';
 import { AccountMenu } from './AccountMenu.jsx';
 import { BrandLogo } from './BrandLogo.jsx';
 import { SHELL_MESSAGES } from './messages.js';
+import { NotificationMenu } from './NotificationMenu.jsx';
 
 const renderLink = (props) => <Link {...props} />;
 const FRAME = 'mx-auto w-full max-w-[1440px] px-4 md:px-6 xl:px-20';
@@ -19,7 +22,7 @@ const FRAME = 'mx-auto w-full max-w-[1440px] px-4 md:px-6 xl:px-20';
 /**
  * Layout of the signed-in customer area (prototype "Beranda · Nav atas").
  *
- * Header: logo, main navigation, ModeSwitch, notifications, account menu. From 1280px (xl) the navigation and the
+ * Header: logo, main navigation, ModeSwitch, the notification bell (NotificationMenu: Batch 17c), account menu. From 1280px (xl) the navigation and the
  * ModeSwitch sit in the header row; below that they are in one panel opened by the "Menu" button, so nothing
  * overflows or stacks on a narrow screen. Under the header: the simulation strip (always visible), the "Pantauan"
  * strip (Batch 10d: ONE read of the customer's watchlists, drawn by PantauanStrip, and shared with Pasar and Detail saham through PantauanContext), the page, and the disclaimer.
@@ -36,8 +39,10 @@ export function CustomerLayout() {
   const isMock = useMemo(() => getConfig().isMock, []);
   const pantauan = usePantauan();
   const t = useT(SHELL_MESSAGES);
+  const notifications = useNotificationFeed(); // Batch 17c: ONE read of the notifications (page 1 and the server's unread count): at mount, when the bell opens, after a write; no timer
 
   return (
+    <NotificationFeedContext.Provider value={notifications}>
     <div className="flex min-h-screen flex-col bg-bg">
       <a href="#konten-utama" className="focus-ring sr-only rounded-sm bg-panel px-4 py-2 font-bold focus:not-sr-only focus:absolute focus:left-2 focus:top-2 focus:z-50">
         {t('skip')}
@@ -49,9 +54,7 @@ export function CustomerLayout() {
           </Link>
 
           <div className="ml-auto flex items-center gap-3 xl:order-3 xl:ml-0">
-            <Link to="/app/notifications" aria-label={t('notifications')} className="mo-tint focus-ring inline-flex size-11 items-center justify-center rounded-pill bg-bg text-ink hover:bg-primary-soft">
-              <Icon name="bell" size={22} />
-            </Link>
+            <NotificationMenu />
             <AccountMenu />
             <button
               type="button"
@@ -110,5 +113,6 @@ export function CustomerLayout() {
         <p className={`${FRAME} py-6 text-label text-ink-2`}>{t('disclaimer')}</p>
       </footer>
     </div>
+    </NotificationFeedContext.Provider>
   );
 }

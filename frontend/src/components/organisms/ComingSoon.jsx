@@ -1,4 +1,6 @@
+import { useT } from '../../i18n/index.js';
 import { cx } from '../../utils/cx.js';
+import { COMPONENT_MESSAGES } from '../messages.js';
 
 /**
  * "Segera hadir": a feature that is announced but does not exist yet (the AI research assistant, the real account).
@@ -8,10 +10,12 @@ import { cx } from '../../utils/cx.js';
  * @param {object} props
  * @param {string} props.title e.g. "Asisten riset AI"
  * @param {string} [props.description]
- * @param {string} [props.badge='Segera hadir']
+ * @param {string} [props.badge] defaults to "Segera hadir" / "Coming soon" in the language of the screen
  * @param {string} [props.className]
  */
-export function ComingSoon({ title, description, badge = 'Segera hadir', className }) {
+export function ComingSoon({ title, description, badge: given, className }) {
+  const t = useT(COMPONENT_MESSAGES);
+  const badge = given ?? t('comingSoon');
   return (
     <section aria-label={`${title}, ${badge.toLowerCase()}`} className={cx('flex flex-wrap items-start justify-between gap-3 rounded-card bg-panel p-6 shadow-card', className)}>
       <div className="min-w-0 flex-1">

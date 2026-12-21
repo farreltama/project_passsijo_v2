@@ -78,6 +78,7 @@ export function SubmissionResultPanel({ submission, unavailable = false, canRetr
   const status = unavailable ? 'UNAVAILABLE' : submission?.status ?? 'IDLE';
   const outcome = submission?.outcome ?? null;
   const request = submission?.attempt?.request ?? null;
+  const unprotected = submission?.attempt?.reloadProtected === false; // Batch 17b-PM: the note that lets a reload find this order again could not be kept in this tab
   const back = <Button variant="secondary" onClick={onClose}>{backTo ? t('result.backTo', { to: backTo }) : t('result.back')}</Button>;
 
   let title;
@@ -90,7 +91,7 @@ export function SubmissionResultPanel({ submission, unavailable = false, canRetr
 
   if (status === 'SUBMITTING') {
     title = t('result.sending');
-    message = t('result.sendingText');
+    message = unprotected ? `${t('result.sendingText')} ${t('unprotected')}` : t('result.sendingText');
     body = <dl className="flex flex-col gap-3 rounded-md bg-bg px-4 py-3 text-body"><RequestRows request={request} label={label} /></dl>;
     actions = back;
   } else if (status === 'ACCEPTED' && outcome?.order) {
@@ -111,6 +112,7 @@ export function SubmissionResultPanel({ submission, unavailable = false, canRetr
         <span className="block">{t(`uncertain.${UNCERTAIN.includes(outcome?.reason) ? outcome.reason : 'UNRECOGNIZED'}`)}</span>
         {outcome?.retryAfterSeconds ? <span className="block">{t('result.wait', { count: outcome.retryAfterSeconds })}</span> : null}
         {outcome?.recoveryAttempts ? <span className="block">{t('result.checked', { count: outcome.recoveryAttempts })}</span> : null}
+        {unprotected ? <span className="block">{t('unprotected')}</span> : null}
       </>
     );
     body = <dl className="flex flex-col gap-3 rounded-md bg-bg px-4 py-3 text-body"><RequestRows request={request} label={label} /></dl>;

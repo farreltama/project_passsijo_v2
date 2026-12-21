@@ -15,7 +15,8 @@ export function useRouteFocus() {
   useEffect(() => {
     if (previous.current === pathname) return;
     previous.current = pathname;
-    ref.current?.focus({ preventScroll: true });
+    // a dialog that opened with the new page (the profile editor of /app/profile?edit=1) already holds the focus: its layout effect ran first, and taking it away would leave a keyboard user outside the dialog
+    if (!document.activeElement?.closest?.('[aria-modal="true"]')) ref.current?.focus({ preventScroll: true });
     window.scrollTo(0, 0);
   }, [pathname]);
   return ref;
