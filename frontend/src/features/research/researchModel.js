@@ -3,6 +3,7 @@
  * A document is shown as METADATA and a PDF (decisions D-R1, D-R2). Trading ideas are not shown (D-R3).
  */
 import { translate } from '../../i18n/translate.js';
+import { jakartaDay } from '../../utils/dates.js';
 import { RESEARCH_MESSAGES } from './messages.js';
 
 export const RESEARCH_PAGE_SIZE = 10;
@@ -32,6 +33,33 @@ export function formatBytes(bytes) {
   return `${(kb / 1024).toFixed(1).replace('.', ',')} MB`;
 }
 
+/** "TR" for "Tim Riset BIONS": the first letters of the first two words of a name, for the round avatar (drawn from the server's publisher, nothing made up). */
+export function initialsOf(name) {
+  const letters = String(name).split(/\s+/).map((word) => [...word].find((ch) => /\p{L}|\p{N}/u.test(ch))).filter(Boolean);
+  return letters.slice(0, 2).join('').toLocaleUpperCase('id-ID');
+}
+
+/** The Jakarta calendar day of an instant ("2026-12-08"), or null when the server's value is not an instant: a date is then simply not drawn. */
+function dayOf(instant) {
+  try {
+    return jakartaDay(instant);
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * The line under a title, where the design draws a summary. The contract has NO summary, so the line says what the server does give: the type, who may read it (when that is not everyone) and the stocks it names. Nothing is made up.
+ */
+function aboutOf(item, language) {
+  const symbols = item.symbols.map(displayText);
+  return [
+    wordOf(language, 'type', RESEARCH_TYPES, item.documentType, 'type.other'),
+    item.accessClass === 'PUBLIC' ? '' : wordOf(language, 'access', ACCESS, item.accessClass, ''),
+    symbols.length > 0 ? translate(RESEARCH_MESSAGES, language, 'card.stocks', { list: symbols.join(', ') }) : '',
+  ].filter((part) => part !== '').join(' · ');
+}
+
 function describeVersion(version, language) {
   return {
     versionNo: version.versionNo,
@@ -39,6 +67,7 @@ function describeVersion(version, language) {
     statusLabel: wordOf(language, 'version', VERSION_STATUSES, version.status, 'version.other'),
     current: version.status === 'PUBLISHED',
     publishedAt: version.publishedAt,
+    publishedDay: dayOf(version.publishedAt),
     reportingPeriod: version.reportingPeriod === null ? null : displayText(version.reportingPeriod),
     sha256: version.sha256,
     fileAvailable: version.file.available,
@@ -57,6 +86,8 @@ export function describeResearchItem(item, language = 'id') {
     accessClass: item.accessClass,
     accessLabel: wordOf(language, 'access', ACCESS, item.accessClass, ''),
     symbols: item.symbols.map(displayText),
+    initials: initialsOf(displayText(item.publisher)),
+    about: aboutOf(item, language),
     version,
   };
 }
