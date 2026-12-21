@@ -188,6 +188,99 @@ export const marketDataRepository = {
     );
   },
 
+  /**
+   * Every index with its members on one session date (BNS_INDEX_CONSTITUENT rows valid that day).
+   * Indices without members are left out.
+   */
+  async listIndexMembers(connection, { sessionDate }) {
+    const result = await connection.execute(
+      `SELECT x.index_id, x.code, c.instrument_id, c.index_shares
+         FROM bns_market_index x
+         JOIN bns_index_constituent c ON c.index_id = x.index_id
+        WHERE c.valid_from <= TO_DATE(:sessionDate, 'YYYY-MM-DD')
+          AND (c.valid_to IS NULL OR c.valid_to > TO_DATE(:sessionDate, 'YYYY-MM-DD'))
+        ORDER BY x.code, c.instrument_id`,
+      { sessionDate },
+    );
+    const indices = new Map();
+    for (const row of result.rows) {
+      const indexId = toId(row.INDEX_ID);
+      if (!indices.has(indexId)) indices.set(indexId, { indexId, code: row.CODE, members: [] });
+      indices.get(indexId).members.push({ instrumentId: toId(row.INSTRUMENT_ID), indexShares: Number(row.INDEX_SHARES) });
+    }
+    return [...indices.values()];
+  },
+
+  /** The close level of an index on the newest day before `sessionDate` that has one, or null. */
+  async findPreviousIndexClose(connection, { indexId, datasetId, sessionDate }) {
+    const result = await connection.execute(
+      `SELECT b.close_level
+         FROM bns_index_daily_bar b
+         JOIN bns_trading_session s ON s.session_id = b.session_id
+        WHERE b.index_id = :indexId AND b.dataset_id = :datasetId AND b.close_level IS NOT NULL
+          AND s.session_date < TO_DATE(:sessionDate, 'YYYY-MM-DD')
+        ORDER BY s.session_date DESC, b.revision_no DESC
+        FETCH FIRST 1 ROWS ONLY`,
+      { indexId, datasetId, sessionDate },
+    );
+    return result.rows[0] ? Number(result.rows[0].CLOSE_LEVEL) : null;
+  },
+
+  /** Today's bars (newest revision) of some stocks: open, last price (close) and previous close, as strings. */
+  async listMemberBars(connection, { instrumentIds, datasetId, sessionId }) {
+    if (instrumentIds.length === 0) return new Map();
+    const binds = Object.fromEntries(instrumentIds.map((id, i) => [`id${i}`, id]));
+    const result = await connection.execute(
+      `SELECT b.instrument_id, b.open_price, b.close_price, b.previous_close
+         FROM bns_market_daily_bar b
+        WHERE b.dataset_id = :datasetId AND b.session_id = :sessionId
+          AND b.instrument_id IN (${instrumentIds.map((_, i) => `:id${i}`).join(', ')})
+          AND b.revision_no = (SELECT MAX(b2.revision_no) FROM bns_market_daily_bar b2
+                                WHERE b2.instrument_id = b.instrument_id AND b2.dataset_id = b.dataset_id AND b2.session_id = b.session_id)`,
+      { datasetId, sessionId, ...binds },
+    );
+    const text = (value) => (value === null ? null : String(value));
+    return new Map(
+      result.rows.map((row) => [toId(row.INSTRUMENT_ID), { open: text(row.OPEN_PRICE), close: text(row.CLOSE_PRICE), previousClose: text(row.PREVIOUS_CLOSE) }]),
+    );
+  },
+
+  /** Today's index bar (newest revision), locked for the update, or null. */
+  async lockIndexBar(connection, { indexId, datasetId, sessionId }) {
+    const result = await connection.execute(
+      `SELECT index_daily_bar_id FROM bns_index_daily_bar
+        WHERE index_daily_bar_id = (SELECT index_daily_bar_id FROM bns_index_daily_bar
+                                     WHERE index_id = :indexId AND dataset_id = :datasetId AND session_id = :sessionId
+                                     ORDER BY revision_no DESC FETCH FIRST 1 ROWS ONLY)
+          FOR UPDATE`,
+      { indexId, datasetId, sessionId },
+    );
+    return result.rows[0] ? { indexDailyBarId: toId(result.rows[0].INDEX_DAILY_BAR_ID) } : null;
+  },
+
+  /** Opens today's index bar (revision 1). */
+  async insertIndexBar(connection, { indexId, datasetId, sessionId, open, close, previousClose, now }) {
+    await connection.execute(
+      `INSERT INTO bns_index_daily_bar (index_id, dataset_id, session_id, revision_no, open_level, high_level, low_level,
+                                        close_level, previous_close, available_at)
+       VALUES (:indexId, :datasetId, :sessionId, 1, :openLevel, GREATEST(:openLevel, :closeLevel), LEAST(:openLevel, :closeLevel),
+               :closeLevel, :previousClose, ${tsParam('now')})`,
+      { indexId, datasetId, sessionId, openLevel: open, closeLevel: close, previousClose, now },
+    );
+  },
+
+  /** Moves today's index level: new close, high and low widened to include it. */
+  async updateIndexBar(connection, { indexDailyBarId, close }) {
+    await connection.execute(
+      `UPDATE bns_index_daily_bar
+          SET close_level = :closeLevel,
+              high_level = GREATEST(NVL(high_level, :closeLevel), :closeLevel),
+              low_level = LEAST(NVL(low_level, :closeLevel), :closeLevel)
+        WHERE index_daily_bar_id = :indexDailyBarId`,
+      { indexDailyBarId, closeLevel: close },
+    );
+  },
+
   /** Adds traded shares and value to today's bar (after a fill). */
   async addDailyBarVolume(connection, { instrumentId, datasetId, sessionId, quantity, valueMinor }) {
     await connection.execute(

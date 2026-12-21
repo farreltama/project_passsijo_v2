@@ -45,9 +45,9 @@ INSERT INTO bns_device_verification (device_verification_id, device_id, user_id,
 -- BNS_PUSH_REGISTRATION
 INSERT INTO bns_push_registration (push_registration_id, user_id, device_id, provider, platform, token, token_hash, status, registered_at, last_seen_at, revoked_at, revoke_reason) VALUES (1, 1, 2, 'FCM', 'ANDROID', 'SIM-FCM-TOKEN-0001', '9732abd18feb068aff72fe73794ca342b551067143af904070e594b0723a2089', 'ACTIVE', TIMESTAMP '2026-03-06 01:12:30', TIMESTAMP '2026-03-06 01:12:30', NULL, NULL);
 -- BNS_USER_PREFERENCE
-INSERT INTO bns_user_preference (user_preference_id, user_id, language_code, hide_balances, text_scale, theme, updated_at) VALUES (1, 1, 'id', 0, 1, 'SYSTEM', TIMESTAMP '2026-03-01 02:00:00');
-INSERT INTO bns_user_preference (user_preference_id, user_id, language_code, hide_balances, text_scale, theme, updated_at) VALUES (2, 2, 'id', 1, 1.15, 'LIGHT', TIMESTAMP '2026-03-05 12:00:00');
-INSERT INTO bns_user_preference (user_preference_id, user_id, language_code, hide_balances, text_scale, theme, updated_at) VALUES (3, 3, 'en', 0, 1, 'DARK', TIMESTAMP '2026-02-21 04:00:00');
+INSERT INTO bns_user_preference (user_preference_id, user_id, language_code, hide_balances, text_scale, theme, compact_layout, updated_at) VALUES (1, 1, 'id', 0, 1, 'SYSTEM', 0, TIMESTAMP '2026-03-01 02:00:00');
+INSERT INTO bns_user_preference (user_preference_id, user_id, language_code, hide_balances, text_scale, theme, compact_layout, updated_at) VALUES (2, 2, 'id', 1, 1.15, 'LIGHT', 1, TIMESTAMP '2026-03-05 12:00:00');
+INSERT INTO bns_user_preference (user_preference_id, user_id, language_code, hide_balances, text_scale, theme, compact_layout, updated_at) VALUES (3, 3, 'en', 0, 1, 'DARK', 0, TIMESTAMP '2026-02-21 04:00:00');
 -- BNS_AUTH_SESSION
 INSERT INTO bns_auth_session (auth_session_id, user_id, auth_method, auth_identity_id, device_id, client_type, status, issued_at, expires_at, last_seen_at, mfa_verified_at, revoked_at, revoke_reason) VALUES (1, 1, 'IDENTITY_PROVIDER', 1, 2, 'MOBILE', 'ACTIVE', TIMESTAMP '2026-03-06 01:12:00', TIMESTAMP '2026-03-13 01:12:00', TIMESTAMP '2026-03-06 03:00:05', TIMESTAMP '2026-03-06 01:11:30', NULL, NULL);
 INSERT INTO bns_auth_session (auth_session_id, user_id, auth_method, auth_identity_id, device_id, client_type, status, issued_at, expires_at, last_seen_at, mfa_verified_at, revoked_at, revoke_reason) VALUES (2, 1, 'IDENTITY_PROVIDER', 1, NULL, 'WEB', 'EXPIRED', TIMESTAMP '2026-02-20 03:00:00', TIMESTAMP '2026-02-27 03:00:00', TIMESTAMP '2026-02-26 10:00:00', NULL, NULL, NULL);
@@ -320,14 +320,14 @@ INSERT INTO bns_fill_charge (fill_charge_id, fill_id, charge_code, currency, amo
 INSERT INTO bns_fill_charge (fill_charge_id, fill_id, charge_code, currency, amount, calculation_detail) VALUES (8, 4, 'BROKER', 'IDR', 3690, '{"rule": "SIM-FEE v1", "component": "BROKER"}');
 INSERT INTO bns_fill_charge (fill_charge_id, fill_id, charge_code, currency, amount, calculation_detail) VALUES (9, 4, 'EXCHANGE', 'IDR', 922.5, '{"rule": "SIM-FEE v1", "component": "EXCHANGE"}');
 -- BNS_ORDER_RESERVATION
-INSERT INTO bns_order_reservation (order_reservation_id, order_id, cash_account_id, position_id, reserved_cash, reserved_quantity, status, version) VALUES (1, 1, 1, NULL, 0, 0, 'RELEASED', 2);
-INSERT INTO bns_order_reservation (order_reservation_id, order_id, cash_account_id, position_id, reserved_cash, reserved_quantity, status, version) VALUES (2, 2, NULL, 1, 0, 0, 'RELEASED', 2);
-INSERT INTO bns_order_reservation (order_reservation_id, order_id, cash_account_id, position_id, reserved_cash, reserved_quantity, status, version) VALUES (3, 3, 1, NULL, 1552325, 0, 'ACTIVE', 1);
-INSERT INTO bns_order_reservation (order_reservation_id, order_id, cash_account_id, position_id, reserved_cash, reserved_quantity, status, version) VALUES (4, 4, 1, NULL, 0, 0, 'RELEASED', 2);
-INSERT INTO bns_order_reservation (order_reservation_id, order_id, cash_account_id, position_id, reserved_cash, reserved_quantity, status, version) VALUES (5, 5, 1, NULL, 0, 0, 'RELEASED', 3);
-INSERT INTO bns_order_reservation (order_reservation_id, order_id, cash_account_id, position_id, reserved_cash, reserved_quantity, status, version) VALUES (6, 6, 1, NULL, 613418.75, 0, 'ACTIVE', 1);
-INSERT INTO bns_order_reservation (order_reservation_id, order_id, cash_account_id, position_id, reserved_cash, reserved_quantity, status, version) VALUES (7, 7, 1, NULL, 535802.5, 0, 'ACTIVE', 1);
-INSERT INTO bns_order_reservation (order_reservation_id, order_id, cash_account_id, position_id, reserved_cash, reserved_quantity, status, version) VALUES (8, 8, 2, NULL, 0, 0, 'RELEASED', 2);
+INSERT INTO bns_order_reservation (order_reservation_id, order_id, cash_account_id, position_id, reserved_cash, reserved_quantity, status, version, initial_reserved_cash, initial_reserved_quantity) VALUES (1, 1, 1, NULL, 0, 0, 'RELEASED', 2, 5307950, 0);
+INSERT INTO bns_order_reservation (order_reservation_id, order_id, cash_account_id, position_id, reserved_cash, reserved_quantity, status, version, initial_reserved_cash, initial_reserved_quantity) VALUES (2, 2, NULL, 1, 0, 0, 'RELEASED', 2, 0, 400);
+INSERT INTO bns_order_reservation (order_reservation_id, order_id, cash_account_id, position_id, reserved_cash, reserved_quantity, status, version, initial_reserved_cash, initial_reserved_quantity) VALUES (3, 3, 1, NULL, 1552325, 0, 'ACTIVE', 1, 1552325, 0);
+INSERT INTO bns_order_reservation (order_reservation_id, order_id, cash_account_id, position_id, reserved_cash, reserved_quantity, status, version, initial_reserved_cash, initial_reserved_quantity) VALUES (4, 4, 1, NULL, 0, 0, 'RELEASED', 2, 1742610, 0);
+INSERT INTO bns_order_reservation (order_reservation_id, order_id, cash_account_id, position_id, reserved_cash, reserved_quantity, status, version, initial_reserved_cash, initial_reserved_quantity) VALUES (5, 5, 1, NULL, 0, 0, 'RELEASED', 3, 1387077.5, 0);
+INSERT INTO bns_order_reservation (order_reservation_id, order_id, cash_account_id, position_id, reserved_cash, reserved_quantity, status, version, initial_reserved_cash, initial_reserved_quantity) VALUES (6, 6, 1, NULL, 613418.75, 0, 'ACTIVE', 1, 613418.75, 0);
+INSERT INTO bns_order_reservation (order_reservation_id, order_id, cash_account_id, position_id, reserved_cash, reserved_quantity, status, version, initial_reserved_cash, initial_reserved_quantity) VALUES (7, 7, 1, NULL, 535802.5, 0, 'ACTIVE', 1, 535802.5, 0);
+INSERT INTO bns_order_reservation (order_reservation_id, order_id, cash_account_id, position_id, reserved_cash, reserved_quantity, status, version, initial_reserved_cash, initial_reserved_quantity) VALUES (8, 8, 2, NULL, 0, 0, 'RELEASED', 2, 3079612.5, 0);
 -- BNS_TRADE_SETTLEMENT
 INSERT INTO bns_trade_settlement (trade_settlement_id, fill_id, due_session_id, due_at, status, settled_at, settlement_journal_id) VALUES (1, 1, 428, TIMESTAMP '2026-03-04 10:00:00', 'SETTLED', TIMESTAMP '2026-03-04 10:00:00', 3);
 INSERT INTO bns_trade_settlement (trade_settlement_id, fill_id, due_session_id, due_at, status, settled_at, settlement_journal_id) VALUES (2, 2, 433, TIMESTAMP '2026-03-09 10:00:00', 'PENDING', NULL, NULL);
@@ -344,10 +344,10 @@ INSERT INTO bns_document_generation_event (document_generation_event_id, generat
 INSERT INTO bns_document_generation_event (document_generation_event_id, generated_document_id, attempt_no, event_type, occurred_at, error_code, error_detail_redacted) VALUES (3, 3, 1, 'FAILED', TIMESTAMP '2026-04-01 01:00:00', 'TEMPLATE_TIMEOUT', 'Batas waktu render templat (simulasi).');
 INSERT INTO bns_document_generation_event (document_generation_event_id, generated_document_id, attempt_no, event_type, occurred_at, error_code, error_detail_redacted) VALUES (4, 4, 1, 'SUCCEEDED', TIMESTAMP '2026-04-01 02:00:00', NULL, NULL);
 -- BNS_PUBLIC_PROFILE
-INSERT INTO bns_public_profile (profile_id, user_id, handle, display_name, bio, badge_type, badge_verified_by_user_id) VALUES (1, 1, 'budi_sim', 'Budi (SIM)', 'Investor ritel simulasi.', 'NONE', NULL);
-INSERT INTO bns_public_profile (profile_id, user_id, handle, display_name, bio, badge_type, badge_verified_by_user_id) VALUES (2, 3, 'sari_sim', 'Sari (SIM)', 'Suka saham bank.', 'NONE', NULL);
-INSERT INTO bns_public_profile (profile_id, user_id, handle, display_name, bio, badge_type, badge_verified_by_user_id) VALUES (3, 6, 'analis_bns_sim', 'Analis BNS (SIM)', 'Akun resmi riset simulasi.', 'APPROVED_ANALYST', 7);
-INSERT INTO bns_public_profile (profile_id, user_id, handle, display_name, bio, badge_type, badge_verified_by_user_id) VALUES (4, 2, 'rina_sim', 'Rina (SIM)', NULL, 'NONE', NULL);
+INSERT INTO bns_public_profile (profile_id, user_id, handle, display_name, bio, badge_type, badge_verified_by_user_id, cover_code) VALUES (1, 1, 'budi_sim', 'Budi (SIM)', 'Investor ritel simulasi.', 'NONE', NULL, 'pasar');
+INSERT INTO bns_public_profile (profile_id, user_id, handle, display_name, bio, badge_type, badge_verified_by_user_id, cover_code) VALUES (2, 3, 'sari_sim', 'Sari (SIM)', 'Suka saham bank.', 'NONE', NULL, NULL);
+INSERT INTO bns_public_profile (profile_id, user_id, handle, display_name, bio, badge_type, badge_verified_by_user_id, cover_code) VALUES (3, 6, 'analis_bns_sim', 'Analis BNS (SIM)', 'Akun resmi riset simulasi.', 'APPROVED_ANALYST', 7, 'portofolio');
+INSERT INTO bns_public_profile (profile_id, user_id, handle, display_name, bio, badge_type, badge_verified_by_user_id, cover_code) VALUES (4, 2, 'rina_sim', 'Rina (SIM)', NULL, 'NONE', NULL, NULL);
 -- BNS_COMMUNITY_POST
 INSERT INTO bns_community_post (post_id, author_profile_id, parent_post_id, status, published_at, current_revision_no) VALUES (1, 3, NULL, 'DRAFT', TIMESTAMP '2026-02-25 04:00:00', NULL);
 INSERT INTO bns_community_post (post_id, author_profile_id, parent_post_id, status, published_at, current_revision_no) VALUES (2, 1, 1, 'DRAFT', TIMESTAMP '2026-02-25 06:00:00', NULL);

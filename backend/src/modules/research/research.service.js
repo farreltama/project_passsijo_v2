@@ -232,6 +232,34 @@ export function createResearchService({ db, repository, filesService, auditRepos
       });
     },
 
+    /**
+     * GET /research/most-cited: up to `limit` documents this reader may see, most cited by
+     * published community posts of the last `days` days first, with the number of posts.
+     */
+    async mostCited({ userId, role, days, limit }) {
+      return db.withConnection(async (connection) => {
+        const now = clock.now();
+        const since = new Date(now.getTime() - days * 24 * 60 * 60 * 1000).toISOString();
+        const rows = await repository.listMostCited(connection, { userId, isStaff: role === 'STAFF', now: now.toISOString(), since, limit });
+        const symbols = await repository.symbolsOf(connection, rows.map((r) => r.document.documentId));
+        return {
+          days,
+          since,
+          data: rows.map(({ document, version, citations }) => ({
+            documentId: document.documentId,
+            title: document.title,
+            publisher: document.publisher,
+            documentType: document.documentType,
+            accessClass: document.accessClass,
+            symbols: symbols.get(document.documentId),
+            currentVersion: readerVersion(version),
+            citations,
+          })),
+          asOf: now.toISOString(),
+        };
+      });
+    },
+
     /** One document with its readable versions; the current one with authors and trading ideas. */
     async get({ userId, role, documentId }) {
       return db.withConnection(async (connection) => {

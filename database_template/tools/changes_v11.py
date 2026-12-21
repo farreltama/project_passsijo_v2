@@ -28,6 +28,8 @@ ORDER_STATES = ['QUEUED', 'PENDING_ACK', 'WORKING', 'PARTIALLY_FILLED', 'FILLED'
 ORDER_EVENTS = ['SUBMITTED', 'ACK', 'QUEUED', 'DISPATCHED', 'PARTIAL_FILL', 'FILL', 'CANCEL_REQUESTED', 'CANCEL_CONFIRMED',
                 'CANCEL_REJECTED', 'REJECTED', 'EXPIRED', 'STATUS_UNCERTAIN', 'STATUS_RECONCILED']
 
+WHY = 'Frontend integration audit, 21 Dec 2026'   # prefix of the why texts added by that audit
+
 # ───────────────────────── domain panels (17 diagrams) ─────────────────────────
 DOMAINS = {
     'Identity & access': ['app_users', 'auth_identity', 'role', 'user_role', 'device', 'device_verification', 'user_preference', 'auth_session',
@@ -35,7 +37,7 @@ DOMAINS = {
     'Consent & onboarding': ['consent_policy', 'consent_event', 'account_application', 'application_event', 'risk_assessment'],
     'Market reference': ['venue', 'trading_session', 'session_phase', 'instrument', 'instrument_rule', 'instrument_suspension', 'sector',
                          'instrument_sector_assignment', 'listing_board', 'instrument_board_assignment', 'special_notation', 'instrument_notation_assignment'],
-    'Market data': ['market_dataset', 'market_quote', 'market_daily_bar', 'market_index', 'index_daily_bar', 'order_book_snapshot', 'order_book_level',
+    'Market data': ['market_dataset', 'market_quote', 'market_daily_bar', 'market_index', 'index_daily_bar', 'index_constituent', 'order_book_snapshot', 'order_book_level',
                     'watchlist', 'watchlist_item'],
     'Fundamentals & corporate events': ['company_financial_snapshot', 'financial_metric_definition', 'financial_metric_value', 'dividend_event'],
     'Accounts & ledger': ['investment_account', 'simulation_policy', 'paper_run', 'paper_cash_account', 'ledger_account', 'ledger_journal', 'ledger_entry', 'paper_transfer'],
@@ -210,7 +212,11 @@ PATCHES = {
                         checks=[('amount', 'amount >= 0')],
                         integrity_append='Statements itemise and total trade fees from fill_charge joined to executions and orders; ledger journals reconcile but are not the only fee source (correction 10).'),
     'order_reservation': dict(
-        checks=[('amounts', 'reserved_cash >= 0 AND reserved_quantity >= 0'),
+        add=[C('initial_reserved_cash', MONEY, default='0', desc='Cash held when the order was placed (Rp); reserved_cash is what is still held.'),
+             C('initial_reserved_quantity', 'NUMBER(19)', default='0', desc='Shares held when the order was placed; reserved_quantity is what is still held.')],
+        why=f'{WHY}: the order page shows what was held at placement, what the fills used and what is still held (ORD-05).',
+        checks=[('initial', 'initial_reserved_cash >= reserved_cash AND initial_reserved_quantity >= reserved_quantity'),
+                ('amounts', 'reserved_cash >= 0 AND reserved_quantity >= 0'),
                 ('target', '(cash_account_id IS NOT NULL AND position_id IS NULL AND reserved_quantity = 0)'
                            ' OR (cash_account_id IS NULL AND position_id IS NOT NULL AND reserved_cash = 0)')]),
     'trade_settlement': dict(
@@ -221,11 +227,19 @@ PATCHES = {
         why='Explicit settlement time for the worker (settlement decision 2 Dec 2026).',
     ),
     'community_post': dict(
-        modify={'status': dict(check=['DRAFT', 'HELD_FOR_REVIEW', 'PUBLISHED', 'HIDDEN', 'REMOVED'],
-                               desc='DRAFT / HELD_FOR_REVIEW / PUBLISHED / HIDDEN / REMOVED.')},
-        checks=[('published', "status NOT IN ('PUBLISHED', 'HIDDEN') OR current_revision_no IS NOT NULL")],
+        modify={'status': dict(check=['DRAFT', 'HELD_FOR_REVIEW', 'PUBLISHED', 'HIDDEN', 'REMOVED', 'DELETED'],
+                               desc='DRAFT / HELD_FOR_REVIEW / PUBLISHED / HIDDEN / REMOVED (by a moderator) / DELETED (by its author).')},
+        add=[C('deleted_at', TS, null=True, desc='When the author deleted the post; null otherwise.')],
+        checks=[('published', "status NOT IN ('PUBLISHED', 'HIDDEN') OR current_revision_no IS NOT NULL"),
+                ('deleted', "(status = 'DELETED' AND deleted_at IS NOT NULL) OR (status <> 'DELETED' AND deleted_at IS NULL)")],
         indexes=[('feed', ['status', 'published_at']), ('replies', ['parent_post_id', 'published_at']), ('author', ['author_profile_id', 'created_at'])],
-        why='Held-for-review state for automated screening (addendum §5); indexes for the feed, the replies of a post and the posts of a profile (backend slice D1).',
+        why='Held-for-review state for automated screening (addendum §5); indexes for the feed, the replies of a post and the posts of a profile (backend slice D1). '
+            f'DELETED and deleted_at: {WHY}, the author deletes their own post; revisions, reports and moderation history are kept.',
+    ),
+    'public_profile': dict(
+        add=[C('cover_code', V(20), null=True, check=['portofolio', 'beranda', 'pasar', 'order'],
+               desc='Cover picture chosen from the app illustrations; null = the app picks one from the handle.')],
+        why=f'{WHY}: the profile page shows a cover picture (frontend assumption A36).',
     ),
     'post_revision': dict(
         add=[C('title', V(200), null=True, desc='Optional post title.'),
@@ -385,9 +399,10 @@ NEW = [
                C('hide_balances', BOOL, default='0', desc='Display preference only; not an authorization control.'),
                C('text_scale', 'NUMBER(3,2)', default='1', check='text_scale BETWEEN 0.85 AND 1.5', desc='Text size multiplier.'),
                C('theme', V(8), check=['SYSTEM', 'LIGHT', 'DARK'], default="'SYSTEM'", desc='Colour theme.'),
+               C('compact_layout', BOOL, default='0', desc='1 = denser lists and tables in the web app.'),
                C('updated_at', TS, desc='Last change.')],
          integrity='One row per user. Supported languages and text-scale bounds validated.',
-         why='Profile settings (correction 9).'),
+         why=f'Profile settings (correction 9). compact_layout: {WHY}, a web display setting.'),
     dict(name='auth_session', stage='MVP', desc='Server-side sign-in session; the JWT sid claim points here so logout and revocation take effect immediately.',
          cols=[C('user_id', 'NUMBER', fk='app_users', desc='Signed-in user.'),
                C('auth_method', V(20), check=['PASSWORD', 'IDENTITY_PROVIDER'],
@@ -562,6 +577,17 @@ NEW = [
                C('previous_close', 'NUMBER(12,4)', null=True, desc='Previous close.'), C('available_at', TS, desc='Availability time.')],
          uniques=[['index_id', 'dataset_id', 'session_id', 'revision_no']],
          integrity='Preserve source and corrections.', why='Market overview (addendum §3).'),
+    dict(name='index_constituent', stage='MVP', desc='Member stocks of an index and their index weight, for a date range.',
+         cols=[C('index_id', 'NUMBER', fk='market_index', desc='Index.'),
+               C('instrument_id', 'NUMBER', fk='instrument', desc='Member stock.'),
+               C('index_shares', 'NUMBER(19)', check='index_shares > 0',
+                 desc='Shares counted in the index (simulated free float). The index weight of a member is price x index_shares.'),
+               C('valid_from', DT, desc='First session date the member counts.'),
+               C('valid_to', DT, null=True, desc='First session date it no longer counts (exclusive); null while it is a member.')],
+         uniques=[['index_id', 'instrument_id', 'valid_from']], checks=[('dates', 'valid_to IS NULL OR valid_to > valid_from')],
+         indexes=[('instrument', ['instrument_id'])],
+         integrity='Value-weighted, chain-linked: a session level = the previous close level x sum(close x index_shares) / sum(previous_close x index_shares) over the members of that session. A member without a price that day counts as unchanged. Membership changes are new rows, never edits of past ones.',
+         why=f'{WHY}: the dashboard index chart needs index levels that move (DASH-06, INTG-07).'),
     dict(name='order_book_snapshot', stage='MVP', desc='Order-book depth snapshot (simulated in the paper MVP).',
          cols=[C('instrument_id', 'NUMBER', fk='instrument', desc='Instrument.'), C('dataset_id', 'NUMBER', fk='market_dataset', desc='Source dataset.'),
                C('observed_at', TS, desc='Observation time.'), C('received_at', TS, desc='Ingestion time.'),

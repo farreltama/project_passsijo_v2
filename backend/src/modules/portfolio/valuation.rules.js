@@ -33,6 +33,23 @@ const valueOf = (quantity, priceMinor) => BigInt(quantity) * priceMinor;
  *           priceMinor: bigint|null, isStale?: boolean }[]} input.holdings
  *   one entry per position; `priceMinor` is null when there is no price for the instrument
  */
+/**
+ * Simple return of a run, in percent with 2 decimals ("3.25", "-1.10"), or null when it cannot be
+ * known: netProfitLoss / netContributions x 100, rounded half away from zero. Method RET-SIMPLE-1:
+ * money paid in or out during the run counts in full from the start (not time-weighted).
+ * @param {bigint|null} netProfitLossMinor  null when the valuation is incomplete
+ * @param {bigint} netContributionsMinor
+ */
+export function simpleReturnPercent(netProfitLossMinor, netContributionsMinor) {
+  if (netProfitLossMinor === null || netContributionsMinor <= 0n) return null;
+  // basis points of a percent (1/10000), rounded half away from zero
+  const scaled = netProfitLossMinor * 20000n;
+  const hundredths = (scaled + (scaled >= 0n ? netContributionsMinor : -netContributionsMinor)) / (2n * netContributionsMinor);
+  const sign = hundredths < 0n ? '-' : '';
+  const abs = hundredths < 0n ? -hundredths : hundredths;
+  return `${sign}${abs / 100n}.${String(abs % 100n).padStart(2, '0')}`;
+}
+
 export function computeValuation({ ledger, holdings }) {
   const owned = holdings.filter((holding) => holding.totalQuantity > 0);
   const valued = owned.map((holding) => {

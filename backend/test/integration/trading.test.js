@@ -163,7 +163,8 @@ describeOracle('Slice B1 trading loop on Oracle', () => {
     expect(outcome.body).toMatchObject({ outcome: 'COMPLETED', httpStatus: 201, resourceType: 'trade_order', resourceKey: String(res.body.orderId) });
 
     const detail = await api.get(`/api/v1/orders/${res.body.orderId}`).expect(200);
-    expect(detail.body.reservation).toEqual({ status: 'ACTIVE', reservedCash: '540810.00', reservedQuantity: 0 });
+    expect(detail.body.reservation).toEqual({ status: 'ACTIVE', reservedCash: '540810.00', reservedQuantity: 0, initialReservedCash: '540810.00', initialReservedQuantity: 0 });
+    expect(detail.body.fillSummary).toEqual({ filledQuantity: 0, averagePrice: null, filledValue: '0.00', fees: '0.00', netAmount: '0.00' });
     expect(detail.body.events[0].eventType).toBe('SUBMITTED');
   });
 

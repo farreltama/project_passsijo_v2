@@ -52,7 +52,7 @@ describeOracle('Slice C1 account experience on Oracle', () => {
     test('defaults first; a change keeps the fields it does not send', async () => {
       const { api } = await customer();
       const first = await api.get('/api/v1/me/preferences').expect(200);
-      expect(first.body).toEqual({ languageCode: 'id', hideBalances: false, textScale: 1, theme: 'SYSTEM', updatedAt: null });
+      expect(first.body).toEqual({ languageCode: 'id', hideBalances: false, textScale: 1, theme: 'SYSTEM', compactLayout: false, updatedAt: null });
 
       await api.put('/api/v1/me/preferences', { languageCode: 'en', textScale: 1.25 }).expect(200);
       const saved = await api.put('/api/v1/me/preferences', { hideBalances: true }).expect(200);

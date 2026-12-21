@@ -1,5 +1,6 @@
 /**
- * Display preferences of the signed-in user: language, hidden balances, text size and theme.
+ * Display preferences of the signed-in user: language, hidden balances, text size, theme and the
+ * compact layout of the web app.
  *
  * - A user who never saved anything gets the defaults (Bahasa Indonesia first, guide 13).
  * - PUT changes only the fields it sends; the others keep their value.
@@ -7,7 +8,7 @@
  */
 import { toDbTimestamp } from '../../shared/time.js';
 
-export const DEFAULT_PREFERENCES = Object.freeze({ languageCode: 'id', hideBalances: false, textScale: 1, theme: 'SYSTEM', updatedAt: null });
+export const DEFAULT_PREFERENCES = Object.freeze({ languageCode: 'id', hideBalances: false, textScale: 1, theme: 'SYSTEM', compactLayout: false, updatedAt: null });
 
 export function createPreferencesService({ db, repository, clock }) {
   return {

@@ -2,7 +2,7 @@
  * Display preference routes (signed-in user, own preferences only).
  *
  *   GET /api/v1/me/preferences
- *   PUT /api/v1/me/preferences    body: any of { languageCode, hideBalances, textScale, theme }
+ *   PUT /api/v1/me/preferences    body: any of { languageCode, hideBalances, textScale, theme, compactLayout }
  *       Fields you leave out keep their value. At least one field is needed.
  */
 import { Router } from 'express';
@@ -22,6 +22,7 @@ const updateBody = z
     hideBalances: z.boolean().optional(),
     textScale: textScale.optional(),
     theme: z.enum(['SYSTEM', 'LIGHT', 'DARK']).optional(),
+    compactLayout: z.boolean().optional(),
   })
   .strict()
   .refine((body) => Object.keys(body).length > 0, 'Send at least one preference to change.');

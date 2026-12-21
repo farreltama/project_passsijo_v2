@@ -5,11 +5,11 @@ import { pageResponse } from '../../shared/pagination.js';
 
 export function createMarketController({ marketService }) {
   return {
-    /** GET /instruments?page=&pageSize= */
+    /** GET /instruments?page=&pageSize=&q= */
     async listInstruments(req, res) {
-      const page = req.valid.query;
-      const { data, total } = await marketService.listInstruments(page);
-      res.json(pageResponse(data, page, total));
+      const query = req.valid.query;
+      const { data, total } = await marketService.listInstruments(query);
+      res.json(pageResponse(data, query, total));
     },
 
     /** GET /instruments/:instrumentId */
@@ -25,6 +25,16 @@ export function createMarketController({ marketService }) {
     /** GET /instruments/:instrumentId/bars?from=&to= */
     async getBars(req, res) {
       res.json(await marketService.getBars(req.valid.params.instrumentId, req.valid.query));
+    },
+
+    /** GET /market/indices/:indexId/bars?from=&to= */
+    async getIndexBars(req, res) {
+      res.json(await marketService.getIndexBars(req.valid.params.indexId, req.valid.query));
+    },
+
+    /** GET /market/summary?sessionDate= */
+    async getMarketSummary(req, res) {
+      res.json(await marketService.getMarketSummary(req.valid.query));
     },
 
     /** GET /market/indices */

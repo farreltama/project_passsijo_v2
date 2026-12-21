@@ -1,4 +1,4 @@
--- 00 Bangun ulang database group dari nol · BIONS ERD v1.1 (awalan BNS_, 118 tabel)
+-- 00 Bangun ulang database group dari nol · BIONS ERD v1.1 (awalan BNS_, 119 tabel)
 -- Buka file ini di VS Code, pasang koneksi PASSSIJO_DEV @ FREEPDB1, tekan F5 (Run Script).
 -- Harus aman dijalankan berkali-kali: 01-ddl.sql menghapus objek lama dulu.
 -- 03-test-invalid.sql dan 06-transaksi.sql tidak dipanggil di sini (sengaja memicu error); jalankan terpisah.
@@ -45,6 +45,7 @@ UNION ALL SELECT 'BNS_MARKET_QUOTE' AS tabel, COUNT(*) AS jumlah FROM bns_market
 UNION ALL SELECT 'BNS_MARKET_DAILY_BAR' AS tabel, COUNT(*) AS jumlah FROM bns_market_daily_bar
 UNION ALL SELECT 'BNS_MARKET_INDEX' AS tabel, COUNT(*) AS jumlah FROM bns_market_index
 UNION ALL SELECT 'BNS_INDEX_DAILY_BAR' AS tabel, COUNT(*) AS jumlah FROM bns_index_daily_bar
+UNION ALL SELECT 'BNS_INDEX_CONSTITUENT' AS tabel, COUNT(*) AS jumlah FROM bns_index_constituent
 UNION ALL SELECT 'BNS_ORDER_BOOK_SNAPSHOT' AS tabel, COUNT(*) AS jumlah FROM bns_order_book_snapshot
 UNION ALL SELECT 'BNS_ORDER_BOOK_LEVEL' AS tabel, COUNT(*) AS jumlah FROM bns_order_book_level
 UNION ALL SELECT 'BNS_WATCHLIST' AS tabel, COUNT(*) AS jumlah FROM bns_watchlist

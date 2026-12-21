@@ -200,6 +200,18 @@ export const authRepository = {
     await connection.execute('SELECT auth_session_id FROM bns_auth_session WHERE auth_session_id = :sessionId FOR UPDATE', { sessionId });
   },
 
+  /** The session a refresh token belongs to, and whether that session is still ACTIVE (no lock), or null. */
+  async findSessionOfRefreshToken(connection, tokenHash) {
+    const result = await connection.execute(
+      `SELECT t.auth_session_id, s.status AS session_status
+         FROM bns_refresh_token t JOIN bns_auth_session s ON s.auth_session_id = t.auth_session_id
+        WHERE t.token_hash = :tokenHash`,
+      { tokenHash },
+    );
+    const row = result.rows[0];
+    return row ? { sessionId: toId(row.AUTH_SESSION_ID), sessionStatus: row.SESSION_STATUS } : null;
+  },
+
   /**
    * Finds a refresh token by its hash and LOCKS the token row until the transaction ends.
    * The lock makes two refreshes with the same token run one after the other, so only the first

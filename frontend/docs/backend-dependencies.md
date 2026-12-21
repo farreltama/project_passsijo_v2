@@ -3,9 +3,9 @@
 
 **Project:** BIONS Frontend
 **Status:** Frontend-first development
-**Scope:** Authentication & Session Management — Batch 8
-**Backend Integration:** DEFERRED
-**Last updated:** 16 Desember 2026 (Batch 9 Final Closeout)
+**Scope:** Authentication & Session Management (Batch 8) dan audit integrasi seluruh frontend–backend (§9)
+**Backend Integration:** PARTIAL — diuji manual dengan backend nyata di komputer lokal (17 Desember 2026); belum ada backend yang di-hosting
+**Last updated:** 21 Desember 2026 (audit integrasi frontend–backend, §9)
 
 ---
 
@@ -31,7 +31,7 @@ Pengujian dan perubahan backend akan dilakukan pada tahap integrasi tersendiri.
 
 ### BE-01 — Logout Cookie Ownership (B-4)
 
-**Status:** OPEN
+**Status:** OPEN (diperiksa ulang di kode 21 Desember 2026: masih terjadi)
 **Prioritas:** HIGH
 **Kategori:** Backend Security
 
@@ -61,6 +61,8 @@ Memastikan kebijakan logout mempertimbangkan hubungan antara Bearer session dan 
 **Kriteria penyelesaian:**
 
 Perilaku logout terhadap session dan cookie telah didefinisikan, diimplementasikan, dan dibuktikan melalui pengujian backend.
+
+**Pemeriksaan kode 21 Desember 2026:** `POST /auth/logout` mencabut sesi milik access token Bearer (`authService.logout({ sessionId })`), lalu selalu memanggil `clearRefreshCookie(res)` tanpa memeriksa bahwa refresh cookie milik sesi yang sama (`backend/src/modules/identity/auth.controller.js`). Akibatnya, bila dua akun pernah masuk di satu browser, logout akun A menghapus cookie akun B, sedangkan sesi B tetap aktif di server sampai kedaluwarsa (lihat FE-BE-04).
 
 ---
 
@@ -105,18 +107,20 @@ Perilaku refresh cookie pada setiap kategori kegagalan telah diverifikasi dan ko
 
 | ID | Area | Ketergantungan backend | Status |
 |---|---|---|---|
-| BE-03 | Login | Respons `POST /auth/login` untuk login sukses dan verification required harus sesuai kontrak. | NOT VERIFIED |
-| BE-04 | Device Verification | Backend harus memvalidasi challenge, OTP, expiration, dan attemptsLeft. | NOT VERIFIED |
-| BE-05 | Identity Verification | `GET /me` harus mengembalikan identitas dan role sesuai kontrak. | NOT VERIFIED |
-| BE-06 | Session Bootstrap | Refresh cookie harus mendukung pemulihan sesi setelah browser reload. | NOT VERIFIED |
-| BE-07 | Refresh Rotation | Rotasi refresh token harus konsisten ketika digunakan dari browser. | NOT VERIFIED |
-| BE-08 | Session Revocation | Logout harus menghasilkan pencabutan sesi sesuai kontrak. | NOT VERIFIED |
-| BE-09 | Cookie Attributes | HttpOnly, Secure, SameSite, Path, dan atribut cookie lainnya harus sesuai deployment. | NOT VERIFIED |
-| BE-10 | CORS & Origin | Browser harus dapat menggunakan endpoint autentikasi pada origin frontend yang diizinkan. | NOT VERIFIED |
-| BE-11 | Authorization | Backend harus memvalidasi role dan hak akses secara independen dari frontend. | NOT VERIFIED |
-| BE-12 | Error Contract | HTTP status dan application error code harus sesuai OpenAPI. | NOT VERIFIED |
+| BE-03 | Login | Respons `POST /auth/login` untuk login sukses dan verification required harus sesuai kontrak. | VERIFIED (backend nyata lokal, 17 Des 2026): 200 untuk perangkat tepercaya; 202 `CODE_REQUIRED` untuk perangkat baru (`NEW_DEVICE_SIGN_IN`) dan staf (`STAFF_SIGN_IN`); 401 `INVALID_CREDENTIALS` untuk kata sandi salah |
+| BE-04 | Device Verification | Backend harus memvalidasi challenge, OTP, expiration, dan attemptsLeft. | PARTIALLY VERIFIED (17 Des 2026): challenge dengan kode benar → 200; `attemptsLeft` tampil; challenge terikat cookie perangkat (tanpa cookie: 401 `CODE_CHALLENGE_INVALID`, diamati lewat API); 429 `TOO_MANY_CODES` setelah 5 kode per 15 menit (lewat API). Belum diuji: kode salah, kode kedaluwarsa, dan tampilan 429 di UI |
+| BE-05 | Identity Verification | `GET /me` harus mengembalikan identitas dan role sesuai kontrak. | VERIFIED (17 Des 2026): `GET /me` 200 setelah masuk; customer dan staf masuk ke area masing-masing |
+| BE-06 | Session Bootstrap | Refresh cookie harus mendukung pemulihan sesi setelah browser reload. | VERIFIED secara lokal (17 Des 2026): setiap muat ulang halaman memanggil `POST /auth/refresh` (200) lalu `GET /me`. Hanya dengan origin yang sama lewat proxy Vite; lintas domain belum (BE-09, BE-10) |
+| BE-07 | Refresh Rotation | Rotasi refresh token harus konsisten ketika digunakan dari browser. | PARTIALLY VERIFIED: refresh berurutan berkali-kali berhasil (17 Des 2026); dua tab bersamaan (INT-09) belum diuji |
+| BE-08 | Session Revocation | Logout harus menghasilkan pencabutan sesi sesuai kontrak. | PARTIALLY VERIFIED: logout 204, lalu refresh berikutnya 401 `REFRESH_TOKEN_INVALID` (17 Des 2026); access token langsung ditolak setelah logout menurut tes backend (lihat FE-BE-05) |
+| BE-09 | Cookie Attributes | HttpOnly, Secure, SameSite, Path, dan atribut cookie lainnya harus sesuai deployment. | CHECKED IN CODE (21 Des 2026): refresh dan device cookie `HttpOnly`, `SameSite=Strict`, `Path=/api/v1/auth`, `Secure` hanya di production. **Strict berarti frontend dan API harus berada di situs yang sama** (§9.1) |
+| BE-10 | CORS & Origin | Browser harus dapat menggunakan endpoint autentikasi pada origin frontend yang diizinkan. | NOT VERIFIED: semua uji memakai proxy Vite (origin sama). Backend memakai `cors({ origin: CORS_ORIGINS, credentials: true })` |
+| BE-11 | Authorization | Backend harus memvalidasi role dan hak akses secara independen dari frontend. | PARTIALLY VERIFIED: rute moderasi staf dipakai dengan akun moderator (lewat API, 17 Des 2026); penolakan customer di rute staf belum diuji dari browser |
+| BE-12 | Error Contract | HTTP status dan application error code harus sesuai OpenAPI. | PARTIALLY VERIFIED (17 Des 2026): kode error auth, pasar, dan komunitas yang ditemui sesuai harapan frontend (§9.4); satu selisih: `field` item daftar bernama `symbols.0`, sudah ditangani frontend |
 
 **Catatan:** NOT VERIFIED berarti belum diuji menggunakan frontend yang terhubung ke backend nyata. Ini tidak berarti implementasi backend pasti salah.
+
+Status di atas diperbarui 21 Desember 2026 dari uji manual: browser (Chrome) → proxy Vite → backend nyata di komputer lokal, Oracle `PASSSIJO_DEV` dan `PASSSIJO_TEST`. Belum ada uji integrasi otomatis.
 
 ---
 
@@ -215,7 +219,7 @@ Jangan melakukan logout otomatis sebagai workaround tanpa kepastian session owne
 
 ### FE-BE-05 — Access Token Revocation Semantics
 
-**Status:** BE-DEPENDENT
+**Status:** RESOLVED IN BACKEND (bukti kode dan tes backend, 21 Desember 2026); belum diuji lintas tab di browser (INT-10)
 **Prioritas:** HIGH
 
 **Temuan:**
@@ -229,6 +233,8 @@ Menentukan berapa lama tab lain (yang tidak melakukan logout) dapat memakai API 
 **Tindak lanjut:**
 
 Backend mendefinisikan dan membuktikan semantik pencabutan access token dan pemeriksaan status sesi pada request. Verifikasi saat integrasi (INT-06, INT-10).
+
+**Jawaban backend (21 Desember 2026):** setiap request ber-Bearer memeriksa sesinya di database (`resolveSession` di `backend/src/modules/identity/auth.service.js`: sesi harus ACTIVE dan belum kedaluwarsa, user harus ACTIVE). Setelah logout, access token yang masih berlaku langsung ditolak dengan 401 `SESSION_ENDED`, termasuk di tab lain. Dibuktikan oleh tes backend `test/api/auth.test.js` ("logout ends the session at once").
 
 ---
 
@@ -428,7 +434,10 @@ Bukti baru (backend NOT EXECUTED; "[kode]" = bacaan kode, bukan uji). Rincian da
 Pengujian integrasi nyata memerlukan:
 
 - Backend service tersedia.
-- Database PostgreSQL pengujian tersedia.
+- Database **Oracle** pengujian tersedia (bukan PostgreSQL): skema `PASSSIJO_TEST` lewat `backend/.env.test`; bisa dibangun ulang dengan `npm run db:build:test` lalu `npm run seed:test`.
+- Mailpit berjalan dan `EMAIL_ENABLED=true`: tanpa itu API tidak mau start (`email_required`), dan kode masuk perangkat baru atau staf tidak bisa dibaca.
+- Batas 5 kode masuk per 15 menit per pengguna (`SIGN_IN_CODES_PER_15_MIN`): uji yang sering masuk ulang cepat habis kuotanya.
+- Postingan dan balasan tidak bisa dihapus: uji menulis di komunitas meninggalkan data, jadi pakai skema test.
 - Konfigurasi environment backend yang sesuai.
 - Data uji Customer dan Staff.
 - Data uji verifikasi perangkat.
@@ -464,10 +473,10 @@ Selama backend integration ditunda:
 | Authentication mock integration | TESTED |
 | Browser single-tab mock | TESTED |
 | Browser multi-tab Web Locks | TESTED |
-| Backend integration | DEFERRED |
-| Backend B-4 | OPEN |
-| Backend B-9 | OPEN |
-| Cross-tab security hardening | PARTIAL: FE-BE-01 mitigated in frontend (backend validation pending); FE-BE-02 deferred; FE-BE-03/04/05 backend-dependent |
+| Backend integration | PARTIAL: uji manual lokal 17 Des 2026 (masuk, Beranda, Pasar, Order (baca), Portofolio, Komunitas); belum ada backend yang di-hosting (§9) |
+| Backend B-4 | OPEN (diperiksa ulang di kode 21 Des 2026) |
+| Backend B-9 | FIXED 2026-12-17 (BE-02) |
+| Cross-tab security hardening | PARTIAL: FE-BE-01 mitigated in frontend (backend validation pending); FE-BE-02 deferred; FE-BE-03/04 backend-dependent; FE-BE-05 resolved in backend |
 | Production readiness | NOT READY |
 
 **Kesimpulan:**
@@ -475,3 +484,106 @@ Selama backend integration ditunda:
 Pengembangan frontend BIONS dapat dilanjutkan tanpa menjalankan backend nyata untuk saat ini.
 
 Namun, penyelesaian backend dependencies dan pengujian integrasi yang relevan merupakan prasyarat sebelum autentikasi dinyatakan siap produksi.
+
+---
+
+## 9. Audit Integrasi Frontend–Backend (21 Desember 2026)
+
+Perbandingan dua arah antara `backend/docs/openapi.yaml` (120 operasi, cocok dengan router backend) dan kode frontend (`src/services`, `src/app/routes.jsx`). Sumber bukti: bacaan kode 21 Desember 2026, serta uji manual browser → proxy Vite → backend nyata lokal pada 17 Desember 2026. Hanya `main` yang dihitung.
+
+### 9.1 Yang masih kurang agar keduanya bisa dipakai bersama
+
+| ID | Masalah | Dampak | Tindak lanjut |
+|---|---|---|---|
+| INTG-01 | Belum ada backend yang di-hosting. Keputusan tempat jalan masih terbuka (`docs/decisions/0009-production-topology-open.md`). Netlify (`netlify.toml`) dan `vercel.json` hanya membangun demo mock (`build:demo`). | Situs yang di-deploy tidak bisa memakai data nyata. | Putuskan hosting backend; buat build `VITE_API_MODE=real` untuk situs itu. |
+| INTG-02 | Refresh dan device cookie memakai `SameSite=Strict` (BE-09). `*.netlify.app` ada di Public Suffix List, jadi situs Netlify dan API di domain lain adalah dua situs berbeda. | Cookie refresh tidak terkirim: pengguna keluar setiap kali halaman dimuat ulang. | Paling sederhana: alihkan `/api/*` lewat Netlify ke backend (rewrite 200), sehingga origin sama dan `VITE_API_BASE_URL=/api/v1` tetap berlaku. Lalu atur `CORS_ORIGINS` dan HTTPS (`Secure`) di backend. |
+| INTG-03 | 17 commit backend ada di cabang yang tidak pernah masuk `main` (`origin/docs/fix-doc-errors`, `origin/feat/guide-gaps`, `origin/fix/small-bugs`). Isinya antara lain 8 operasi API tambahan (`/staff/users*`, `/staff/ops/incidents*`), push notification, waktu settlement per fill, laporan status, dan Frontend Developer Guide v1.5. | Frontend dan dokumen ini mengikuti `main`; fitur tersebut tidak tersedia di backend yang dijalankan dari `main`. | Putuskan apakah cabang itu digabung ke `main`. |
+| INTG-04 | Logout menghapus cookie tanpa memeriksa kepemilikan sesi (BE-01). | Dua akun di satu browser: logout salah satu bisa mengeluarkan yang lain. | Perbaikan backend. |
+| INTG-05 | Preferensi tidak tersambung. Frontend menyimpan `theme` (`light`/`dark`/`system`), `language`, `compactLayout`, `maskBalances` hanya di browser (`stores/usePreferencesStore.js`). Backend punya `GET/PUT /me/preferences` dengan `theme` (`LIGHT`/`DARK`/`SYSTEM`), `languageCode` (`id`/`en`), `hideBalances`, `textScale`. | Pilihan tidak ikut ke perangkat lain. Ejaan `theme` berbeda; `compactLayout` tidak ada di backend; `textScale` tidak ada di frontend. | Petakan nilai saat halaman Pengaturan dibangun; putuskan nasib `compactLayout` dan `textScale`. |
+| INTG-06 | Kode saham demo (`DEMO-A`, `DEMO-B`) mengandung tanda hubung; backend hanya menerima `^[A-Z0-9]{1,12}$`. Pola frontend (`utils/postContract.js`) ikut mengizinkan `-` demi data demo. | Kode bertanda hubung hanya berhasil di mock; di backend nyata ditolak (pesan sudah tampil di kolomnya). | Samakan data mock dengan aturan backend, lalu perketat pola frontend. |
+| INTG-07 | Indeks tidak pernah berubah: worker belum menghitung indeks, hanya contoh dari seed (README backend). | Beranda selalu menandai indeks sebagai data lama. | Perhitungan indeks di worker. |
+
+### 9.2 Ada di backend, belum dipakai frontend
+
+Frontend memanggil 44 dari 120 operasi; 2 di antaranya (`POST /orders/{id}/cancel`, `POST /accounts/{id}/runs`) sudah dibangun dan dites tetapi tombolnya dimatikan di UI (`features/activationGuard.test.jsx`). 76 operasi belum dipakai:
+
+| Area | Operasi backend | Jumlah | Keadaan frontend |
+|---|---|---|---|
+| Health | `GET /health/live`, `GET /health/ready` | 2 | Tidak diperlukan UI |
+| Daftar akun | `POST /auth/register` | 1 | `/register` placeholder |
+| Perangkat (lebih untuk mobile) | `GET /me/devices`, `PATCH /me/devices/{id}`, `POST /me/devices/{id}/revoke`, `GET/PUT/DELETE /me/push-registration`, `POST /me/deep-links/check` | 7 | Belum ada (daftar perangkat cocok untuk Pengaturan) |
+| Onboarding | `GET /risk-questionnaire`, `GET/POST /risk-assessments`, `GET/POST /applications`, `GET /applications/{id}` | 6 | `/onboarding` placeholder |
+| Pasar | `GET /market/sessions/today` | 1 | Tidak dipakai (MKT-11) |
+| Dana | `GET/POST /accounts/{id}/transfers` | 2 | `/app/funding` placeholder; ditunda atas keputusan user (FE-FUND-01) |
+| Pengaturan | `GET/PUT /me/preferences`, `GET/POST /me/consents`, `GET/PUT /me/notification-preferences` | 6 | `/app/settings` placeholder (INTG-05) |
+| Watchlist | `POST /watchlists`, `DELETE /watchlists/{id}`, `POST /watchlists/{id}/items`, `DELETE /watchlists/{id}/items/{instrumentId}` | 4 | Hanya baca; `/app/watchlists` placeholder (MKT-23) |
+| Notifikasi | `GET /notifications`, `POST /notifications/{id}/read`, `POST /notifications/read-all` | 3 | Lonceng dan `/app/notifications` placeholder |
+| Bantuan | `GET/POST /support/cases`, `GET /support/cases/{id}`, `POST /support/cases/{id}/messages` | 4 | `/app/support` placeholder |
+| Dokumen | `GET /accounts/{id}/documents`, `POST /accounts/{id}/statements`, `GET /documents/{id}`, `GET /documents/{id}/download` | 4 | `/app/documents` placeholder |
+| Riset | `GET /research/{id}`, `GET /research/{id}/versions/{v}`, `GET .../download` | 3 | Hanya daftar ringkas di Beranda; `/app/research` placeholder |
+| Komunitas | `GET /posts/{id}/revisions`; `researchLinks` dan lampiran PDF pada `POST /posts`; `GET /uploads/{fileId}` | 2 | Riwayat revisi, tautan riset, dan PDF belum; gambar sudah |
+| Staf: moderasi | `GET /staff/moderation/queue`, `GET .../revisions/{id}`, `GET .../revisions/{id}/attachments/{aid}`, `POST .../revisions/{id}/actions`, `GET/POST /staff/moderation/users/{id}/restrictions`, `POST .../restrictions/{id}/revoke` | 7 | `/staff/moderasi` placeholder |
+| Staf: bantuan | `GET /staff/support/cases`, `GET .../{id}`, `POST .../{id}/assign`, `POST .../{id}/messages`, `POST .../{id}/resolve` | 5 | `/staff/dukungan` placeholder |
+| Staf: penerbitan riset | `POST /staff/research/uploads`; dokumen (GET, POST, GET satu, PATCH); versi (POST, PATCH, workflow, download); grant (GET, POST, revoke); penulis (GET, POST) | 14 | `/staff/riset` placeholder |
+| Staf: operasi | `GET /staff/ops/status`, `GET /staff/ops/service-controls`, `PUT .../service-controls/{code}`, `GET /staff/ops/outbox/dead`, `POST .../outbox/{id}/replay` | 5 | `/staff/status-layanan`, `/staff/kontrol-simulasi` placeholder |
+
+### 9.3 Ada di frontend (desain atau UI), belum ada di backend
+
+Diperiksa ulang terhadap `main` pada 21 Desember 2026: semua masih belum tersedia.
+
+| Kebutuhan UI | Yang kurang di backend | Rujukan |
+|---|---|---|
+| Grafik penutupan harian indeks di Beranda | Tidak ada riwayat indeks; `GET /market/indices` hanya level terakhir | DASH-06 |
+| Ringkasan pasar (naik/turun/tetap, volume, nilai, frekuensi) | Tidak ada endpoint | DASH-07 |
+| Pencarian saham | `GET /instruments` hanya `page`, `pageSize` | MKT-08 |
+| Harga, tertinggi, terendah, volume per baris Daftar saham | Item daftar tanpa kuotasi | MKT-06 |
+| Satuan volume | OpenAPI `volume: integer` tanpa satuan | MKT-17 |
+| Nilai dan biaya tiap fill | Fill hanya `fillId`, `quantity`, `price`, `executedAt` | ORD-04 |
+| Tab "Terbuka"/"Selesai" dan angkanya | `GET /orders` hanya satu `status`; tidak ada hitungan | ORD-09 |
+| Riwayat mutasi kas | Hanya top-up/penarikan (`/transfers`), tidak ada buku kas | PRT-06 |
+| Imbal hasil (%) | `returnPercent` selalu `null` (`performance.service.js`) | PRT-08 |
+| Gambar cover dan avatar profil | Kontrak tidak punya gambar; frontend memilih satu dari empat ilustrasi | A36 (`mock-assumptions.md`) |
+| "Riset yang sering dirujuk" di samping Komunitas | Tidak ada endpoint (dibiarkan tidak tampil) | Desain FigCraft |
+| Menghapus postingan sendiri | Tidak ada endpoint | — |
+| Asisten riset AI ("Segera hadir") | Tidak ada | DASH-11 |
+| Akun asli ("segera hadir") | Hanya akun simulasi | — |
+| Halaman staf "Log audit" dan "Peran & akses" | Tidak ada endpoint audit log; alat pengguna staf (status, sesi, peran) hanya ada di cabang di luar `main` (INTG-03) | — |
+
+### 9.4 Yang sudah dicoba dengan backend nyata (manual, lokal)
+
+| Area | Endpoint | Tanggal, skema | Hasil |
+|---|---|---|---|
+| Masuk dan sesi | login (200, 202, 401), `login/verify`, `refresh` (200, 401, 503), `logout` (204), `GET /me` | 17 Des, `PASSSIJO_DEV` | Sesuai (BE-03 s.d. BE-08) |
+| Beranda | `accounts`, `cash`, `performance`, `positions`, `orders`, `market/indices`, `research`, `feed`, `watchlists` | 17 Des, `PASSSIJO_DEV` | 200, diterima normalisasi; kebenaran angka tidak dibandingkan dengan perhitungan backend |
+| Pasar | `instruments`, `instruments/{id}`, `quote` (200, 404 `QUOTE_NOT_FOUND`), `bars` | 17 Des, `PASSSIJO_DEV` | Sesuai |
+| Order | `GET /orders`, `GET /orders/{id}`, `GET /orders/estimate` | 17 Des, `PASSSIJO_DEV` | Sesuai. **`POST /orders` belum dikirim ke backend nyata** (uji kirim order memakai mock) |
+| Komunitas | feed (semua, topik, diikuti), post, balasan, reaksi, laporan, edit, konflik revisi, jawaban hilang, moderasi, pembatasan, batas 10 tulisan/jam, tanpa profil | 17 Des, `PASSSIJO_TEST` | Sesuai; satu perbaikan frontend (`field` `symbols.0`) |
+| Belum dicoba | unggah gambar (`POST /uploads`, butuh ClamAV), `GET /posts/{id}/attachments/{id}`, batal order, run baru, semua rute staf dari browser | — | — |
+
+Jumlah halaman bacaan komunitas yang dinormalisasi tanpa galat: 226 postingan dan 23 balasan (`PASSSIJO_TEST`, 17 Des 2026).
+
+### 9.5 Perbaikan backend dan database (21 Desember 2026, belum disambungkan ke frontend)
+
+Backend dan database sekarang bisa menyimpan dan mengirim data dari 9.1 dan 9.3. Frontend belum diubah: penyambungan dikerjakan terpisah. Rinciannya ada di `backend/docs/openapi.yaml`, `backend/README.md` dan `database_template/README.md`.
+
+| ID | Status | Yang tersedia sekarang |
+| --- | --- | --- |
+| INTG-03 | Selesai di lokal | `origin/docs/fix-doc-errors` digabung ke `main` (belum di-commit, belum di-push): alat pengguna staf, insiden, push, waktu settlement per fill, Frontend Developer Guide v1.5 (`docs/BIONS-Frontend-Developer-Guide-v1.5.md`). |
+| INTG-04 | Selesai | `POST /auth/logout` tidak menghapus cookie refresh milik sesi lain yang masih aktif. |
+| INTG-05 | Backend siap | `compactLayout` ditambahkan ke `/me/preferences`. Pemetaan `theme` (`light` ↔ `LIGHT`), `language` ↔ `languageCode`, `maskBalances` ↔ `hideBalances` dikerjakan saat penyambungan. |
+| INTG-06 | Tetap di frontend | Data mock yang harus disamakan; backend tidak berubah. |
+| INTG-07 | Selesai | Worker (`index_levels`) menghitung level indeks setiap hari bursa dari saham anggotanya (`BNS_INDEX_CONSTITUENT`). |
+| DASH-06 | Selesai | `GET /market/indices/{indexId}/bars?from=&to=`; seed berisi 30 hari bursa per indeks. |
+| DASH-07 | Selesai | `GET /market/summary?sessionDate=`: naik, turun, tetap, tidak ditransaksikan, volume, nilai, frekuensi. |
+| MKT-08 | Selesai | `GET /instruments?q=` (kode diawali, atau nama berisi). |
+| MKT-06 | Selesai | Setiap item `GET /instruments` punya `latestDay`: harga terakhir, perubahan dan persen, pembukaan, tertinggi, terendah, volume, frekuensi, nilai. |
+| MKT-17 | Selesai | Volume dalam lembar saham (bukan lot), tertulis di OpenAPI. |
+| ORD-04 | Selesai | Setiap fill punya `value`, `fees` dan `charges` (BROKER, EXCHANGE, TAX); order punya `fillSummary` dan hold awal (`initialReservedCash`, `initialReservedQuantity`). |
+| ORD-09 | Selesai | `GET /orders?group=OPEN\|FINISHED` atau `status=A,B`; jawaban berisi `counts` (`all`, `open`, `finished`). Tab "Terbuka" ikut memuat `UNKNOWN`, sama dengan frontend. |
+| PRT-06 | Selesai | `GET /accounts/{id}/cash/activity`: semua mutasi kas settled dengan saldo setelahnya. |
+| PRT-08 | Selesai | `returnPercent` = laba/rugi bersih ÷ dana bersih yang disetor × 100 (`returnMethod: RET-SIMPLE-1`); `null` bila valuasi belum lengkap. |
+| A36 | Selesai | `coverCode` di profil (`portofolio`, `beranda`, `pasar`, `order`, atau `null` = frontend memilih dari handle). Avatar tetap inisial. |
+| Riset sering dirujuk | Selesai | `GET /research/most-cited?days=30&limit=5`. |
+| Hapus postingan | Selesai | `DELETE /posts/{postId}` (penulis saja, 204). Postingan hilang untuk semua orang; riwayatnya tetap disimpan. |
+| Log audit, Peran & akses | Selesai | `GET /staff/audit-events` (COMPLIANCE, SECURITY_OPS, ADMIN) dan `GET /staff/role-grants`; mencabut peran lewat `POST /staff/users/{id}/roles/{userRoleId}/revoke`. Memberi peran tetap lewat perintah `npm run staff:create`. |
+| Asisten AI, akun asli | Tetap "segera hadir" | Sesuai keputusan, tidak ada backend. |

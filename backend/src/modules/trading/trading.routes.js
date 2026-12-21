@@ -36,9 +36,15 @@ const estimateQuery = z
   .strict();
 
 const orderParams = z.object({ orderId: idParam }).strict();
+// status: one status or several, comma separated (?status=WORKING,PARTIALLY_FILLED). group: a tab of the list.
+const statusList = z
+  .string()
+  .transform((text) => [...new Set(text.split(',').map((part) => part.trim()))])
+  .pipe(z.array(z.enum(ORDER_STATUSES)).min(1).max(ORDER_STATUSES.length));
 const listQuery = pageQuerySchema
-  .extend({ accountId: idParam, paperRunId: idParam.optional(), status: z.enum(ORDER_STATUSES).optional() })
-  .strict();
+  .extend({ accountId: idParam, paperRunId: idParam.optional(), status: statusList.optional(), group: z.enum(['OPEN', 'FINISHED']).optional() })
+  .strict()
+  .refine((query) => !(query.status && query.group), { path: ['group'], message: 'Use status or group, not both.' });
 const cancelBody = z.object({ expectedVersion: z.number().int().min(0).optional() }).strict();
 
 export function createTradingRouter({ tradingService, authenticate }) {
@@ -51,9 +57,9 @@ export function createTradingRouter({ tradingService, authenticate }) {
   });
 
   router.get('/orders', authenticate, validate({ query: listQuery }), async (req, res) => {
-    const { page, pageSize, accountId, paperRunId, status } = req.valid.query;
-    const result = await tradingService.listOrders({ userId: req.auth.userId, accountId, paperRunId, status, page: { page, pageSize } });
-    res.json({ ...pageResponse(result.data, { page, pageSize }, result.total), paperRunId: result.paperRunId });
+    const { page, pageSize, accountId, paperRunId, status, group } = req.valid.query;
+    const result = await tradingService.listOrders({ userId: req.auth.userId, accountId, paperRunId, statuses: status, group, page: { page, pageSize } });
+    res.json({ ...pageResponse(result.data, { page, pageSize }, result.total), paperRunId: result.paperRunId, counts: result.counts });
   });
 
   // Before /orders/:orderId, or "estimate" would be read as an order id.

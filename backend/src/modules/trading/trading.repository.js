@@ -3,11 +3,20 @@
  * Repository rules: connection from the service, bind variables only, no commits.
  */
 import { returningId } from '../../db/oracle.js';
-import { dbToMinor, minorToBind, normalizeDecimal } from '../../shared/money.js';
+import { dbToMinor, minorToBind, minorToMoney, normalizeDecimal } from '../../shared/money.js';
 import { toCount, toId } from '../../shared/ids.js';
 import { sqlTimestampParam as tsParam, sqlTimestampText as tsText } from '../../shared/time.js';
 
 const parseJson = (text) => (text ? JSON.parse(text) : null);
+
+/** `AND status IN (:s0, :s1, ...)` for a list of statuses (no condition for an empty list). */
+function statusFilter(statuses, column = 'status') {
+  if (!statuses?.length) return { sql: '', binds: {} };
+  return {
+    sql: `AND ${column} IN (${statuses.map((_, i) => `:s${i}`).join(', ')})`,
+    binds: Object.fromEntries(statuses.map((status, i) => [`s${i}`, status])),
+  };
+}
 
 const ORDER_SELECT = `
   SELECT o.order_id, o.account_id, o.paper_run_id, o.instrument_id, i.symbol, o.side, o.order_type, o.quantity,
@@ -132,7 +141,7 @@ export const tradingRepository = {
    */
   async findReferencePrice(connection, { instrumentId, sessionId, datasetId }) {
     const bar = await connection.execute(
-      `SELECT NVL(limit_reference_price, previous_close) AS reference_price
+      `SELECT NVL(limit_reference_price, previous_close) AS reference_price, market_daily_bar_id, revision_no
          FROM bns_market_daily_bar
         WHERE instrument_id = :instrumentId AND dataset_id = :datasetId AND session_id = :sessionId
           AND NVL(limit_reference_price, previous_close) IS NOT NULL
@@ -140,15 +149,19 @@ export const tradingRepository = {
         FETCH FIRST 1 ROWS ONLY`,
       { instrumentId, datasetId, sessionId },
     );
-    if (bar.rows[0]) return { priceMinor: dbToMinor(bar.rows[0].REFERENCE_PRICE), source: 'DAILY_BAR' };
+    if (bar.rows[0]) {
+      const row = bar.rows[0];
+      return { priceMinor: dbToMinor(row.REFERENCE_PRICE), source: 'DAILY_BAR', dailyBarId: toId(row.MARKET_DAILY_BAR_ID), revisionNo: toCount(row.REVISION_NO) };
+    }
     const quote = await connection.execute(
-      `SELECT last_price FROM bns_market_quote
+      `SELECT last_price, quote_id, ${tsText('observed_at')} AS observed_at FROM bns_market_quote
         WHERE instrument_id = :instrumentId AND dataset_id = :datasetId
         ORDER BY observed_at DESC, source_sequence DESC NULLS LAST, quote_id DESC
         FETCH FIRST 1 ROWS ONLY`,
       { instrumentId, datasetId },
     );
-    return quote.rows[0] ? { priceMinor: dbToMinor(quote.rows[0].LAST_PRICE), source: 'LAST_QUOTE' } : null;
+    const row = quote.rows[0];
+    return row ? { priceMinor: dbToMinor(row.LAST_PRICE), source: 'LAST_QUOTE', quoteId: toId(row.QUOTE_ID), observedAt: row.OBSERVED_AT } : null;
   },
 
   /** Locks the run's position in one instrument (lock order step 3). Returns null if none. */
@@ -215,11 +228,15 @@ export const tradingRepository = {
     );
   },
 
-  /** Holds cash (BUY: cashAccountId + reservedMinor) or shares (SELL: positionId + reservedQuantity). */
+  /**
+   * Holds cash (BUY: cashAccountId + reservedMinor) or shares (SELL: positionId + reservedQuantity).
+   * The initial_* columns keep what was held at placement; reserved_* go down as fills use them.
+   */
   async insertReservation(connection, { orderId, cashAccountId, positionId, reservedMinor, reservedQuantity }) {
     await connection.execute(
-      `INSERT INTO bns_order_reservation (order_id, cash_account_id, position_id, reserved_cash, reserved_quantity, status)
-       VALUES (:orderId, :cashAccountId, :positionId, :reservedSen / 100, :reservedQuantity, 'ACTIVE')`,
+      `INSERT INTO bns_order_reservation (order_id, cash_account_id, position_id, reserved_cash, reserved_quantity, status,
+                                          initial_reserved_cash, initial_reserved_quantity)
+       VALUES (:orderId, :cashAccountId, :positionId, :reservedSen / 100, :reservedQuantity, 'ACTIVE', :reservedSen / 100, :reservedQuantity)`,
       {
         orderId,
         cashAccountId: cashAccountId ?? null,
@@ -246,23 +263,37 @@ export const tradingRepository = {
     return row ? { orderId: toId(row.ORDER_ID), status: row.STATUS, version: toCount(row.VERSION) } : null;
   },
 
-  async countOrders(connection, { accountId, paperRunId, status }) {
+  /** How many orders of one run have one of `statuses` (all of them when the list is empty). */
+  async countOrders(connection, { accountId, paperRunId, statuses }) {
+    const filter = statusFilter(statuses);
     const result = await connection.execute(
       `SELECT COUNT(*) AS n FROM bns_trade_order
-        WHERE account_id = :accountId AND paper_run_id = :paperRunId AND (:status IS NULL OR status = :status)`,
-      { accountId, paperRunId, status: status ?? null },
+        WHERE account_id = :accountId AND paper_run_id = :paperRunId ${filter.sql}`,
+      { accountId, paperRunId, ...filter.binds },
     );
     return toCount(result.rows[0].N);
   },
 
+  /** All orders of one run, and how many of them have one of `finalStatuses` (for the list tabs). */
+  async countOrdersByGroup(connection, { accountId, paperRunId, finalStatuses }) {
+    const filter = statusFilter(finalStatuses).sql.replace('AND status IN', 'status IN');
+    const result = await connection.execute(
+      `SELECT COUNT(*) AS total, COUNT(CASE WHEN ${filter} THEN 1 END) AS finished
+         FROM bns_trade_order WHERE account_id = :accountId AND paper_run_id = :paperRunId`,
+      { accountId, paperRunId, ...statusFilter(finalStatuses).binds },
+    );
+    return { all: toCount(result.rows[0].TOTAL), finished: toCount(result.rows[0].FINISHED) };
+  },
+
   /** Orders of one run, newest first (order id breaks ties so paging is stable). */
-  async listOrders(connection, { accountId, paperRunId, status, offset, limit }) {
+  async listOrders(connection, { accountId, paperRunId, statuses, offset, limit }) {
+    const filter = statusFilter(statuses, 'o.status');
     const result = await connection.execute(
       `${ORDER_SELECT}
-        WHERE o.account_id = :accountId AND o.paper_run_id = :paperRunId AND (:status IS NULL OR o.status = :status)
+        WHERE o.account_id = :accountId AND o.paper_run_id = :paperRunId ${filter.sql}
         ORDER BY o.submitted_at DESC NULLS LAST, o.order_id DESC
        OFFSET :offset ROWS FETCH NEXT :limit ROWS ONLY`,
-      { accountId, paperRunId, status: status ?? null, offset, limit },
+      { accountId, paperRunId, ...filter.binds, offset, limit },
     );
     return result.rows.map(mapOrder);
   },
@@ -281,9 +312,42 @@ export const tradingRepository = {
     }));
   },
 
+  /** The fee lines of every fill of an order, by fill id: [{ code, amount }], in the order they were written. */
+  async listFillCharges(connection, orderId) {
+    const result = await connection.execute(
+      `SELECT c.fill_id, c.charge_code, c.amount
+         FROM bns_fill_charge c JOIN bns_execution_fill f ON f.fill_id = c.fill_id
+        WHERE f.order_id = :orderId ORDER BY c.fill_id, c.fill_charge_id`,
+      { orderId },
+    );
+    const byFill = new Map();
+    for (const row of result.rows) {
+      const fillId = toId(row.FILL_ID);
+      if (!byFill.has(fillId)) byFill.set(fillId, []);
+      byFill.get(fillId).push({ code: row.CHARGE_CODE, amount: normalizeDecimal(row.AMOUNT) });
+    }
+    return byFill;
+  },
+
+  /** The market data the order was checked against when placed (SUBMITTED payload), or null for older orders. */
+  async findPlacementCheck(connection, orderId) {
+    const result = await connection.execute(
+      `SELECT payload FROM bns_order_event WHERE order_id = :orderId AND event_type = 'SUBMITTED'`,
+      { orderId },
+    );
+    const payload = result.rows[0]?.PAYLOAD;
+    if (!payload) return null;
+    try {
+      return JSON.parse(payload).marketCheck ?? null;
+    } catch {
+      return null;
+    }
+  },
+
   async findReservation(connection, orderId) {
     const result = await connection.execute(
-      `SELECT order_reservation_id, cash_account_id, position_id, reserved_cash, reserved_quantity, status
+      `SELECT order_reservation_id, cash_account_id, position_id, reserved_cash, reserved_quantity, status,
+              initial_reserved_cash, initial_reserved_quantity
          FROM bns_order_reservation WHERE order_id = :orderId`,
       { orderId },
     );
@@ -295,13 +359,21 @@ export const tradingRepository = {
       status: row.STATUS,
       reservedCash: normalizeDecimal(row.RESERVED_CASH),
       reservedQuantity: toCount(row.RESERVED_QUANTITY),
+      initialReservedCash: normalizeDecimal(row.INITIAL_RESERVED_CASH),
+      initialReservedQuantity: toCount(row.INITIAL_RESERVED_QUANTITY),
     };
   },
 
   async listFills(connection, orderId) {
     const result = await connection.execute(
-      `SELECT fill_id, quantity, price, ${tsText('executed_at')} AS executed_at
-         FROM bns_execution_fill WHERE order_id = :orderId ORDER BY executed_at, fill_id`,
+      `SELECT f.fill_id, f.quantity, f.price, ${tsText('f.executed_at')} AS executed_at,
+              (SELECT NVL(SUM(c.amount), 0) FROM bns_fill_charge c WHERE c.fill_id = f.fill_id) AS fees,
+              s.status AS settlement_status, ${tsText('s.due_at')} AS due_at, TO_CHAR(ds.session_date, 'YYYY-MM-DD') AS due_date,
+              ${tsText('s.settled_at')} AS settled_at
+         FROM bns_execution_fill f
+         LEFT JOIN bns_trade_settlement s ON s.fill_id = f.fill_id
+         LEFT JOIN bns_trading_session ds ON ds.session_id = s.due_session_id
+        WHERE f.order_id = :orderId ORDER BY f.executed_at, f.fill_id`,
       { orderId },
     );
     return result.rows.map((row) => ({
@@ -309,6 +381,14 @@ export const tradingRepository = {
       quantity: toCount(row.QUANTITY),
       price: normalizeDecimal(row.PRICE),
       executedAt: row.EXECUTED_AT,
+      // quantity x price; fees = the sum of the fill's fee lines (bns_fill_charge), as written at the fill
+      value: minorToMoney(BigInt(toCount(row.QUANTITY)) * dbToMinor(row.PRICE)),
+      fees: normalizeDecimal(row.FEES),
+      // T+2 (guide 9.5): the day and time it settles, and whether it has. Never guessed: a fill
+      // always gets its settlement row in the same transaction.
+      settlement: row.SETTLEMENT_STATUS
+        ? { status: row.SETTLEMENT_STATUS, dueDate: row.DUE_DATE, dueAt: row.DUE_AT, settledAt: row.SETTLED_AT }
+        : null,
     }));
   },
 

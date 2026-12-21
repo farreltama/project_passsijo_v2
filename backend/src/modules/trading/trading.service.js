@@ -27,14 +27,19 @@ import { assertRunIsActive, findOwnedRun, lockActiveRun } from '../accounts/runC
 import {
   FINAL_ORDER_STATES,
   OPEN_ORDER_STATES,
+  ORDER_GROUPS,
   buyReservation,
   chooseTargetSession,
   feeBreakdown,
   isOnPriceStep,
   priceLimits,
   sumMinor,
+  summarizeFills,
   tickFor,
 } from './trading.rules.js';
+
+/** The statuses one list request asks for: a tab (group) or a list of statuses; none = every order. */
+const statusesOf = ({ statuses, group }) => (group ? [...ORDER_GROUPS[group]] : (statuses ?? []));
 
 /** The fee schedule used for new orders (BNS_FEE_SCHEDULE.NAME); its newest version in force applies. */
 export const FEE_SCHEDULE_NAME = 'SIM-FEE';
@@ -132,7 +137,7 @@ export function createTradingService({
       });
     }
 
-    const assessed = { instrument, limitPriceMinor, priceStepMinor, target, reference, limits, feeSchedule, grossMinor };
+    const assessed = { instrument, limitPriceMinor, priceStepMinor, target, due, reference, limits, feeSchedule, grossMinor };
     if (side === 'BUY') {
       const cash = computeCashView(await ledgerRepository.readCashParts(connection, run));
       if (reservedMinor > cash.buyingPower) {
@@ -175,7 +180,7 @@ export function createTradingService({
           const nowText = toDbTimestamp(now);
 
           // While the run is locked: check everything, then hold cash (BUY) or shares (SELL).
-          const { instrument, limitPriceMinor, target, reference, feeSchedule, feesMinor, reservation } = await assessOrder(connection, {
+          const { instrument, limitPriceMinor, target, due, reference, limits, feeSchedule, feesMinor, reservation } = await assessOrder(connection, {
             run,
             order,
             now,
@@ -203,7 +208,25 @@ export function createTradingService({
             eventKey: 'submitted',
             eventType: 'SUBMITTED',
             occurredAt: nowText,
-            payload: { estimatedFees: side === 'BUY' ? minorToMoney(feesMinor) : null, referenceSource: reference.source },
+            payload: {
+              estimatedFees: side === 'BUY' ? minorToMoney(feesMinor) : null,
+              referenceSource: reference.source,
+              // What this order was checked against (guide 9.4: record the snapshot/version used).
+              marketCheck: {
+                datasetId: marketConfig.datasetId,
+                sessionDate: target.session.sessionDate,
+                referenceSource: reference.source,
+                referencePrice: minorToMoney(reference.priceMinor),
+                ...(reference.source === 'DAILY_BAR'
+                  ? { dailyBarId: reference.dailyBarId, dailyBarRevision: reference.revisionNo }
+                  : { quoteId: reference.quoteId, quoteObservedAt: reference.observedAt }),
+                lowerLimit: minorToMoney(limits.lowerMinor),
+                upperLimit: minorToMoney(limits.upperMinor),
+                instrumentRuleId: instrument.rule.instrumentRuleId,
+                feeScheduleId: feeSchedule.feeScheduleId,
+                settlementDate: due.sessionDate,
+              },
+            },
           });
           if (target.status === 'QUEUED') {
             await repository.addOrderEvent(connection, {
@@ -405,13 +428,14 @@ export function createTradingService({
      * The count and the page are read in one snapshot, so `total` always matches the pages.
      * Two queries per page, whatever the page size (filled quantity is summed inside the list query).
      */
-    async listOrders({ userId, accountId, paperRunId, status, page }) {
+    async listOrders({ userId, accountId, paperRunId, statuses, group, page }) {
       return db.withReadOnlySnapshot(async (connection) => {
         const run = await findOwnedRun(connection, accountsRepository, { userId, accountId, paperRunId });
-        const filter = { accountId, paperRunId: run.paperRunId, status };
+        const filter = { accountId, paperRunId: run.paperRunId, statuses: statusesOf({ statuses, group }) };
         const total = await repository.countOrders(connection, filter);
         const data = await repository.listOrders(connection, { ...filter, ...toOffset(page) });
-        return { data, total, paperRunId: run.paperRunId };
+        const groups = await repository.countOrdersByGroup(connection, { accountId, paperRunId: run.paperRunId, finalStatuses: FINAL_ORDER_STATES });
+        return { data, total, paperRunId: run.paperRunId, counts: { all: groups.all, open: groups.all - groups.finished, finished: groups.finished } };
       });
     },
 
@@ -420,15 +444,25 @@ export function createTradingService({
       return db.withConnection(async (connection) => {
         const order = await repository.findOrderForUser(connection, { orderId, userId });
         if (!order) throw notFound('ORDER_NOT_FOUND', 'Order not found.');
-        const [events, reservation, fills] = [
+        const [events, reservation, fills, charges, marketCheck] = [
           await repository.listOrderEvents(connection, orderId),
           await repository.findReservation(connection, orderId),
           await repository.listFills(connection, orderId),
+          await repository.listFillCharges(connection, orderId),
+          await repository.findPlacementCheck(connection, orderId),
         ];
         return {
           ...order,
-          reservation: reservation && { status: reservation.status, reservedCash: reservation.reservedCash, reservedQuantity: reservation.reservedQuantity },
-          fills,
+          reservation: reservation && {
+            status: reservation.status,
+            reservedCash: reservation.reservedCash,
+            reservedQuantity: reservation.reservedQuantity,
+            initialReservedCash: reservation.initialReservedCash,
+            initialReservedQuantity: reservation.initialReservedQuantity,
+          },
+          marketCheck,
+          fills: fills.map((fill) => ({ ...fill, charges: charges.get(fill.fillId) ?? [] })),
+          fillSummary: summarizeFills(order.side, fills),
           events,
         };
       });

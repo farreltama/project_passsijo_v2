@@ -425,8 +425,19 @@ export function createAuthService({
     },
 
     /** Ends the session, all its refresh tokens and the device's push token. Safe to call twice. */
-    async logout({ sessionId }) {
+    /**
+     * Ends the session of the access token. Returns whether the browser's refresh cookie
+     * (`refreshToken`, when it sent one) may be cleared: not when it belongs to ANOTHER session
+     * that is still active, for example a second account signed in later in the same browser
+     * (backend-dependencies BE-01). Logging out one session never ends another.
+     * @returns {Promise<{ clearCookie: boolean }>}
+     */
+    async logout({ sessionId, refreshToken = null }) {
       const now = toDbTimestamp(clock.now());
+      const cookieSession = refreshToken
+        ? await db.withConnection((connection) => repository.findSessionOfRefreshToken(connection, tokens.hashRefreshToken(refreshToken)))
+        : null;
+      const clearCookie = !(cookieSession && cookieSession.sessionId !== sessionId && cookieSession.sessionStatus === 'ACTIVE');
       await db.withTransaction(async (connection) => {
         await repository.lockSession(connection, sessionId); // session first, then its tokens
         await repository.revokeSession(connection, { sessionId, reason: 'LOGOUT', now });
@@ -434,7 +445,8 @@ export function createAuthService({
         const deviceId = await deviceRepository.sessionDeviceId(connection, sessionId);
         if (deviceId !== null) await deviceRepository.endPushForDevice(connection, { deviceId, reason: 'LOGOUT', now });
       });
-      logger.info({ event: 'logout', sessionId });
+      logger.info({ event: 'logout', sessionId, clearCookie });
+      return { clearCookie };
     },
 
     /**

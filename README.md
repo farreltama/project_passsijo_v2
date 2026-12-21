@@ -5,10 +5,10 @@ BIONS is a paper-trading app (all money and trades are simulated) built on **Ora
 | Folder | What is inside | Read more |
 | --- | --- | --- |
 | `database_template/` | The database: 118 `BNS_` tables, sample data, reports, tests (SQL), and the generator that writes them | [`database_template/README.md`](database_template/README.md) (Indonesian) |
-| `backend/` | The API and the background worker (prices, matching, settlement) | [`backend/README.md`](backend/README.md) |
-| `docs/` | How to run and test the backend by hand, design decisions, and the log of what was built in each backend slice | [`docs/RUN-AND-TEST.md`](docs/RUN-AND-TEST.md), [`docs/decisions/`](docs/decisions/README.md), `docs/logs/` (`log.md` is slice A, then `log-b1.md` onward) |
+| `backend/` | The API and the background worker (prices, matching, settlement), with a short summary and a check against the developer guide | [`backend/README.md`](backend/README.md), [`backend-summary.md`](backend/backend-summary.md), [`guide-check.md`](backend/guide-check.md) |
+| `docs/` | How to run and test the backend by hand, design decisions, the incident runbook, and the log of what was built in each backend slice | [`docs/RUN-AND-TEST.md`](docs/RUN-AND-TEST.md), [`docs/decisions/`](docs/decisions/README.md), [`docs/runbooks/incident.md`](docs/runbooks/incident.md), `docs/logs/` (`log.md` is slice A, then `log-b1.md` onward) |
 | `frontend/`, `mobile/` | The web app and the mobile developer guide | [`frontend/README.md`](frontend/README.md) |
-| `infra/` | Docker Compose for the local containers, and the command that creates the database user | `infra/compose.yml`, `infra/create-database-user.txt` |
+| `infra/` | Docker Compose for the local containers and for running the API and worker in Docker (step 8), and the command that creates the database user | `infra/compose.yml`, `infra/create-database-user.txt` |
 
 This page takes you from an empty computer to a running app in about 30 minutes; most of that is the first Oracle download. Steps 3–7 were tested from zero in a brand-new schema on Windows 11 with PowerShell 7 (3 December 2026). The `docker run` command in step 2 uses the same image and settings as the tested container.
 
@@ -171,7 +171,7 @@ npm run lint
 npm test
 ```
 
-`npm test` needs no database. Expected: 232 unit and 95 API tests pass.
+`npm test` needs no database. Expected: 269 unit and 102 API tests pass.
 
 **Oracle tests** run in their own schema, `PASSSIJO_TEST`, never in `PASSSIJO_DEV`: they add users and orders and change shared data such as the calendar and the fee schedule. Create that schema once, with a different password from the DEV one:
 
@@ -201,7 +201,7 @@ npm run seed:test
 npm run test:integration
 ```
 
-Expected: 109 integration tests pass. Four of them (uploads and research, slice D2) need ClamAV: start it as shown in `backend/README.md` section 6i and set `UPLOADS_ENABLED=true` and `CLAMAV_HOST=127.0.0.1` in `.env.test`. Without it those four are skipped and 105 pass. Sign-in codes are read from a fake mailer, so the tests need no Mailpit. Run `db:build:test` and `seed:test` again whenever you want clean test data.
+Expected: 131 integration tests pass. Four of them (uploads and research, slice D2) need ClamAV: start it as shown in `backend/README.md` section 6i and set `UPLOADS_ENABLED=true` and `CLAMAV_HOST=127.0.0.1` in `.env.test`. Without it those four are skipped and 127 pass. Sign-in codes are read from a fake mailer, so the tests need no Mailpit. Run `db:build:test` and `seed:test` again whenever you want clean test data.
 
 **Checks** (read-only):
 

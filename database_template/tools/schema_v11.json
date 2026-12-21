@@ -1132,6 +1132,23 @@
      "check_sql": "theme IN ('SYSTEM', 'LIGHT', 'DARK')"
     },
     {
+     "name": "compact_layout",
+     "type": "NUMBER(1)",
+     "null": false,
+     "desc": "1 = denser lists and tables in the web app.",
+     "fk": null,
+     "uq": false,
+     "default": "0",
+     "check": [
+      0,
+      1
+     ],
+     "is_pk": false,
+     "json": false,
+     "ck_name": "ck_bns_user_preference_compact_layout",
+     "check_sql": "compact_layout IN (0, 1)"
+    },
+    {
      "name": "updated_at",
      "type": "TIMESTAMP",
      "null": false,
@@ -1165,7 +1182,7 @@
    "changes": [
     "New table"
    ],
-   "why": "Profile settings (correction 9).",
+   "why": "Profile settings (correction 9). compact_layout: Frontend integration audit, 21 Dec 2026, a web display setting.",
    "domain": "Identity & access",
    "physical": "BNS_USER_PREFERENCE",
    "pk": "user_preference_id",
@@ -5427,6 +5444,161 @@
    "table_checks": [],
    "partial_unique_indexes": [],
    "plain_indexes": []
+  },
+  {
+   "name": "index_constituent",
+   "stage": "MVP",
+   "desc": "Member stocks of an index and their index weight, for a date range.",
+   "cols": [
+    {
+     "name": "index_constituent_id",
+     "type": "NUMBER",
+     "null": false,
+     "desc": "Primary key (identity, starts at 1001; seed rows use explicit ids below 1000).",
+     "fk": null,
+     "uq": false,
+     "default": null,
+     "check": null,
+     "is_pk": true,
+     "json": false
+    },
+    {
+     "name": "index_id",
+     "type": "NUMBER",
+     "null": false,
+     "desc": "Index.",
+     "fk": "market_index",
+     "uq": false,
+     "default": null,
+     "check": null,
+     "is_pk": false,
+     "json": false,
+     "fk_col": "index_id",
+     "fk_name": "fk_bns_index_constituent_index"
+    },
+    {
+     "name": "instrument_id",
+     "type": "NUMBER",
+     "null": false,
+     "desc": "Member stock.",
+     "fk": "instrument",
+     "uq": false,
+     "default": null,
+     "check": null,
+     "is_pk": false,
+     "json": false,
+     "fk_col": "instrument_id",
+     "fk_name": "fk_bns_index_constituent_instrument"
+    },
+    {
+     "name": "index_shares",
+     "type": "NUMBER(19)",
+     "null": false,
+     "desc": "Shares counted in the index (simulated free float). The index weight of a member is price x index_shares.",
+     "fk": null,
+     "uq": false,
+     "default": null,
+     "check": "index_shares > 0",
+     "is_pk": false,
+     "json": false,
+     "ck_name": "ck_bns_index_constituent_index_shares",
+     "check_sql": "index_shares > 0"
+    },
+    {
+     "name": "valid_from",
+     "type": "DATE",
+     "null": false,
+     "desc": "First session date the member counts.",
+     "fk": null,
+     "uq": false,
+     "default": null,
+     "check": null,
+     "is_pk": false,
+     "json": false
+    },
+    {
+     "name": "valid_to",
+     "type": "DATE",
+     "null": true,
+     "desc": "First session date it no longer counts (exclusive); null while it is a member.",
+     "fk": null,
+     "uq": false,
+     "default": null,
+     "check": null,
+     "is_pk": false,
+     "json": false
+    },
+    {
+     "name": "created_at",
+     "type": "TIMESTAMP",
+     "null": false,
+     "desc": "UTC creation timestamp.",
+     "fk": null,
+     "uq": false,
+     "default": "SYS_EXTRACT_UTC(SYSTIMESTAMP)",
+     "check": null,
+     "is_pk": false,
+     "json": false
+    }
+   ],
+   "uniques": [
+    [
+     "index_id",
+     "instrument_id",
+     "valid_from"
+    ]
+   ],
+   "checks": [
+    [
+     "dates",
+     "valid_to IS NULL OR valid_to > valid_from"
+    ]
+   ],
+   "partial_uniques": [],
+   "indexes": [
+    [
+     "instrument",
+     [
+      "instrument_id"
+     ]
+    ]
+   ],
+   "integrity": "Value-weighted, chain-linked: a session level = the previous close level x sum(close x index_shares) / sum(previous_close x index_shares) over the members of that session. A member without a price that day counts as unchanged. Membership changes are new rows, never edits of past ones.",
+   "origin": "v1.1 (new)",
+   "changes": [
+    "New table"
+   ],
+   "why": "Frontend integration audit, 21 Dec 2026: the dashboard index chart needs index levels that move (DASH-06, INTG-07).",
+   "domain": "Market data",
+   "physical": "BNS_INDEX_CONSTITUENT",
+   "pk": "index_constituent_id",
+   "composite_fks": [],
+   "pk_name": "pk_bns_index_constituent",
+   "unique_constraints": [
+    {
+     "name": "uq_bns_index_constituent_index_id_instrument_id_valid_from",
+     "cols": [
+      "index_id",
+      "instrument_id",
+      "valid_from"
+     ]
+    }
+   ],
+   "table_checks": [
+    {
+     "name": "ck_bns_index_constituent_dates",
+     "expr": "valid_to IS NULL OR valid_to > valid_from"
+    }
+   ],
+   "partial_unique_indexes": [],
+   "plain_indexes": [
+    {
+     "name": "ix_bns_index_constituent_instrument",
+     "cols": [
+      "instrument_id"
+     ]
+    }
+   ]
   },
   {
    "name": "order_book_snapshot",
@@ -9701,6 +9873,30 @@
      "json": false
     },
     {
+     "name": "initial_reserved_cash",
+     "type": "NUMBER(15,2)",
+     "null": false,
+     "desc": "Cash held when the order was placed (Rp); reserved_cash is what is still held.",
+     "fk": null,
+     "uq": false,
+     "default": "0",
+     "check": null,
+     "is_pk": false,
+     "json": false
+    },
+    {
+     "name": "initial_reserved_quantity",
+     "type": "NUMBER(19)",
+     "null": false,
+     "desc": "Shares held when the order was placed; reserved_quantity is what is still held.",
+     "fk": null,
+     "uq": false,
+     "default": "0",
+     "check": null,
+     "is_pk": false,
+     "json": false
+    },
+    {
      "name": "created_at",
      "type": "TIMESTAMP",
      "null": false,
@@ -9716,6 +9912,10 @@
    "uniques": [],
    "checks": [
     [
+     "initial",
+     "initial_reserved_cash >= reserved_cash AND initial_reserved_quantity >= reserved_quantity"
+    ],
+    [
      "amounts",
      "reserved_cash >= 0 AND reserved_quantity >= 0"
     ],
@@ -9729,9 +9929,11 @@
    "integrity": "Exactly one target. BUY => cash target and zero reserved shares; SELL => position target and zero reserved cash. Same run/instrument as order. Reserve, fill, release and balance checks occur atomically; locking prevents overspend and oversell.",
    "origin": "v1.0 (changed)",
    "changes": [
-    "Added row checks: amounts, target"
+    "Added initial_reserved_cash",
+    "Added initial_reserved_quantity",
+    "Added row checks: initial, amounts, target"
    ],
-   "why": "",
+   "why": "Frontend integration audit, 21 Dec 2026: the order page shows what was held at placement, what the fills used and what is still held (ORD-05).",
    "domain": "Orders & execution",
    "physical": "BNS_ORDER_RESERVATION",
    "pk": "order_reservation_id",
@@ -9739,6 +9941,10 @@
    "pk_name": "pk_bns_order_reservation",
    "unique_constraints": [],
    "table_checks": [
+    {
+     "name": "ck_bns_order_reservation_initial",
+     "expr": "initial_reserved_cash >= reserved_cash AND initial_reserved_quantity >= reserved_quantity"
+    },
     {
      "name": "ck_bns_order_reservation_amounts",
      "expr": "reserved_cash >= 0 AND reserved_quantity >= 0"
@@ -10790,6 +10996,25 @@
      "fk_name": "fk_bns_public_profile_badge_verified_by_user"
     },
     {
+     "name": "cover_code",
+     "type": "VARCHAR2(20)",
+     "null": true,
+     "desc": "Cover picture chosen from the app illustrations; null = the app picks one from the handle.",
+     "fk": null,
+     "uq": false,
+     "default": null,
+     "check": [
+      "portofolio",
+      "beranda",
+      "pasar",
+      "order"
+     ],
+     "is_pk": false,
+     "json": false,
+     "ck_name": "ck_bns_public_profile_cover_code",
+     "check_sql": "cover_code IN ('portofolio', 'beranda', 'pasar', 'order')"
+    },
+    {
      "name": "created_at",
      "type": "TIMESTAMP",
      "null": false,
@@ -10807,8 +11032,11 @@
    "partial_uniques": [],
    "indexes": [],
    "integrity": "Badge assignment is staff-controlled and auditable. No bank balance, account number or investment identifier is exposed.",
-   "origin": "v1.0",
-   "changes": [],
+   "origin": "v1.0 (changed)",
+   "changes": [
+    "Added cover_code"
+   ],
+   "why": "Frontend integration audit, 21 Dec 2026: the profile page shows a cover picture (frontend assumption A36).",
    "domain": "Community",
    "physical": "BNS_PUBLIC_PROFILE",
    "pk": "profile_id",
@@ -10868,7 +11096,7 @@
      "name": "status",
      "type": "VARCHAR2(24)",
      "null": false,
-     "desc": "DRAFT / HELD_FOR_REVIEW / PUBLISHED / HIDDEN / REMOVED.",
+     "desc": "DRAFT / HELD_FOR_REVIEW / PUBLISHED / HIDDEN / REMOVED (by a moderator) / DELETED (by its author).",
      "fk": null,
      "uq": false,
      "default": null,
@@ -10877,12 +11105,13 @@
       "HELD_FOR_REVIEW",
       "PUBLISHED",
       "HIDDEN",
-      "REMOVED"
+      "REMOVED",
+      "DELETED"
      ],
      "is_pk": false,
      "json": false,
      "ck_name": "ck_bns_community_post_status",
-     "check_sql": "status IN ('DRAFT', 'HELD_FOR_REVIEW', 'PUBLISHED', 'HIDDEN', 'REMOVED')"
+     "check_sql": "status IN ('DRAFT', 'HELD_FOR_REVIEW', 'PUBLISHED', 'HIDDEN', 'REMOVED', 'DELETED')"
     },
     {
      "name": "published_at",
@@ -10909,6 +11138,18 @@
      "json": false
     },
     {
+     "name": "deleted_at",
+     "type": "TIMESTAMP",
+     "null": true,
+     "desc": "When the author deleted the post; null otherwise.",
+     "fk": null,
+     "uq": false,
+     "default": null,
+     "check": null,
+     "is_pk": false,
+     "json": false
+    },
+    {
      "name": "created_at",
      "type": "TIMESTAMP",
      "null": false,
@@ -10926,6 +11167,10 @@
     [
      "published",
      "status NOT IN ('PUBLISHED', 'HIDDEN') OR current_revision_no IS NOT NULL"
+    ],
+    [
+     "deleted",
+     "(status = 'DELETED' AND deleted_at IS NOT NULL) OR (status <> 'DELETED' AND deleted_at IS NULL)"
     ]
    ],
    "partial_uniques": [],
@@ -10956,10 +11201,11 @@
    "origin": "v1.0 (changed)",
    "changes": [
     "Changed status (allowed values)",
-    "Added row checks: published",
+    "Added deleted_at",
+    "Added row checks: published, deleted",
     "Added index: feed, replies, author"
    ],
-   "why": "Held-for-review state for automated screening (addendum \u00a75); indexes for the feed, the replies of a post and the posts of a profile (backend slice D1).",
+   "why": "Held-for-review state for automated screening (addendum \u00a75); indexes for the feed, the replies of a post and the posts of a profile (backend slice D1). DELETED and deleted_at: Frontend integration audit, 21 Dec 2026, the author deletes their own post; revisions, reports and moderation history are kept.",
    "domain": "Community",
    "physical": "BNS_COMMUNITY_POST",
    "pk": "post_id",
@@ -10983,6 +11229,10 @@
     {
      "name": "ck_bns_community_post_published",
      "expr": "status NOT IN ('PUBLISHED', 'HIDDEN') OR current_revision_no IS NOT NULL"
+    },
+    {
+     "name": "ck_bns_community_post_deleted",
+     "expr": "(status = 'DELETED' AND deleted_at IS NOT NULL) OR (status <> 'DELETED' AND deleted_at IS NULL)"
     }
    ],
    "partial_unique_indexes": [],
@@ -20138,9 +20388,11 @@
    "table": "order_reservation",
    "kind": "CHANGED",
    "changes": [
-    "Added row checks: amounts, target"
+    "Added initial_reserved_cash",
+    "Added initial_reserved_quantity",
+    "Added row checks: initial, amounts, target"
    ],
-   "why": ""
+   "why": "Frontend integration audit, 21 Dec 2026: the order page shows what was held at placement, what the fills used and what is still held (ORD-05)."
   },
   {
    "table": "trade_settlement",
@@ -20152,14 +20404,23 @@
    "why": "Explicit settlement time for the worker (settlement decision 2 Dec 2026)."
   },
   {
+   "table": "public_profile",
+   "kind": "CHANGED",
+   "changes": [
+    "Added cover_code"
+   ],
+   "why": "Frontend integration audit, 21 Dec 2026: the profile page shows a cover picture (frontend assumption A36)."
+  },
+  {
    "table": "community_post",
    "kind": "CHANGED",
    "changes": [
     "Changed status (allowed values)",
-    "Added row checks: published",
+    "Added deleted_at",
+    "Added row checks: published, deleted",
     "Added index: feed, replies, author"
    ],
-   "why": "Held-for-review state for automated screening (addendum \u00a75); indexes for the feed, the replies of a post and the posts of a profile (backend slice D1)."
+   "why": "Held-for-review state for automated screening (addendum \u00a75); indexes for the feed, the replies of a post and the posts of a profile (backend slice D1). DELETED and deleted_at: Frontend integration audit, 21 Dec 2026, the author deletes their own post; revisions, reports and moderation history are kept."
   },
   {
    "table": "post_revision",
@@ -20361,7 +20622,7 @@
    "changes": [
     "New table"
    ],
-   "why": "Profile settings (correction 9)."
+   "why": "Profile settings (correction 9). compact_layout: Frontend integration audit, 21 Dec 2026, a web display setting."
   },
   {
    "table": "auth_session",
@@ -20498,6 +20759,14 @@
     "New table"
    ],
    "why": "Market overview (addendum \u00a73)."
+  },
+  {
+   "table": "index_constituent",
+   "kind": "NEW",
+   "changes": [
+    "New table"
+   ],
+   "why": "Frontend integration audit, 21 Dec 2026: the dashboard index chart needs index levels that move (DASH-06, INTG-07)."
   },
   {
    "table": "order_book_snapshot",
@@ -20784,13 +21053,13 @@
   "Integration (future)"
  ],
  "stats": {
-  "tables": 118,
-  "fks": 216,
-  "new": 51,
-  "changed": 42,
-  "unchanged": 25,
+  "tables": 119,
+  "fks": 218,
+  "new": 52,
+  "changed": 43,
+  "unchanged": 24,
   "stages": {
-   "MVP": 107,
+   "MVP": 108,
    "PILOT": 5,
    "FUTURE": 6
   }

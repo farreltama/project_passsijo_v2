@@ -124,10 +124,10 @@ Tabel atau kolom baru tetap perlu build ulang penuh (`00-run-all.sql`), yang men
 
 | Tabel | Jumlah |
 | --- | --- |
-| `BNS_APP_USERS` | 509 |
+| `BNS_APP_USERS` | 510 |
 | `BNS_AUTH_IDENTITY` | 3 |
 | `BNS_ROLE` | 9 |
-| `BNS_USER_ROLE` | 6 |
+| `BNS_USER_ROLE` | 7 |
 | `BNS_DEVICE` | 4 |
 | `BNS_DEVICE_VERIFICATION` | 4 |
 | `BNS_PUSH_REGISTRATION` | 1 |
@@ -184,6 +184,7 @@ Tabel atau kolom baru tetap perlu build ulang penuh (`00-run-all.sql`), yang men
 | `BNS_TRADE_SETTLEMENT` | 4 |
 | `BNS_GENERATED_DOCUMENT` | 4 |
 | `BNS_DOCUMENT_GENERATION_EVENT` | 4 |
+| `BNS_STORED_FILE` | 3 |
 | `BNS_PUBLIC_PROFILE` | 4 |
 | `BNS_COMMUNITY_POST` | 5 |
 | `BNS_POST_REVISION` | 5 |
@@ -282,13 +283,13 @@ flowchart TB
 
 ## ERD
 
-Gambar di bawah adalah `docs/erd.drawio.png`: 112 tabel dengan semua kolom, dikelompokkan per domain. Gambar ini dan diagram SVG belum memuat empat tabel baru 2 Desember 2026 (perlu Graphviz untuk dibuat ulang); data dictionary, DBML dan `relationships.csv` sudah memuatnya. File PNG ini membawa diagram draw.io di dalamnya, jadi bisa dibuka dan diedit di VS Code (Draw.io Integration). Versi XML-nya ada di `docs/erd.drawio`.
+Gambar di bawah adalah `docs/erd.drawio.png`: 112 tabel dengan semua kolom, dikelompokkan per domain. Gambar ini dan diagram SVG belum memuat enam tabel yang ditambahkan sesudahnya: empat tabel backend (2 Desember 2026), `BNS_STORED_FILE` (slice D2) dan `BNS_PUSH_REGISTRATION` (slice E1). Perlu Graphviz untuk membuatnya ulang; data dictionary, DBML dan `relationships.csv` sudah memuatnya. File PNG ini membawa diagram draw.io di dalamnya, jadi bisa dibuka dan diedit di VS Code (Draw.io Integration). Versi XML-nya ada di `docs/erd.drawio`.
 
 Dokumen lengkap ada di `docs/erd-v1.1/BIONS_ERD_and_Data_Dictionary_v1.1.pdf` (versi ringkas: `_Core`, `_MVP`, `_Lengkap` di folder yang sama): 17 diagram domain, kamus data, registri relasi dan bukti validasi. Daftar perubahan dari starter ada di `docs/starter-changes.md`.
 
 ![ERD](docs/erd.drawio.png)
 
-Relasi utama (seluruh 214 relasi ada di `docs/erd-v1.1/relationships.csv` dan di bagian "Relasi dari tabel ini" pada `docs/data-dictionary.md`):
+Relasi utama (seluruh 216 relasi ada di `docs/erd-v1.1/relationships.csv` dan di bagian "Relasi dari tabel ini" pada `docs/data-dictionary.md`):
 
 | Relasi | Arti |
 | --- | --- |
@@ -592,6 +593,25 @@ Skor cek resmi di bawah masih harus diisi setelah menjalankan cek resmi di Oracl
 | `cek-lab.sql` sesi 23 | TODO / 80 |
 | `00-run-all.sql` dua kali berturut-turut | Berhasil di Oracle (`PASSSIJO_DEV`, 2 Des 2026): dua kali tanpa error, 57.848 baris tiap build |
 | Plan query utama | cost 242 → 12 (`INDEX RANGE SCAN` pada `BNS_IDX_ORDER_AKUN_WAKTU`). Sebelum index, Oracle memakai `TABLE ACCESS FULL` pada `BNS_TRADE_ORDER` (cost 239 dari total 242) |
+
+### Data yang ditampilkan frontend (21 Desember 2026)
+
+Audit integrasi frontend dan backend (`frontend/docs/backend-dependencies.md` bagian 9) menemukan data yang ditampilkan web app tetapi belum bisa disimpan di database. Perubahannya:
+
+| Objek | Perubahan | Gunanya |
+| --- | --- | --- |
+| `BNS_INDEX_CONSTITUENT` (tabel baru, domain "Market data") | `index_id`, `instrument_id`, `index_shares` (> 0), `valid_from`, `valid_to`; unique `(index_id, instrument_id, valid_from)`, index `(instrument_id)` | Saham anggota setiap index dan bobotnya. Worker menghitung level index setiap hari dari anggota ini (value-weighted, dirantai dari penutupan sebelumnya) |
+| `bns_community_post` | status `DELETED` dan kolom `deleted_at` (wajib diisi untuk `DELETED`) | Penulis bisa menghapus post atau balasannya. Revisi, laporan dan keputusan moderasi tetap disimpan |
+| `bns_public_profile` | kolom `cover_code` (`portofolio`, `beranda`, `pasar`, `order` atau NULL) | Gambar sampul profil yang dipilih nasabah |
+| `bns_order_reservation` | kolom `initial_reserved_cash` dan `initial_reserved_quantity` (default 0, tidak lebih kecil dari sisa hold) | Dana atau saham yang ditahan saat order dibuat, untuk detail order |
+| `bns_user_preference` | kolom `compact_layout` (0/1, default 0) | Tampilan ringkas di web app |
+
+Data seed yang bertambah (100 baris, semuanya data referensi):
+- 13 baris `BNS_INDEX_CONSTITUENT`: SIMCOMP berisi enam saham simulasi, SIMBANK dua saham bank (BNSA, BMDK), SIM30 lima saham.
+- 87 level index lama: 29 hari bursa sebelum 2 Maret 2026 untuk setiap index, jadi grafik index di dashboard punya riwayat 30 hari. `previous_close` setiap hari sama dengan penutupan hari sebelumnya.
+- Kolom baru di baris yang sudah ada: hold awal setiap order contoh, sampul profil `budi` (`pasar`) dan `analis` (`portofolio`), dan tampilan ringkas untuk satu user.
+
+Hasil di `PASSSIJO_TEST` (dibangun ulang dengan `db:build:test`, lalu `seed:test`): tanpa error ORA/SP2, **119 tabel**, **57.958 baris**, **218 FK**, **103 unique**, **255 index**, semua objek VALID. Generator: 119 tabel, 0 error, 0 peringatan. Data referensi: 5.996 baris. Kamus data (`gen_docs.py`) dan diagram belum dibuat ulang.
 
 ## Alur presentasi (5 menit)
 

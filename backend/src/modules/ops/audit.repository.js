@@ -8,18 +8,41 @@
  * - `metadata` must be small and safe: ids, codes, reasons and before/after states. Never passwords,
  *   tokens, message text or full request bodies.
  *
- * Actions written so far:
- *   ACCOUNT_LOCKED           too many wrong passwords; the sign-in is locked for a while
- *   ORPHAN_FILES_REMOVED     the worker deleted stored files that no row pointed to (a crash left them)
- *   PAPER_RUN_RESET          a customer archived a simulation run and started a new one
- *   SERVICE_CONTROL_CHANGED  staff switched a service (for example ORDER_SUBMISSION) on or off
- *   STAFF_USER_CREATED       `npm run staff:create` made a staff user and granted its roles
- *   SUPPORT_CASE_ASSIGNED    a support agent took a case from the queue
- *   SUPPORT_CASE_RESOLVED    the assigned agent resolved a case (the note itself is not copied here)
+ * Actions written so far (search the code for `action: '` to find each one):
+ *   Sign-in and devices   ACCOUNT_LOCKED, SIGN_IN_CODE_FAILED, DEVICE_TRUSTED, DEVICE_REVOKED,
+ *                         EMAIL_ADDRESS_BOUNCED
+ *   Staff and users       STAFF_USER_CREATED, STAFF_ROLE_REVOKED, USER_SUSPENDED, USER_REINSTATED,
+ *                         USER_SESSIONS_REVOKED
+ *   Operations            SERVICE_CONTROL_CHANGED, INCIDENT_OPENED, INCIDENT_STEP,
+ *                         OUTBOX_EVENT_REPLAYED, ORPHAN_FILES_REMOVED
+ *   Trading               PAPER_RUN_RESET
+ *   Support               SUPPORT_CASE_ASSIGNED, SUPPORT_CASE_RESOLVED (the note itself is not copied)
+ *   Community             MODERATION_DECISION, USER_RESTRICTION_GRANTED, USER_RESTRICTION_REVOKED
+ *   Research              RESEARCH_AUTHOR_CREATED, RESEARCH_DOCUMENT_CREATED, RESEARCH_DOCUMENT_UPDATED,
+ *                         RESEARCH_VERSION_CREATED, RESEARCH_VERSION_UPDATED, RESEARCH_VERSION_PUBLISHED,
+ *                         RESEARCH_ACCESS_GRANTED, RESEARCH_ACCESS_REVOKED
  */
 import { returningId } from '../../db/oracle.js';
 import { toId } from '../../shared/ids.js';
-import { sqlTimestampParam as tsParam } from '../../shared/time.js';
+import { sqlTimestampParam as tsParam, sqlTimestampText as tsText } from '../../shared/time.js';
+
+/** WHERE clause of the staff audit log; every filter is optional. */
+function auditFilter({ action, resourceType, resourceKey, actorUserId, from, to }) {
+  const where = ['1 = 1'];
+  const binds = {};
+  const add = (sql, name, value) => {
+    if (value === undefined || value === null) return;
+    where.push(sql);
+    binds[name] = value;
+  };
+  add('a.action = :action', 'action', action);
+  add('a.resource_type = :resourceType', 'resourceType', resourceType);
+  add('a.resource_key = :resourceKey', 'resourceKey', resourceKey);
+  add('a.actor_user_id = :actorUserId', 'actorUserId', actorUserId);
+  add(`a.occurred_at >= ${tsParam('fromTime')}`, 'fromTime', from);
+  add(`a.occurred_at <= ${tsParam('toTime')}`, 'toTime', to);
+  return { where: where.join(' AND '), binds };
+}
 
 export const auditRepository = {
   /**
@@ -50,5 +73,36 @@ export const auditRepository = {
       },
     );
     return toId(result.outBinds.id[0]);
+  },
+
+  async countEvents(connection, filter) {
+    const { where, binds } = auditFilter(filter);
+    const result = await connection.execute(`SELECT COUNT(*) AS n FROM bns_audit_event a WHERE ${where}`, binds);
+    return Number(result.rows[0].N);
+  },
+
+  /** One page of the audit log, newest first, with the actor's username (null for the system). */
+  async listEvents(connection, { offset, limit, ...filter }) {
+    const { where, binds } = auditFilter(filter);
+    const result = await connection.execute(
+      `SELECT a.audit_event_id, a.actor_user_id, u.username AS actor_username, a.action, a.resource_type, a.resource_key,
+              a.correlation_id, ${tsText('a.occurred_at')} AS occurred_at, a.metadata_redacted
+         FROM bns_audit_event a
+         LEFT JOIN bns_app_users u ON u.user_id = a.actor_user_id
+        WHERE ${where}
+        ORDER BY a.occurred_at DESC, a.audit_event_id DESC
+       OFFSET :offset ROWS FETCH NEXT :limit ROWS ONLY`,
+      { ...binds, offset, limit },
+    );
+    return result.rows.map((row) => ({
+      auditEventId: toId(row.AUDIT_EVENT_ID),
+      occurredAt: row.OCCURRED_AT,
+      actor: row.ACTOR_USER_ID === null ? null : { userId: toId(row.ACTOR_USER_ID), username: row.ACTOR_USERNAME },
+      action: row.ACTION,
+      resourceType: row.RESOURCE_TYPE,
+      resourceKey: row.RESOURCE_KEY,
+      correlationId: row.CORRELATION_ID,
+      metadata: row.METADATA_REDACTED ? JSON.parse(row.METADATA_REDACTED) : {},
+    }));
   },
 };

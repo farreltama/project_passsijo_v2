@@ -29,6 +29,7 @@
   "market_daily_bar",
   "market_index",
   "index_daily_bar",
+  "index_constituent",
   "order_book_snapshot",
   "order_book_level",
   "watchlist",

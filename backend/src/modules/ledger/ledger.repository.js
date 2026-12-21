@@ -14,9 +14,27 @@
  * Money is written as whole sen (`:amountSen / 100`) and read as exact strings.
  */
 import { returningId } from '../../db/oracle.js';
-import { dbToMinor, minorToBind } from '../../shared/money.js';
-import { toId } from '../../shared/ids.js';
-import { sqlTimestampParam as tsParam } from '../../shared/time.js';
+import { dbToMinor, minorToBind, normalizeDecimal } from '../../shared/money.js';
+import { toCount, toId } from '../../shared/ids.js';
+import { sqlTimestampParam as tsParam, sqlTimestampText as tsText } from '../../shared/time.js';
+
+// The lines of the run's SETTLED_CASH account (posted journals only), each with the balance after
+// it and what caused it: a transfer, or the settlement of one fill of an order.
+const CASH_LINES = `
+  SELECT j.journal_id, j.event_type, ${tsText('j.effective_at')} AS effective_at, j.effective_at AS sort_at, e.ledger_entry_id,
+         e.side, e.amount,
+         SUM(CASE WHEN e.side = 'DEBIT' THEN e.amount ELSE -e.amount END)
+           OVER (ORDER BY j.effective_at, j.journal_id, e.ledger_entry_id ROWS UNBOUNDED PRECEDING) AS balance_after,
+         t.paper_transfer_id, t.direction AS transfer_direction, f.fill_id, o.order_id, o.side AS order_side, i.symbol
+    FROM bns_ledger_entry e
+    JOIN bns_ledger_journal j ON j.journal_id = e.journal_id AND j.status = 'POSTED'
+    JOIN bns_ledger_account la ON la.ledger_account_id = e.ledger_account_id AND la.code = 'SETTLED_CASH'
+    LEFT JOIN bns_paper_transfer t ON t.journal_id = j.journal_id
+    LEFT JOIN bns_trade_settlement s ON s.settlement_journal_id = j.journal_id
+    LEFT JOIN bns_execution_fill f ON f.fill_id = s.fill_id
+    LEFT JOIN bns_trade_order o ON o.order_id = f.order_id
+    LEFT JOIN bns_instrument i ON i.instrument_id = o.instrument_id
+   WHERE la.paper_run_id = :paperRunId`;
 import { RUN_LEDGER_ACCOUNTS, assertBalanced, reversalLines } from './ledger.rules.js';
 
 export const ledgerRepository = {
@@ -190,6 +208,39 @@ export const ledgerRepository = {
       reservedForBuys: dbToMinor(reserved.rows[0].TOTAL),
       pendingWithdrawals: dbToMinor(withdrawals.rows[0].TOTAL),
     };
+  },
+
+  /** How many lines the run's settled cash has (see listCashActivity). */
+  async countCashActivity(connection, paperRunId) {
+    const result = await connection.execute(`SELECT COUNT(*) AS n FROM (${CASH_LINES})`, { paperRunId });
+    return toCount(result.rows[0].N);
+  },
+
+  /**
+   * One page of the run's cash history, newest first: every posted line of its SETTLED_CASH
+   * account (starting cash, top-ups and withdrawals, settled buys and sells, reversals) with the
+   * balance after it.
+   */
+  async listCashActivity(connection, { paperRunId, offset, limit }) {
+    const result = await connection.execute(
+      `SELECT * FROM (${CASH_LINES})
+        ORDER BY sort_at DESC, journal_id DESC, ledger_entry_id DESC
+       OFFSET :offset ROWS FETCH NEXT :limit ROWS ONLY`,
+      { paperRunId, offset, limit },
+    );
+    return result.rows.map((row) => ({
+      journalId: toId(row.JOURNAL_ID),
+      type: row.EVENT_TYPE,
+      direction: row.SIDE === 'DEBIT' ? 'IN' : 'OUT',
+      amount: normalizeDecimal(row.AMOUNT),
+      balanceAfter: normalizeDecimal(row.BALANCE_AFTER),
+      effectiveAt: row.EFFECTIVE_AT,
+      transfer: row.PAPER_TRANSFER_ID === null ? null : { transferId: toId(row.PAPER_TRANSFER_ID), direction: row.TRANSFER_DIRECTION },
+      fill:
+        row.FILL_ID === null
+          ? null
+          : { fillId: toId(row.FILL_ID), orderId: toId(row.ORDER_ID), side: row.ORDER_SIDE, symbol: row.SYMBOL },
+    }));
   },
 
   /** The amount of one line of a posted journal (for example the PAYABLE line of a buy fill). */

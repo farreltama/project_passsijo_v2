@@ -16,6 +16,7 @@
 import { randomInt } from 'node:crypto';
 import { conflict, notFound, serviceUnavailable } from '../../shared/errors.js';
 import { minorToMoney } from '../../shared/money.js';
+import { toOffset } from '../../shared/pagination.js';
 import { toDbTimestamp } from '../../shared/time.js';
 import { cashInLines, computeCashView } from '../ledger/ledger.rules.js';
 import { findOwnedRun, lockActiveRun } from './runContext.js';
@@ -120,6 +121,19 @@ export function createAccountsService({ db, repository, ledgerRepository, outbox
           ...cashViewToResponse(computeCashView(parts)),
           asOf: clock.now().toISOString(),
         };
+      });
+    },
+
+    /**
+     * GET /accounts/{id}/cash/activity: the cash history of a run, newest first. Each line is one
+     * movement of settled cash with the balance after it (the same ledger as GET /cash).
+     */
+    async getCashActivity({ userId, accountId, paperRunId, page }) {
+      return db.withReadOnlySnapshot(async (connection) => {
+        const run = await findOwnedRun(connection, repository, { userId, accountId, paperRunId });
+        const total = await ledgerRepository.countCashActivity(connection, run.paperRunId);
+        const data = await ledgerRepository.listCashActivity(connection, { paperRunId: run.paperRunId, ...toOffset(page) });
+        return { data, total, paperRunId: run.paperRunId };
       });
     },
 

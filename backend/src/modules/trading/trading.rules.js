@@ -9,11 +9,39 @@
  *                a fee may also have a minimum and a cap: {"BROKER": {"rate": 0.0012, "min": 10000}}
  * Prices, band edges and fee minimums/caps in these rules are rupiah.
  */
+import { minorToMoney, moneyToMinor } from '../../shared/money.js';
 
 /** Orders that can still trade (and can be canceled). UNKNOWN is open too, but cannot be canceled. */
 export const OPEN_ORDER_STATES = Object.freeze(['QUEUED', 'PENDING_ACK', 'WORKING', 'PARTIALLY_FILLED']);
 /** Orders that will never change again. */
 export const FINAL_ORDER_STATES = Object.freeze(['FILLED', 'CANCELED', 'REJECTED', 'EXPIRED']);
+
+/**
+ * The tabs of the order list. OPEN = every order that is not finished, UNKNOWN included (its
+ * outcome is not known yet, so it may still change); FINISHED = the final states.
+ */
+export const ORDER_GROUPS = Object.freeze({ OPEN: Object.freeze([...OPEN_ORDER_STATES, 'UNKNOWN']), FINISHED: FINAL_ORDER_STATES });
+
+/**
+ * Totals of the fills of one order (money as strings, like the API).
+ *   filledValue = sum of quantity x price;  fees = sum of the fee lines written at each fill;
+ *   averagePrice = filledValue / filledQuantity, rounded half up to the sen (null without fills);
+ *   netAmount = what the fills cost (BUY: value + fees) or paid out (SELL: value - fees).
+ * @param {'BUY'|'SELL'} side
+ * @param {{ quantity: number, value: string, fees: string }[]} fills
+ */
+export function summarizeFills(side, fills) {
+  const quantity = fills.reduce((total, fill) => total + BigInt(fill.quantity), 0n);
+  const valueMinor = fills.reduce((total, fill) => total + moneyToMinor(fill.value), 0n);
+  const feesMinor = fills.reduce((total, fill) => total + moneyToMinor(fill.fees), 0n);
+  return {
+    filledQuantity: Number(quantity),
+    averagePrice: quantity === 0n ? null : minorToMoney((2n * valueMinor + quantity) / (2n * quantity)),
+    filledValue: minorToMoney(valueMinor),
+    fees: minorToMoney(feesMinor),
+    netAmount: minorToMoney(side === 'BUY' ? valueMinor + feesMinor : valueMinor - feesMinor),
+  };
+}
 
 const RUPIAH = 100n; // sen per rupiah
 

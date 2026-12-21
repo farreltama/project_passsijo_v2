@@ -10,6 +10,9 @@
  * - An edit adds a new revision; older revisions are kept (reports point at an exact revision).
  */
 
+/** The cover pictures a profile can choose (the app's own illustrations). Null: the app picks one from the handle. */
+export const PROFILE_COVERS = Object.freeze(['portofolio', 'beranda', 'pasar', 'order']);
+
 /** At most this many posts and replies per profile in one hour (spam brake). */
 export const MAX_POSTS_PER_HOUR = 10;
 export const MAX_TOPICS_PER_POST = 3;
@@ -33,11 +36,13 @@ export function handleProblem(handle) {
 }
 
 /**
- * Can this viewer see the post? PUBLISHED: everyone. Other states: only the author.
+ * Can this viewer see the post? PUBLISHED: everyone. DELETED (by its author): no one. Other
+ * states: only the author.
  * @param {{ status: string, authorProfileId: number }} post
  * @param {number|null} viewerProfileId
  */
-export const canView = (post, viewerProfileId) => post.status === 'PUBLISHED' || (viewerProfileId !== null && post.authorProfileId === viewerProfileId);
+export const canView = (post, viewerProfileId) =>
+  post.status === 'PUBLISHED' || (post.status !== 'DELETED' && viewerProfileId !== null && post.authorProfileId === viewerProfileId);
 
 /**
  * May a reader other than the author see this revision in the post's history? Not when the last

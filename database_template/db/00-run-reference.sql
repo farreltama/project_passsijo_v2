@@ -1,4 +1,4 @@
--- 00 Bangun database TANPA data demo · BIONS ERD v1.1 (awalan BNS_, 118 tabel)
+-- 00 Bangun database TANPA data demo · BIONS ERD v1.1 (awalan BNS_, 119 tabel)
 -- Panduan developer D17: hanya data referensi (peran, kalender, saham, kebijakan, katalog). Tidak ada pengguna,
 -- akun, order, postingan, atau data uji 04. Pengguna staf pertama dibuat sesudahnya dengan `npm run staff:create`.
 -- Seperti 00-run-all.sql, file ini MENGHAPUS semua objek BNS_ lama dulu (01-ddl.sql), jadi semua data hilang.
@@ -43,6 +43,7 @@ UNION ALL SELECT 'BNS_MARKET_QUOTE' AS tabel, COUNT(*) AS jumlah FROM bns_market
 UNION ALL SELECT 'BNS_MARKET_DAILY_BAR' AS tabel, COUNT(*) AS jumlah FROM bns_market_daily_bar
 UNION ALL SELECT 'BNS_MARKET_INDEX' AS tabel, COUNT(*) AS jumlah FROM bns_market_index
 UNION ALL SELECT 'BNS_INDEX_DAILY_BAR' AS tabel, COUNT(*) AS jumlah FROM bns_index_daily_bar
+UNION ALL SELECT 'BNS_INDEX_CONSTITUENT' AS tabel, COUNT(*) AS jumlah FROM bns_index_constituent
 UNION ALL SELECT 'BNS_ORDER_BOOK_SNAPSHOT' AS tabel, COUNT(*) AS jumlah FROM bns_order_book_snapshot
 UNION ALL SELECT 'BNS_ORDER_BOOK_LEVEL' AS tabel, COUNT(*) AS jumlah FROM bns_order_book_level
 UNION ALL SELECT 'BNS_WATCHLIST' AS tabel, COUNT(*) AS jumlah FROM bns_watchlist

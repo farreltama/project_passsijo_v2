@@ -47,6 +47,10 @@ export function createStore() {
         { instrumentId: 1, sessionDate: '2026-12-01', open: '5000.00', high: '5050.00', low: '4975.00', close: '5025.00', previousClose: '5000.00', lowerLimit: '4000.00', upperLimit: '6250.00', volume: 1200, turnover: '6030000.00', isFinal: true, revisionNo: 1, availableAt: '2026-12-01T01:45:00.000Z' },
         { instrumentId: 1, sessionDate: '2026-12-02', open: '5025.00', high: '5025.00', low: '5025.00', close: '5025.00', previousClose: '5025.00', lowerLimit: '4025.00', upperLimit: '6275.00', volume: 0, turnover: '0.00', isFinal: false, revisionNo: 1, availableAt: '2026-12-02T01:45:00.000Z' },
       ],
+      indexBars: [
+        { indexId: 1, sessionDate: '2026-02-27', open: '7180.0000', high: '7210.0000', low: '7170.0000', close: '7200.0000', previousClose: '7180.0000', revisionNo: 1, availableAt: '2026-02-27T09:30:00.000Z' },
+        { indexId: 1, sessionDate: '2026-03-02', open: '7200.0000', high: '7250.0000', low: '7190.0000', close: '7231.8000', previousClose: '7200.0000', revisionNo: 1, availableAt: '2026-03-02T09:30:00.000Z' },
+      ],
       indexLevels: [
         { indexId: 1, code: 'SIMCOMP', name: 'Composite (SIM)', methodology: 'SIM index methodology v1', sessionDate: '2026-03-02', open: '7200.0000', high: '7250.0000', low: '7190.0000', close: '7231.8000', previousClose: '7200.0000', availableAt: '2026-03-02T09:30:00.000Z' },
         { indexId: 2, code: 'SIMNEW', name: 'No data yet (SIM)', methodology: 'SIM index methodology v1', sessionDate: null, open: null, high: null, low: null, close: null, previousClose: null, availableAt: null },
@@ -68,6 +72,9 @@ export function createStore() {
         settlements: { overdue: 0, oldestDueAt: null },
         unknownOrders: { count: 0, oldestSince: null },
         market: { newestQuoteAt: '2026-12-02T03:00:00.000Z' },
+        documents: { pending: 0, oldestPendingAt: null, failed: 0 },
+        email: { queued: 0, oldestQueuedAt: null },
+        scans: { pending: 0, oldestPendingAt: null, failed: 0 },
       },
       validationViolations: 0,
     },
@@ -152,6 +159,11 @@ export function createFakeRepositories(store) {
       return d().refreshTokens.some((t) => t.tokenHash === tokenHash);
     },
     async lockSession() {},
+    async findSessionOfRefreshToken(_c, tokenHash) {
+      const token = d().refreshTokens.find((t) => t.tokenHash === tokenHash);
+      if (!token) return null;
+      return { sessionId: token.sessionId, sessionStatus: d().sessions.find((s) => s.sessionId === token.sessionId).status };
+    },
     async findRefreshTokenForUpdate(_c, tokenHash) {
       const token = d().refreshTokens.find((t) => t.tokenHash === tokenHash);
       if (!token) return null;
@@ -331,10 +343,55 @@ export function createFakeRepositories(store) {
     },
   };
 
+  // Same search as the SQL: the code starts with q, or the name contains it (case ignored).
+  const matches = (q) => (i) => !q || i.symbol.toUpperCase().startsWith(q.toUpperCase()) || i.name.toUpperCase().includes(q.toUpperCase());
+  const newestBar = (instrumentId) =>
+    d().dailyBars.filter((b) => b.instrumentId === instrumentId).sort((a, b) => b.sessionDate.localeCompare(a.sessionDate) || b.revisionNo - a.revisionNo)[0];
+
   const market = {
-    countInstruments: async () => d().instruments.length,
-    async listInstruments(_c, { offset, limit }) {
-      return [...d().instruments].sort((a, b) => a.symbol.localeCompare(b.symbol) || a.instrumentId - b.instrumentId).slice(offset, offset + limit);
+    countInstruments: async (_c, { q } = {}) => d().instruments.filter(matches(q)).length,
+    async listInstruments(_c, { offset, limit, q }) {
+      return d().instruments.filter(matches(q)).sort((a, b) => a.symbol.localeCompare(b.symbol) || a.instrumentId - b.instrumentId).slice(offset, offset + limit);
+    },
+    async listLatestDayFigures(_c, { instrumentIds }) {
+      const bars = new Map();
+      const quotes = new Map();
+      for (const instrumentId of instrumentIds) {
+        const bar = newestBar(instrumentId);
+        if (bar) {
+          const { open, high, low, close, previousClose, volume, turnover, isFinal, sessionDate } = bar;
+          bars.set(instrumentId, { sessionDate, open, high, low, close, previousClose, volume, frequency: bar.frequency ?? null, turnover, isFinal });
+        }
+        const quote = d().quotes.find((q) => q.instrumentId === instrumentId);
+        if (quote) quotes.set(instrumentId, { lastPrice: quote.lastPrice, observedAt: quote.observedAt });
+      }
+      return { bars, quotes };
+    },
+    async findIndex(_c, indexId) {
+      const index = d().indexLevels.find((i) => i.indexId === indexId);
+      return index ? { indexId, code: index.code, name: index.name, methodology: index.methodology } : null;
+    },
+    async listIndexBars(_c, { indexId, from, to }) {
+      return d().indexBars.filter((b) => b.indexId === indexId && b.sessionDate >= from && b.sessionDate <= to).map(({ indexId: _i, ...bar }) => bar);
+    },
+    async summarizeSession(_c, { sessionDate }) {
+      const day = sessionDate ?? d().dailyBars.map((b) => b.sessionDate).sort().at(-1);
+      const bars = d().dailyBars.filter((b) => b.sessionDate === day);
+      if (bars.length === 0) return null;
+      const traded = bars.filter((b) => b.close !== null && b.previousClose !== null);
+      const sum = (values) => values.reduce((a, b) => a + b, 0);
+      return {
+        sessionDate: day,
+        stocks: bars.length,
+        advancers: traded.filter((b) => Number(b.close) > Number(b.previousClose)).length,
+        decliners: traded.filter((b) => Number(b.close) < Number(b.previousClose)).length,
+        unchanged: traded.filter((b) => Number(b.close) === Number(b.previousClose)).length,
+        notTraded: bars.length - traded.length,
+        volume: sum(bars.map((b) => b.volume)),
+        value: sum(bars.map((b) => Number(b.turnover))).toFixed(2),
+        frequency: sum(bars.map((b) => b.frequency ?? 0)),
+        isFinal: bars.every((b) => b.isFinal),
+      };
     },
     async findInstrument(_c, { instrumentId }) {
       const instrument = d().instruments.find((i) => i.instrumentId === instrumentId);
@@ -381,11 +438,38 @@ export function createFakeRepositories(store) {
     },
   };
 
+  const auditMatches = ({ action, resourceType, resourceKey, actorUserId, from, to }) => (e) =>
+    (!action || e.action === action) &&
+    (!resourceType || e.resourceType === resourceType) &&
+    (!resourceKey || String(e.resourceKey) === resourceKey) &&
+    (!actorUserId || e.actorUserId === actorUserId) &&
+    (!from || !later(from, e.occurredAt)) &&
+    (!to || !later(e.occurredAt, to));
   const audit = {
     async addEvent(_c, event) {
       const id = newId();
       d().auditEvents.push({ id, ...event });
       return id;
+    },
+    countEvents: async (_c, filter) => d().auditEvents.filter(auditMatches(filter)).length,
+    async listEvents(_c, { offset, limit, ...filter }) {
+      return d()
+        .auditEvents.filter(auditMatches(filter))
+        .sort((a, b) => (later(a.occurredAt, b.occurredAt) ? -1 : later(b.occurredAt, a.occurredAt) ? 1 : b.id - a.id))
+        .slice(offset, offset + limit)
+        .map((e) => {
+          const actor = e.actorUserId === null ? null : d().users.find((u) => u.userId === e.actorUserId);
+          return {
+            auditEventId: e.id,
+            occurredAt: e.occurredAt,
+            actor: actor ? { userId: actor.userId, username: actor.username } : null,
+            action: e.action,
+            resourceType: e.resourceType,
+            resourceKey: String(e.resourceKey),
+            correlationId: e.correlationId,
+            metadata: e.metadata ?? {},
+          };
+        });
     },
   };
 

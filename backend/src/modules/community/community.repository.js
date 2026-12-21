@@ -25,7 +25,7 @@ function inList(prefix, values) {
   return { sql: values.map((_, i) => `:${prefix}${i}`).join(', '), binds };
 }
 
-const PROFILE_COLUMNS = `pp.profile_id, pp.user_id, pp.handle, pp.display_name, pp.bio, pp.badge_type, ${tsText('pp.created_at')} AS created_at`;
+const PROFILE_COLUMNS = `pp.profile_id, pp.user_id, pp.handle, pp.display_name, pp.bio, pp.badge_type, pp.cover_code, ${tsText('pp.created_at')} AS created_at`;
 
 function mapProfile(row) {
   return {
@@ -35,6 +35,7 @@ function mapProfile(row) {
     displayName: row.DISPLAY_NAME,
     bio: row.BIO,
     badge: row.BADGE_TYPE,
+    coverCode: row.COVER_CODE,
     createdAt: row.CREATED_AT,
   };
 }
@@ -111,7 +112,7 @@ function feedFilter({ viewerProfileId, scope, topicSlug, authorProfileId }) {
 }
 
 /** Replies the viewer may see: published ones, and the viewer's own in any state. */
-const REPLY_FILTER = `p.parent_post_id = :parentPostId AND (p.status = 'PUBLISHED' OR p.author_profile_id = :viewer) AND ${NOT_BLOCKED}`;
+const REPLY_FILTER = `p.parent_post_id = :parentPostId AND (p.status = 'PUBLISHED' OR (p.status <> 'DELETED' AND p.author_profile_id = :viewer)) AND ${NOT_BLOCKED}`;
 
 // ------------------------------------------------------------------ repository
 
@@ -137,20 +138,24 @@ export const communityRepository = {
   },
 
   /** A taken handle (or a second profile for one user) raises ORA-00001. */
-  async insertProfile(connection, { userId, handle, displayName, bio, createdAt }) {
+  async insertProfile(connection, { userId, handle, displayName, bio, coverCode, createdAt }) {
     const result = await connection.execute(
-      `INSERT INTO bns_public_profile (user_id, handle, display_name, bio, badge_type, created_at)
-       VALUES (:userId, :handle, :displayName, :bio, 'NONE', ${tsParam('createdAt')})
+      `INSERT INTO bns_public_profile (user_id, handle, display_name, bio, badge_type, cover_code, created_at)
+       VALUES (:userId, :handle, :displayName, :bio, 'NONE', :coverCode, ${tsParam('createdAt')})
        RETURNING profile_id INTO :id`,
-      { userId, handle, displayName, bio, createdAt, id: returningId() },
+      { userId, handle, displayName, bio, coverCode: coverCode ?? null, createdAt, id: returningId() },
     );
     return toId(result.outBinds.id[0]);
   },
 
-  async updateProfile(connection, { profileId, handle, displayName, bio }) {
+  /** `coverCode` undefined keeps the current cover; null clears it. */
+  async updateProfile(connection, { profileId, handle, displayName, bio, coverCode }) {
     await connection.execute(
-      'UPDATE bns_public_profile SET handle = :handle, display_name = :displayName, bio = :bio WHERE profile_id = :profileId',
-      { profileId, handle, displayName, bio },
+      `UPDATE bns_public_profile
+          SET handle = :handle, display_name = :displayName, bio = :bio,
+              cover_code = CASE WHEN :keepCover = 1 THEN cover_code ELSE :coverCode END
+        WHERE profile_id = :profileId`,
+      { profileId, handle, displayName, bio, keepCover: coverCode === undefined ? 1 : 0, coverCode: coverCode ?? null },
     );
   },
 
@@ -297,6 +302,14 @@ export const communityRepository = {
               published_at = CASE WHEN :status = 'PUBLISHED' THEN NVL(published_at, ${tsParam('publishedAt')}) ELSE published_at END
         WHERE post_id = :postId`,
       { postId, revisionNo, status, publishedAt },
+    );
+  },
+
+  /** The author deleted the post: it disappears for everyone. Revisions, reports and decisions stay. */
+  async markDeleted(connection, { postId, now }) {
+    await connection.execute(
+      `UPDATE bns_community_post SET status = 'DELETED', deleted_at = ${tsParam('now')} WHERE post_id = :postId`,
+      { postId, now },
     );
   },
 

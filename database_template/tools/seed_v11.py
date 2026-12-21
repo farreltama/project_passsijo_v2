@@ -24,6 +24,12 @@ HOLIDAYS = {'2025-12-25', '2025-12-31', '2026-01-01', '2026-12-25', '2026-12-31'
 def sid(day):                 # trading_session id for a date (calendar generated in 02a-reference)
     y, m, dd = map(int, day.split('-')); return (date(y, m, dd) - CAL0).days + 1
 def is_trading(dt): return dt.weekday() < 5 and dt.isoformat() not in HOLIDAYS
+def prev_trading(day, n=1):
+    y, m, dd = map(int, day.split('-')); x = date(y, m, dd)
+    for _ in range(n):
+        x -= timedelta(days=1)
+        while not is_trading(x): x -= timedelta(days=1)
+    return x.isoformat()
 def next_trading(day, n=1):
     y, m, dd = map(int, day.split('-')); x = date(y, m, dd)
     for _ in range(n):
@@ -48,7 +54,7 @@ REFERENCE_TABLES = {
     'instrument', 'instrument_rule', 'instrument_suspension',
     'sector', 'instrument_sector_assignment', 'listing_board', 'instrument_board_assignment',
     'special_notation', 'instrument_notation_assignment',
-    'market_dataset', 'market_quote', 'market_daily_bar', 'market_index', 'index_daily_bar',
+    'market_dataset', 'market_quote', 'market_daily_bar', 'market_index', 'index_daily_bar', 'index_constituent',
     'order_book_snapshot', 'order_book_level', 'dividend_event', 'financial_metric_definition',
     'simulation_policy', 'fee_schedule', 'consent_policy', 'community_topic',
     'ai_capability', 'ai_model_release', 'notification_type', 'integration_provider',
@@ -107,10 +113,10 @@ S('device_verification', 'device_verification_id device_id user_id purpose metho
 S('push_registration', 'push_registration_id user_id device_id provider platform token token_hash status registered_at last_seen_at revoked_at revoke_reason', [
     (1, 1, 2, 'FCM', 'ANDROID', 'SIM-FCM-TOKEN-0001', h('SIM-FCM-TOKEN-0001'), 'ACTIVE', ts('2026-03-06 01:12:30'), ts('2026-03-06 01:12:30'), None, None),
 ])
-S('user_preference', 'user_preference_id user_id language_code hide_balances text_scale theme updated_at', [
-    (1, 1, 'id', 0, 1.00, 'SYSTEM', ts('2026-03-01 02:00:00')),
-    (2, 2, 'id', 1, 1.15, 'LIGHT', ts('2026-03-05 12:00:00')),
-    (3, 3, 'en', 0, 1.00, 'DARK', ts('2026-02-21 04:00:00')),
+S('user_preference', 'user_preference_id user_id language_code hide_balances text_scale theme compact_layout updated_at', [
+    (1, 1, 'id', 0, 1.00, 'SYSTEM', 0, ts('2026-03-01 02:00:00')),
+    (2, 2, 'id', 1, 1.15, 'LIGHT', 1, ts('2026-03-05 12:00:00')),
+    (3, 3, 'en', 0, 1.00, 'DARK', 0, ts('2026-02-21 04:00:00')),
 ])
 # Sign-in sessions: Budi on his verified phone (one rotated + one active refresh token) and an expired web session,
 # Rina logged out, Sari's session revoked after an old refresh token was presented again (reuse detection).
@@ -250,11 +256,34 @@ S('market_index', 'index_id code name venue_id methodology_reference', [
     (2, 'SIMBANK', 'Indeks Perbankan Simulasi', 1, 'SIM index methodology v1'),
     (3, 'SIM30', 'Indeks 30 Saham Likuid Simulasi', 1, 'SIM index methodology v1'),
 ])
-S('index_daily_bar', 'index_daily_bar_id index_id dataset_id session_id revision_no open_level high_level low_level close_level previous_close available_at', [
-    (1, 1, 1, S1, 1, 7210.5, 7245.1, 7190.2, 7231.8, 7210.5, ts('2026-03-02 09:30:00')),
-    (2, 2, 1, S1, 1, 1530.2, 1541.0, 1525.4, 1538.9, 1530.2, ts('2026-03-02 09:30:00')),
-    (3, 3, 1, S1, 1, 980.1, 985.7, 976.3, 983.2, 980.1, ts('2026-03-02 09:30:00')),
-])
+# Index members (value-weighted; index_shares is a simulated free float). SIMCOMP holds every stock,
+# SIMBANK the two banks, SIM30 the five that are not on the watch board.
+S('index_constituent', 'index_constituent_id index_id instrument_id index_shares valid_from valid_to',
+  [(n + 1, x, i, sh, d('2025-01-01'), None) for n, (x, i, sh) in enumerate(
+      [(1, 1, 18_500_000_000), (1, 2, 9_300_000_000), (1, 3, 99_000_000_000), (1, 4, 11_600_000_000), (1, 5, 4_200_000_000), (1, 6, 2_100_000_000),
+       (2, 1, 18_500_000_000), (2, 2, 9_300_000_000),
+       (3, 1, 18_500_000_000), (3, 2, 9_300_000_000), (3, 3, 99_000_000_000), (3, 4, 11_600_000_000), (3, 5, 4_200_000_000)])])
+# 30 trading days of index levels up to 2 Mar 2026, for the dashboard chart. The 29 days before 2 Mar
+# are a fixed walk backwards from that day's previous close, so each day's previous_close is the
+# close of the day before. From the first live day on, the worker calculates the levels from the members.
+INDEX_LAST = {1: (7210.5, 7245.1, 7190.2, 7231.8, 7210.5), 2: (1530.2, 1541.0, 1525.4, 1538.9, 1530.2), 3: (980.1, 985.7, 976.3, 983.2, 980.1)}
+MOVES = [0.42, -0.31, 0.18, 0.65, -0.52, 0.11, -0.08, 0.37, -0.44, 0.29, 0.53, -0.17, -0.62, 0.21, 0.08,
+         -0.26, 0.47, 0.14, -0.35, 0.58, -0.12, 0.33, -0.49, 0.26, 0.05, -0.21, 0.39, -0.07, 0.24]  # % change of each older day
+IDX = []
+for x, (o, hi, lo, c, pc) in INDEX_LAST.items():
+    days, close_ = [], pc
+    day = '2026-03-02'
+    for n, move in enumerate(MOVES):
+        day = prev_trading(day)
+        prev = round(close_ / (1 + (move + 0.07 * (x - 2)) / 100), 4)   # each index moves a little differently
+        open_ = round(prev + (close_ - prev) * 0.3, 4)
+        days.append((day, open_, round(max(open_, close_) * 1.0025, 4), round(min(open_, close_) * 0.9975, 4), close_, prev))
+        close_ = prev
+    for day, op, h_, l_, cl, pv in reversed(days):
+        IDX.append((x, sid(day), op, h_, l_, cl, pv, ts(f'{day} 09:30:00')))
+    IDX.append((x, S1, o, hi, lo, c, pc, ts('2026-03-02 09:30:00')))
+S('index_daily_bar', 'index_daily_bar_id index_id dataset_id session_id revision_no open_level high_level low_level close_level previous_close available_at',
+  [(n + 1, x, 1, s, 1, op, h_, l_, cl, pv, at) for n, (x, s, op, h_, l_, cl, pv, at) in enumerate(IDX)])
 S('order_book_snapshot', 'book_snapshot_id instrument_id dataset_id observed_at received_at source_sequence depth_count is_complete', [
     (1, 1, 1, ts('2026-03-02 02:05:00'), ts('2026-03-02 02:05:01'), 5001, 2, 1),
     (2, 3, 1, ts('2026-03-02 02:06:00'), ts('2026-03-02 02:06:01'), 5002, 2, 1),
@@ -463,11 +492,16 @@ CH = [(1, 'BROKER', 6360), (1, 'EXCHANGE', 1590), (2, 'BROKER', 2592), (2, 'EXCH
       (3, 'BROKER', 662.40), (3, 'EXCHANGE', 165.60), (4, 'BROKER', 3690), (4, 'EXCHANGE', 922.50)]
 S('fill_charge', 'fill_charge_id fill_id charge_code currency amount calculation_detail',
   [(n + 1, f, c, 'IDR', a, '{"rule": "SIM-FEE v1", "component": "%s"}' % c) for n, (f, c, a) in enumerate(CH)])
-S('order_reservation', 'order_reservation_id order_id cash_account_id position_id reserved_cash reserved_quantity status version', [
+# initial_*: what the order held when placed. A BUY holds quantity x limit price plus the SIM-FEE v1 buy fees (0.15%); a SELL holds its shares.
+def held_at_placement(o):
+    _, _, _, _, _, side, qty, px, *_ = next(x for x in ORD if x[0] == o)
+    return (round(qty * px * 1.0015, 2), 0) if side == 'BUY' else (0, qty)
+S('order_reservation', 'order_reservation_id order_id cash_account_id position_id reserved_cash reserved_quantity status version initial_reserved_cash initial_reserved_quantity', [
+    r + held_at_placement(r[1]) for r in [
     (1, 1, 1, None, 0, 0, 'RELEASED', 2), (2, 2, None, 1, 0, 0, 'RELEASED', 2), (3, 3, 1, None, 1552325, 0, 'ACTIVE', 1),
     (4, 4, 1, None, 0, 0, 'RELEASED', 2), (5, 5, 1, None, 0, 0, 'RELEASED', 3), (6, 6, 1, None, 613418.75, 0, 'ACTIVE', 1),
     (7, 7, 1, None, 535802.50, 0, 'ACTIVE', 1), (8, 8, 2, None, 0, 0, 'RELEASED', 2),
-])
+]])
 def due(day): return ts(f'{next_trading(day, 2)} 10:00:00')   # SIM-RULES-1.1: 17:00 WIB = 10:00 UTC on the due trading day
 S('trade_settlement', 'trade_settlement_id fill_id due_session_id due_at status settled_at settlement_journal_id', [
     (1, 1, sid(next_trading('2026-03-02', 2)), due('2026-03-02'), 'SETTLED', ts('2026-03-04 10:00:00'), 3),
@@ -488,11 +522,11 @@ S('document_generation_event', 'document_generation_event_id generated_document_
     (4, 4, 1, 'SUCCEEDED', ts('2026-04-01 02:00:00'), None, None),
 ])
 # ───────────── Community & moderation ─────────────
-S('public_profile', 'profile_id user_id handle display_name bio badge_type badge_verified_by_user_id', [
-    (1, 1, 'budi_sim', 'Budi (SIM)', 'Investor ritel simulasi.', 'NONE', None),
-    (2, 3, 'sari_sim', 'Sari (SIM)', 'Suka saham bank.', 'NONE', None),
-    (3, 6, 'analis_bns_sim', 'Analis BNS (SIM)', 'Akun resmi riset simulasi.', 'APPROVED_ANALYST', 7),
-    (4, 2, 'rina_sim', 'Rina (SIM)', None, 'NONE', None),
+S('public_profile', 'profile_id user_id handle display_name bio badge_type badge_verified_by_user_id cover_code', [
+    (1, 1, 'budi_sim', 'Budi (SIM)', 'Investor ritel simulasi.', 'NONE', None, 'pasar'),
+    (2, 3, 'sari_sim', 'Sari (SIM)', 'Suka saham bank.', 'NONE', None, None),
+    (3, 6, 'analis_bns_sim', 'Analis BNS (SIM)', 'Akun resmi riset simulasi.', 'APPROVED_ANALYST', 7, 'portofolio'),
+    (4, 2, 'rina_sim', 'Rina (SIM)', None, 'NONE', None, None),
 ])
 S('community_topic', 'topic_id slug name description status', [
     (1, 'pemula', 'Pemula', 'Pertanyaan dasar investasi saham.', 'ACTIVE'), (2, 'perbankan', 'Perbankan', 'Diskusi saham sektor bank.', 'ACTIVE'),

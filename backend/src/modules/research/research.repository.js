@@ -171,6 +171,33 @@ export const researchRepository = {
     return result.rows.map((row) => ({ document: mapDocument(row), version: mapVersion(row) }));
   },
 
+  /**
+   * The research most cited by the community: readable documents (same filter as the list), ranked
+   * by how many PUBLISHED posts link to any of their versions in their current
+   * revision, counting posts published since `since`. Each with its current PUBLISHED version.
+   */
+  async listMostCited(connection, { since, limit, ...filter }) {
+    const { where, binds } = readerFilter(filter);
+    const result = await connection.execute(
+      `SELECT ${DOCUMENT_COLUMNS}, ${VERSION_COLUMNS}, c.citations
+         FROM (SELECT dv.document_id, COUNT(DISTINCT p.post_id) AS citations
+                 FROM bns_post_research_link l
+                 JOIN bns_post_revision r ON r.post_revision_id = l.post_revision_id
+                 JOIN bns_community_post p ON p.post_id = r.post_id AND p.current_revision_no = r.revision_no
+                 JOIN bns_document_version dv ON dv.document_version_id = l.document_version_id
+                WHERE p.status = 'PUBLISHED' AND p.published_at >= ${tsParam('since')}
+                GROUP BY dv.document_id) c
+         JOIN bns_research_document d ON d.document_id = c.document_id
+         JOIN bns_document_version v ON v.document_id = d.document_id AND v.workflow_status = 'PUBLISHED'
+         LEFT JOIN bns_stored_file f ON f.stored_file_id = v.stored_file_id
+        WHERE ${where}
+        ORDER BY c.citations DESC, v.published_at DESC, d.document_id DESC
+        FETCH FIRST :limit ROWS ONLY`,
+      { ...binds, since, limit },
+    );
+    return result.rows.map((row) => ({ document: mapDocument(row), version: mapVersion(row), citations: toCount(row.CITATIONS) }));
+  },
+
   async countAll(connection, { status }) {
     const result = await connection.execute(
       `SELECT COUNT(*) AS n FROM bns_research_document d WHERE (:status IS NULL OR d.status = :status)`,

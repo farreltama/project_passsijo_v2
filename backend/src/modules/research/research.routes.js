@@ -3,6 +3,7 @@
  *
  * Readers (any signed-in user; see research.service.js for who sees what):
  *   GET  /api/v1/research                                          ?documentType=&symbol=&page=&pageSize=
+ *   GET  /api/v1/research/most-cited                               ?days=30&limit=5  most cited by community posts
  *   GET  /api/v1/research/:documentId                              document, current version, version list
  *   GET  /api/v1/research/:documentId/versions/:versionNo          one published or superseded version
  *   GET  /api/v1/research/:documentId/versions/:versionNo/download the PDF (only when its file is CLEAN)
@@ -29,7 +30,7 @@ import { z } from 'zod';
 import { requireStaffRole } from '../../middleware/requireStaffRole.js';
 import { validate } from '../../middleware/validate.js';
 import { pageQuerySchema, pageResponse } from '../../shared/pagination.js';
-import { contentLengthOf, sendUploaded } from '../../shared/http.js';
+import { contentLengthOf, sendFileStream, sendUploaded } from '../../shared/http.js';
 import { idParam, plainText, positiveMoney, safeId } from '../../shared/schemas.js';
 import {
   ACCESS_CLASSES,
@@ -137,20 +138,22 @@ const authorBody = z
 const listQuery = pageQuerySchema.extend({ documentType: z.enum(DOCUMENT_TYPES).optional(), symbol: symbol.optional() }).strict();
 const staffListQuery = pageQuerySchema.extend({ status: z.enum(['DRAFT', 'APPROVED', 'WITHDRAWN']).optional() }).strict();
 const noQuery = z.object({}).strict();
+const mostCitedQuery = z
+  .object({ days: z.coerce.number().int().min(1).max(365).default(30), limit: z.coerce.number().int().min(1).max(20).default(5) })
+  .strict();
 const documentParams = z.object({ documentId: idParam }).strict();
 const versionParams = z.object({ documentId: idParam, versionNo: idParam }).strict();
 const grantParams = z.object({ documentId: idParam, grantId: idParam }).strict();
 
 /** Sends a PDF as a download (never shown inline). */
 function sendPdf(res, file) {
-  res.set({
+  return sendFileStream(res, file, {
     'Content-Type': 'application/pdf',
     'Content-Disposition': `attachment; filename="${file.fileName}"`,
     'Cache-Control': 'private, no-store',
     'X-Content-Type-Options': 'nosniff',
     'X-Document-SHA256': file.sha256,
   });
-  res.send(file.content);
 }
 
 export function createResearchRouter({ researchService, filesService, authService, authenticate, config }) {
@@ -167,6 +170,11 @@ export function createResearchRouter({ researchService, filesService, authServic
     res.json(pageResponse(result.data, { page, pageSize }, result.total));
   });
 
+  // Before /research/:documentId, or "most-cited" would be read as a document id.
+  router.get('/research/most-cited', authenticate, validate({ query: mostCitedQuery }), async (req, res) => {
+    res.json(await researchService.mostCited({ ...reader(req), ...req.valid.query }));
+  });
+
   router.get('/research/:documentId', authenticate, validate({ params: documentParams }), async (req, res) => {
     res.json(await researchService.get({ ...reader(req), ...req.valid.params }));
   });
@@ -176,7 +184,7 @@ export function createResearchRouter({ researchService, filesService, authServic
   });
 
   router.get('/research/:documentId/versions/:versionNo/download', authenticate, validate({ params: versionParams }), async (req, res) => {
-    sendPdf(res, await researchService.download({ ...reader(req), ...req.valid.params }));
+    await sendPdf(res, await researchService.download({ ...reader(req), ...req.valid.params }));
   });
 
   // ───────────── research publishers ─────────────
@@ -253,7 +261,7 @@ export function createResearchRouter({ researchService, filesService, authServic
     publisher,
     validate({ params: versionParams }),
     async (req, res) => {
-      sendPdf(res, await researchService.staffDownload(req.valid.params));
+      await sendPdf(res, await researchService.staffDownload(req.valid.params));
     },
   );
 

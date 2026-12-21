@@ -86,10 +86,13 @@ export function createAuthController({ authService, config }) {
       }
     },
 
-    /** POST /auth/logout (needs a valid access token). The device cookie stays: the device is still trusted. */
+    /**
+     * POST /auth/logout (needs a valid access token). The device cookie stays: the device is still
+     * trusted. The refresh cookie is cleared unless it belongs to another, still active session.
+     */
     async logout(req, res) {
-      await authService.logout({ sessionId: req.auth.sessionId });
-      clearRefreshCookie(res);
+      const { clearCookie } = await authService.logout({ sessionId: req.auth.sessionId, refreshToken: readCookie(req, REFRESH_COOKIE_NAME) });
+      if (clearCookie) clearRefreshCookie(res);
       res.status(204).end();
     },
 

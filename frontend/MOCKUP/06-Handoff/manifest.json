@@ -1,0 +1,495 @@
+{
+  "source": "BIONS-Mobile.figcraft",
+  "source_sha256": "d67a4dbd789b470465964adf9a0c616e20a06920e5ffd755a0b232c5c339db0d",
+  "date": "2026-12-11",
+  "nodes": 8000,
+  "page_id": 24210,
+  "screens": [
+    {
+      "id": 16214,
+      "name": "00 Ringkasan",
+      "section": "00 — Ringkasan dan catatan sumber",
+      "file": "16214-00 Ringkasan.png"
+    },
+    {
+      "id": 16275,
+      "name": "Indeks bagian",
+      "section": "00 — Ringkasan dan catatan sumber",
+      "file": "16275-Indeks bagian.png"
+    },
+    {
+      "id": 16280,
+      "name": "Warna",
+      "section": "01 — Fondasi",
+      "file": "16280-Warna.png"
+    },
+    {
+      "id": 16442,
+      "name": "Kolom kanan",
+      "section": "01 — Fondasi",
+      "file": "16442-Kolom kanan.png"
+    },
+    {
+      "id": 16524,
+      "name": "Komponen",
+      "section": "02 — Komponen",
+      "file": "16524-Komponen.png"
+    },
+    {
+      "id": 17277,
+      "name": "Struktur navigasi",
+      "section": "03 — Navigasi dan alur",
+      "file": "17277-Struktur navigasi.png"
+    },
+    {
+      "id": 17311,
+      "name": "Perjalanan",
+      "section": "03 — Navigasi dan alur",
+      "file": "17311-Perjalanan.png"
+    },
+    {
+      "id": 17492,
+      "name": "H1 Beranda",
+      "section": "04 — Beranda",
+      "file": "17492-H1 Beranda.png"
+    },
+    {
+      "id": 17669,
+      "name": "H1b Beranda, tampilan penuh",
+      "section": "04 — Beranda",
+      "file": "17669-H1b Beranda- tampilan penuh.png"
+    },
+    {
+      "id": 17846,
+      "name": "H2 Notifikasi",
+      "section": "04 — Beranda",
+      "file": "17846-H2 Notifikasi.png"
+    },
+    {
+      "id": 17905,
+      "name": "I1 Pasar",
+      "section": "05 — Investasi",
+      "file": "17905-I1 Pasar.png"
+    },
+    {
+      "id": 18129,
+      "name": "I2 Pantauan",
+      "section": "05 — Investasi",
+      "file": "18129-I2 Pantauan.png"
+    },
+    {
+      "id": 18273,
+      "name": "I4a Detail DEMO-E",
+      "section": "05 — Investasi",
+      "file": "18273-I4a Detail DEMO-E.png"
+    },
+    {
+      "id": 18376,
+      "name": "I4b Simpan ke pantauan",
+      "section": "05 — Investasi",
+      "file": "18376-I4b Simpan ke pantauan.png"
+    },
+    {
+      "id": 18500,
+      "name": "I4c DEMO-E tersimpan",
+      "section": "05 — Investasi",
+      "file": "18500-I4c DEMO-E tersimpan.png"
+    },
+    {
+      "id": 18608,
+      "name": "I3 Detail saham DEMO-A",
+      "section": "05 — Investasi",
+      "file": "18608-I3 Detail saham DEMO-A.png"
+    },
+    {
+      "id": 18724,
+      "name": "I3b Detail DEMO-A, tampilan penuh",
+      "section": "05 — Investasi",
+      "file": "18724-I3b Detail DEMO-A- tampilan penuh.png"
+    },
+    {
+      "id": 18840,
+      "name": "I3c Aturan perdagangan",
+      "section": "05 — Investasi",
+      "file": "18840-I3c Aturan perdagangan.png"
+    },
+    {
+      "id": 18986,
+      "name": "I5 Order beli DEMO-A",
+      "section": "05 — Investasi",
+      "file": "18986-I5 Order beli DEMO-A.png"
+    },
+    {
+      "id": 19081,
+      "name": "I5b Penjelasan jenis order",
+      "section": "05 — Investasi",
+      "file": "19081-I5b Penjelasan jenis order.png"
+    },
+    {
+      "id": 19190,
+      "name": "I7 Tinjau order beli",
+      "section": "05 — Investasi",
+      "file": "19190-I7 Tinjau order beli.png"
+    },
+    {
+      "id": 19264,
+      "name": "I7b Setelah dikirim",
+      "section": "05 — Investasi",
+      "file": "19264-I7b Setelah dikirim.png"
+    },
+    {
+      "id": 19367,
+      "name": "I8 Mengirim order beli",
+      "section": "05 — Investasi",
+      "file": "19367-I8 Mengirim order beli.png"
+    },
+    {
+      "id": 19445,
+      "name": "I9 Order beli diterima",
+      "section": "05 — Investasi",
+      "file": "19445-I9 Order beli diterima.png"
+    },
+    {
+      "id": 19508,
+      "name": "I13 Detail order",
+      "section": "05 — Investasi",
+      "file": "19508-I13 Detail order.png"
+    },
+    {
+      "id": 19606,
+      "name": "I13b Konfirmasi batal sisa",
+      "section": "05 — Investasi",
+      "file": "19606-I13b Konfirmasi batal sisa.png"
+    },
+    {
+      "id": 19718,
+      "name": "I13c Pembatalan diproses",
+      "section": "05 — Investasi",
+      "file": "19718-I13c Pembatalan diproses.png"
+    },
+    {
+      "id": 19823,
+      "name": "I14 Daftar order",
+      "section": "05 — Investasi",
+      "file": "19823-I14 Daftar order.png"
+    },
+    {
+      "id": 19943,
+      "name": "I11 Portofolio",
+      "section": "05 — Investasi",
+      "file": "19943-I11 Portofolio.png"
+    },
+    {
+      "id": 20097,
+      "name": "I12a Order jual DEMO-A",
+      "section": "05 — Investasi",
+      "file": "20097-I12a Order jual DEMO-A.png"
+    },
+    {
+      "id": 20192,
+      "name": "I12b Tinjau order jual",
+      "section": "05 — Investasi",
+      "file": "20192-I12b Tinjau order jual.png"
+    },
+    {
+      "id": 20266,
+      "name": "I12c Order jual diterima",
+      "section": "05 — Investasi",
+      "file": "20266-I12c Order jual diterima.png"
+    },
+    {
+      "id": 20329,
+      "name": "I17 Dana virtual",
+      "section": "05 — Investasi",
+      "file": "20329-I17 Dana virtual.png"
+    },
+    {
+      "id": 20395,
+      "name": "I17b Tinjau tambah dana",
+      "section": "05 — Investasi",
+      "file": "20395-I17b Tinjau tambah dana.png"
+    },
+    {
+      "id": 20448,
+      "name": "I17c Dana virtual ditambahkan",
+      "section": "05 — Investasi",
+      "file": "20448-I17c Dana virtual ditambahkan.png"
+    },
+    {
+      "id": 20502,
+      "name": "L1 Riset",
+      "section": "06 — Riset",
+      "file": "20502-L1 Riset.png"
+    },
+    {
+      "id": 20585,
+      "name": "L2 Detail riset",
+      "section": "06 — Riset",
+      "file": "20585-L2 Detail riset.png"
+    },
+    {
+      "id": 20658,
+      "name": "C1 Komunitas",
+      "section": "07 — Komunitas",
+      "file": "20658-C1 Komunitas.png"
+    },
+    {
+      "id": 20789,
+      "name": "C2 Detail postingan",
+      "section": "07 — Komunitas",
+      "file": "20789-C2 Detail postingan.png"
+    },
+    {
+      "id": 20871,
+      "name": "C2b Menulis balasan",
+      "section": "07 — Komunitas",
+      "file": "20871-C2b Menulis balasan.png"
+    },
+    {
+      "id": 21025,
+      "name": "C2c Balasan terkirim",
+      "section": "07 — Komunitas",
+      "file": "21025-C2c Balasan terkirim.png"
+    },
+    {
+      "id": 21120,
+      "name": "C3 Laporkan postingan",
+      "section": "07 — Komunitas",
+      "file": "21120-C3 Laporkan postingan.png"
+    },
+    {
+      "id": 21227,
+      "name": "C3b Laporan terkirim",
+      "section": "07 — Komunitas",
+      "file": "21227-C3b Laporan terkirim.png"
+    },
+    {
+      "id": 21314,
+      "name": "C4 Tulis postingan",
+      "section": "07 — Komunitas",
+      "file": "21314-C4 Tulis postingan.png"
+    },
+    {
+      "id": 21421,
+      "name": "A1 Masuk",
+      "section": "08 — Akun dan layar pendukung",
+      "file": "21421-A1 Masuk.png"
+    },
+    {
+      "id": 21462,
+      "name": "A2 Verifikasi perangkat",
+      "section": "08 — Akun dan layar pendukung",
+      "file": "21462-A2 Verifikasi perangkat.png"
+    },
+    {
+      "id": 21538,
+      "name": "A3 Persetujuan",
+      "section": "08 — Akun dan layar pendukung",
+      "file": "21538-A3 Persetujuan.png"
+    },
+    {
+      "id": 21607,
+      "name": "A4 Profil risiko",
+      "section": "08 — Akun dan layar pendukung",
+      "file": "21607-A4 Profil risiko.png"
+    },
+    {
+      "id": 21659,
+      "name": "A5 Akun simulasi siap",
+      "section": "08 — Akun dan layar pendukung",
+      "file": "21659-A5 Akun simulasi siap.png"
+    },
+    {
+      "id": 21710,
+      "name": "A6 Profil",
+      "section": "08 — Akun dan layar pendukung",
+      "file": "21710-A6 Profil.png"
+    },
+    {
+      "id": 21834,
+      "name": "A7 Dokumen",
+      "section": "08 — Akun dan layar pendukung",
+      "file": "21834-A7 Dokumen.png"
+    },
+    {
+      "id": 21915,
+      "name": "A8 Bantuan",
+      "section": "08 — Akun dan layar pendukung",
+      "file": "21915-A8 Bantuan.png"
+    },
+    {
+      "id": 21966,
+      "name": "A9 Pengaturan",
+      "section": "08 — Akun dan layar pendukung",
+      "file": "21966-A9 Pengaturan.png"
+    },
+    {
+      "id": 22036,
+      "name": "S1 Beranda memuat",
+      "section": "09 — State dan cek responsif",
+      "file": "22036-S1 Beranda memuat.png"
+    },
+    {
+      "id": 22173,
+      "name": "S2 Saldo gagal dimuat",
+      "section": "09 — State dan cek responsif",
+      "file": "22173-S2 Saldo gagal dimuat.png"
+    },
+    {
+      "id": 22338,
+      "name": "S3 Pasar gagal dimuat",
+      "section": "09 — State dan cek responsif",
+      "file": "22338-S3 Pasar gagal dimuat.png"
+    },
+    {
+      "id": 22450,
+      "name": "S4 Offline, data basi",
+      "section": "09 — State dan cek responsif",
+      "file": "22450-S4 Offline- data basi.png"
+    },
+    {
+      "id": 22575,
+      "name": "S5 Grafik tidak tersedia",
+      "section": "09 — State dan cek responsif",
+      "file": "22575-S5 Grafik tidak tersedia.png"
+    },
+    {
+      "id": 22675,
+      "name": "S6 Validasi order",
+      "section": "09 — State dan cek responsif",
+      "file": "22675-S6 Validasi order.png"
+    },
+    {
+      "id": 22782,
+      "name": "S7 Order ditolak",
+      "section": "09 — State dan cek responsif",
+      "file": "22782-S7 Order ditolak.png"
+    },
+    {
+      "id": 22839,
+      "name": "S8a Kirim, respons hilang",
+      "section": "09 — State dan cek responsif",
+      "file": "22839-S8a Kirim- respons hilang.png"
+    },
+    {
+      "id": 22913,
+      "name": "S8b Memastikan hasil",
+      "section": "09 — State dan cek responsif",
+      "file": "22913-S8b Memastikan hasil.png"
+    },
+    {
+      "id": 22973,
+      "name": "S8c Hasil dipastikan",
+      "section": "09 — State dan cek responsif",
+      "file": "22973-S8c Hasil dipastikan.png"
+    },
+    {
+      "id": 23078,
+      "name": "S9 Order kosong",
+      "section": "09 — State dan cek responsif",
+      "file": "23078-S9 Order kosong.png"
+    },
+    {
+      "id": 23159,
+      "name": "S10 Pantauan kosong",
+      "section": "09 — State dan cek responsif",
+      "file": "23159-S10 Pantauan kosong.png"
+    },
+    {
+      "id": 23242,
+      "name": "S11 Info simulasi",
+      "section": "09 — State dan cek responsif",
+      "file": "23242-S11 Info simulasi.png"
+    },
+    {
+      "id": 23442,
+      "name": "R1 Beranda 360",
+      "section": "09 — State dan cek responsif",
+      "file": "23442-R1 Beranda 360.png"
+    },
+    {
+      "id": 23619,
+      "name": "R2 Order beli 360",
+      "section": "09 — State dan cek responsif",
+      "file": "23619-R2 Order beli 360.png"
+    },
+    {
+      "id": 23714,
+      "name": "R3 Beranda 430",
+      "section": "09 — State dan cek responsif",
+      "file": "23714-R3 Beranda 430.png"
+    },
+    {
+      "id": 23894,
+      "name": "A1 Tinjau order, teks 115%",
+      "section": "09b — Lampiran aksesibilitas: teks 115%",
+      "file": "23894-A1 Tinjau order- teks 115-.png"
+    },
+    {
+      "id": 23968,
+      "name": "A2 Tinjau order 115%, digulir ke bawah",
+      "section": "09b — Lampiran aksesibilitas: teks 115%",
+      "file": "23968-A2 Tinjau order 115- digulir ke bawah.png"
+    },
+    {
+      "id": 24025,
+      "name": "A3 Isi order 115%, keyboard terbuka",
+      "section": "09b — Lampiran aksesibilitas: teks 115%",
+      "file": "24025-A3 Isi order 115- keyboard terbuka.png"
+    },
+    {
+      "id": 24117,
+      "name": "Catatan serah terima",
+      "section": "10 — Prototipe dan serah terima",
+      "file": "24117-Catatan serah terima.png"
+    },
+    {
+      "id": 24168,
+      "name": "X1 Usulan: tanya riset",
+      "section": "10 — Prototipe dan serah terima",
+      "file": "24168-X1 Usulan- tanya riset.png"
+    }
+  ],
+  "flows": [
+    {
+      "description": "",
+      "name": "1 Beranda dan navigasi",
+      "start": 17492
+    },
+    {
+      "description": "",
+      "name": "2 Temukan dan pantau",
+      "start": 17905
+    },
+    {
+      "description": "",
+      "name": "3 Beli DEMO-A",
+      "start": 18608
+    },
+    {
+      "description": "",
+      "name": "4 Jual dari posisi",
+      "start": 19943
+    },
+    {
+      "description": "",
+      "name": "5 Riset",
+      "start": 20502
+    },
+    {
+      "description": "",
+      "name": "6 Komunitas",
+      "start": 20658
+    },
+    {
+      "description": "",
+      "name": "7 Masuk dan onboarding",
+      "start": 21421
+    },
+    {
+      "description": "",
+      "name": "8 Hasil tidak pasti",
+      "start": 22839
+    }
+  ]
+}

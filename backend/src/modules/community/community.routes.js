@@ -17,6 +17,7 @@
  *   GET    /api/v1/posts/:postId
  *   GET    /api/v1/posts/:postId/attachments/:attachmentId   an attached image (shown inline) or PDF (download)
  *   PUT    /api/v1/posts/:postId                  body: { expectedRevisionNo, ...content }   a new revision
+ *   DELETE /api/v1/posts/:postId                  the author deletes their post or reply (204)
  *   GET    /api/v1/posts/:postId/revisions        every revision, oldest first
  *   GET    /api/v1/posts/:postId/replies          oldest first
  *   POST   /api/v1/posts/:postId/replies          body: { body, conflictDisclosure }
@@ -30,6 +31,7 @@ import { Router } from 'express';
 import { z } from 'zod';
 import { validate } from '../../middleware/validate.js';
 import { pageQuerySchema, pageResponse } from '../../shared/pagination.js';
+import { sendFileStream } from '../../shared/http.js';
 import { idParam, plainText, safeId } from '../../shared/schemas.js';
 import { LINK_RELATIONSHIPS } from '../research/research.rules.js';
 import { REPORT_REASONS } from '../moderation/moderation.rules.js';
@@ -38,6 +40,7 @@ import {
   MAX_RESEARCH_LINKS_PER_POST,
   MAX_SYMBOLS_PER_POST,
   MAX_TOPICS_PER_POST,
+  PROFILE_COVERS,
   REACTION_TYPES,
 } from './community.rules.js';
 
@@ -80,6 +83,8 @@ const profileBody = z
     handle: z.string().trim().toLowerCase().max(40),
     displayName: plainText({ max: 80, maxBytes: 80, required: true }),
     bio: plainText({ max: 500 }),
+    // Left out: the cover stays as it is. null: the app picks one from the handle.
+    coverCode: z.enum(PROFILE_COVERS).nullable().optional(),
   })
   .strict();
 const reactionBody = z.object({ type: z.enum(REACTION_TYPES) }).strict();
@@ -110,7 +115,7 @@ function splitPost({ topics: postTopics, symbols: postSymbols, attachments: file
  */
 function sendAttachment(res, file) {
   const isImage = file.type.startsWith('image/');
-  res.set({
+  return sendFileStream(res, file, {
     'Content-Type': file.type,
     'Content-Disposition': isImage ? 'inline' : 'attachment; filename="lampiran.pdf"',
     'Content-Security-Policy': "default-src 'none'; sandbox",
@@ -118,7 +123,6 @@ function sendAttachment(res, file) {
     'X-Content-Type-Options': 'nosniff',
     'X-Document-SHA256': file.sha256,
   });
-  res.send(file.content);
 }
 
 export function createCommunityRouter({ communityService, moderationService, authenticate }) {
@@ -181,11 +185,16 @@ export function createCommunityRouter({ communityService, moderationService, aut
   });
 
   router.get('/posts/:postId/attachments/:attachmentId', authenticate, validate({ params: attachmentParams }), async (req, res) => {
-    sendAttachment(res, await communityService.downloadAttachment({ ...who(req), ...req.valid.params }));
+    await sendAttachment(res, await communityService.downloadAttachment({ ...who(req), ...req.valid.params }));
   });
 
   router.put('/posts/:postId', authenticate, validate({ params: postParams, body: editBody }), async (req, res) => {
     res.json(await communityService.editPost({ ...who(req), ...req.valid.params, ...splitPost(req.valid.body) }));
+  });
+
+  router.delete('/posts/:postId', authenticate, validate({ params: postParams }), async (req, res) => {
+    await communityService.deletePost({ ...who(req), ...req.valid.params });
+    res.status(204).end();
   });
 
   router.get('/posts/:postId/revisions', authenticate, validate({ params: postParams }), async (req, res) => {

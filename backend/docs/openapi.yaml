@@ -246,7 +246,7 @@ components:
       type: object
       properties:
         deviceId: { type: integer }
-        label: { type: [string, 'null'], description: The user's name for the device, e.g. "Pixel 8". }
+        label: { type: [string, 'null'], description: 'The user''s name for the device, e.g. "Pixel 8".' }
         clientType: { type: [string, 'null'], enum: [WEB, MOBILE, null] }
         status: { type: string, enum: [PENDING, TRUSTED] }
         current: { type: boolean, description: True for the device of this session. }
@@ -324,7 +324,7 @@ components:
         questionnaireVersion: { type: string }
         scoringVersion: { type: string }
         answers: { type: object, additionalProperties: { type: string }, examples: [{ q1: B, q2: B, q3: C, q4: A, q5: B }] }
-        score: { type: [number, 'null'], description: 0 to 100, at most two decimals. }
+        score: { type: [number, 'null'], description: '0 to 100, at most two decimals.' }
         riskBand: { type: string, enum: [CONSERVATIVE, MODERATE, AGGRESSIVE] }
         completedAt: { type: string, format: date-time }
         validUntil: { type: [string, 'null'], format: date-time }
@@ -377,6 +377,27 @@ components:
         priceLimit:
           description: Only on the single-instrument route. Null when no rule is in force.
           anyOf: [{ $ref: '#/components/schemas/PriceLimitRule' }, { type: 'null' }]
+        latestDay:
+          description: |
+            Only on the list route: the figures of the stock's newest trading day (newest revision of its daily
+            bar) and its newest quote. Null when the stock has no daily bar yet. `lastPrice` is the newest quote
+            (else the bar's close); `change` and `changePercent` are measured from the bar's previous close.
+            Volume is in shares (not lots).
+          type: [object, 'null']
+          properties:
+            sessionDate: { type: string, format: date }
+            lastPrice: { type: [string, 'null'] }
+            lastPriceAt: { type: [string, 'null'], format: date-time }
+            previousClose: { type: [string, 'null'] }
+            change: { type: [string, 'null'], examples: ['25.00', '-50.00'] }
+            changePercent: { type: [string, 'null'], description: Percent with 2 decimals., examples: ['0.48', '-1.25'] }
+            open: { type: [string, 'null'] }
+            high: { type: [string, 'null'] }
+            low: { type: [string, 'null'] }
+            volume: { type: [integer, 'null'], description: Shares traded. }
+            frequency: { type: [integer, 'null'], description: Number of trades. }
+            turnover: { type: [string, 'null'], description: Value traded (Rp). }
+            isFinal: { type: boolean }
 
     PriceStepRules:
       type: object
@@ -519,29 +540,81 @@ components:
       allOf:
         - $ref: '#/components/schemas/Order'
         - type: object
-          required: [reservation, fills, events]
+          required: [reservation, marketCheck, fills, fillSummary, events]
           properties:
             reservation:
               type: [object, 'null']
               description: |
                 What the order holds: cash for a BUY, shares for a SELL. The amounts are still held only while the
                 status is ACTIVE. After RELEASED nothing is held, and the amounts are the last recorded ones.
-              required: [status, reservedCash, reservedQuantity]
+              required: [status, reservedCash, reservedQuantity, initialReservedCash, initialReservedQuantity]
               properties:
                 status: { type: string, enum: [ACTIVE, RELEASED] }
                 reservedCash: { $ref: '#/components/schemas/Money' }
                 reservedQuantity: { type: integer, minimum: 0, description: Shares. }
+                initialReservedCash: { $ref: '#/components/schemas/Money', description: 'Cash held when the order was placed (BUY; 0.00 for a SELL).' }
+                initialReservedQuantity: { type: integer, minimum: 0, description: Shares held when the order was placed (SELL; 0 for a BUY). }
+            marketCheck:
+              type: [object, 'null']
+              description: |
+                The market data the order was checked against when it was placed (guide 9.4): the reference
+                price and where it came from (a daily bar with its revision, or the last quote with its time),
+                the day's limits, the rule and fee schedule versions, and the T+2 date a fill that day would
+                settle on. Null for orders placed before this was recorded.
+              properties:
+                datasetId: { type: integer }
+                sessionDate: { type: string, format: date }
+                referenceSource: { type: string, enum: [DAILY_BAR, LAST_QUOTE] }
+                referencePrice: { $ref: '#/components/schemas/Money' }
+                dailyBarId: { type: integer }
+                dailyBarRevision: { type: integer }
+                quoteId: { type: integer }
+                quoteObservedAt: { type: string, format: date-time }
+                lowerLimit: { $ref: '#/components/schemas/Money' }
+                upperLimit: { $ref: '#/components/schemas/Money' }
+                instrumentRuleId: { type: integer }
+                feeScheduleId: { type: integer }
+                settlementDate: { type: string, format: date }
             fills:
               type: array
               description: Oldest first.
               items:
                 type: object
-                required: [fillId, quantity, price, executedAt]
+                required: [fillId, quantity, price, executedAt, value, fees, charges, settlement]
                 properties:
                   fillId: { type: integer }
                   quantity: { type: integer, minimum: 1, description: Shares. }
                   price: { $ref: '#/components/schemas/Money' }
                   executedAt: { type: string, format: date-time }
+                  value: { $ref: '#/components/schemas/Money', description: quantity x price. }
+                  fees: { $ref: '#/components/schemas/Money', description: The sum of the fee lines written at the fill. }
+                  charges:
+                    type: array
+                    description: The fee lines of the fill, as written at the fill.
+                    items:
+                      type: object
+                      properties:
+                        code: { type: string, enum: [BROKER, EXCHANGE, TAX, OTHER] }
+                        amount: { $ref: '#/components/schemas/Money' }
+                  settlement:
+                    type: [object, 'null']
+                    description: T+2 settlement of this fill.
+                    properties:
+                      status: { type: string, enum: [PENDING, SETTLED, FAILED] }
+                      dueDate: { type: string, format: date }
+                      dueAt: { type: string, format: date-time }
+                      settledAt: { type: [string, 'null'], format: date-time }
+            fillSummary:
+              type: object
+              description: |
+                Totals of the fills. averagePrice = filledValue / filledQuantity, rounded half up to the sen (null
+                without fills). netAmount = what the fills cost (BUY: value + fees) or paid out (SELL: value - fees).
+              properties:
+                filledQuantity: { type: integer }
+                averagePrice: { type: [string, 'null'] }
+                filledValue: { $ref: '#/components/schemas/Money' }
+                fees: { $ref: '#/components/schemas/Money' }
+                netAmount: { $ref: '#/components/schemas/Money' }
             events:
               type: array
               description: Oldest first (by sequenceNo).
@@ -606,7 +679,7 @@ components:
         instrumentId: { type: integer }
         symbol: { type: string }
         name: { type: string }
-        totalQuantity: { type: integer, description: Owned, including bought shares not settled yet. }
+        totalQuantity: { type: integer, description: 'Owned, including bought shares not settled yet.' }
         settledQuantity: { type: integer }
         reservedForSell: { type: integer, description: Held by open SELL orders. }
         sellableQuantity: { type: integer, description: settledQuantity - reservedForSell. }
@@ -628,6 +701,63 @@ components:
             effectiveAt: { type: string, format: date-time }
             expiresAt: { type: [string, 'null'], format: date-time }
             reason: { type: string }
+            incidentId: { type: [integer, 'null'], description: The incident this switch was made for. }
+
+    StaffUserView:
+      type: object
+      properties:
+        userId: { type: integer }
+        username: { type: string }
+        role: { type: string, enum: [CUSTOMER, STAFF, SYSTEM] }
+        status: { type: string, enum: [ACTIVE, SUSPENDED, CLOSED] }
+        activeSessions: { type: integer }
+        staffRoles:
+          type: array
+          description: Grants not removed yet (also future or expired ones).
+          items:
+            type: object
+            properties:
+              userRoleId: { type: integer }
+              code: { type: string }
+              validFrom: { type: string, format: date-time }
+              expiresAt: { type: [string, 'null'], format: date-time }
+              grantReason: { type: string }
+
+    Incident:
+      type: object
+      properties:
+        incidentId: { type: integer }
+        incidentNumber: { type: string, example: INC-20261210-3F9A1C }
+        severity: { type: string, enum: [SEV1, SEV2, SEV3, SEV4] }
+        summary: { type: string }
+        serviceCode: { type: string, enum: [ORDER_SUBMISSION, SIMULATED_TRANSFERS, AI, COMMUNITY_POSTING, UPLOADS, MARKET_DATA] }
+        environment: { type: string }
+        detectedAt: { type: string, format: date-time }
+        ownerUserId: { type: [integer, 'null'] }
+        status: { type: string, enum: [OPEN, MITIGATED, RESOLVED, CLOSED] }
+        events:
+          type: array
+          description: Only on a single incident (not in the list).
+          items:
+            type: object
+            properties:
+              incidentEventId: { type: integer }
+              eventType: { type: string, enum: [DETECTED, ACKNOWLEDGED, MITIGATION_STARTED, MITIGATED, RECOVERED, CLOSED, NOTE] }
+              actorUserId: { type: [integer, 'null'] }
+              actorType: { type: string, enum: [HUMAN, SYSTEM] }
+              occurredAt: { type: string, format: date-time }
+              detail: { type: [string, 'null'] }
+        switches:
+          type: array
+          description: Only on a single incident. The service switches made for it, oldest first.
+          items:
+            type: object
+            properties:
+              serviceControlEventId: { type: integer }
+              serviceCode: { type: string }
+              action: { type: string, enum: [ENABLE, DISABLE] }
+              effectiveAt: { type: string, format: date-time }
+              actorUserId: { type: integer }
 
     OutboxEvent:
       type: object
@@ -640,7 +770,7 @@ components:
         dedupeKey: { type: string, description: Stable business identity; a replay keeps it. }
         status: { type: string, enum: [PENDING, PROCESSING, RETRY, PUBLISHED, DEAD] }
         attemptCount: { type: integer }
-        lastErrorCode: { type: [string, 'null'], description: Safe error category, for example HANDLER_FAILED or LEASE_EXPIRED. }
+        lastErrorCode: { type: [string, 'null'], description: 'Safe error category, for example HANDLER_FAILED or LEASE_EXPIRED.' }
         lastAttemptAt: { type: [string, 'null'], format: date-time }
         availableAt: { type: string, format: date-time }
         createdAt: { type: string, format: date-time }
@@ -652,6 +782,7 @@ components:
         hideBalances: { type: boolean, default: false, description: A display hint for the app. The API still returns balances to their owner. }
         textScale: { type: number, minimum: 0.85, maximum: 1.5, default: 1, description: At most two decimals. }
         theme: { type: string, enum: [SYSTEM, LIGHT, DARK], default: SYSTEM }
+        compactLayout: { type: boolean, default: false, description: Denser lists and tables in the web app. }
         updatedAt: { type: [string, 'null'], format: date-time, description: null until the user saves for the first time. }
 
     Consent:
@@ -685,7 +816,7 @@ components:
         instrumentId: { type: integer }
         symbol: { type: string }
         name: { type: string }
-        status: { type: string, description: Instrument status, for example ACTIVE or SUSPENDED. }
+        status: { type: string, description: 'Instrument status, for example ACTIVE or SUSPENDED.' }
         sortOrder: { type: integer }
         addedAt: { type: string, format: date-time }
         quote:
@@ -738,7 +869,7 @@ components:
         templateVersion: { type: string, examples: [SIM-DOC-1] }
         dataCutoffAt: { type: string, format: date-time, description: The document shows data from before this moment only. }
         status: { type: string, enum: [PENDING, GENERATED, FAILED] }
-        sha256: { type: [string, 'null'], description: SHA-256 of the PDF, once GENERATED. }
+        sha256: { type: [string, 'null'], description: 'SHA-256 of the PDF, once GENERATED.' }
         isSimulated: { type: boolean, const: true }
         createdAt: { type: string, format: date-time }
         generatedAt: { type: [string, 'null'], format: date-time }
@@ -811,6 +942,7 @@ components:
         displayName: { type: string }
         bio: { type: [string, 'null'] }
         badge: { type: string, enum: [NONE, OFFICIAL, APPROVED_ANALYST] }
+        coverCode: { type: [string, 'null'], enum: [portofolio, beranda, pasar, order, null], description: 'The cover picture chosen from the app illustrations; null = the app picks one from the handle.' }
         joinedAt: { type: string, format: date-time }
         stats:
           type: object
@@ -835,6 +967,7 @@ components:
         displayName: { type: string }
         bio: { type: [string, 'null'] }
         badge: { type: string, enum: [NONE, OFFICIAL, APPROVED_ANALYST] }
+        coverCode: { type: [string, 'null'], enum: [portofolio, beranda, pasar, order, null], description: 'The cover picture chosen from the app illustrations; null = the app picks one from the handle.' }
         createdAt: { type: string, format: date-time }
 
     Relation:
@@ -922,7 +1055,7 @@ components:
           description: Others only ever see PUBLISHED posts; the author also sees the other states.
         author: { type: object, properties: { handle: { type: string }, displayName: { type: string }, badge: { type: string } } }
         isMine: { type: boolean }
-        revisionNo: { type: integer, description: Send it as expectedRevisionNo when editing, and as revisionNo when reporting. }
+        revisionNo: { type: integer, description: 'Send it as expectedRevisionNo when editing, and as revisionNo when reporting.' }
         edited: { type: boolean }
         publishedAt: { type: [string, 'null'], format: date-time }
         updatedAt: { type: string, format: date-time, description: When the current revision was written. }
@@ -964,7 +1097,7 @@ components:
         reason: { type: string }
         decidedBy: { type: string, enum: [HUMAN, SYSTEM] }
         sourceActionId: { type: [integer, 'null'], description: The moderation decision behind it. }
-        active: { type: boolean, description: Worked out now from start, end and revoke; no cleanup job needed. }
+        active: { type: boolean, description: 'Worked out now from start, end and revoke; no cleanup job needed.' }
         revokedAt: { type: [string, 'null'], format: date-time }
         revokeReason: { type: [string, 'null'] }
 
@@ -1002,10 +1135,10 @@ components:
           type: object
           properties:
             scanner: { type: [string, 'null'], examples: [ClamAV 1.5.5/28196] }
-            result: { type: [string, 'null'], description: The signature name when BLOCKED, or an error code. }
+            result: { type: [string, 'null'], description: 'The signature name when BLOCKED, or an error code.' }
             scannedAt: { type: [string, 'null'], format: date-time }
             attempts: { type: integer }
-        purgedAt: { type: [string, 'null'], format: date-time, description: When the content was deleted (BLOCKED, or never attached within the retention time). }
+        purgedAt: { type: [string, 'null'], format: date-time, description: 'When the content was deleted (BLOCKED, or never attached within the retention time).' }
 
     PostAttachment:
       type: object
@@ -1243,7 +1376,7 @@ components:
         Try again later (see error.code). DATABASE_BUSY = all database connections are in use;
         SERVICE_UNAVAILABLE = the database cannot be reached. Other codes are listed on the route.
       headers:
-        Retry-After: { description: Seconds to wait before retrying (2 for DATABASE_BUSY, 10 for SERVICE_UNAVAILABLE)., schema: { type: integer } }
+        Retry-After: { description: 'Seconds to wait before retrying (2 for DATABASE_BUSY, 10 for SERVICE_UNAVAILABLE).', schema: { type: integer } }
       content: { application/json: { schema: { $ref: '#/components/schemas/Error' } } }
 
 security:
@@ -1265,7 +1398,7 @@ paths:
       security: []
       responses:
         '200': { description: Ready }
-        '503': { description: Not ready (starting, shutting down, or database unreachable) }
+        '503': { description: 'Not ready (starting, shutting down, or database unreachable)' }
 
   /api/v1/auth/register:
     post:
@@ -1326,7 +1459,7 @@ paths:
                 username: { type: string }
                 password: { type: string }
                 clientType: { type: string, enum: [WEB, MOBILE], default: WEB }
-                deviceKey: { type: string, pattern: '^[A-Za-z0-9_-]{43}$', description: Required for MOBILE, refused for WEB. }
+                deviceKey: { type: string, pattern: '^[A-Za-z0-9_-]{43}$', description: 'Required for MOBILE, refused for WEB.' }
                 deviceLabel: { type: string, maxLength: 60, description: 'A name for a new device, e.g. "Pixel 8".' }
       responses:
         '200': { description: Signed in (trusted device), content: { application/json: { schema: { $ref: '#/components/schemas/TokenResponse' } } } }
@@ -1392,17 +1525,23 @@ paths:
                 refreshToken: { type: string }
       responses:
         '200': { description: New tokens, content: { application/json: { schema: { $ref: '#/components/schemas/TokenResponse' } } } }
-        '401': { description: REFRESH_TOKEN_INVALID, REFRESH_TOKEN_REUSED or SESSION_EXPIRED }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { description: 'REFRESH_TOKEN_INVALID, REFRESH_TOKEN_REUSED or SESSION_EXPIRED' }
         '403': { description: ORIGIN_NOT_ALLOWED }
 
   /api/v1/auth/logout:
     post:
       tags: [Auth]
       summary: End this session
-      description: The access token stops working at once, all refresh tokens of the session are revoked, and the push token of this device ends. The device stays trusted.
+      description: |
+        The access token stops working at once, all refresh tokens of the session are revoked, and the push token of this
+        device ends. The device stays trusted. The `bions_refresh` cookie is cleared, unless it belongs to another session
+        that is still active (for example a second account signed in later in the same browser): logging out one session
+        never signs out another.
       responses:
         '204': { description: Signed out }
         '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { description: ORIGIN_NOT_ALLOWED (a browser request from an origin not in CORS_ORIGINS) }
 
   /api/v1/me:
     get:
@@ -1690,7 +1829,7 @@ paths:
                               startingCash: { $ref: '#/components/schemas/Money' }
         '400': { $ref: '#/components/responses/BadRequest' }
         '401': { $ref: '#/components/responses/Unauthorized' }
-        '403': { description: CUSTOMERS_ONLY, TERMS_NOT_ACCEPTED, RISK_PROFILE_REQUIRED or RISK_PROFILE_EXPIRED }
+        '403': { description: 'CUSTOMERS_ONLY, TERMS_NOT_ACCEPTED, RISK_PROFILE_REQUIRED or RISK_PROFILE_EXPIRED' }
         '409': { description: ACCOUNT_ALREADY_EXISTS (stored for the key) or IDEMPOTENCY_KEY_REUSED }
 
   /api/v1/applications/{applicationId}:
@@ -1716,10 +1855,14 @@ paths:
   /api/v1/instruments:
     get:
       tags: [Market]
-      summary: Instruments (simulated stocks)
+      summary: Instruments (simulated stocks), each with its newest trading day
       parameters:
         - $ref: '#/components/parameters/Page'
         - $ref: '#/components/parameters/PageSize'
+        - name: q
+          in: query
+          description: Search. The code starts with it, or the name contains it (case ignored). 1-50 letters, digits, spaces or . & - ( ).
+          schema: { type: string, minLength: 1, maxLength: 50 }
       responses:
         '200':
           description: OK
@@ -1794,7 +1937,7 @@ paths:
                         previousClose: { type: [string, 'null'] }
                         lowerLimit: { type: [string, 'null'] }
                         upperLimit: { type: [string, 'null'] }
-                        volume: { type: integer }
+                        volume: { type: integer, description: Shares traded (not lots). 0 also when nothing traded. }
                         turnover: { $ref: '#/components/schemas/Money' }
                         isFinal: { type: boolean }
                         revisionNo: { type: integer }
@@ -1808,9 +1951,10 @@ paths:
       tags: [Market]
       summary: Newest level of each index
       description: |
-        Levels have four decimals. Nothing calculates new index levels yet (there is no list of
-        member stocks), so `isStale` is true when a level is older than the newest day with stock
-        prices, or when an index has no level at all. Stale levels are shown as they are.
+        Levels have four decimals. The worker calculates each live trading day's level from the member
+        stocks (value-weighted, chained from the previous close; job index_levels). `isStale` is true
+        when a level is older than the newest day with stock prices (for example while the worker is
+        off), or when an index has no level at all. Stale levels are shown as they are.
       responses:
         '200':
           description: OK
@@ -1840,6 +1984,84 @@ paths:
                         availableAt: { type: [string, 'null'], format: date-time }
                         isStale: { type: boolean }
         '401': { $ref: '#/components/responses/Unauthorized' }
+
+  /api/v1/market/indices/{indexId}/bars:
+    get:
+      tags: [Market]
+      summary: Daily levels of one index between two dates
+      description: |
+        For the index chart. Same range rules as the stock bars: Jakarta dates, both inclusive, default the
+        30 days up to today, at most 366 days (400 RANGE_TOO_LONG, 400 AFTER_TO). Newest revision of each day.
+      parameters:
+        - { name: indexId, in: path, required: true, schema: { type: integer, minimum: 1 } }
+        - { name: from, in: query, schema: { type: string, format: date } }
+        - { name: to, in: query, schema: { type: string, format: date } }
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  indexId: { type: integer }
+                  code: { type: string }
+                  name: { type: string }
+                  synthetic: { type: boolean }
+                  from: { type: string, format: date }
+                  to: { type: string, format: date }
+                  asOf: { type: string, format: date-time }
+                  data:
+                    type: array
+                    items:
+                      type: object
+                      properties:
+                        sessionDate: { type: string, format: date }
+                        open: { type: [string, 'null'] }
+                        high: { type: [string, 'null'] }
+                        low: { type: [string, 'null'] }
+                        close: { type: [string, 'null'] }
+                        previousClose: { type: [string, 'null'] }
+                        revisionNo: { type: integer }
+                        availableAt: { type: string, format: date-time }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '404': { description: INDEX_NOT_FOUND }
+
+  /api/v1/market/summary:
+    get:
+      tags: [Market]
+      summary: How the market did on one trading day
+      description: |
+        Counts the stocks that rose, fell or stayed the same against their previous close, and those without a
+        price that day (`notTraded`, never counted as unchanged), with total volume (shares), value (Rp) and number
+        of trades. Volume counts the simulator's fills, so a stock can move with volume 0. From the newest revision of each stock's daily bar. Default: the newest day with prices.
+        `isFinal` is true once every bar of that day is final.
+      parameters:
+        - { name: sessionDate, in: query, schema: { type: string, format: date } }
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  sessionDate: { type: string, format: date }
+                  stocks: { type: integer }
+                  advancers: { type: integer }
+                  decliners: { type: integer }
+                  unchanged: { type: integer }
+                  notTraded: { type: integer }
+                  volume: { type: integer, description: Shares. }
+                  value: { $ref: '#/components/schemas/Money' }
+                  frequency: { type: integer, description: Number of trades. }
+                  isFinal: { type: boolean }
+                  synthetic: { type: boolean }
+                  asOf: { type: string, format: date-time }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '404': { description: MARKET_SUMMARY_NOT_FOUND (no prices for that day) }
 
   /api/v1/market/sessions/today:
     get:
@@ -1875,7 +2097,8 @@ paths:
       description: |
         Needs an active TRADING_OPS, SECURITY_OPS or ADMIN grant. Read-only; no customer data.
         `attention` lists what needs a person now: OUTBOX_DEAD, OUTBOX_BACKLOG (waiting longer than
-        `attentionAfterSeconds`), OUTBOX_EXPIRED_CLAIMS, SETTLEMENT_OVERDUE, UNKNOWN_ORDERS,
+        `attentionAfterSeconds`), OUTBOX_EXPIRED_CLAIMS, SETTLEMENT_OVERDUE, UNKNOWN_ORDERS, DOCUMENTS_BACKLOG,
+        DOCUMENTS_FAILED, EMAIL_BACKLOG (after 3900 s), SCAN_BACKLOG, SCANS_FAILED,
         DATA_VIOLATIONS (rows in bns_cek_validasi) and POOL_FULL. The worker's own liveness is on its
         health port (`/health/ready`, default port 3101), not here.
       responses:
@@ -1915,10 +2138,351 @@ paths:
                     properties:
                       newestQuoteAt: { type: [string, 'null'], format: date-time }
                       newestQuoteAgeSeconds: { type: [integer, 'null'] }
+                  documents:
+                    type: object
+                    description: Trade confirmations and statements waiting to be made. DOCUMENTS_BACKLOG after 300 s; DOCUMENTS_FAILED when any gave up.
+                    properties:
+                      pending: { type: integer }
+                      oldestPendingAt: { type: [string, 'null'], format: date-time }
+                      oldestPendingAgeSeconds: { type: [integer, 'null'] }
+                      failed: { type: integer }
+                  email:
+                    type: object
+                    description: E-mail attempts waiting to be sent. EMAIL_BACKLOG only after 3900 s, because retries wait up to an hour on purpose.
+                    properties:
+                      queued: { type: integer }
+                      oldestQueuedAt: { type: [string, 'null'], format: date-time }
+                      oldestQueuedAgeSeconds: { type: [integer, 'null'] }
+                  scans:
+                    type: object
+                    description: Uploads waiting for the virus scan. SCAN_BACKLOG after 300 s; SCANS_FAILED when the scanner gave up on any.
+                    properties:
+                      pending: { type: integer }
+                      oldestPendingAt: { type: [string, 'null'], format: date-time }
+                      oldestPendingAgeSeconds: { type: [integer, 'null'] }
+                      failed: { type: integer }
                   validation: { type: object, properties: { violations: { type: integer } } }
                   databasePool: { type: object, properties: { open: { type: integer }, inUse: { type: integer }, max: { type: integer } } }
         '401': { $ref: '#/components/responses/Unauthorized' }
         '403': { $ref: '#/components/responses/Forbidden' }
+
+  /api/v1/staff/users:
+    get:
+      tags: [Staff]
+      summary: Find a user by exact username
+      description: Needs SECURITY_OPS or ADMIN. Shows the username, type, status, staff role grants and the number of active sessions; no other personal data.
+      parameters:
+        - { name: username, in: query, required: true, schema: { type: string, maxLength: 50 } }
+      responses:
+        '200':
+          description: The user.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/StaffUserView' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { description: 'Forbidden: ROLE_REQUIRED (not SECURITY_OPS/ADMIN, or a staff target without ADMIN), SELF_CHANGE_NOT_ALLOWED, SYSTEM_USER' }
+        '404': { description: USER_NOT_FOUND }
+
+  /api/v1/staff/role-grants:
+    get:
+      tags: [Staff]
+      summary: Who holds which staff role now
+      description: |
+        Roles SECURITY_OPS or ADMIN. Staff role grants in force now (not revoked, started, not expired), by role then
+        username. Granting a role is not offered by the API: `npm run staff:create` does it with an approval reference.
+        Remove one with `POST /staff/users/{userId}/roles/{userRoleId}/revoke`.
+      parameters:
+        - { name: role, in: query, schema: { type: string, enum: [MODERATOR, SUPPORT, RESEARCH_PUBLISHER, COMPLIANCE, TRADING_OPS, AI_OPS, SECURITY_OPS, ADMIN] } }
+        - $ref: '#/components/parameters/Page'
+        - $ref: '#/components/parameters/PageSize'
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  page: { type: integer }
+                  pageSize: { type: integer }
+                  total: { type: integer }
+                  data:
+                    type: array
+                    items:
+                      type: object
+                      properties:
+                        userRoleId: { type: integer }
+                        code: { type: string }
+                        user:
+                          type: object
+                          properties:
+                            userId: { type: integer }
+                            username: { type: string }
+                            status: { type: string }
+                        validFrom: { type: string, format: date-time }
+                        expiresAt: { type: [string, 'null'], format: date-time }
+                        grantReason: { type: [string, 'null'] }
+                        grantedBy: { type: [string, 'null'], description: Username of the granting user. }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { description: STAFF_ROLE_REQUIRED }
+
+  /api/v1/staff/audit-events:
+    get:
+      tags: [Staff]
+      summary: The audit log (newest first)
+      description: |
+        Roles COMPLIANCE, SECURITY_OPS or ADMIN. Who did what, to which resource, when, and why. Rows are append-only
+        and their metadata is redacted when written (ids, codes, reasons; never secrets or message text). `actor` is
+        null for the system (the worker). Every filter is optional; `from` and `to` are inclusive.
+      parameters:
+        - { name: action, in: query, schema: { type: string, examples: [USER_SUSPENDED] } }
+        - { name: resourceType, in: query, schema: { type: string, examples: [app_user] } }
+        - { name: resourceKey, in: query, schema: { type: string, maxLength: 120 } }
+        - { name: actorUserId, in: query, schema: { type: integer, minimum: 1 } }
+        - { name: from, in: query, schema: { type: string, format: date-time } }
+        - { name: to, in: query, schema: { type: string, format: date-time } }
+        - $ref: '#/components/parameters/Page'
+        - $ref: '#/components/parameters/PageSize'
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  page: { type: integer }
+                  pageSize: { type: integer }
+                  total: { type: integer }
+                  data:
+                    type: array
+                    items:
+                      type: object
+                      properties:
+                        auditEventId: { type: integer }
+                        occurredAt: { type: string, format: date-time }
+                        actor:
+                          type: [object, 'null']
+                          properties:
+                            userId: { type: integer }
+                            username: { type: string }
+                        action: { type: string }
+                        resourceType: { type: string }
+                        resourceKey: { type: string }
+                        correlationId: { type: string }
+                        metadata: { type: object }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { description: STAFF_ROLE_REQUIRED }
+
+  /api/v1/staff/users/{userId}:
+    get:
+      tags: [Staff]
+      summary: One user's status, staff role grants and active sessions
+      parameters:
+        - { name: userId, in: path, required: true, schema: { type: integer, minimum: 1 } }
+      responses:
+        '200':
+          description: The user.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/StaffUserView' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { description: 'Forbidden: ROLE_REQUIRED (not SECURITY_OPS/ADMIN, or a staff target without ADMIN), SELF_CHANGE_NOT_ALLOWED, SYSTEM_USER' }
+        '404': { description: USER_NOT_FOUND }
+
+  /api/v1/staff/users/{userId}/status:
+    put:
+      tags: [Staff]
+      summary: Suspend or reinstate a user
+      description: |
+        SUSPENDED ends every session of the user at once (reason ACCOUNT_DISABLED); sign-in, refresh
+        and every request then refuse them. ACTIVE lets them sign in again. Needs SECURITY_OPS or
+        ADMIN; a staff target needs ADMIN. Nobody may change themselves. Audited as USER_SUSPENDED or
+        USER_REINSTATED with the reason. Closing a user is not offered (open product decision).
+      parameters:
+        - { name: userId, in: path, required: true, schema: { type: integer, minimum: 1 } }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [status, reason]
+              properties:
+                status: { type: string, enum: [SUSPENDED, ACTIVE] }
+                reason: { type: string, minLength: 10, maxLength: 400 }
+            example: { status: SUSPENDED, reason: 'Ticket 4411: account takeover reported' }
+      responses:
+        '200':
+          description: The user after the change.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/StaffUserView' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { description: 'Forbidden: ROLE_REQUIRED (not SECURITY_OPS/ADMIN, or a staff target without ADMIN), SELF_CHANGE_NOT_ALLOWED, SYSTEM_USER' }
+        '404': { description: USER_NOT_FOUND }
+        '409': { description: STATUS_UNCHANGED or USER_CLOSED }
+
+  /api/v1/staff/users/{userId}/sessions/revoke:
+    post:
+      tags: [Staff]
+      summary: Sign a user out everywhere
+      description: Ends every active session and refresh token of the user (reason ADMIN_REVOKED). Audited as USER_SESSIONS_REVOKED. Same roles as the status change.
+      parameters:
+        - { name: userId, in: path, required: true, schema: { type: integer, minimum: 1 } }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [reason]
+              properties:
+                reason: { type: string, minLength: 10, maxLength: 400 }
+      responses:
+        '200':
+          description: How many sessions ended.
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  userId: { type: integer }
+                  sessionsEnded: { type: integer }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { description: 'Forbidden: ROLE_REQUIRED (not SECURITY_OPS/ADMIN, or a staff target without ADMIN), SELF_CHANGE_NOT_ALLOWED, SYSTEM_USER' }
+        '404': { description: USER_NOT_FOUND }
+
+  /api/v1/staff/users/{userId}/roles/{userRoleId}/revoke:
+    post:
+      tags: [Staff]
+      summary: Remove a staff role grant
+      description: |
+        Sets revoked_at on the grant; it stops working on the user's next request. Needs SECURITY_OPS
+        or ADMIN, and ADMIN when the target is staff (always, as only staff have grants) or the grant
+        is ADMIN. Audited as STAFF_ROLE_REVOKED.
+      parameters:
+        - { name: userId, in: path, required: true, schema: { type: integer, minimum: 1 } }
+        - { name: userRoleId, in: path, required: true, schema: { type: integer, minimum: 1 } }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [reason]
+              properties:
+                reason: { type: string, minLength: 10, maxLength: 400 }
+      responses:
+        '200':
+          description: The user after the change.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/StaffUserView' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { description: 'Forbidden: ROLE_REQUIRED (not SECURITY_OPS/ADMIN, or a staff target without ADMIN), SELF_CHANGE_NOT_ALLOWED, SYSTEM_USER' }
+        '404': { description: USER_NOT_FOUND }
+
+  /api/v1/staff/ops/incidents:
+    get:
+      tags: [Staff]
+      summary: List incidents of this environment
+      description: Newest first, at most 100. `openOnly=true` leaves out CLOSED ones. Same roles as the service switches.
+      parameters:
+        - { name: openOnly, in: query, schema: { type: string, enum: ['true', 'false'] } }
+      responses:
+        '200':
+          description: The incidents.
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  environment: { type: string }
+                  data: { type: array, items: { $ref: '#/components/schemas/Incident' } }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+    post:
+      tags: [Staff]
+      summary: Open an incident
+      description: |
+        Opens an incident (status OPEN, a DETECTED step) for one service, with the caller as owner,
+        and records INCIDENT_OPENED in the audit log. Same roles as the service switches. The summary
+        is for staff and must not hold customer data. Runbook: docs/runbooks/incident.md.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [severity, summary, serviceCode]
+              properties:
+                severity: { type: string, enum: [SEV1, SEV2, SEV3, SEV4] }
+                summary: { type: string, minLength: 10, maxLength: 400 }
+                serviceCode: { type: string, enum: [ORDER_SUBMISSION, SIMULATED_TRANSFERS, AI, COMMUNITY_POSTING, UPLOADS, MARKET_DATA] }
+            example: { severity: SEV2, summary: 'Quote feed stale for 5 minutes', serviceCode: MARKET_DATA }
+      responses:
+        '201':
+          description: The new incident, with its steps.
+          content: { application/json: { schema: { $ref: '#/components/schemas/Incident' } } }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+
+  /api/v1/staff/ops/incidents/{incidentId}:
+    get:
+      tags: [Staff]
+      summary: One incident with its steps and the service switches made for it
+      parameters:
+        - { name: incidentId, in: path, required: true, schema: { type: integer, minimum: 1 } }
+      responses:
+        '200':
+          description: The incident.
+          content: { application/json: { schema: { $ref: '#/components/schemas/Incident' } } }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { description: INCIDENT_NOT_FOUND }
+
+  /api/v1/staff/ops/incidents/{incidentId}/events:
+    post:
+      tags: [Staff]
+      summary: Record a step of an incident
+      description: |
+        MITIGATED sets the status MITIGATED, RECOVERED sets RESOLVED and CLOSED sets CLOSED; the other
+        steps keep the status. A CLOSED incident takes no more steps (409 INCIDENT_CLOSED). Each step is
+        also in the audit log (INCIDENT_STEP).
+      parameters:
+        - { name: incidentId, in: path, required: true, schema: { type: integer, minimum: 1 } }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [eventType, detail]
+              properties:
+                eventType: { type: string, enum: [ACKNOWLEDGED, MITIGATION_STARTED, MITIGATED, RECOVERED, CLOSED, NOTE] }
+                detail: { type: string, minLength: 3, maxLength: 1000 }
+            example: { eventType: MITIGATED, detail: 'MARKET_DATA paused; no fills from stale quotes' }
+      responses:
+        '200':
+          description: The incident after the step.
+          content: { application/json: { schema: { $ref: '#/components/schemas/Incident' } } }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { description: INCIDENT_NOT_FOUND }
+        '409': { description: INCIDENT_CLOSED }
 
   /api/v1/staff/ops/service-controls/{serviceCode}:
     put:
@@ -1946,7 +2510,8 @@ paths:
                 action: { type: string, enum: [ENABLE, DISABLE] }
                 reason: { type: string, minLength: 10, maxLength: 400 }
                 expiresAt: { type: string, format: date-time, description: Only for DISABLE; must be in the future. }
-            example: { action: DISABLE, reason: 'Incident 12: quote feed is stale', expiresAt: '2026-12-03T05:00:00Z' }
+                incidentId: { type: integer, minimum: 1, description: 'The incident this switch belongs to: same service, not CLOSED (else 400 INCIDENT_NOT_USABLE). The switch is then listed on the incident with a NOTE step.' }
+            example: { action: DISABLE, reason: 'Incident 12: quote feed is stale', expiresAt: '2026-12-03T05:00:00Z', incidentId: 1012 }
       responses:
         '200':
           description: The new state of the switch.
@@ -1958,7 +2523,7 @@ paths:
                   - type: object
                     properties:
                       environment: { type: string }
-        '400': { description: VALIDATION_FAILED (unknown service, short reason, ONLY_FOR_DISABLE or NOT_IN_FUTURE in details) }
+        '400': { description: 'VALIDATION_FAILED (unknown service, short reason, ONLY_FOR_DISABLE, NOT_IN_FUTURE or INCIDENT_NOT_USABLE in details)' }
         '401': { $ref: '#/components/responses/Unauthorized' }
         '403': { $ref: '#/components/responses/Forbidden' }
 
@@ -2010,7 +2575,7 @@ paths:
                 reason: { type: string, minLength: 10, maxLength: 400 }
             example: { reason: 'SMTP was down 10:00-10:40; the mail server is back' }
       responses:
-        '200': { description: The event, now RETRY., content: { application/json: { schema: { $ref: '#/components/schemas/OutboxEvent' } } } }
+        '200': { description: 'The event, now RETRY.', content: { application/json: { schema: { $ref: '#/components/schemas/OutboxEvent' } } } }
         '400': { description: VALIDATION_FAILED (reason shorter than 10 characters) }
         '401': { $ref: '#/components/responses/Unauthorized' }
         '403': { $ref: '#/components/responses/Forbidden' }
@@ -2025,6 +2590,57 @@ paths:
       parameters: [{ $ref: '#/components/parameters/AccountId' }, { $ref: '#/components/parameters/PaperRunQuery' }]
       responses:
         '200': { description: OK, content: { application/json: { schema: { $ref: '#/components/schemas/CashView' } } } }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '404': { description: ACCOUNT_NOT_FOUND or PAPER_RUN_NOT_FOUND }
+
+  /api/v1/accounts/{accountId}/cash/activity:
+    get:
+      tags: [Accounts]
+      summary: Cash history of a run (newest first)
+      description: |
+        Every posted line of the run's settled cash: the starting cash (SEED), top-ups and withdrawals (TRANSFER),
+        settled buys and sells (SETTLEMENT, T+2), and reversals. `balanceAfter` is the settled cash after the line.
+        A transfer line names its transfer; a settlement line names the fill and order it settled.
+      parameters:
+        - $ref: '#/components/parameters/AccountId'
+        - $ref: '#/components/parameters/PaperRunQuery'
+        - $ref: '#/components/parameters/Page'
+        - $ref: '#/components/parameters/PageSize'
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  paperRunId: { type: integer }
+                  page: { type: integer }
+                  pageSize: { type: integer }
+                  total: { type: integer }
+                  data:
+                    type: array
+                    items:
+                      type: object
+                      properties:
+                        journalId: { type: integer }
+                        type: { type: string, enum: [SEED, TRANSFER, TRADE, SETTLEMENT, REVERSAL] }
+                        direction: { type: string, enum: [IN, OUT] }
+                        amount: { $ref: '#/components/schemas/Money' }
+                        balanceAfter: { type: string, description: 'Settled cash after this line (Rp).' }
+                        effectiveAt: { type: string, format: date-time }
+                        transfer:
+                          type: [object, 'null']
+                          properties:
+                            transferId: { type: integer }
+                            direction: { type: string, enum: [TOP_UP, WITHDRAW] }
+                        fill:
+                          type: [object, 'null']
+                          properties:
+                            fillId: { type: integer }
+                            orderId: { type: integer }
+                            side: { type: string, enum: [BUY, SELL] }
+                            symbol: { type: string }
         '401': { $ref: '#/components/responses/Unauthorized' }
         '404': { description: ACCOUNT_NOT_FOUND or PAPER_RUN_NOT_FOUND }
 
@@ -2149,7 +2765,9 @@ paths:
         - Each holding is valued at the newest synthetic last price, with its time and a stale flag.
           A holding without any price makes `valuationComplete` false and the value fields null
           (never zero).
-        - `returnPercent` is always null until a method for money paid in and out is approved.
+        - `returnPercent` = netProfitLoss / netContributions x 100, with 2 decimals, rounded half away from zero
+          (method `RET-SIMPLE-1`, in `returnMethod`): money paid in or out counts in full from the start, it is not
+          time-weighted. Null while the valuation is incomplete or when nothing was paid in.
       parameters: [{ $ref: '#/components/parameters/AccountId' }, { $ref: '#/components/parameters/PaperRunQuery' }]
       responses:
         '200':
@@ -2177,7 +2795,8 @@ paths:
                   realizedProfitLoss: { $ref: '#/components/schemas/Money' }
                   unrealizedProfitLoss: { type: [string, 'null'] }
                   carryingCost: { $ref: '#/components/schemas/Money' }
-                  returnPercent: { type: 'null' }
+                  returnPercent: { type: [string, 'null'], examples: ['3.25', '-1.10'] }
+                  returnMethod: { type: string, const: RET-SIMPLE-1 }
                   holdings:
                     type: array
                     items:
@@ -2254,7 +2873,16 @@ paths:
       parameters:
         - { name: accountId, in: query, required: true, schema: { type: integer, minimum: 1 } }
         - $ref: '#/components/parameters/PaperRunQuery'
-        - { name: status, in: query, schema: { type: string } }
+        - name: status
+          in: query
+          description: One status or several, comma separated, for example `WORKING,PARTIALLY_FILLED`.
+          schema: { type: string, examples: ['WORKING,PARTIALLY_FILLED'] }
+        - name: group
+          in: query
+          description: |
+            A tab of the list instead of statuses: OPEN = every order that is not finished (QUEUED, PENDING_ACK, WORKING,
+            PARTIALLY_FILLED and UNKNOWN); FINISHED = FILLED, CANCELED, REJECTED, EXPIRED. Not together with `status`.
+          schema: { type: string, enum: [OPEN, FINISHED] }
         - $ref: '#/components/parameters/Page'
         - $ref: '#/components/parameters/PageSize'
       responses:
@@ -2270,6 +2898,13 @@ paths:
                   pageSize: { type: integer }
                   total: { type: integer }
                   paperRunId: { type: integer }
+                  counts:
+                    type: object
+                    description: How many orders of the run each tab holds, whatever the filter.
+                    properties:
+                      all: { type: integer }
+                      open: { type: integer }
+                      finished: { type: integer }
 
   /api/v1/orders/estimate:
     get:
@@ -2322,7 +2957,7 @@ paths:
         content:
           application/json:
             example:
-              expectedVersion: 0
+              expectedVersion: 1 # the order's `version` from your last GET; 1 once the market has accepted it
             schema:
               type: object
               additionalProperties: false
@@ -2539,7 +3174,7 @@ paths:
                   page: { type: integer }
                   pageSize: { type: integer }
                   total: { type: integer }
-                  unreadCount: { type: integer, description: All my unread notifications, not only this page. }
+                  unreadCount: { type: integer, description: 'All my unread notifications, not only this page.' }
         '400': { $ref: '#/components/responses/BadRequest' }
         '401': { $ref: '#/components/responses/Unauthorized' }
 
@@ -2922,7 +3557,7 @@ paths:
         required: true
         content:
           application/json:
-            example: { handle: budi_trader, displayName: Budi, bio: Belajar saham bank. }
+            example: { handle: budi_trader, displayName: Budi, bio: Belajar saham bank., coverCode: pasar }
             schema:
               type: object
               additionalProperties: false
@@ -2931,6 +3566,10 @@ paths:
                 handle: { type: string, pattern: '^[a-z0-9_]{3,30}$' }
                 displayName: { type: string, minLength: 1, maxLength: 80 }
                 bio: { type: [string, 'null'], maxLength: 500 }
+                coverCode:
+                  type: [string, 'null']
+                  enum: [portofolio, beranda, pasar, order, null]
+                  description: Left out keeps the current cover; null lets the app pick one from the handle.
       responses:
         '200': { description: Changed, content: { application/json: { schema: { $ref: '#/components/schemas/MyProfile' } } } }
         '201': { description: Created (Location = the public profile), content: { application/json: { schema: { $ref: '#/components/schemas/MyProfile' } } } }
@@ -3111,12 +3750,27 @@ paths:
                     expectedRevisionNo: { type: integer, minimum: 1 }
       responses:
         '200': { description: Edited, content: { application/json: { schema: { $ref: '#/components/schemas/CommunityPost' } } } }
-        '400': { description: VALIDATION_FAILED, UNKNOWN_TAG or FIELD_NOT_ALLOWED_ON_REPLY }
+        '400': { description: 'VALIDATION_FAILED, UNKNOWN_TAG or FIELD_NOT_ALLOWED_ON_REPLY' }
         '401': { $ref: '#/components/responses/Unauthorized' }
-        '403': { description: CUSTOMERS_ONLY, NOT_YOUR_POST or COMMUNITY_RESTRICTED }
+        '403': { description: 'CUSTOMERS_ONLY, NOT_YOUR_POST or COMMUNITY_RESTRICTED' }
         '404': { description: POST_NOT_FOUND }
-        '409': { description: PROFILE_REQUIRED, POST_NOT_EDITABLE or REVISION_CONFLICT }
+        '409': { description: 'PROFILE_REQUIRED, POST_NOT_EDITABLE or REVISION_CONFLICT' }
         '503': { description: SERVICE_PAUSED }
+    delete:
+      tags: [Community]
+      summary: Delete my post or reply
+      description: |
+        Customers only, the author only. The post disappears for everyone, the author included (404 POST_NOT_FOUND
+        afterwards), and from feeds, profiles and reply lists. Its revisions, reports and moderation decisions are kept,
+        it still counts toward the hourly writing limit, and moderators can still warn or restrict its author.
+      parameters:
+        - $ref: '#/components/parameters/PostId'
+      responses:
+        '204': { description: Deleted }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { description: CUSTOMERS_ONLY or NOT_YOUR_POST }
+        '404': { description: POST_NOT_FOUND or PROFILE_REQUIRED }
+
 
   /api/v1/posts/{postId}/attachments/{attachmentId}:
     get:
@@ -3207,9 +3861,9 @@ paths:
         '201': { description: Written, content: { application/json: { schema: { $ref: '#/components/schemas/CommunityPost' } } } }
         '400': { $ref: '#/components/responses/BadRequest' }
         '401': { $ref: '#/components/responses/Unauthorized' }
-        '403': { description: CUSTOMERS_ONLY, BLOCKED or COMMUNITY_RESTRICTED }
+        '403': { description: 'CUSTOMERS_ONLY, BLOCKED or COMMUNITY_RESTRICTED' }
         '404': { description: POST_NOT_FOUND }
-        '409': { description: PROFILE_REQUIRED, POST_NOT_PUBLISHED or CANNOT_REPLY_TO_REPLY }
+        '409': { description: 'PROFILE_REQUIRED, POST_NOT_PUBLISHED or CANNOT_REPLY_TO_REPLY' }
         '429': { description: TOO_MANY_POSTS }
         '503': { description: SERVICE_PAUSED }
 
@@ -3556,6 +4210,39 @@ paths:
                   page: { type: integer }
                   pageSize: { type: integer }
                   total: { type: integer }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+
+  /api/v1/research/most-cited:
+    get:
+      tags: [Research]
+      summary: Research most cited by the community
+      description: |
+        Documents I may read (same rules as `GET /research`), ranked by how many PUBLISHED community posts link to any
+        of their versions in their current revision, counting posts published in the last `days` days. Each with its
+        current version and the number of posts (`citations`).
+      parameters:
+        - { name: days, in: query, schema: { type: integer, minimum: 1, maximum: 365, default: 30 } }
+        - { name: limit, in: query, schema: { type: integer, minimum: 1, maximum: 20, default: 5 } }
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  days: { type: integer }
+                  since: { type: string, format: date-time }
+                  asOf: { type: string, format: date-time }
+                  data:
+                    type: array
+                    items:
+                      allOf:
+                        - $ref: '#/components/schemas/ResearchListItem'
+                        - type: object
+                          properties:
+                            citations: { type: integer, minimum: 1 }
         '400': { $ref: '#/components/responses/BadRequest' }
         '401': { $ref: '#/components/responses/Unauthorized' }
 

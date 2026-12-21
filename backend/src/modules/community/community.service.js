@@ -60,7 +60,7 @@ function researchLinkView(link) {
 }
 
 function ownProfileView(p) {
-  return { handle: p.handle, displayName: p.displayName, bio: p.bio, badge: p.badge, createdAt: p.createdAt };
+  return { handle: p.handle, displayName: p.displayName, bio: p.bio, badge: p.badge, coverCode: p.coverCode, createdAt: p.createdAt };
 }
 
 /** What everyone may see about a post. `extras` from postExtras; `decision` only for the author. */
@@ -297,7 +297,7 @@ export function createCommunityService({ db, repository, moderation, serviceCont
     },
 
     /** PUT /me/profile: creates the profile, or changes it. Returns { created, profile }. */
-    async saveMyProfile({ userId, role, handle, displayName, bio }) {
+    async saveMyProfile({ userId, role, handle, displayName, bio, coverCode }) {
       requireCustomer(role);
       const problem = handleProblem(handle);
       if (problem) {
@@ -309,8 +309,8 @@ export function createCommunityService({ db, repository, moderation, serviceCont
         await repository.lockUser(connection, userId);
         const existing = await repository.findProfileByUser(connection, userId);
         try {
-          if (existing) await repository.updateProfile(connection, { profileId: existing.profileId, handle, displayName, bio });
-          else await repository.insertProfile(connection, { userId, handle, displayName, bio, createdAt: toDbTimestamp(clock.now()) });
+          if (existing) await repository.updateProfile(connection, { profileId: existing.profileId, handle, displayName, bio, coverCode });
+          else await repository.insertProfile(connection, { userId, handle, displayName, bio, coverCode, createdAt: toDbTimestamp(clock.now()) });
         } catch (error) {
           if (isUniqueViolation(error) && violatedConstraint(error) === 'UQ_BNS_PUBLIC_PROFILE_HANDLE') throw conflict('HANDLE_TAKEN', 'This handle is already taken.');
           throw error;
@@ -331,6 +331,7 @@ export function createCommunityService({ db, repository, moderation, serviceCont
           displayName: target.displayName,
           bio: target.bio,
           badge: target.badge,
+          coverCode: target.coverCode,
           joinedAt: target.createdAt,
           stats: await repository.profileStats(connection, target.profileId),
           isMe,
@@ -466,6 +467,23 @@ export function createCommunityService({ db, repository, moderation, serviceCont
           await repository.replaceTags(connection, { postId, ...resolved, createdAt });
         }
         return viewOne(connection, postId, profile.profileId);
+      });
+    },
+
+    /**
+     * DELETE /posts/{id}: the author deletes their own post or reply. It disappears for everyone
+     * (404 POST_NOT_FOUND, also for the author), and from feeds, profiles and reply lists.
+     * Revisions, reports and moderation decisions are kept, and the post still counts toward the
+     * hourly writing limit. Replies to a deleted post stay in the database but cannot be reached.
+     */
+    async deletePost({ userId, role, postId }) {
+      requireCustomer(role);
+      return db.withTransaction(async (connection) => {
+        const profile = await requireOwnProfile(connection, userId);
+        const post = await repository.lockPost(connection, postId);
+        if (!post || !canView(post, profile.profileId)) throw postNotFound();
+        if (post.authorProfileId !== profile.profileId) throw forbidden('NOT_YOUR_POST', 'Only the author can delete a post.');
+        await repository.markDeleted(connection, { postId, now: toDbTimestamp(clock.now()) });
       });
     },
 

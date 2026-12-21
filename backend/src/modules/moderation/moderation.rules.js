@@ -136,6 +136,10 @@ export const blockingScopes = (kind) => (kind === 'REPLY' ? ['COMMENTING', 'ACCO
 export function planDecision({ action, postStatus, isCurrentRevision }) {
   const refuse = (problem) => ({ problem, newStatus: null, reportStatus: 'RESOLVED', outcome: null });
   if (postStatus === 'REMOVED') return refuse('POST_REMOVED');
+  // The author deleted it: no one sees it any more, so its status stays. Warnings and restrictions still apply.
+  if (postStatus === 'DELETED' && ['KEEP', 'HIDE', 'REMOVE'].includes(action)) {
+    return { problem: null, newStatus: null, reportStatus: action === 'KEEP' ? 'DISMISSED' : 'RESOLVED', outcome: null };
+  }
   switch (action) {
     case 'KEEP': {
       const restore = postStatus === 'HELD_FOR_REVIEW' || postStatus === 'HIDDEN';

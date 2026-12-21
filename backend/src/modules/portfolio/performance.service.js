@@ -13,10 +13,12 @@
  */
 import { minorToMoney, moneyToMinor } from '../../shared/money.js';
 import { findOwnedRun } from '../accounts/runContext.js';
-import { computeValuation } from './valuation.rules.js';
+import { computeValuation, simpleReturnPercent } from './valuation.rules.js';
 
 /** Version of the valuation method, returned with every answer so old screenshots can be explained. */
 export const VALUATION_METHOD = 'VAL-1.0';
+/** How returnPercent is measured (valuation.rules.js simpleReturnPercent). */
+export const RETURN_METHOD = 'RET-SIMPLE-1';
 
 const moneyOrNull = (minor) => (minor === null ? null : minorToMoney(minor));
 
@@ -79,8 +81,9 @@ export function createPerformanceService({ db, positionsRepository, ledgerReposi
           realizedProfitLoss: minorToMoney(result.realizedProfitLoss),
           unrealizedProfitLoss: moneyOrNull(result.unrealizedProfitLoss),
           carryingCost: minorToMoney(result.carryingCost),
-          // A percentage needs an approved method for money paid in and out over time (guide 9.9).
-          returnPercent: null,
+          // Simple return on the money paid in (RET-SIMPLE-1, decided 21 Dec 2026); null while the valuation is incomplete.
+          returnPercent: simpleReturnPercent(result.netProfitLoss, result.netContributions),
+          returnMethod: RETURN_METHOD,
           holdings: result.holdings.map((holding) => ({
             instrumentId: holding.instrumentId,
             symbol: holding.symbol,

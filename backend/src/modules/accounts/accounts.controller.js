@@ -3,6 +3,7 @@
  * internal columns), so the controller only chooses the response format.
  */
 import { sendIdempotentResult } from '../../middleware/requireIdempotencyKey.js';
+import { pageResponse } from '../../shared/pagination.js';
 
 export function createAccountsController({ accountsService }) {
   return {
@@ -27,6 +28,18 @@ export function createAccountsController({ accountsService }) {
           paperRunId: req.valid.query.paperRunId,
         }),
       );
+    },
+
+    /** GET /accounts/:accountId/cash/activity?paperRunId=&page=&pageSize= */
+    async cashActivity(req, res) {
+      const { paperRunId, page, pageSize } = req.valid.query;
+      const result = await accountsService.getCashActivity({
+        userId: req.auth.userId,
+        accountId: req.valid.params.accountId,
+        paperRunId,
+        page: { page, pageSize },
+      });
+      res.json({ ...pageResponse(result.data, { page, pageSize }, result.total), paperRunId: result.paperRunId });
     },
 
     /** POST /accounts/:accountId/runs (Idempotency-Key required): reset the simulation */
