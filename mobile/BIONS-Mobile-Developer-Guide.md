@@ -235,7 +235,7 @@ AsyncStorage is optional for non-sensitive preferences. `npx expo install` selec
 
 ### 3.2 Start one API and one worker
 
-1. Check out the chosen backend commit and follow its `README.md` and `RUN-AND-TEST.md`. Use a disposable development or test Oracle schema. The reports describe a Python schema generator and schema manifest checks. Follow that build's documented setup. Keep schema generation away from any shared production database.
+1. Check out the chosen backend commit and follow its `README.md` and `docs/RUN-AND-TEST.md`. Use a disposable development or test Oracle schema. The reports describe a Python schema generator and schema manifest checks. Follow that build's documented setup. Keep schema generation away from any shared production database.
 2. Configure database access, JWT keys, mail and scanning on the server only. Use Mailpit for synthetic verification mail and ClamAV for file tests when configured.
 3. In `backend/`, install from the committed lockfile with `npm ci`. In separate terminals there, run `npm run dev` and `npm run worker:dev`. Verify readiness using the documented URL and check that worker jobs actually run. A working login alone does not prove matching or settlement.
 4. Start the existing web development command from `frontend/`. Direct its proxy to that same Express instance. Set the native API URL and restart Metro after configuration changes.

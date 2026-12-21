@@ -6,7 +6,9 @@ BIONS is a paper-trading app (all money and trades are simulated) built on **Ora
 | --- | --- | --- |
 | `database_template/` | The database: 118 `BNS_` tables, sample data, reports, tests (SQL), and the generator that writes them | [`database_template/README.md`](database_template/README.md) (Indonesian) |
 | `backend/` | The API and the background worker (prices, matching, settlement) | [`backend/README.md`](backend/README.md) |
-| `log*.md` | What was built in each backend slice, commit by commit | `log.md`, `log-b1.md`, `log-b2.md`, `log-b3.md`, `log-b4.md`, `log-c1.md`, `log-c2.md`, `log-d1.md`, `log-d2.md`, `log-e1.md`, `log-c3.md` |
+| `docs/` | How to run and test the backend by hand, design decisions, and the log of what was built in each backend slice | [`docs/RUN-AND-TEST.md`](docs/RUN-AND-TEST.md), [`docs/decisions/`](docs/decisions/README.md), `docs/logs/` (`log.md` is slice A, then `log-b1.md` onward) |
+| `frontend/`, `mobile/` | The web app and the mobile developer guide | [`frontend/README.md`](frontend/README.md) |
+| `infra/` | Docker Compose for the local containers, and the command that creates the database user | `infra/compose.yml`, `infra/create-database-user.txt` |
 
 This page takes you from an empty computer to a running app in about 30 minutes; most of that is the first Oracle download. Steps 3–7 were tested from zero in a brand-new schema on Windows 11 with PowerShell 7 (3 December 2026). The `docker run` command in step 2 uses the same image and settings as the tested container.
 

@@ -12,7 +12,7 @@ The guide asks for a pinned Node 26 LTS, pinned libraries and pinned images. The
 
 - `package.json` says `"node": ">=24"`. All four test layers run on Node 24.
 - Every dependency has an exact version (no `^` or `~`), and `package-lock.json` is committed. Install with `npm ci`.
-- Containers use fixed tags: Oracle Free `23.26.4.0-lite`, Mailpit `v1.34.0`, ClamAV `1.5.5` (the `docker run` commands in the root `README.md` and in `RUN-AND-TEST.md`).
+- Containers use fixed tags: Oracle Free `23.26.4.0-lite`, Mailpit `v1.34.0`, ClamAV `1.5.5` (the `docker run` commands in the root `README.md` and in `docs/RUN-AND-TEST.md`).
 - Moving to Node 26 LTS comes later: run unit, API, integration and contract tests on it first, then raise `engines`.
 
 ## Known advisories (dev tools only)

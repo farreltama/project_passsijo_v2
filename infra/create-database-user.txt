@@ -1,6 +1,6 @@
 Creates the PASSSIJO_DEV database user. Run once in PowerShell, after the oracle-alp container is healthy.
 Replace <DEV_PASSWORD> with your own password. Never commit a real password: keep it only in backend/.env.
-Full setup guide: README.md (step 3).
+Full setup guide: README.md in the repository root (step 3).
 
 @'
 ALTER SESSION SET CONTAINER = FREEPDB1;

@@ -15,7 +15,7 @@ const REPLIES_ID = 'popup-balasan-title';
 const PAD = 'px-4 sm:px-6';
 
 /** The replies, oldest first, as comments; one of mine can be changed in its place. */
-function Replies({ replies, actions, isOpen, onPageChange, onReport, done, setDone }) {
+function Replies({ replies, actions, isOpen, onPageChange, onReport, done, setDone, about }) {
   const t = useT(COMMUNITY_MESSAGES);
   const language = useLanguage();
   const [editing, setEditing] = useState(null); // the id of one of my replies
@@ -47,7 +47,7 @@ function Replies({ replies, actions, isOpen, onPageChange, onReport, done, setDo
           {data.posts.map((reply) =>
             editing === reply.postId && canEdit(reply) ? (
               <div key={reply.postId} className="rounded-md bg-bg p-4">
-                <ReplyForm reply={reply} saving={actions.pending[`edit:${reply.postId}`] === true} onSend={change} onCancel={() => { setEditing(null); document.getElementById(REPLIES_ID)?.focus(); }} />
+                <ReplyForm reply={reply} saving={actions.pending[`edit:${reply.postId}`] === true} onSend={change} onCancel={() => { setEditing(null); document.getElementById(REPLIES_ID)?.focus(); }} about={about} />
               </div>
             ) : (
               <PostCard
@@ -76,7 +76,7 @@ function Replies({ replies, actions, isOpen, onPageChange, onReport, done, setDo
 }
 
 /** The foot of the popup: "Balas sebagai …" ("Reply as …"), which unfolds into the form. Folded away, the form keeps what was typed. */
-function Composer({ me, actions, onSent }) {
+function Composer({ me, actions, onSent, about }) {
   const t = useT(COMMUNITY_MESSAGES);
   const [open, setOpen] = useState(false);
   const box = useRef(null);
@@ -111,7 +111,7 @@ function Composer({ me, actions, onSent }) {
           </button>
         )}
         <div ref={box} hidden={!open} className="max-h-[55dvh] overflow-y-auto">
-          <ReplyForm reply={null} saving={actions.pending.reply === true} onSend={send} onCancel={() => setOpen(false)} />
+          <ReplyForm reply={null} saving={actions.pending.reply === true} onSend={send} onCancel={() => setOpen(false)} about={about} />
         </div>
       </div>
     </div>
@@ -176,14 +176,14 @@ export function PostPopup({ post: section, replies, me, actions, onPageChange, o
               onReact={withMe.canReact ? actions.react : null}
               onReport={report}
             />
-            <Replies replies={replies} actions={withMe} isOpen={post.status === 'PUBLISHED'} onPageChange={onPageChange} onReport={report} done={done} setDone={setDone} />
+            <Replies replies={replies} actions={withMe} isOpen={post.status === 'PUBLISHED'} onPageChange={onPageChange} onReport={report} done={done} setDone={setDone} about={post.symbols} />
           </>
         ) : null}
       </div>
 
       {section.status === 'ready' && post.status === 'PUBLISHED' ? (
         <footer className={`shrink-0 border-t border-line py-3 ${PAD}`}>
-          <Composer me={me} actions={actions} onSent={sent} />
+          <Composer me={me} actions={actions} onSent={sent} about={post.symbols} />
         </footer>
       ) : null}
       {reported ? <ReportDialog post={reported} pending={actions.pending.report === true} message={actions.messages.report} onReport={actions.report} onClose={() => setReported(null)} returnFocusId={POPUP_TITLE_ID} /> : null}

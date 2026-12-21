@@ -60,13 +60,15 @@ const fill = async (name, text) => {
   await userEvent.clear(control);
   await userEvent.type(control, text);
 };
+/** The affiliation is a choice now (Ya / Tidak, features/community/affiliation.js); the tests pick it themselves, so they never wait for the portfolio. */
+const choose = async (name, scope = screen) => userEvent.click(await scope.findByRole('radio', { name }));
 const writeNew = async (text = 'Apa yang kalian cek sebelum membeli saham?') => {
   await fill(/Isi postingan/, text);
-  await fill(/Kepentingan Anda/, 'Tidak ada');
+  await choose('Tidak');
 };
 const writeReply = async (text = 'Terima kasih.') => {
   await fill(/Isi balasan/, text);
-  await fill(/Kepentingan Anda/, 'Tidak ada');
+  await choose('Tidak');
 };
 const title = (name) => screen.findByRole('heading', { level: 1, name });
 const refuse = (method, path, options) => server.use(http[method](apiPath(path), () => errorResponse({ message: 'ORA-01013 secret', ...options }), { once: true }));
@@ -186,11 +188,53 @@ describe('/app/community, writing a post', () => {
     const box = await field(/Isi postingan/);
     expect(box).toHaveAttribute('aria-placeholder', 'Apa yang Anda pikirkan, Raka?');
     expect(screen.queryByRole('button', { name: 'Posting' })).not.toBeInTheDocument();
-    expect(screen.queryByRole('textbox', { name: /Kepentingan Anda/ })).not.toBeInTheDocument();
+    expect(screen.queryByRole('radio', { name: 'Tidak' })).not.toBeInTheDocument();
     await userEvent.click(screen.getByRole('button', { name: 'Tambah gambar' }));
-    expect(await screen.findByRole('textbox', { name: /Kepentingan Anda/ })).toBeInTheDocument();
+    expect(await screen.findByRole('radio', { name: 'Tidak' })).toBeInTheDocument();
     await waitFor(() => expect(screen.getByRole('button', { name: 'Tambah gambar' })).toHaveFocus());
     expect(screen.getByRole('button', { name: 'Posting' })).toBeInTheDocument();
+  });
+
+  it('the affiliation follows the portfolio until the writer picks: a held stock in the text is Ya, and is sent as a sentence naming it', async () => {
+    open('/app/community');
+    await fill(/Isi postingan/, 'Limit order saya untuk DEMO-B belum terisi.');
+    await waitFor(() => expect(screen.getByRole('radio', { name: 'Ya' })).toBeChecked());
+    expect(screen.getByText('Dipilih otomatis: Anda memegang DEMO-B di portofolio simulasi.')).toBeInTheDocument();
+    await press('Posting');
+    expect(await screen.findByText('Postingan Anda sudah terbit.')).toBeInTheDocument();
+    expect(writes[0].body.conflictDisclosure).toBe('Ya, penulis memegang DEMO-B.');
+  });
+
+  it('without a held stock it is Tidak; once the writer picks it stays, and a held stock named later is pointed out', async () => {
+    open('/app/community');
+    await fill(/Isi postingan/, 'Apa yang kalian cek sebelum membeli saham?');
+    await waitFor(() => expect(screen.getByRole('radio', { name: 'Tidak' })).toBeChecked());
+    expect(screen.getByText('Dipilih otomatis: tidak ada saham di portofolio simulasi Anda yang disebut.')).toBeInTheDocument();
+    await choose('Tidak'); // already checked: the press makes it the writer's own
+    await press('Tambah judul, saham, dan rincian');
+    await fill('Kode saham', 'DEMO-A');
+    expect(screen.getByRole('radio', { name: 'Tidak' })).toBeChecked();
+    expect(screen.getByText('Portofolio simulasi Anda memegang DEMO-A. Pastikan pilihan ini benar.')).toBeInTheDocument();
+    await press('Posting');
+    expect(await screen.findByText('Postingan Anda sudah terbit.')).toBeInTheDocument();
+    expect(writes[0].body.conflictDisclosure).toBe('Tidak ada afiliasi dengan saham yang dibahas.');
+  });
+
+  it('a portfolio that can not be read decides nothing: the writer is asked to pick', async () => {
+    refuse('get', '/accounts/:accountId/positions', { status: 503, code: 'DATABASE_BUSY' });
+    open('/app/community');
+    await fill(/Isi postingan/, 'Limit order saya untuk DEMO-B belum terisi.');
+    expect(await screen.findByText('Portofolio Anda tidak dapat diperiksa. Pilih sendiri.')).toBeInTheDocument();
+    expect(screen.getByRole('radio', { name: 'Ya' })).not.toBeChecked();
+    expect(screen.getByRole('radio', { name: 'Tidak' })).not.toBeChecked();
+    await press('Posting');
+    expect(screen.getByText('Pilih Ya atau Tidak untuk afiliasi Anda.')).toBeInTheDocument();
+    await waitFor(() => expect(screen.getByRole('radio', { name: 'Ya' })).toHaveFocus());
+    expect(writes).toEqual([]);
+    await choose('Ya');
+    await press('Posting');
+    expect(await screen.findByText('Postingan Anda sudah terbit.')).toBeInTheDocument();
+    expect(writes[0].body.conflictDisclosure).toBe('Ya, penulis punya afiliasi dengan saham yang dibahas.'); // unknown holdings: the sentence names no stock
   });
 
   it('nothing is sent while something is missing: it is said at the field, and the first one has the focus', async () => {
@@ -198,7 +242,7 @@ describe('/app/community, writing a post', () => {
     await userEvent.click(await field(/Isi postingan/));
     await press('Posting');
     expect(screen.getByText('Tulis isinya dulu.')).toBeInTheDocument();
-    expect(screen.getByText(/Tulis kepentingan Anda\./)).toBeInTheDocument();
+    expect(screen.queryByText('Pilih Ya atau Tidak untuk afiliasi Anda.')).not.toBeInTheDocument(); // the portfolio answered it
     await waitFor(() => expect(screen.getByRole('textbox', { name: /Isi postingan/ })).toHaveFocus());
     expect(writes).toEqual([]);
   });
@@ -215,7 +259,7 @@ describe('/app/community, writing a post', () => {
     expect(writes).toEqual([
       {
         call: 'POST /posts',
-        body: { title: 'Daftar periksa', body: 'Apa yang kalian cek sebelum membeli saham?', thesis: null, evidenceText: null, riskStatement: null, investmentHorizon: null, conflictDisclosure: 'Tidak ada', sponsorName: null, topics: ['jenis-order'], symbols: ['DEMO-B', 'DEMO-A'] },
+        body: { title: 'Daftar periksa', body: 'Apa yang kalian cek sebelum membeli saham?', thesis: null, evidenceText: null, riskStatement: null, investmentHorizon: null, conflictDisclosure: 'Tidak ada afiliasi dengan saham yang dibahas.', sponsorName: null, topics: ['jenis-order'], symbols: ['DEMO-B', 'DEMO-A'] },
       },
     ]);
     expect(screen.getByRole('textbox', { name: /Isi postingan/ })).toHaveValue('');
@@ -325,7 +369,7 @@ describe('/app/community, writing a post', () => {
     expect(await screen.findByRole('checkbox', { name: 'Rencana latihan' })).toBeInTheDocument();
     await press('Batal');
     expect(screen.getByRole('textbox', { name: /Isi postingan/ })).toHaveValue('');
-    expect(screen.queryByRole('textbox', { name: /Kepentingan Anda/ })).not.toBeInTheDocument();
+    expect(screen.queryByRole('radio', { name: 'Tidak' })).not.toBeInTheDocument();
     expect(writes).toEqual([]);
   });
 
@@ -459,7 +503,7 @@ describe('/app/community, a post opened over the feed', () => {
     await writeReply('Jelas sekali.');
     await press('Kirim balasan', within(dialog));
     expect(await within(dialog).findByText('Balasan Anda sudah terbit.')).toBeInTheDocument();
-    expect(writes).toEqual([{ call: 'POST /posts/203/replies', body: { body: 'Jelas sekali.', conflictDisclosure: 'Tidak ada' } }]);
+    expect(writes).toEqual([{ call: 'POST /posts/203/replies', body: { body: 'Jelas sekali.', conflictDisclosure: 'Tidak ada afiliasi dengan saham yang dibahas.' } }]);
     expect(await within(dialog).findByText('Jelas sekali.')).toBeInTheDocument(); // the last page, where it stands
     expect(within(dialog).getByRole('heading', { name: '13 balasan' })).toBeInTheDocument();
     await press('Tutup', within(dialog));
@@ -577,7 +621,7 @@ describe('/app/community/posts/:postId, replying', () => {
     await writeReply('Jelas sekali.');
     await press('Kirim balasan');
     expect(await screen.findByText('Balasan Anda sudah terbit.')).toBeInTheDocument();
-    expect(writes).toEqual([{ call: 'POST /posts/203/replies', body: { body: 'Jelas sekali.', conflictDisclosure: 'Tidak ada' } }]);
+    expect(writes).toEqual([{ call: 'POST /posts/203/replies', body: { body: 'Jelas sekali.', conflictDisclosure: 'Tidak ada afiliasi dengan saham yang dibahas.' } }]);
     await waitFor(() => expect(currentLocation()).toBe('/app/community/posts/203?page=2'));
     expect(await screen.findByText('Jelas sekali.')).toBeInTheDocument();
     expect(screen.getByRole('heading', { name: '13 balasan' })).toBeInTheDocument();
@@ -622,7 +666,7 @@ describe('/app/community/posts/:postId, replying', () => {
     await press('Simpan perubahan');
     expect(await screen.findByText('Perubahan tersimpan.')).toBeInTheDocument();
     expect(within(screen.getByRole('article', { name: 'Balasan nomor 303' })).getByText('Sudah saya ubah.')).toBeInTheDocument();
-    expect(writes).toEqual([{ call: 'PUT /posts/303', body: { body: 'Sudah saya ubah.', conflictDisclosure: 'Tidak ada.', expectedRevisionNo: 1 } }]);
+    expect(writes).toEqual([{ call: 'PUT /posts/303', body: { body: 'Sudah saya ubah.', conflictDisclosure: 'Tidak ada afiliasi dengan saham yang dibahas.', expectedRevisionNo: 1 } }]); // its "Tidak ada." is read as Tidak, and sent as the sentence of that choice
     await press('Edit balasan nomor 303');
     await press('Batal');
     expect(screen.getByRole('heading', { name: '8 balasan' })).toHaveFocus();
@@ -782,12 +826,12 @@ describe('/app/community in English (ADR 0006)', () => {
     await userEvent.click(await field(/Post text/));
     await press('Post');
     expect(screen.getByText('Write the text first.')).toBeInTheDocument();
-    expect(screen.getByText(/Write your interest\./)).toBeInTheDocument();
+    expect(screen.getByRole('group', { name: /Affiliation with the stocks discussed/ })).toBeInTheDocument();
     await fill(/Post text/, 'What do you check before buying?');
-    await fill(/Your interest/, 'None');
+    await choose('No');
     await press('Post');
     expect(await screen.findByText('Your post is published.')).toBeInTheDocument();
-    expect(writes).toEqual([{ call: 'POST /posts', body: expect.objectContaining({ body: 'What do you check before buying?', conflictDisclosure: 'None' }) }]);
+    expect(writes).toEqual([{ call: 'POST /posts', body: expect.objectContaining({ body: 'What do you check before buying?', conflictDisclosure: 'No affiliation with the stocks discussed.' }) }]);
   });
 
   it('the popup of a post, its replies and the report dialog are in English', async () => {
@@ -798,7 +842,7 @@ describe('/app/community in English (ADR 0006)', () => {
     expect(within(dialog).getAllByRole('article', { name: /^Reply number/ })).toHaveLength(10);
     await press('Reply as Raka D.', within(dialog));
     await fill(/Reply text/, 'Very clear.');
-    await fill(/Your interest/, 'None');
+    await choose('No', within(dialog));
     await press('Send reply', within(dialog));
     expect(await within(dialog).findByText('Your reply is published.')).toBeInTheDocument();
     await userEvent.click((await within(dialog).findAllByRole('button', { name: /^Report reply number/ }))[0]);
@@ -814,7 +858,7 @@ describe('/app/community in English (ADR 0006)', () => {
     refuse('post', '/posts', { status: 429, code: 'TOO_MANY_POSTS' });
     open('/app/community');
     await fill(/Post text/, 'Hello');
-    await fill(/Your interest/, 'None');
+    await choose('No');
     await press('Post');
     expect(await screen.findByRole('alert')).toHaveTextContent('You wrote 10 times in the last hour.');
     expect(document.body).not.toHaveTextContent('ORA-01013');

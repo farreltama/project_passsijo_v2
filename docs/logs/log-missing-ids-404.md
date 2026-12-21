@@ -6,7 +6,7 @@
 | Branch | `fix/missing-ids-404`, from main `516392c` (PR #19 merged) |
 | Scope | A regression from PR #19, found by the third check of the code against the developer guide |
 | Schema | No change |
-| Decision | [0013](docs/decisions/0013-retries-and-worker-recovery.md) (corrected) |
+| Decision | [0013](../decisions/0013-retries-and-worker-recovery.md) (corrected) |
 
 ---
 

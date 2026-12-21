@@ -284,7 +284,7 @@ flowchart TB
 
 Gambar di bawah adalah `docs/erd.drawio.png`: 112 tabel dengan semua kolom, dikelompokkan per domain. Gambar ini dan diagram SVG belum memuat empat tabel baru 2 Desember 2026 (perlu Graphviz untuk dibuat ulang); data dictionary, DBML dan `relationships.csv` sudah memuatnya. File PNG ini membawa diagram draw.io di dalamnya, jadi bisa dibuka dan diedit di VS Code (Draw.io Integration). Versi XML-nya ada di `docs/erd.drawio`.
 
-Dokumen lengkap ada di `docs/erd-v1.1/BIONS_ERD_and_Data_Dictionary_v1.1.pdf`: 17 diagram domain, kamus data, registri relasi dan bukti validasi. Daftar perubahan dari starter ada di `docs/starter-changes.md`.
+Dokumen lengkap ada di `docs/erd-v1.1/BIONS_ERD_and_Data_Dictionary_v1.1.pdf` (versi ringkas: `_Core`, `_MVP`, `_Lengkap` di folder yang sama): 17 diagram domain, kamus data, registri relasi dan bukti validasi. Daftar perubahan dari starter ada di `docs/starter-changes.md`.
 
 ![ERD](docs/erd.drawio.png)
 

@@ -23,6 +23,6 @@ The guide keeps a staff OTP step and a check for new devices. It lets us choose 
 
 ## Evidence
 
-- `log-e1.md`
+- [`log-e1.md`](../logs/log-e1.md)
 - `backend/src/modules/identity/` and its unit, API and Oracle tests
 - `backend/bruno/02-sign-in/`

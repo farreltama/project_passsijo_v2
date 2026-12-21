@@ -6,7 +6,7 @@
 | Branch | `fix/worker-and-idempotency`, from `b64caac` (the last commit of PR #18, merged into main as `07eeba4`) |
 | Scope | The six medium bugs found by the second check of the code against the developer guide (sections 9.7, 15.1, 15.3, 16.2, 16.3) |
 | Schema | No change. `bns_notification_delivery.sent_at` now also marks "send started" on a `QUEUED` row (see 0013) |
-| Decision | [0013](docs/decisions/0013-retries-and-worker-recovery.md) |
+| Decision | [0013](../decisions/0013-retries-and-worker-recovery.md) |
 
 ---
 

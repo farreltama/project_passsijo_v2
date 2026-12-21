@@ -1,6 +1,8 @@
 import { Link, useParams, useSearchParams } from 'react-router';
+import { HeldSymbolsContext } from '../../features/community/affiliation.js';
 import { PostDetailPage } from '../../features/community/PostDetailPage.jsx';
 import { usePostDetail } from '../../features/community/usePostDetail.js';
+import { useHeldSymbols } from '../../features/community/useHeldSymbols.js';
 import { ProfileLinkContext } from '../../features/profile/profileLinks.js';
 import { useAuthStore } from '../../stores/useAuthStore.js';
 import { parseRouteId } from '../../utils/identifiers.js';
@@ -17,7 +19,9 @@ function Detail({ postId }) {
   const page = parsePageParam(params.get('page'));
   const editing = params.get('edit') === '1';
   const data = usePostDetail({ postId, page, editing });
+  const held = useHeldSymbols(); // the affiliation of a reply or an edit starts from it (features/community/affiliation.js)
   return (
+    <HeldSymbolsContext.Provider value={held}>
     <ProfileLinkContext.Provider value={renderLink}>
       <PostDetailPage
         {...data}
@@ -26,6 +30,7 @@ function Detail({ postId }) {
         onPageChange={(next) => setParams(searchOf({ page: next, editing }))}
       />
     </ProfileLinkContext.Provider>
+    </HeldSymbolsContext.Provider>
   );
 }
 

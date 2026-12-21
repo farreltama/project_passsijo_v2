@@ -1,6 +1,6 @@
 # How to run the backend and test it by hand
 
-A short guide for the backend as it is now: slices A to E1 and C3, everything except the AI assistant. For the full first-time setup (installing Docker and Node, creating the database users), see [`README.md`](README.md). For every endpoint, see [`backend/README.md`](backend/README.md).
+A short guide for the backend as it is now: slices A to E1 and C3, everything except the AI assistant. For the full first-time setup (installing Docker and Node, creating the database users), see [`README.md`](../README.md). For every endpoint, see [`backend/README.md`](../backend/README.md).
 
 All commands are for PowerShell. Run them in the `backend` folder unless a step says otherwise.
 

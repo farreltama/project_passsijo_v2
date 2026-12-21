@@ -1,9 +1,11 @@
+import { useId } from 'react';
 import { Button, EmptyState, FormField } from '../../components/index.js';
 import { useLanguage, useT } from '../../i18n/index.js';
 import { ProfileLink, PILL_LINK } from '../profile/ProfileLink.jsx';
 import { MY_PROFILE_PATH } from '../profile/profileLinks.js';
 import { formatCount } from '../profile/profileModel.js';
 import { TextArea } from '../profile/TextArea.jsx';
+import { cx } from '../../utils/cx.js';
 import { POST_LIMITS } from '../../utils/postContract.js';
 import { COMMUNITY_MESSAGES } from './messages.js';
 
@@ -22,13 +24,62 @@ export function BodyField({ draft, label, placeholder, rows, onFocus, compact = 
   );
 }
 
-/** The interest of the writer. The contract asks for it with every post and every reply, so a reader can weigh what is said. */
-export function DisclosureField({ draft }) {
+const OPTIONS = ['yes', 'no'];
+
+/**
+ * The affiliation of the writer with the stocks discussed, as Ya / Tidak. The contract asks for it with every post and every reply, so a reader can weigh what is said (see affiliation.js).
+ * The draft holds the writer's own choice ('' until they pick); until then the answer of the portfolio (`auto`) is the one that is checked, and it says why.
+ *
+ * @param {object} props
+ * @param {object} props.draft see useDraft
+ * @param {'yes' | 'no' | null} props.auto the answer of the portfolio; null while it is not known
+ * @param {string[]} props.hits the held stocks the draft is about
+ * @param {{ status: 'loading' | 'ready' | 'unknown' }} props.held
+ */
+export function AffiliationField({ draft, auto, hits, held }) {
   const t = useT(COMMUNITY_MESSAGES);
+  const id = useId();
+  const chosen = draft.input.conflictDisclosure;
+  const value = chosen || auto || '';
+  const error = draft.problems.conflictDisclosure;
+  const symbols = hits.join(', ');
+  const warn = chosen === 'no' && hits.length > 0; // the writer said no, the portfolio says otherwise
+  const automatic = held.status === 'ready' ? t(hits.length > 0 ? 'aff.autoYes' : 'aff.autoNo', { symbols }) : t(held.status === 'loading' ? 'aff.checking' : 'aff.unknown');
+  const note = warn ? t('aff.holdsButNo', { symbols }) : chosen ? null : automatic;
+  const messageId = error || note ? `${id}-message` : undefined;
   return (
-    <FormField label={t('disclosure.label')} required error={draft.problems.conflictDisclosure} hint={t('disclosure.hint')}>
-      {(control) => <TextArea {...control} name="conflictDisclosure" rows={2} value={draft.input.conflictDisclosure} onChange={(event) => draft.change('conflictDisclosure', event.target.value)} />}
-    </FormField>
+    <fieldset aria-describedby={cx(`${id}-hint`, messageId)}>
+      <legend className="text-label text-ink">{t('aff.label')} <span className="text-ink-2">{t('aff.required')}</span></legend>
+      <p id={`${id}-hint`} className="mt-1 text-caption text-ink-2">{t('aff.hint')}</p>
+      <div className="mt-2 flex flex-wrap gap-3">
+        {OPTIONS.map((option) => (
+          <label
+            key={option}
+            className={cx(
+              'mo-tint focus-ring-within flex min-h-11 min-w-24 cursor-pointer items-center gap-3 rounded-pill border px-4 text-label text-ink',
+              value === option ? 'border-primary bg-primary-soft font-bold' : 'bg-panel hover:bg-bg',
+              value !== option && (error ? 'border-loss' : 'border-line'),
+            )}
+          >
+            <input
+              type="radio"
+              name="conflictDisclosure"
+              value={option}
+              checked={value === option}
+              onChange={() => draft.change('conflictDisclosure', option)}
+              onClick={() => draft.change('conflictDisclosure', option)} // a press on the answer the portfolio chose makes it the writer's own: it no longer follows the stocks named later
+              className="size-5 shrink-0 accent-primary"
+            />
+            {t(`aff.${option}`)}
+          </label>
+        ))}
+      </div>
+      {error ? (
+        <p id={messageId} role="alert" className="mt-2 text-label text-loss">{error}</p>
+      ) : note ? (
+        <p id={messageId} className={cx('mt-2 text-caption', warn ? 'rounded-md bg-warning-soft px-3 py-2 text-warning' : 'text-ink-2')}>{note}</p>
+      ) : null}
+    </fieldset>
   );
 }
 

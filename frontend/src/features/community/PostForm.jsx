@@ -1,4 +1,4 @@
-import { useEffect, useId, useRef, useState } from 'react';
+import { useContext, useEffect, useId, useRef, useState } from 'react';
 import { Button, FormField, Icon, TextInput } from '../../components/index.js';
 import { useLanguage, useT } from '../../i18n/index.js';
 import { cx } from '../../utils/cx.js';
@@ -9,13 +9,19 @@ import { COMMUNITY_MESSAGES } from './messages.js';
 import { PictureField } from './PictureField.jsx';
 import { usePicture } from './usePicture.js';
 import { useDraft } from './useDraft.js';
-import { BodyField, DisclosureField, DraftProblems } from './writingParts.jsx';
+import { autoChoice, choiceOf, disclosureText, heldIn, HeldSymbolsContext } from './affiliation.js';
+import { AffiliationField, BodyField, DraftProblems } from './writingParts.jsx';
 
 /** The parts a post can have beside its text. They are behind a button: most posts have none. */
 const MORE = ['title', 'thesis', 'evidenceText', 'riskStatement', 'investmentHorizon', 'symbols', 'topics', 'sponsorName'];
 const FIELDS = ['body', 'conflictDisclosure', 'attachments', ...MORE];
 
 const LONG = ['thesis', 'evidenceText', 'riskStatement'];
+
+/** The form holds the affiliation as a choice ('' | 'yes' | 'no'); the post holds it as a text. */
+const toInput = (post) => ({ ...toPostInput(post), conflictDisclosure: choiceOf(post?.conflictDisclosure) });
+/** The held stocks a draft of a post is about: its codes, and its texts. */
+const hitsOf = (held, input) => heldIn(held.symbols, { symbols: input.symbols.split(','), texts: [input.title, input.body, input.thesis, input.evidenceText, input.riskStatement] });
 
 function Topics({ draft, topics }) {
   const t = useT(COMMUNITY_MESSAGES);
@@ -74,12 +80,16 @@ export function PostForm({ post, topics, saving, onSend, onCancel, onUpload, lab
   const [more, setMore] = useState(() => isEdit && MORE.some((field) => toPostInput(post)[field].length > 0));
   const form = useRef(null);
   const [held, setHeld] = useState(false); // the post was sent while its picture was not uploaded
+  const holdings = useContext(HeldSymbolsContext);
   const picture = usePicture({ original: post, onUpload, onChange: () => draft.change('attachments', null), language }); // clears what the server said about the picture
   const draft = useDraft({
     form,
     original: post,
-    toInput: toPostInput,
-    check: (values, version) => checkPostInput(values, version, language),
+    toInput,
+    check: (values, version) => {
+      const hits = hitsOf(holdings, values);
+      return checkPostInput({ ...values, conflictDisclosure: disclosureText(values.conflictDisclosure || autoChoice(holdings, hits), hits, language) }, version, language);
+    },
     fields: FIELDS,
     describe: (error) => describeWritingProblem(error, isEdit ? 'edit' : 'post', language),
     onSend: (body, from) => onSend({ ...body, ...picture.toSend() }, from),
@@ -93,6 +103,7 @@ export function PostForm({ post, topics, saving, onSend, onCancel, onUpload, lab
     },
   });
   const { input, problems, change } = draft;
+  const hits = hitsOf(holdings, input);
   const open = opened || input.body !== ''; // text does not always come with a focus (dictation)
   const ownTitleId = useId();
   const titleId = labelledBy ?? ownTitleId;
@@ -161,7 +172,7 @@ export function PostForm({ post, topics, saving, onSend, onCancel, onUpload, lab
       </div>
       {open ? (
         <>
-          <DisclosureField draft={draft} />
+          <AffiliationField draft={draft} auto={autoChoice(holdings, hits)} hits={hits} held={holdings} />
           {onUpload ? <PictureField picture={picture} error={problems.attachments ?? (held ? picture.holdsBack() : null) ?? undefined} saving={saving} /> : null}
           <div>
             <button type="button" aria-expanded={more} aria-controls={moreId} onClick={() => setMore(!more)} className="mo-tint focus-ring inline-flex min-h-11 items-center rounded-sm px-1 text-label font-bold text-ink underline">

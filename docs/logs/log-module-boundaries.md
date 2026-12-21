@@ -7,7 +7,7 @@
 | Scope | Developer guide 3.2 and 3.3: each table written by its owning module; no cross-module repository, service or route imports; a lint rule that keeps it so |
 | Schema | No change |
 | SQL | No change: 27 functions moved between files byte for byte (checked against git); one pass-through removed |
-| Decision | [0012](docs/decisions/0012-module-boundaries.md) |
+| Decision | [0012](../decisions/0012-module-boundaries.md) |
 
 ---
 

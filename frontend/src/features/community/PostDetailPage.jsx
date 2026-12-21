@@ -78,7 +78,7 @@ function Replies({ post, me, replies, actions, onPageChange, onReport }) {
       renderPost={(reply) =>
         editing === reply.postId && canEdit(reply) ? (
           <div key={reply.postId} className="border-b border-line py-6 last:border-b-0">
-            <ReplyForm reply={reply} saving={actions.pending[`edit:${reply.postId}`] === true} onSend={change} onCancel={() => { setEditing(null); document.getElementById('balasan-title')?.focus(); }} />
+            <ReplyForm reply={reply} saving={actions.pending[`edit:${reply.postId}`] === true} onSend={change} onCancel={() => { setEditing(null); document.getElementById('balasan-title')?.focus(); }} about={post.symbols} />
           </div>
         ) : (
           <PostCard
@@ -99,7 +99,7 @@ function Replies({ post, me, replies, actions, onPageChange, onReport }) {
         <div className="mt-6 border-t border-line pt-6">
           {me.status === 'loading' ? <LoadingState embedded label={t('loadingMe')} shape="text" rows={3} /> : null}
           {me.status === 'none' ? <ProfileNeeded what="reply" /> : null}
-          {me.status === 'ready' || me.status === 'error' ? <ReplyForm reply={null} saving={actions.pending.reply === true} onSend={send} /> : null}
+          {me.status === 'ready' || me.status === 'error' ? <ReplyForm reply={null} saving={actions.pending.reply === true} onSend={send} about={post.symbols} /> : null}
         </div>
       ) : null}
     </PostSection>

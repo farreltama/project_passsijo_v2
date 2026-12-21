@@ -1,10 +1,12 @@
 import { useState } from 'react';
 import { useSearchParams } from 'react-router';
+import { HeldSymbolsContext } from '../../features/community/affiliation.js';
 import { describeSent } from '../../features/community/communityModel.js';
 import { COMMUNITY_MESSAGES } from '../../features/community/messages.js';
 import { PostEditPopup } from '../../features/community/PostEditPopup.jsx';
 import { PostPopup } from '../../features/community/PostPopup.jsx';
 import { usePostDetail } from '../../features/community/usePostDetail.js';
+import { useHeldSymbols } from '../../features/community/useHeldSymbols.js';
 import { PostOpenerContext } from '../../features/profile/profileLinks.js';
 import { useLanguage, useT } from '../../i18n/index.js';
 import { useAuthStore } from '../../stores/useAuthStore.js';
@@ -50,6 +52,7 @@ export function PostPopupHost({ onClosed, children }) {
   const [saved, setSaved] = useState(null); // the post a closed edit saved
   const [version, setVersion] = useState(0); // a saved edit reads the post under it again
   const generation = useAuthStore((state) => state.generation);
+  const held = useHeldSymbols(); // the affiliation of a new post or reply starts from it (features/community/affiliation.js)
   const postId = parseRouteId(params.get(POPUP_PARAM));
   const editId = parseRouteId(params.get(EDIT_PARAM));
   const change = (name, value, options) => setParams((before) => {
@@ -74,6 +77,7 @@ export function PostPopupHost({ onClosed, children }) {
   };
   const closeEdit = close(EDIT_PARAM);
   return (
+    <HeldSymbolsContext.Provider value={held}>
     <PostOpenerContext.Provider value={opener}>
       {children}
       {postId === null ? null : <Popup key={`${generation}:${postId}:${version}`} postId={postId} onClose={close(POPUP_PARAM)} />}
@@ -91,5 +95,6 @@ export function PostPopupHost({ onClosed, children }) {
       )}
       {saved ? <Saved post={saved} onClose={() => setSaved(null)} /> : null}
     </PostOpenerContext.Provider>
+    </HeldSymbolsContext.Provider>
   );
 }
