@@ -4,7 +4,7 @@ Daftar ini dipakai saat menguji app di HP lewat Expo Go sebelum demo. Centang se
 
 ## 1. Persiapan
 
-### Backend (`project_passsijo_v2/backend`, branch `feat/mobile-order-contract`)
+### Backend (`backend`, branch `main`)
 
 1. Nyalakan Docker Desktop. Pastikan database dan Mailpit jalan (`docker ps`). Mailpit dibuka di http://localhost:8025.
 2. Bila database baru dibangun ulang, jalankan `npm run seed:dev`. Perintah ini juga membuka kunci user demo yang salah kata sandi 5 kali.
@@ -15,7 +15,7 @@ Daftar ini dipakai saat menguji app di HP lewat Expo Go sebelum demo. Centang se
 
 > Kata sandi user demo = `DEV_DEMO_PASSWORD` di `backend/.env`. Bila login demo selalu 401, isi nilai itu tidak cocok dengan yang dipakai saat `seed:dev`; jalankan `seed:dev` lagi.
 
-### App (`bions-mobile`)
+### App (`mobile/bions-mobile`)
 
 1. Cek IP laptop dengan `ipconfig` (Wi-Fi, IPv4). Isi `.env`: `EXPO_PUBLIC_API_BASE_URL=http://<IP-laptop>:3000/api/v1`.
 2. Jalankan `npx expo start -c`. Opsi `-c` wajib setelah `.env` atau dependensi berubah. Bila HP tidak bisa memuat app, set `REACT_NATIVE_PACKAGER_HOSTNAME=<IP-laptop>` dulu.
@@ -30,7 +30,7 @@ Daftar ini dipakai saat menguji app di HP lewat Expo Go sebelum demo. Centang se
 | 2 | Masukkan kode | Masuk ke Beranda; label Simulasi terlihat | |
 | 3 | Beranda: kartu saldo, Pantauan, Riset terbaru, pintasan | Angka dari server; mata menyembunyikan saldo | |
 | 4 | Investasi → Pasar → pilih saham | Detail saham, grafik, aturan | |
-| 5 | Beli → isi harga dan lot → Tinjau | Estimasi dari `/orders/preview` | |
+| 5 | Beli → isi harga dan lot → Tinjau | Estimasi dari `GET /orders/estimate` | |
 | 6 | Kirim | Hasil "Order diterima" (atau QUEUED di luar jam bursa) | |
 | 7 | Buka Detail order → Batal sisa | Status berubah hanya setelah server mengonfirmasi | |
 | 8 | Investasi → Order | Order tadi muncul dengan status nyata | |

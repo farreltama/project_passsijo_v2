@@ -1,6 +1,6 @@
 # Rencana Kerja BIONS Mobile (MVP)
 
-Versi 1.4 · 18 Des 2026 · Status: **Tahap 0–21 selesai di kode; Tahap 22 (uji di HP) dan commit menunggu pemilik**
+Versi 1.4 · 18 Des 2026 · Status: **Tahap 0–21 selesai di kode dan masuk lewat PR #31; Tahap 22 (uji di HP) menunggu pemilik**
 
 ## 1. Tujuan
 
@@ -21,16 +21,16 @@ Tab aktif hanya **Beranda** dan **Investasi** (guide §6.1). Riset, Komunitas, d
 
 ## 3. Prasyarat sebelum setiap sesi kerja
 
-1. Jalankan backend dari branch `feat/mobile-order-contract` (PR #1, belum di-merge). Hanya branch ini yang punya `/orders/preview`.
+1. Jalankan backend dari `main`. Tinjau order memakai `GET /orders/estimate`, sama dengan web.
    ```
-   cd D:\Hacktiv8-BNI\alp-project\project_passsijo_v2\backend
+   cd backend
    npm run dev
    npm run worker   # di terminal lain; tanpa worker tidak ada fill/settle
    ```
-2. Cek IP laptop dengan `ipconfig`. Bila berubah (pindah Wi-Fi), ubah `EXPO_PUBLIC_API_BASE_URL` di `bions-mobile/.env`.
+2. Cek IP laptop dengan `ipconfig`. Bila berubah (pindah Wi-Fi), ubah `EXPO_PUBLIC_API_BASE_URL` di `mobile/bions-mobile/.env`.
 3. Jalankan Metro dengan cache bersih:
    ```
-   cd D:\Hacktiv8-BNI\alp-project\bions-mobile
+   cd mobile/bions-mobile
    $env:REACT_NATIVE_PACKAGER_HOSTNAME="<IP laptop>"; npx expo start --clear
    ```
 4. Uji koneksi dari HP: buka `http://<IP laptop>:3000/api/v1/market/sessions/today` di browser HP. Harus muncul JSON `AUTH_REQUIRED`.
@@ -77,7 +77,7 @@ Tab aktif hanya **Beranda** dan **Investasi** (guide §6.1). Riset, Komunitas, d
 | 18 | Dokumen | A7 | Selesai (18 Des), belum dites di HP dan belum dites ke backend asli. Filter jenis, status Menunggu/Siap, unduh PDF dicek SHA-256, tombol "Minta laporan <bulan lalu>", dokumen Menunggu dicek ulang tiap 5 detik (maks. 12 kali). |
 | 19 | Bantuan, Pengaturan, Perangkat, Persetujuan | A8, A9 | Selesai (18 Des), belum dites di HP dan belum dites ke backend asli. Kasus bantuan + pesan; sembunyikan saldo disimpan di server (`/me/preferences`), saklar notifikasi per kategori, cabut perangkat, persetujuan opsional. |
 | 20 | Onboarding | A3, A4, A5 + Daftar | Selesai (18 Des), belum dites di HP dan belum dites ke backend asli. Daftar akun dari Login; persetujuan → profil risiko satu pertanyaan per layar → akun simulasi siap (Idempotency-Key). Dibuka dari Beranda/Profil bila belum punya akun. |
-| 21 | Tes dan catatan | — | Selesai (18 Des) kecuali commit. 102 tes `node:test` di `tests/` (`npm test`), tanpa `jest-expo`; `expo` diperbarui ke 58.1.4; `expo-doctor` 20/20. **Commit menunggu izin.** |
+| 21 | Tes dan catatan | — | Selesai (18 Des) kecuali commit. 102 tes `node:test` di `tests/` (`npm test`), tanpa `jest-expo`; `expo` diperbarui ke 58.1.4; `expo-doctor` 20/20. Commit masuk lewat PR #31. |
 | 22 | Uji alur penuh | — | Belum. Daftar uji ada di `docs/UJI-ALUR.md`; butuh HP + backend + worker jalan. |
 
 ## 6. Tahapan berikutnya
@@ -201,11 +201,11 @@ FlatList untuk daftar, tidak ada hex di luar `theme/`. Endpoint di bawah sudah a
 ### Tahap 14 — Order jual
 
 **Frame:** I12a Order jual, I12b Tinjau jual, I12c Jual diterima, I3 dan I11 (tombol Jual).
-**Endpoint:** `POST /orders/preview` dan `POST /orders` dengan `side: "SELL"`, `GET /accounts/{id}/positions`.
+**Endpoint:** `GET /orders/estimate` dan `POST /orders` dengan `side: "SELL"`, `GET /accounts/{id}/positions`.
 
 1. Form order memakai segmen Beli | Jual (I12a). Batas jumlah = `sellableQuantity` (bukan total saham);
    saham yang belum settle tidak bisa dijual, pesannya dari server.
-2. Tinjau jual (I12b): "Saham ditahan saat order diterima", estimasi biaya dari preview, dropdown biaya seperti Beli.
+2. Tinjau jual (I12b): "Saham ditahan saat order diterima", estimasi biaya dari `/orders/estimate`, dropdown biaya seperti Beli.
 3. Hasil (I12c) dan pemulihan respons hilang memakai `orderSubmission` yang sama (satu kunci per niat).
 4. Tombol Jual di Detail saham (bila punya posisi) dan di baris Portofolio, menggantikan "Lihat saham".
 
@@ -334,8 +334,8 @@ FlatList untuk daftar, tidak ada hex di luar `theme/`. Endpoint di bawah sudah a
 | 1 | Notifikasi (H2) masuk MVP? | Opsional; kerjakan setelah Tahap 9 bila waktu cukup. |
 | 2 | Tab atas Investasi: kontrol segmen sendiri atau `material-top-tabs`? | Kontrol segmen sendiri (tanpa dependensi baru). |
 | 3 | Beli diblokir saat HALTED/SUSPENDED (MB-D13)? | Tetap pemberitahuan saja sampai backend memutuskan. |
-| 4 | Izin jest-expo, commit, dan update expo 58.1.4 | **Sebagian, 18 Des 2026:** tes pakai `node:test` (tanpa jest-expo); expo diperbarui ke 58.1.4 atas arahan "ikuti rekomendasi". Commit masih menunggu pemilik. |
-| 5 | PR #1 (`/orders/preview`) di-merge ke `main`? | Menunggu pemilik; jangan merge tanpa izin. |
+| 4 | Izin jest-expo, commit, dan update expo 58.1.4 | **Sebagian, 18 Des 2026:** tes pakai `node:test` (tanpa jest-expo); expo diperbarui ke 58.1.4 atas arahan "ikuti rekomendasi". Commit masuk lewat PR #31. |
+| 5 | Perlu endpoint `/orders/preview` dari branch terpisah? | **Tidak lagi:** app memakai `GET /orders/estimate` yang sudah ada di `main`. |
 | 6 | Dependensi untuk unduh/buka PDF (Riset, Dokumen)? | **Diputuskan 17 Des 2026:** `expo-file-system` + `expo-sharing`. |
 | 9 | Trading idea di Detail riset? | **Diputuskan 17 Des 2026:** disembunyikan; hanya "Saham di tulisan ini" dengan tombol buka halaman saham. |
 | 7 | Persen harian di daftar dan kartu indeks di Pasar (desain) vs guide? | Tetap ikut guide sampai pemilik memutuskan. |
@@ -389,7 +389,7 @@ Daftar ini mencatat bagian desain atau guide yang tidak muncul di mobile, besert
 | C10 | Topik, judul, tesis, lampiran di postingan | Tidak ada di desain C4; tidak dibuat. |
 | C11 | Blokir profil, lapor balasan, sunting postingan | Belum dibuat; hanya lapor postingan. |
 | C12 | Notifikasi push dan email per kategori | Baris push nonaktif ("belum tersedia"); email tampil hanya bila server menyatakan `deliveryAvailable`. |
-| C13 | Commit | Semua kode masih belum di-commit; menunggu izin pemilik (branch usulan `feat/mobile-rn`). |
+| C13 | Commit | Selesai: kode masuk lewat PR #31 (branch `feat/mobile-expo-app`). |
 
 ## 11. Pemecahan masalah
 
@@ -397,7 +397,7 @@ Daftar ini mencatat bagian desain atau guide yang tidak muncul di mobile, besert
 | --- | --- | --- |
 | Expo Go tidak bisa memuat app | Metro tidak jalan atau IP salah | Jalankan ulang Metro dengan `REACT_NATIVE_PACKAGER_HOSTNAME`. |
 | Login "Tidak bisa menghubungi server" | IP di `.env` lama, atau jaringan memblokir antarperangkat | Perbarui `.env`, `npx expo start --clear`; uji URL backend di browser HP; bila diblokir, pakai hotspot HP. |
-| Tinjau gagal memuat | Backend dari `main` (tanpa `/orders/preview`) | Jalankan backend dari `feat/mobile-order-contract`. |
+| Tinjau gagal memuat | Backend versi lama tanpa `GET /orders/estimate` | Tarik `main` terbaru, lalu jalankan ulang backend. |
 | Order tetap QUEUED/WORKING | Di luar jam bursa atau worker mati | Normal di luar jam bursa; cek worker. |
 
 ## 12. Riwayat revisi
