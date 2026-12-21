@@ -140,7 +140,7 @@ describe('COMMUNITY: feed to post to profile as one journey, with the identity c
     open('/app/community/posts/201');
     expect(await screen.findByRole('heading', { name: '8 balasan' })).toBeInTheDocument();
     await userEvent.type(await screen.findByRole('textbox', { name: /Isi balasan/ }), 'Terima kasih, saya coba.');
-    await userEvent.type(await screen.findByRole('textbox', { name: /Kepentingan Anda/ }), 'Tidak ada');
+    await userEvent.click(await screen.findByRole('radio', { name: 'Tidak' })); // the affiliation is a Ya/Tidak choice (ADR 0007)
     await press('Kirim balasan');
     expect(await screen.findByRole('heading', { name: '9 balasan' })).toBeInTheDocument();
     expect(posts('/posts/201/replies')).toHaveLength(1);
@@ -201,7 +201,7 @@ describe('COMMUNITY: feed to post to profile as one journey, with the identity c
 describe('COMMUNITY: a write whose outcome is not known is never turned into a fact', () => {
   const type = async () => {
     await userEvent.type(await screen.findByRole('textbox', { name: /Isi postingan/ }), 'Catatan yang sama persis');
-    await userEvent.type(await screen.findByRole('textbox', { name: /Kepentingan Anda/ }), 'Tidak ada');
+    await userEvent.click(await screen.findByRole('radio', { name: 'Tidak' })); // the affiliation is a Ya/Tidak choice (ADR 0007)
   };
 
   it('a 500 answer: one POST, the text stays, the message is about this failure and not "uncertain"; a malformed success body is uncertain (the server may have written it) and is not replayed', async () => {
@@ -242,8 +242,9 @@ describe('touch targets of the controls of a post of mine (jsdom has no layout: 
     expect(reply.className).toMatch(/min-h-11/);
     expect(reply.className).toMatch(/min-w-11/);
     open('/app/community');
-    const post = await screen.findByRole('link', { name: 'Edit postingan nomor 204' });
-    expect(post.className).toMatch(/min-w-11/);
+    await press('Pilihan untuk postingan nomor 204'); // in the feed, Edit is a row of the "…" list of the post (main): as wide as the list (w-60), 44 px high
+    const post = screen.queryByRole('link', { name: 'Edit postingan nomor 204' }) ?? screen.getByRole('button', { name: 'Edit postingan nomor 204' }); // a button where it opens the popup
+    expect(post.className).toMatch(/w-full/);
     expect(post.className).toMatch(/min-h-11/);
   });
 });

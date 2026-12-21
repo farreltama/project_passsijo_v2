@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
+import { useLanguage } from '../../i18n/index.js';
 import { describeRegisterFailure } from './registerModel.js';
 
 /**
@@ -14,6 +15,7 @@ import { describeRegisterFailure } from './registerModel.js';
  */
 export function useRegister({ onSubmit }) {
   const [state, setState] = useState({ status: 'idle', failure: null });
+  const language = useLanguage(); // a failure is written in the language of the moment it happens
   const inFlight = useRef(false);
   const controller = useRef(null);
   const waitUntil = useRef(null); // end of the wait after a 429: read inside event handlers only, a render stays pure
@@ -40,14 +42,14 @@ export function useRegister({ onSubmit }) {
       if (mounted.current) setState({ status: 'created', failure: null });
       return { ok: true, user };
     } catch (error) {
-      const failure = describeRegisterFailure(error, Date.now());
+      const failure = describeRegisterFailure(error, Date.now(), language);
       if (failure.retryAt !== null) waitUntil.current = failure.retryAt;
       if (mounted.current && !signal.aborted) setState({ status: 'idle', failure: failure.kind === 'aborted' ? null : failure });
       return { ok: false, failure };
     } finally {
       inFlight.current = false;
     }
-  }, [onSubmit]);
+  }, [onSubmit, language]);
 
   const clearFailure = useCallback(() => {
     setState((current) => (current.failure === null ? current : { ...current, failure: null }));

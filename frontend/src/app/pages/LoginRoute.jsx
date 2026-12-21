@@ -1,8 +1,9 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useMemo, useState } from 'react';
 import { useLocation, useNavigate } from 'react-router';
 import { LoginPage } from '../../features/auth/LoginPage.jsx';
 import { submitCredentials } from '../../features/auth/authActions.js';
 import { readRegistrationHandoff } from '../../features/auth/registrationHandoff.js';
+import { useLanguage } from '../../i18n/index.js';
 import { verifyDevicePathFor } from '../routePolicy.js';
 import { SignedInRedirect } from './SignedInRedirect.jsx';
 import { useExitNotice } from './useExitNotice.js';
@@ -16,10 +17,13 @@ export function LoginRoute() {
   const { pathname, search, state } = useLocation();
   const exitNotice = useExitNotice();
   // Batch 18b: arriving from /register. Read once (the user name and a notice, never a password) and cleared from the history entry, so a reload does not repeat it.
-  const [handoff] = useState(() => readRegistrationHandoff(state));
+  // the history state is kept as it came; its notice is worded in the language of the moment
+  const [arrival] = useState(() => state);
+  const language = useLanguage();
+  const handoff = useMemo(() => readRegistrationHandoff(arrival, language), [arrival, language]);
   useEffect(() => {
-    if (handoff !== null) navigate({ pathname, search }, { replace: true, state: null });
-  }, [handoff, navigate, pathname, search]);
+    if (readRegistrationHandoff(arrival) !== null) navigate({ pathname, search }, { replace: true, state: null });
+  }, [arrival, navigate, pathname, search]);
   const notice = exitNotice ?? handoff?.notice ?? null;
 
   const onSubmit = useCallback(async ({ username, password, signal }) => {

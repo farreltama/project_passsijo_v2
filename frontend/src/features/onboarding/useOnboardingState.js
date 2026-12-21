@@ -1,5 +1,6 @@
 import { useCallback, useMemo } from 'react';
 import { useReadResource } from '../../hooks/useReadResource.js';
+import { useLanguage } from '../../i18n/index.js';
 import { getOnboardingApi } from '../../services/readTransport.js';
 import { useAuthStore } from '../../stores/useAuthStore.js';
 import { describeReadError, deriveOnboardingState, termsPolicyOf } from './onboardingModel.js';
@@ -22,6 +23,7 @@ export function useOnboardingState() {
   const api = getOnboardingApi();
   const authenticated = useAuthStore((state) => state.status === 'authenticated' && state.user?.role === 'CUSTOMER');
   const authContext = useAuthStore((state) => `auth:${state.generation}`);
+  const language = useLanguage();
   const accounts = useReadResource(({ signal }) => api.listAccounts({ signal }), { enabled: authenticated, key: 'onboarding:accounts', context: authContext, getContext: authContextNow });
   const noAccount = accounts.hasLoaded && Array.isArray(accounts.data) && accounts.data.length === 0;
   const consents = useReadResource(({ signal }) => api.listConsents({ signal }), { enabled: authenticated && noAccount, key: 'onboarding:consents', context: authContext, getContext: authContextNow });
@@ -43,12 +45,12 @@ export function useOnboardingState() {
       accounts: accounts.hasLoaded ? accounts.data : null,
       accountError: derived.state === 'accountError' ? accounts.error : null,
       consentError: derived.state === 'consentError' ? consents.error : null,
-      errorMessage: error ? describeReadError(error) : null,
+      errorMessage: error ? describeReadError(error, language) : null,
       riskError: derived.state === 'riskError' ? (assessments.error ?? applications.error) : null,
       refreshAccounts: accounts.refresh,
       refreshConsents: consents.refresh,
       refreshJourney,
       retrying: accounts.isLoading || consents.isLoading || assessments.isLoading || applications.isLoading,
     };
-  }, [authenticated, accounts, consents, assessments, applications, refreshJourney]);
+  }, [authenticated, accounts, consents, assessments, applications, refreshJourney, language]);
 }

@@ -1,23 +1,27 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useReadResource } from '../../hooks/useReadResource.js';
+import { useLanguage } from '../../i18n/index.js';
+import { translate } from '../../i18n/translate.js';
 import { ERROR_CODES } from '../../services/appError.js';
 import { getOnboardingWriteApi } from '../../services/onboardingWriteSetup.js';
 import { getOnboardingApi } from '../../services/readTransport.js';
 import { useAuthStore } from '../../stores/useAuthStore.js';
 import { describeSectionError } from '../dashboard/dashboardModel.js';
+import { ONBOARDING_MESSAGES } from './messages.js';
 import { describeRiskError, firstUnanswered, keepValidAnswers } from './riskModel.js';
 
 const NO_QUESTIONS = Object.freeze([]);
 const generationNow = () => useAuthStore.getState().generation;
 const authContextNow = () => `auth:${generationNow()}`;
 
+// the words are notice.risk.<name> of messages.js, written in the language of the moment the notice is made
 const NOTICES = Object.freeze({
-  recorded: { tone: 'success', recheck: false, text: 'Profil risiko Anda tercatat. Server mengklasifikasikannya dan daftar di server menunjukkannya.' },
-  recordedAfterUncertain: { tone: 'success', recheck: false, text: 'Profil risiko Anda tercatat. Jawaban server tidak sampai, tetapi pembacaan ulang memastikannya.' },
-  unverified: { tone: 'uncertain', recheck: true, text: 'Server menjawab bahwa jawaban Anda dicatat, tetapi daftar hasil belum terbaca ulang untuk memastikannya. Periksa lagi.' },
-  mismatch: { tone: 'uncertain', recheck: true, text: 'Server tidak menunjukkan hasil dengan jawaban Anda. Periksa lagi sebelum mengirim ulang.' },
-  uncertain: { tone: 'uncertain', recheck: true, text: 'Belum dapat dipastikan apakah jawaban Anda tercatat. Jawaban server tidak sampai dan pembacaan ulang belum memastikannya. Periksa lagi; jawaban Anda tetap di layar dan tidak dikirim lagi dengan sendirinya.' },
-  stillNone: { tone: 'uncertain', recheck: true, text: 'Daftar hasil di server belum menunjukkan jawaban Anda. Periksa lagi sebentar lagi.' },
+  recorded: { tone: 'success', recheck: false },
+  recordedAfterUncertain: { tone: 'success', recheck: false },
+  unverified: { tone: 'uncertain', recheck: true },
+  mismatch: { tone: 'uncertain', recheck: true },
+  uncertain: { tone: 'uncertain', recheck: true },
+  stillNone: { tone: 'uncertain', recheck: true },
 });
 
 /**
@@ -35,6 +39,8 @@ const NOTICES = Object.freeze({
 export function useRiskAssessment({ enabled, refresh }) {
   const api = getOnboardingApi();
   const authContext = useAuthStore((state) => `auth:${state.generation}`);
+  const language = useLanguage();
+  const noticeOf = useCallback((name) => ({ ...NOTICES[name], text: translate(ONBOARDING_MESSAGES, language, `notice.risk.${name}`) }), [language]);
   const read = useReadResource(({ signal }) => api.getRiskQuestionnaire({ signal }), { enabled, key: 'onboarding:questionnaire', context: authContext, getContext: authContextNow });
   const [answers, setAnswers] = useState({});
   const [index, setIndex] = useState(0);
@@ -89,22 +95,22 @@ export function useRiskAssessment({ enabled, refresh }) {
     setAttention(null);
     try {
       const result = await getOnboardingWriteApi().submitRiskAssessment({ questionnaireVersion: version, answers: sent, generation });
-      if (result.outcome === 'recorded') settle(generation, NOTICES.recorded, { recorded: true });
-      else if (result.outcome === 'recorded-after-uncertain') settle(generation, NOTICES.recordedAfterUncertain, { recorded: true });
-      else if (result.outcome === 'recorded-unverified') settle(generation, NOTICES.unverified, { reload: true });
-      else settle(generation, NOTICES.mismatch, { reload: true });
+      if (result.outcome === 'recorded') settle(generation, noticeOf('recorded'), { recorded: true });
+      else if (result.outcome === 'recorded-after-uncertain') settle(generation, noticeOf('recordedAfterUncertain'), { recorded: true });
+      else if (result.outcome === 'recorded-unverified') settle(generation, noticeOf('unverified'), { reload: true });
+      else settle(generation, noticeOf('mismatch'), { reload: true });
     } catch (error) {
       if (error?.code === ERROR_CODES.REQUEST_ABORTED) {
         if (generationNow() === generation && mounted.current) setStatus('idle');
-      } else if (error?.outcomeUncertain === true) settle(generation, NOTICES.uncertain);
+      } else if (error?.outcomeUncertain === true) settle(generation, noticeOf('uncertain'));
       else {
-        settle(generation, { tone: 'error', recheck: false, text: describeRiskError(error) });
+        settle(generation, { tone: 'error', recheck: false, text: describeRiskError(error, language) });
         if (error?.status === 409 || error?.status === 400) await reloadQuestionnaire(); // the answers that still fit stay (keepValidAnswers); the rest must be chosen again
       }
     } finally {
       busyRef.current = false;
     }
-  }, [questionnaire, questions, answers, settle, reloadQuestionnaire]);
+  }, [questionnaire, questions, answers, settle, reloadQuestionnaire, noticeOf, language]);
 
   /** "Periksa lagi": a READ of GET /risk-assessments. It sends no answer. */
   const recheck = useCallback(async () => {
@@ -116,20 +122,20 @@ export function useRiskAssessment({ enabled, refresh }) {
       const current = assessments[0]?.status === 'CURRENT' ? assessments[0] : null;
       const sameVersion = current !== null && current.questionnaireVersion === questionnaire?.questionnaireVersion;
       const sameAnswers = sameVersion && Object.keys(current.answers).length === Object.keys(answers).length && Object.entries(current.answers).every(([key, value]) => answers[key] === value);
-      if (sameAnswers) settle(generation, NOTICES.recorded, { recorded: true });
-      else settle(generation, NOTICES.stillNone, { reload: true });
+      if (sameAnswers) settle(generation, noticeOf('recorded'), { recorded: true });
+      else settle(generation, noticeOf('stillNone'), { reload: true });
     } catch (error) {
-      if (error?.code !== ERROR_CODES.REQUEST_ABORTED) settle(generation, NOTICES.stillNone);
+      if (error?.code !== ERROR_CODES.REQUEST_ABORTED) settle(generation, noticeOf('stillNone'));
     } finally {
       busyRef.current = false;
     }
-  }, [questionnaire, answers, settle]);
+  }, [questionnaire, answers, settle, noticeOf]);
 
   return useMemo(() => ({
     questionnaire,
     questionnaireStatus,
     questionnaireError: read.error && !read.hasLoaded ? read.error : null,
-    questionnaireErrorMessage: read.error && !read.hasLoaded ? describeSectionError(read.error) : null,
+    questionnaireErrorMessage: read.error && !read.hasLoaded ? describeSectionError(read.error, language) : null,
     reloadQuestionnaire,
     questions,
     answers: keepValidAnswers(questions, answers),
@@ -142,5 +148,5 @@ export function useRiskAssessment({ enabled, refresh }) {
     submit,
     recheck,
     dismissNotice: () => setNotice(null),
-  }), [questionnaire, questionnaireStatus, read.error, read.hasLoaded, reloadQuestionnaire, questions, answers, safeIndex, status, notice, attention, choose, goTo, submit, recheck]);
+  }), [language, questionnaire, questionnaireStatus, read.error, read.hasLoaded, reloadQuestionnaire, questions, answers, safeIndex, status, notice, attention, choose, goTo, submit, recheck]);
 }

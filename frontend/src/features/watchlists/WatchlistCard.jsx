@@ -1,5 +1,7 @@
 import { useId } from 'react';
 import { Button, EmptyState, MoneyText, Timestamp } from '../../components/index.js';
+import { useT } from '../../i18n/index.js';
+import { WATCHLIST_MESSAGES } from './messages.js';
 import { Card } from './Card.jsx';
 import { InstrumentPicker } from './InstrumentPicker.jsx';
 import { Missing } from './Missing.jsx';
@@ -24,30 +26,32 @@ export function WatchlistCard({ card, busy, picker, onOpenPicker, onRemove, onAd
   const titleId = useId();
   const pickerId = useId();
   const count = card.items.length;
+  const t = useT(WATCHLIST_MESSAGES);
+  const list = card.name;
   return (
     <Card labelledBy={titleId}>
       <div className="flex flex-wrap items-start justify-between gap-x-6 gap-y-3">
         <div className="min-w-0">
           <h2 id={titleId} className="text-section text-ink">{card.name}</h2>
-          <p className="text-label text-ink-2">{count} saham</p>
+          <p className="text-label text-ink-2">{t('stocks', { count })}</p>
         </div>
-        <Button variant="secondary" aria-expanded={picker !== null} aria-controls={picker !== null ? pickerId : undefined} aria-label={`Tambah saham ke ${card.name}`} onClick={picker !== null ? onClosePicker : onOpenPicker}>
-          Tambah saham
+        <Button variant="secondary" aria-expanded={picker !== null} aria-controls={picker !== null ? pickerId : undefined} aria-label={t('addStockTo', { list })} onClick={picker !== null ? onClosePicker : onOpenPicker}>
+          {t('addStock')}
         </Button>
       </div>
 
       {count === 0 ? (
-        <EmptyState embedded className="mt-6" title="Daftar ini belum berisi saham." description="Pilih Tambah saham untuk mengisinya." />
+        <EmptyState embedded className="mt-6" title={t('list.emptyTitle')} description={t('list.emptyText')} />
       ) : (
-        <div role="region" aria-label={`Tabel ${card.name}, dapat digeser ke samping`} tabIndex={0} className="focus-ring relative mt-6 overflow-x-auto rounded-sm">
+        <div role="region" aria-label={t('table.region', { list })} tabIndex={0} className="focus-ring relative mt-6 overflow-x-auto rounded-sm">
           <table className="w-full min-w-[560px] border-collapse text-body">
-            <caption className="sr-only">Saham di {card.name} dengan harga terakhir, perubahan, dan aksi hapus</caption>
+            <caption className="sr-only">{t('table.caption', { list })}</caption>
             <thead>
               <tr className="bg-bg text-label text-ink-2">
-                <th scope="col" className="rounded-l-md px-4 py-3 text-left font-normal">Saham</th>
-                <th scope="col" className="px-4 py-3 text-right font-normal">Harga terakhir</th>
-                <th scope="col" className="px-4 py-3 text-right font-normal">Perubahan</th>
-                <th scope="col" className="rounded-r-md px-4 py-3 text-right font-normal">Aksi</th>
+                <th scope="col" className="rounded-l-md px-4 py-3 text-left font-normal">{t('col.stock')}</th>
+                <th scope="col" className="px-4 py-3 text-right font-normal">{t('col.last')}</th>
+                <th scope="col" className="px-4 py-3 text-right font-normal">{t('col.change')}</th>
+                <th scope="col" className="rounded-r-md px-4 py-3 text-right font-normal">{t('col.action')}</th>
               </tr>
             </thead>
             <tbody>
@@ -62,12 +66,12 @@ export function WatchlistCard({ card, busy, picker, onOpenPicker, onRemove, onAd
                   </th>
                   <td className="whitespace-nowrap px-4 py-4 text-right text-ink">
                     {item.last === null ? <Missing /> : <MoneyText value={item.last} symbol={false} />}
-                    {item.observedAt && item.last !== null ? <span className="sr-only"> per <Timestamp value={item.observedAt} /></span> : null}
-                    {item.stale ? <span className="ml-2 text-caption text-warning">Data lama</span> : null}
+                    {item.observedAt && item.last !== null ? <span className="sr-only">{t('at')}<Timestamp value={item.observedAt} /></span> : null}
+                    {item.stale ? <span className="ml-2 text-caption text-warning">{t('stale')}</span> : null}
                   </td>
-                  <td className="px-4 py-4 text-right text-ink-3"><span aria-hidden="true">—</span><span className="sr-only">Perubahan belum tersedia</span></td>
+                  <td className="px-4 py-4 text-right text-ink-3"><span aria-hidden="true">—</span><span className="sr-only">{t('noChange')}</span></td>
                   <td className="rounded-r-md px-4 py-3 text-right">
-                    <Button variant="link" disabled={busy} onClick={() => onRemove({ id: item.id, symbol: item.symbol })} aria-label={`Hapus ${item.symbol} dari ${card.name}`} className="min-h-11">Hapus</Button>
+                    <Button variant="link" disabled={busy} onClick={() => onRemove({ id: item.id, symbol: item.symbol })} aria-label={t('removeFrom', { symbol: item.symbol, list })} className="min-h-11">{t('remove')}</Button>
                   </td>
                 </tr>
               ))}

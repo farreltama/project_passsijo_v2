@@ -1,7 +1,9 @@
 import { useState } from 'react';
 import { Button, FormField, TextInput } from '../../components/index.js';
 import { isResearchSymbol } from '../../utils/researchFilters.js';
-import { TYPE_LABEL } from './researchModel.js';
+import { useT } from '../../i18n/index.js';
+import { RESEARCH_MESSAGES } from './messages.js';
+import { RESEARCH_TYPES } from './researchModel.js';
 
 const SELECT = 'mo-tint h-12 w-full rounded-md border border-ink-3 bg-panel px-4 text-body text-ink focus-box';
 
@@ -15,11 +17,12 @@ export function ResearchFilters({ documentType, symbol, invalid, onApply, onRese
   const [type, setType] = useState(documentType ?? '');
   const [code, setCode] = useState(symbol ?? '');
   const [error, setError] = useState(null);
+  const t = useT(RESEARCH_MESSAGES);
 
   const submit = (event) => {
     event.preventDefault();
     if (code !== '' && !isResearchSymbol(code)) {
-      setError('Tulis kode saham dengan huruf besar dan angka, misalnya BNSA.');
+      setError(t('filter.symbolError'));
       return;
     }
     setError(null);
@@ -28,24 +31,24 @@ export function ResearchFilters({ documentType, symbol, invalid, onApply, onRese
   const active = documentType !== null || symbol !== null;
 
   return (
-    <form aria-label="Saring riset" noValidate onSubmit={submit} className="flex flex-col gap-4">
-      {invalid.length > 0 ? <p role="status" className="rounded-md bg-warning-soft px-4 py-3 text-label text-warning">Ada saringan pada alamat yang tidak dikenal, jadi diabaikan.</p> : null}
+    <form aria-label={t('filter.form')} noValidate onSubmit={submit} className="flex flex-col gap-4">
+      {invalid.length > 0 ? <p role="status" className="rounded-md bg-warning-soft px-4 py-3 text-label text-warning">{t('filter.invalid')}</p> : null}
       <div className="grid gap-4 sm:grid-cols-2">
-        <FormField label="Jenis riset">
-          {(control) => (
-            <select {...control} value={type} onChange={(event) => setType(event.target.value)} className={SELECT}>
-              <option value="">Semua jenis</option>
-              {Object.entries(TYPE_LABEL).map(([value, label]) => <option key={value} value={value}>{label}</option>)}
+        <FormField label={t('filter.type')}>
+          {({ invalid, ...control }) => (
+            <select {...control} aria-invalid={invalid ? 'true' : undefined} value={type} onChange={(event) => setType(event.target.value)} className={SELECT}>
+              <option value="">{t('filter.allTypes')}</option>
+              {RESEARCH_TYPES.map((value) => <option key={value} value={value}>{t(`type.${value}`)}</option>)}
             </select>
           )}
         </FormField>
-        <FormField label="Kode saham" error={error ?? undefined} hint="Contoh: BNSA. Kosongkan untuk semua saham.">
+        <FormField label={t('filter.symbol')} error={error ?? undefined} hint={t('filter.symbolHint')}>
           {(control) => <TextInput {...control} value={code} onChange={(event) => setCode(event.target.value)} autoComplete="off" />}
         </FormField>
       </div>
       <div className="flex flex-wrap gap-3">
-        <Button type="submit">Terapkan</Button>
-        {active ? <Button variant="secondary" onClick={onReset}>Atur ulang</Button> : null}
+        <Button type="submit">{t('filter.apply')}</Button>
+        {active ? <Button variant="secondary" onClick={onReset}>{t('filter.reset')}</Button> : null}
       </div>
     </form>
   );

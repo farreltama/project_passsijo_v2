@@ -92,6 +92,19 @@ describe('guardCommunityTransport', () => {
     for (const name of ['put', 'post', 'delete']) expect(transport[name]).not.toHaveBeenCalled();
   });
 
+  it('lets the picture upload through with its image type as the only header, and nothing else', async () => {
+    const { transport, guarded } = world();
+    const bytes = new ArrayBuffer(4);
+    await guarded.post('/uploads', bytes, { ...ok, headers: { 'Content-Type': 'image/png' } });
+    expect(transport.post).toHaveBeenCalledTimes(1);
+    for (const headers of [undefined, { 'Content-Type': 'text/plain' }, { 'Content-Type': 'image/png', 'Idempotency-Key': 'k' }, { 'content-type': 'image/png' }]) {
+      expect((await fail(guarded.post('/uploads', bytes, { ...ok, headers }))).code).toBe(ERROR_CODES.INVALID_REQUEST);
+    }
+    expect((await fail(guarded.post('/posts', {}, { ...ok, headers: { 'Content-Type': 'image/png' } }))).code).toBe(ERROR_CODES.INVALID_REQUEST);
+    expect((await fail(guarded.put('/uploads', bytes, { ...ok, headers: { 'Content-Type': 'image/png' } }))).code).toBe(ERROR_CODES.INVALID_REQUEST);
+    expect(transport.post).toHaveBeenCalledTimes(1);
+  });
+
   it('accepts a signal, hands out only put, post and delete, and needs a transport that has them', () => {
     const { guarded } = world();
     expect(Object.keys(guarded).sort()).toEqual(['delete', 'post', 'put']);

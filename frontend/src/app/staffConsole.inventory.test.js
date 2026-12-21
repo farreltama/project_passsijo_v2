@@ -1,6 +1,8 @@
 import { readdirSync, readFileSync, statSync } from 'node:fs';
 import { join, relative } from 'node:path';
 import { describe, expect, it, vi } from 'vitest';
+import { translate } from '../i18n/translate.js';
+import { SHELL_MESSAGES } from './layouts/messages.js';
 import { STAFF_NAV_GROUPS, STAFF_FOOTER_NAV } from './navigation.js';
 import { getReadTransport } from '../services/readTransport.js';
 import { createStaffReadTransport, STAFF_READ_OPERATIONS } from '../services/staffReadTransport.js';
@@ -149,7 +151,7 @@ describe('the Staff pages and the grants that open them (independent of the app\
 
   it('the sidebar of each identity lists exactly the domain pages its grants open (and the pages that need none), never a page it can not open', () => {
     const groups = [...STAFF_NAV_GROUPS, { title: 'Footer', items: STAFF_FOOTER_NAV }];
-    const labels = (staff) => visibleStaffNav(groups, staff).flatMap((group) => group.items.map((item) => item.label));
+    const labels = (staff) => visibleStaffNav(groups, staff).flatMap((group) => group.items.map((item) => translate(SHELL_MESSAGES, 'id', item.labelKey)));
     const always = ['Ringkasan', 'Log audit', 'Peran dan akses', 'Panduan staf', 'Pengaturan'];
     const byPage = { moderation: 'Moderasi', support: 'Dukungan', research: 'Penerbitan riset', serviceStatus: 'Status layanan', serviceControls: 'Kontrol simulasi' };
     for (const held of [[], ['COMPLIANCE'], ['ADMIN'], ['MODERATOR'], ['RESEARCH_PUBLISHER'], ['SUPPORT', 'MODERATOR'], ['AI_OPS'], GRANTS]) {
@@ -173,7 +175,7 @@ describe('the layering of the Staff Console', () => {
   it('the router is imported only in src/app; the screens of the four domains call their own hooks only', () => {
     expect(src.filter((file) => production(file) && /from ['"]react-router/.test(read(file)) && !file.startsWith('src/app/') && !file.startsWith('src/test/'))).toEqual([]);
     for (const folder of ['staff', 'staffOps', 'staffSupport', 'staffModeration', 'staffResearch']) {
-      for (const file of src.filter((name) => production(name) && name.startsWith(`src/features/${folder}/`))) expect(code(file), file).not.toMatch(/react-router|createHttpClient|\bfetch\s*\(|localStorage|sessionStorage|indexedDB|dangerouslySetInnerHTML|\bset(?:Timeout|Interval)\b|console\./);
+      for (const file of src.filter((name) => production(name) && name.startsWith(`src/features/${folder}/`))) expect(code(file), file).not.toMatch(/react-router|createHttpClient|\bfetch\s*\(|localStorage|sessionStorage|indexedDB|dangerously[S]etInnerHTML|\bset(?:Timeout|Interval)\b|console\./);
     }
   });
 

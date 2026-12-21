@@ -1,4 +1,6 @@
 import { InlineNotice } from '../../components/index.js';
+import { useT } from '../../i18n/index.js';
+import { DOCUMENT_MESSAGES } from './messages.js';
 import { DocumentListCard } from './DocumentListCard.jsx';
 
 /**
@@ -16,21 +18,22 @@ import { DocumentListCard } from './DocumentListCard.jsx';
  * @param {(type: string | null) => void} props.onTypeChange
  */
 export function DocumentsPage({ hero, list, page, type, invalidType = false, downloads, onPageChange, onTypeChange }) {
+  const t = useT(DOCUMENT_MESSAGES);
   return (
     <div className="flex flex-col gap-8">
       <header className="mt-2 flex flex-wrap items-end justify-between gap-x-8 gap-y-4">
         <div>
-          <h1 className="text-page font-bold text-ink">Dokumen</h1>
-          <p className="mt-1 text-body text-ink-2">Konfirmasi transaksi dan laporan bulanan simulasi.</p>
+          <h1 className="text-page font-bold text-ink">{t('title')}</h1>
+          <p className="mt-1 text-body text-ink-2">{t('lead')}</p>
         </div>
         {hero ? (
-          <div role="group" aria-label="Akun yang ditampilkan" className="w-fit max-w-full rounded-md border border-ink-3 bg-panel px-4 py-2">
+          <div role="group" aria-label={t('account')} className="w-fit max-w-full rounded-md border border-ink-3 bg-panel px-4 py-2">
             <p className="text-body font-bold text-ink">{hero.name}</p>
             <p className="text-label text-ink-2">{hero.detail}</p>
           </div>
         ) : null}
       </header>
-      {invalidType ? <p role="status" className="rounded-card bg-warning-soft px-5 py-4 text-label text-warning sm:px-8">Jenis dokumen pada alamat tidak dikenal, jadi diabaikan. Daftar menampilkan semua dokumen.</p> : null}
+      {invalidType ? <p role="status" className="rounded-card bg-warning-soft px-5 py-4 text-label text-warning sm:px-8">{t('invalidType')}</p> : null}
       {downloads.notice ? <InlineNotice tone={downloads.notice.tone} onDismiss={downloads.clearNotice}>{downloads.notice.text}</InlineNotice> : null}
       <DocumentListCard section={list} page={page} type={type} busyId={downloads.busyId} onPageChange={onPageChange} onTypeChange={onTypeChange} onDownload={downloads.download} />
     </div>

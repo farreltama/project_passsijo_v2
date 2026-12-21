@@ -1,6 +1,7 @@
 import { useMemo } from 'react';
 import { readRequestContext, useRequestContext } from '../../hooks/requestContext.js';
 import { useReadResource } from '../../hooks/useReadResource.js';
+import { useLanguage } from '../../i18n/index.js';
 import { getDocumentApi, getPortfolioApi } from '../../services/readTransport.js';
 import { useWorkspaceStore } from '../../stores/useWorkspaceStore.js';
 import { buildHero, describeSectionError } from '../dashboard/dashboardModel.js';
@@ -27,6 +28,7 @@ export const DOCUMENTS_PAGE_SIZE = 10;
  */
 export function useDocumentsPage({ type, page }) {
   const api = getDocumentApi();
+  const language = useLanguage();
   const requestContext = useRequestContext();
   const workspace = useWorkspaceAccount();
   const { accountId } = workspace;
@@ -40,7 +42,7 @@ export function useDocumentsPage({ type, page }) {
   );
 
   return useMemo(() => {
-    const hero = workspace.account ? buildHero(workspace.account, workspace.run) : null;
+    const hero = workspace.account ? buildHero(workspace.account, workspace.run, language) : null;
     const base = { stale: false, error: null, retry: read.refresh, reload: read.refresh };
     let list;
     if (!enabled) {
@@ -56,14 +58,14 @@ export function useDocumentsPage({ type, page }) {
       const runNumbers = new Map();
       for (const run of storeRuns ?? []) if (run.runNumber) runNumbers.set(run.paperRunId, run.runNumber);
       for (const run of accountRuns.hasLoaded ? accountRuns.data.runs : []) if (run.runNumber) runNumbers.set(run.paperRunId, run.runNumber);
-      const rows = documents.map((document) => describeDocument(document, runNumbers));
+      const rows = documents.map((document) => describeDocument(document, runNumbers, language));
       const pageCount = Math.max(1, Math.ceil(total / pageSize));
       const data = { rows, page, pageCount, total, from: rows.length > 0 ? (page - 1) * pageSize + 1 : 0, to: rows.length > 0 ? (page - 1) * pageSize + rows.length : 0 };
       list = { ...base, status: 'ready', stale: read.isStale, error: read.error, data };
       if (total === 0) list = { ...list, status: 'empty', reason: type === null ? 'none' : 'filtered' };
       else if (rows.length === 0) list = { ...list, status: 'empty', reason: 'range' };
     }
-    if (list.error) list.errorMessage = describeSectionError(list.error);
+    if (list.error) list.errorMessage = describeSectionError(list.error, language);
     return { hero, list };
-  }, [read, enabled, workspace, page, type, storeRuns, accountRuns]);
+  }, [read, enabled, workspace, page, type, storeRuns, accountRuns, language]);
 }

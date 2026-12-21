@@ -1,5 +1,6 @@
 import { useCallback, useMemo, useState } from 'react';
 import { useReadResource } from '../../hooks/useReadResource.js';
+import { useLanguage } from '../../i18n/index.js';
 import { getNotificationApi } from '../../services/readTransport.js';
 import { useAuthStore } from '../../stores/useAuthStore.js';
 import { describeNotification } from './notificationModel.js';
@@ -22,6 +23,7 @@ const authContextNow = () => `auth:${useAuthStore.getState().generation}`;
  */
 export function useNotificationFeed() {
   const api = getNotificationApi();
+  const language = useLanguage();
   const authContext = useAuthStore((state) => `auth:${state.generation}`);
   const read = useReadResource(({ signal }) => api.listNotifications({ page: 1, pageSize: FEED_PAGE_SIZE, signal }), { key: 'notifications:feed', context: authContext, getContext: authContextNow });
   const [revision, setRevision] = useState(0);
@@ -32,9 +34,9 @@ export function useNotificationFeed() {
   return useMemo(() => {
     let section;
     if (read.hasLoaded) {
-      section = { status: read.data.items.length === 0 ? 'empty' : 'ready', items: read.data.items.map(describeNotification), unreadCount: read.data.unreadCount, total: read.data.total, stale: read.isStale };
+      section = { status: read.data.items.length === 0 ? 'empty' : 'ready', items: read.data.items.map((item) => describeNotification(item, language)), unreadCount: read.data.unreadCount, total: read.data.total, stale: read.isStale };
     } else if (read.error) section = { status: 'error', items: [], unreadCount: null, error: read.error, stale: false };
     else section = { status: 'loading', items: [], unreadCount: null, stale: false };
     return { section: { ...section, retry: read.refresh, retrying: read.isLoading }, revision, refresh: read.refresh, writes };
-  }, [read, revision, writes]);
+  }, [read, revision, writes, language]);
 }

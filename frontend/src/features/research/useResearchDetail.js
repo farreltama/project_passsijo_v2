@@ -1,5 +1,6 @@
 import { useMemo } from 'react';
 import { useReadResource } from '../../hooks/useReadResource.js';
+import { useLanguage } from '../../i18n/index.js';
 import { getMarketApi, getResearchApi } from '../../services/readTransport.js';
 import { useAuthStore } from '../../stores/useAuthStore.js';
 import { describeResearchDocument, describeResearchError, isMissing } from './researchModel.js';
@@ -30,6 +31,7 @@ function useStocks(symbols, authContext) {
  */
 export function useResearchDetail({ documentId, versionNo }) {
   const api = getResearchApi();
+  const language = useLanguage();
   const authContext = useAuthStore((state) => `auth:${state.generation}`);
   const doc = useReadResource(({ signal }) => api.getDocument({ documentId, signal }), { key: `research:doc:${documentId}`, context: authContext, getContext: authContextNow });
   const current = doc.data?.currentVersion ?? null;
@@ -47,7 +49,7 @@ export function useResearchDetail({ documentId, versionNo }) {
     const base = { stale: false, error: null, retry: doc.refresh, retrying: doc.isLoading, stocks };
     if (doc.error && !doc.hasLoaded) {
       if (isMissing(doc.error)) return { ...base, status: 'missing', error: doc.error, data: null };
-      return { ...base, status: 'error', error: doc.error, errorMessage: describeResearchError(doc.error), data: null };
+      return { ...base, status: 'error', error: doc.error, errorMessage: describeResearchError(doc.error, language), data: null };
     }
     if (!doc.hasLoaded) return { ...base, status: 'loading', data: null };
     const document = doc.data;
@@ -64,6 +66,6 @@ export function useResearchDetail({ documentId, versionNo }) {
         versionState = 'loading';
       }
     }
-    return { ...base, status: 'ready', stale: doc.isStale, versionMissing: versionMissing || versionState === 'missing', versionState, data: describeResearchDocument(document, { version }) };
-  }, [doc, other, current, known, wantsOther, versionNo, stocks]);
+    return { ...base, status: 'ready', stale: doc.isStale, versionMissing: versionMissing || versionState === 'missing', versionState, data: describeResearchDocument(document, { version }, language) };
+  }, [doc, other, current, known, wantsOther, versionNo, stocks, language]);
 }

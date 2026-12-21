@@ -1,4 +1,6 @@
 import { Button, InlineNotice } from '../../components/index.js';
+import { useT } from '../../i18n/index.js';
+import { RESEARCH_MESSAGES } from './messages.js';
 import { ResearchPanel } from './ResearchPanel.jsx';
 
 /**
@@ -10,20 +12,21 @@ import { ResearchPanel } from './ResearchPanel.jsx';
 export function ResearchDownload({ document, version, busy, notice, onDownload, onDismiss }) {
   const key = `${document.id}:${version.versionNo}`;
   const running = busy === key;
+  const t = useT(RESEARCH_MESSAGES);
   return (
     <ResearchPanel labelledBy="lampiran-title">
-      <h2 id="lampiran-title" className="text-section font-bold text-ink">Lampiran</h2>
-      <p className="mt-2 text-body text-ink-2">Isi riset dibaca lewat PDF ini. Aplikasi hanya menampilkan data yang diberikan server: judul, penerbit, penulis, versi, dan lampirannya.</p>
+      <h2 id="lampiran-title" className="text-section font-bold text-ink">{t('file.title')}</h2>
+      <p className="mt-2 text-body text-ink-2">{t('file.lead')}</p>
       {version.fileAvailable ? (
         <div className="mt-4 flex flex-wrap items-center justify-between gap-3 rounded-md bg-bg px-4 py-3">
           <div className="min-w-0">
-            <p className="text-body text-ink [overflow-wrap:anywhere]">PDF versi {version.versionNo}</p>
-            <p className="text-caption text-ink-2">PDF, lolos pemeriksaan file{version.fileSize ? `, ${version.fileSize}` : ''}</p>
+            <p className="text-body text-ink [overflow-wrap:anywhere]">{t('file.pdf', { no: version.versionNo })}</p>
+            <p className="text-caption text-ink-2">{t('file.checked')}{version.fileSize ? `, ${version.fileSize}` : ''}</p>
           </div>
-          <Button variant="secondary" disabled={busy !== null && !running} loading={running} loadingLabel="Mengunduh…" onClick={() => onDownload({ documentId: document.id, versionNo: version.versionNo, sha256: version.sha256, title: document.title })}>Unduh PDF</Button>
+          <Button variant="secondary" disabled={busy !== null && !running} loading={running} loadingLabel={t('file.downloading')} onClick={() => onDownload({ documentId: document.id, versionNo: version.versionNo, sha256: version.sha256, title: document.title })}>{t('file.download')}</Button>
         </div>
       ) : (
-        <p role="status" className="mt-4 rounded-md bg-disabled px-4 py-3 text-label text-ink">PDF untuk versi ini belum tersedia. Coba lagi nanti.</p>
+        <p role="status" className="mt-4 rounded-md bg-disabled px-4 py-3 text-label text-ink">{t('file.none')}</p>
       )}
       {notice ? <div className="mt-4"><InlineNotice tone={notice.tone} onDismiss={onDismiss}>{notice.text}</InlineNotice></div> : null}
     </ResearchPanel>

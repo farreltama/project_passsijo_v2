@@ -22,17 +22,17 @@ const ID = /^[1-9][0-9]{0,14}$/;
 
 /** server pattern -> { app path (":id" is the numeric id), label of the link }. `null` = the server has it, the app does not. */
 const ROUTES = Object.freeze([
-  Object.freeze({ link: '/home', to: '/app', label: 'Buka Beranda' }),
-  Object.freeze({ link: '/portfolio', to: '/app/portfolio', label: 'Buka Portofolio' }),
-  Object.freeze({ link: '/orders', to: '/app/orders', label: 'Buka Daftar order' }),
-  Object.freeze({ link: '/orders/:id', to: '/app/orders/:id', label: 'Buka order' }),
+  Object.freeze({ link: '/home', to: '/app', label: { id: 'Buka Beranda', en: 'Open Home' } }),
+  Object.freeze({ link: '/portfolio', to: '/app/portfolio', label: { id: 'Buka Portofolio', en: 'Open Portfolio' } }),
+  Object.freeze({ link: '/orders', to: '/app/orders', label: { id: 'Buka Daftar order', en: 'Open the order list' } }),
+  Object.freeze({ link: '/orders/:id', to: '/app/orders/:id', label: { id: 'Buka order', en: 'Open the order' } }),
   Object.freeze({ link: '/accounts/:id', to: null }),
-  Object.freeze({ link: '/documents/:id', to: '/app/documents', label: 'Buka Dokumen' }),
-  Object.freeze({ link: '/support/cases/:id', to: '/app/support/:id', label: 'Buka kasus bantuan' }),
-  Object.freeze({ link: '/posts/:id', to: '/app/community/posts/:id', label: 'Buka postingan' }),
-  Object.freeze({ link: '/research/:id', to: '/app/research/:id', label: 'Buka riset' }),
-  Object.freeze({ link: '/notifications', to: '/app/notifications', label: 'Buka Notifikasi' }),
-  Object.freeze({ link: '/settings/devices', to: '/app/settings?tab=devices', label: 'Buka Perangkat & sesi' }),
+  Object.freeze({ link: '/documents/:id', to: '/app/documents', label: { id: 'Buka Dokumen', en: 'Open Documents' } }),
+  Object.freeze({ link: '/support/cases/:id', to: '/app/support/:id', label: { id: 'Buka kasus bantuan', en: 'Open the support case' } }),
+  Object.freeze({ link: '/posts/:id', to: '/app/community/posts/:id', label: { id: 'Buka postingan', en: 'Open the post' } }),
+  Object.freeze({ link: '/research/:id', to: '/app/research/:id', label: { id: 'Buka riset', en: 'Open the research' } }),
+  Object.freeze({ link: '/notifications', to: '/app/notifications', label: { id: 'Buka Notifikasi', en: 'Open Notifications' } }),
+  Object.freeze({ link: '/settings/devices', to: '/app/settings?tab=devices', label: { id: 'Buka Perangkat & sesi', en: 'Open Devices & sessions' } }),
   Object.freeze({ link: '/security', to: null }),
 ]);
 
@@ -40,7 +40,7 @@ const ROUTES = Object.freeze([
  * @param {unknown} raw the `deepLink` of a notification
  * @returns {{ to: string, label: string } | null} an internal path of the app and the words of the link, or null when the app must not open it
  */
-export function resolveDeepLink(raw) {
+export function resolveDeepLink(raw, language = 'id') {
   if (typeof raw !== 'string' || raw.length > MAX_LENGTH || !SHAPE.test(raw)) return null;
   const parts = raw.split('/').slice(1);
   for (const route of ROUTES) {
@@ -55,7 +55,7 @@ export function resolveDeepLink(raw) {
     });
     if (!matches) continue;
     if (route.to === null) return null;
-    return { to: id === null ? route.to : route.to.replace(':id', id), label: route.label };
+    return { to: id === null ? route.to : route.to.replace(':id', id), label: route.label[language === 'en' ? 'en' : 'id'] };
   }
   return null;
 }

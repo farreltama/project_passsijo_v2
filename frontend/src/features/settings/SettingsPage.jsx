@@ -1,5 +1,7 @@
 import { useRef } from 'react';
+import { useT } from '../../i18n/index.js';
 import { SETTINGS_TABS } from '../../utils/settingsTabs.js';
+import { SETTINGS_MESSAGES } from './messages.js';
 import { DevicesTab, NotificationSettingsTab, ProfileTab } from './SettingsTabs.jsx';
 
 const TABS = Object.freeze({ profile: ProfileTab, devices: DevicesTab, notifications: NotificationSettingsTab });
@@ -12,6 +14,7 @@ const TABS = Object.freeze({ profile: ProfileTab, devices: DevicesTab, notificat
  */
 export function SettingsPage({ tab, invalidTab = false, onTabChange }) {
   const refs = useRef({});
+  const t = useT(SETTINGS_MESSAGES);
   const Panel = TABS[tab] ?? ProfileTab;
   const move = (event, index) => {
     let next = null;
@@ -29,13 +32,13 @@ export function SettingsPage({ tab, invalidTab = false, onTabChange }) {
   return (
     <div className="flex flex-col gap-8">
       <header className="mt-2">
-        <h1 id="settings-title" tabIndex={-1} className="text-page font-bold text-ink">Pengaturan</h1>
-        <p className="mt-1 text-body text-ink-2">Akun, perangkat, dan notifikasi Anda.</p>
+        <h1 id="settings-title" tabIndex={-1} className="text-page font-bold text-ink">{t('title')}</h1>
+        <p className="mt-1 text-body text-ink-2">{t('lead')}</p>
       </header>
 
-      {invalidTab ? <p role="status" className="rounded-card bg-warning-soft px-5 py-4 text-label text-warning sm:px-8">Tab pada alamat tidak dikenal, jadi diabaikan. Menampilkan Profil.</p> : null}
+      {invalidTab ? <p role="status" className="rounded-card bg-warning-soft px-5 py-4 text-label text-warning sm:px-8">{t('invalidTab')}</p> : null}
 
-      <div role="tablist" aria-label="Bagian pengaturan" className="inline-flex max-w-full flex-wrap self-start rounded-pill bg-disabled">
+      <div role="tablist" aria-label={t('tabs')} className="inline-flex max-w-full flex-wrap self-start rounded-pill bg-disabled">
         {SETTINGS_TABS.map((item, index) => {
           const selected = item.id === tab;
           return (
@@ -52,7 +55,7 @@ export function SettingsPage({ tab, invalidTab = false, onTabChange }) {
               onKeyDown={(event) => move(event, index)}
               className={`mo-tint focus-ring min-h-11 rounded-pill px-3 text-label text-ink sm:px-4 ${selected ? 'bg-panel font-bold shadow-card' : ''}`}
             >
-              {item.label}
+              {t(`tab.${item.id}`)}
             </button>
           );
         })}

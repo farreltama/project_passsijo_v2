@@ -1,7 +1,10 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
+import { useLanguage } from '../../i18n/index.js';
+import { translate } from '../../i18n/translate.js';
 import { getAccountWriteApi } from '../../services/accountWriteSetup.js';
 import { ERROR_CODES } from '../../services/appError.js';
 import { useAuthStore } from '../../stores/useAuthStore.js';
+import { NOTIFICATION_MESSAGES } from './messages.js';
 import { describeWriteError, stateIn } from './notificationModel.js';
 
 const generationNow = () => useAuthStore.getState().generation;
@@ -25,6 +28,8 @@ const generationNow = () => useAuthStore.getState().generation;
  */
 export function useNotificationWrites({ refresh, readFresh, afterWrite }) {
   const api = getAccountWriteApi();
+  const language = useLanguage(); // a notice is written in the language of the moment it is made
+  const say = useCallback((key) => translate(NOTIFICATION_MESSAGES, language, key), [language]);
   const [busy, setBusy] = useState(null);
   const [notice, setNotice] = useState(null);
   const busyRef = useRef(false);
@@ -47,11 +52,11 @@ export function useNotificationWrites({ refresh, readFresh, afterWrite }) {
       }
       if (generationNow() !== generation) return { notice: null };
       const verified = kind === 'readAll' ? fresh?.unreadCount === 0 : stateIn(fresh?.items, notificationId) === 'read';
-      if (verified) return { notice: { tone: 'success', recheck: false, text: kind === 'readAll' ? 'Server menunjukkan tidak ada notifikasi belum dibaca. Jawaban server tidak sampai, tetapi pembacaan ulang memastikannya.' : 'Notifikasi tercatat sudah dibaca. Jawaban server tidak sampai, tetapi pembacaan ulang memastikannya.' } };
-      return { notice: { tone: 'uncertain', recheck: true, text: kind === 'readAll' ? 'Belum dapat dipastikan apakah semua notifikasi sudah ditandai dibaca. Jawaban server tidak sampai dan pembacaan ulang belum memastikannya. Periksa lagi sebelum mengulang.' : 'Belum dapat dipastikan apakah notifikasi sudah ditandai dibaca. Jawaban server tidak sampai dan pembacaan ulang belum memastikannya. Periksa lagi sebelum mengulang.' } };
+      if (verified) return { notice: { tone: 'success', recheck: false, text: say(kind === 'readAll' ? 'verified.readAll' : 'verified.read') } };
+      return { notice: { tone: 'uncertain', recheck: true, text: say(kind === 'readAll' ? 'unsure.readAll' : 'unsure.read') } };
     }
-    return { notice: { tone: 'error', recheck: false, text: describeWriteError(error, kind) } };
-  }, [readFresh]);
+    return { notice: { tone: 'error', recheck: false, text: describeWriteError(error, kind, language) } };
+  }, [readFresh, say, language]);
 
   const perform = useCallback(async (kind, ids, work) => {
     if (busyRef.current) return { notice: null };
@@ -80,13 +85,13 @@ export function useNotificationWrites({ refresh, readFresh, afterWrite }) {
 
   const markRead = useCallback((ids) => perform('read', ids, async ({ generation }) => {
     await api.markNotificationRead({ notificationId: ids.notificationId, generation });
-    return { notice: { tone: 'success', recheck: false, text: 'Notifikasi ditandai sudah dibaca.' } };
-  }), [api, perform]);
+    return { notice: { tone: 'success', recheck: false, text: say('done.read') } };
+  }), [api, perform, say]);
 
   const markAllRead = useCallback(() => perform('readAll', {}, async ({ generation }) => {
     await api.markAllNotificationsRead({ generation });
-    return { notice: { tone: 'success', recheck: false, text: 'Server menandai notifikasi Anda sudah dibaca. Jumlah belum dibaca diperbarui dari server.' } };
-  }), [api, perform]);
+    return { notice: { tone: 'success', recheck: false, text: say('done.readAll') } };
+  }), [api, perform, say]);
 
   const recheck = useCallback(() => {
     refresh();

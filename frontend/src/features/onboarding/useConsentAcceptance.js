@@ -1,18 +1,22 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
+import { useLanguage } from '../../i18n/index.js';
+import { translate } from '../../i18n/translate.js';
 import { ERROR_CODES } from '../../services/appError.js';
 import { getOnboardingWriteApi } from '../../services/onboardingWriteSetup.js';
 import { useAuthStore } from '../../stores/useAuthStore.js';
+import { ONBOARDING_MESSAGES } from './messages.js';
 import { describeAcceptError } from './onboardingModel.js';
 
 const generationNow = () => useAuthStore.getState().generation;
 
+// the words are notice.terms.<name> of messages.js, written in the language of the moment the notice is made
 const NOTICES = Object.freeze({
-  recorded: { tone: 'success', recheck: false, text: 'Persetujuan Anda tercatat. Server mengonfirmasinya pada daftar ketentuan.' },
-  recordedAfterUncertain: { tone: 'success', recheck: false, text: 'Persetujuan Anda tercatat. Jawaban server tidak sampai, tetapi pembacaan ulang daftar ketentuan memastikannya.' },
-  unverified: { tone: 'uncertain', recheck: true, text: 'Server menjawab bahwa keputusan dicatat, tetapi daftar ketentuan belum terbaca ulang untuk memastikannya. Periksa lagi.' },
-  mismatch: { tone: 'uncertain', recheck: true, text: 'Server tidak menunjukkan persetujuan pada versi yang Anda baca. Daftar ketentuan dimuat ulang; baca versi yang tampil sekarang sebelum memutuskan.' },
-  uncertain: { tone: 'uncertain', recheck: true, text: 'Belum dapat dipastikan apakah persetujuan Anda tercatat. Jawaban server tidak sampai dan pembacaan ulang belum memastikannya. Periksa lagi sebelum mengulang.' },
-  stillNotRecorded: { tone: 'uncertain', recheck: true, text: 'Daftar ketentuan belum menunjukkan persetujuan Anda. Periksa lagi sebentar lagi, atau muat ulang halaman.' },
+  recorded: { tone: 'success', recheck: false },
+  recordedAfterUncertain: { tone: 'success', recheck: false },
+  unverified: { tone: 'uncertain', recheck: true },
+  mismatch: { tone: 'uncertain', recheck: true },
+  uncertain: { tone: 'uncertain', recheck: true },
+  stillNotRecorded: { tone: 'uncertain', recheck: true },
 });
 
 /**
@@ -32,6 +36,8 @@ const NOTICES = Object.freeze({
 export function useConsentAcceptance({ terms, contentAvailable, refresh, onRecorded }) {
   const [busy, setBusy] = useState(false);
   const [notice, setNotice] = useState(null);
+  const language = useLanguage();
+  const noticeOf = useCallback((name) => ({ ...NOTICES[name], text: translate(ONBOARDING_MESSAGES, language, `notice.terms.${name}`) }), [language]);
   const busyRef = useRef(false);
   const mounted = useRef(true);
   useEffect(() => {
@@ -58,22 +64,22 @@ export function useConsentAcceptance({ terms, contentAvailable, refresh, onRecor
     setNotice(null);
     try {
       const result = await getOnboardingWriteApi().acceptTerms({ version, generation });
-      if (result.outcome === 'recorded') settle(generation, NOTICES.recorded, { recorded: true });
-      else if (result.outcome === 'recorded-after-uncertain') settle(generation, NOTICES.recordedAfterUncertain, { recorded: true });
-      else if (result.outcome === 'recorded-unverified') settle(generation, NOTICES.unverified, { reload: true });
-      else settle(generation, NOTICES.mismatch, { reload: true });
+      if (result.outcome === 'recorded') settle(generation, noticeOf('recorded'), { recorded: true });
+      else if (result.outcome === 'recorded-after-uncertain') settle(generation, noticeOf('recordedAfterUncertain'), { recorded: true });
+      else if (result.outcome === 'recorded-unverified') settle(generation, noticeOf('unverified'), { reload: true });
+      else settle(generation, noticeOf('mismatch'), { reload: true });
     } catch (error) {
       if (error?.code === ERROR_CODES.REQUEST_ABORTED && error.outcomeUncertain !== true) {
         // refused before it left (the session is not the one that started it): nothing to draw
       } else if (error?.code === ERROR_CODES.REQUEST_ABORTED) {
         // the session changed while it was on the wire: its answer is not applied to the new session
-      } else if (error?.outcomeUncertain === true) settle(generation, NOTICES.uncertain);
-      else settle(generation, { tone: 'error', recheck: false, text: describeAcceptError(error) }, { reload: error?.status === 409 || error?.status === 404 });
+      } else if (error?.outcomeUncertain === true) settle(generation, noticeOf('uncertain'));
+      else settle(generation, { tone: 'error', recheck: false, text: describeAcceptError(error, language) }, { reload: error?.status === 409 || error?.status === 404 });
     } finally {
       busyRef.current = false;
       if (mounted.current && generationNow() === generation) setBusy(false);
     }
-  }, [contentAvailable, terms, settle]);
+  }, [contentAvailable, terms, settle, noticeOf, language]);
 
   /** "Periksa lagi": a READ of GET /me/consents. It sends no decision. */
   const recheck = useCallback(async () => {
@@ -84,15 +90,15 @@ export function useConsentAcceptance({ terms, contentAvailable, refresh, onRecor
     try {
       const { consent } = await getOnboardingWriteApi().checkTerms({ generation });
       const recorded = consent !== null && consent.permitted === true && consent.lastDecision?.action === 'ACCEPT' && consent.lastDecision.version === consent.version;
-      if (recorded) settle(generation, NOTICES.recorded, { recorded: true });
-      else settle(generation, NOTICES.stillNotRecorded, { reload: true });
+      if (recorded) settle(generation, noticeOf('recorded'), { recorded: true });
+      else settle(generation, noticeOf('stillNotRecorded'), { reload: true });
     } catch (error) {
-      if (error?.code !== ERROR_CODES.REQUEST_ABORTED) settle(generation, NOTICES.stillNotRecorded);
+      if (error?.code !== ERROR_CODES.REQUEST_ABORTED) settle(generation, noticeOf('stillNotRecorded'));
     } finally {
       busyRef.current = false;
       if (mounted.current && generationNow() === generation) setBusy(false);
     }
-  }, [settle]);
+  }, [settle, noticeOf]);
 
   return { busy, notice, accept, recheck, dismissNotice: () => setNotice(null) };
 }

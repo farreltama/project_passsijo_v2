@@ -1,4 +1,6 @@
 import { ErrorState, InlineNotice, LoadingState } from '../../components/index.js';
+import { useLanguage, useT } from '../../i18n/index.js';
+import { ONBOARDING_MESSAGES } from './messages.js';
 import { ActivationStep } from './ActivationStep.jsx';
 import { ApplicationStep } from './ApplicationStep.jsx';
 import { ConsentStep } from './ConsentStep.jsx';
@@ -22,48 +24,50 @@ import { describeSteps, describeTerms } from './onboardingModel.js';
 export function OnboardingPage({ onboarding, content, consent, risk, application, cash, onOpenDashboard }) {
   const activated = application.status === 'confirmed' && application.outcome?.account != null;
   const { state } = onboarding;
+  const t = useT(ONBOARDING_MESSAGES);
+  const language = useLanguage();
   const afterTerms = ['riskLoading', 'riskError', 'readyForRiskAssessment', 'readyForApplication', 'applicationPending', 'accountPending', 'existingAccount'].includes(state);
   return (
     <div className="grid grid-cols-[minmax(0,1fr)] items-start gap-8 lg:grid-cols-[minmax(0,5fr)_minmax(0,7fr)] lg:gap-12">
-      <aside aria-label="Kemajuan persiapan" className="flex flex-col gap-4">
-        <h1 className="text-section text-ink">Siapkan akun simulasi</h1>
-        <p className="text-body text-ink-2">Empat langkah singkat. Persetujuan dan hasil yang sudah tercatat di server tidak diminta lagi, jadi Anda bisa berhenti dan melanjutkan nanti. Jawaban yang belum dikirim hanya ada di layar.</p>
-        <OnboardingStepper steps={describeSteps(state, { activated })} />
+      <aside aria-label={t('page.progress')} className="flex flex-col gap-4">
+        <h1 className="text-section text-ink">{t('page.title')}</h1>
+        <p className="text-body text-ink-2">{t('page.lead')}</p>
+        <OnboardingStepper steps={describeSteps(state, { activated }, language)} />
       </aside>
       <div className="flex min-w-0 flex-col gap-4">
         {afterTerms && consent.notice && !activated ? <InlineNotice tone={consent.notice.tone} onDismiss={consent.dismissNotice}>{consent.notice.text}</InlineNotice> : null}
-        {renderStep({ onboarding, content, consent, risk, application, cash, activated, onOpenDashboard })}
+        {renderStep({ onboarding, content, consent, risk, application, cash, activated, onOpenDashboard, t, language })}
       </div>
     </div>
   );
 }
 
-function renderStep({ onboarding, content, consent, risk, application, cash, activated, onOpenDashboard }) {
+function renderStep({ onboarding, content, consent, risk, application, cash, activated, onOpenDashboard, t, language }) {
   const { state } = onboarding;
   if (activated) {
     return <ActivationStep mode="activated" application={application.outcome.application} account={application.outcome.account} cash={cash} notice={null} onRecheck={application.recheck} onOpenDashboard={onOpenDashboard} />;
   }
-  if (state === 'accountLoading' || state === 'consentLoading') return <LoadingState label="Memeriksa akun dan ketentuan Anda…" />;
-  if (state === 'riskLoading') return <LoadingState label="Memeriksa profil risiko dan pengajuan Anda…" />;
-  if (state === 'existingAccount') return <LoadingState label="Akun simulasi Anda sudah ada. Membuka Beranda…" />;
+  if (state === 'accountLoading' || state === 'consentLoading') return <LoadingState label={t('page.loadingAccount')} />;
+  if (state === 'riskLoading') return <LoadingState label={t('page.loadingRisk')} />;
+  if (state === 'existingAccount') return <LoadingState label={t('page.existing')} />;
   if (state === 'accountError' || state === 'consentError' || state === 'riskError') {
     const error = state === 'accountError' ? onboarding.accountError : state === 'consentError' ? onboarding.consentError : onboarding.riskError;
     return (
       <ErrorState
-        title="Langkah persiapan tidak dapat dimuat"
-        message={onboarding.errorMessage ?? 'Terjadi kesalahan. Coba lagi sebentar lagi.'}
+        title={t('page.error')}
+        message={onboarding.errorMessage ?? t('page.errorFallback')}
         requestId={error?.requestId ?? null}
         onRetry={state === 'accountError' ? onboarding.refreshAccounts : state === 'consentError' ? onboarding.refreshConsents : onboarding.refreshJourney}
         retrying={onboarding.retrying}
       />
     );
   }
-  if (state === 'sessionUnavailable') return <ErrorState title="Sesi tidak tersedia" message="Sesi Anda belum dapat dipakai untuk langkah ini. Muat ulang halaman, atau masuk lagi." />;
+  if (state === 'sessionUnavailable') return <ErrorState title={t('page.noSession')} message={t('page.noSessionText')} />;
   if (state === 'consentUnavailable') {
     return (
       <section aria-labelledby="ketentuan-tidak-ada" className="rounded-[40px] border border-line bg-panel p-6 sm:p-10">
-        <h2 id="ketentuan-tidak-ada" className="text-section text-ink">Ketentuan belum dapat ditampilkan</h2>
-        <InlineNotice className="mt-4" tone="info">Server tidak mengirim ketentuan yang perlu Anda setujui, jadi langkah ini belum bisa dilanjutkan. Tidak ada keputusan yang dicatat.</InlineNotice>
+        <h2 id="ketentuan-tidak-ada" className="text-section text-ink">{t('page.noTerms')}</h2>
+        <InlineNotice className="mt-4" tone="info">{t('page.noTermsText')}</InlineNotice>
       </section>
     );
   }
@@ -90,10 +94,10 @@ function renderStep({ onboarding, content, consent, risk, application, cash, act
     );
   }
   if (state === 'readyForApplication') {
-    const eligibility = describeEligibility({ terms: onboarding.terms, assessment: onboarding.assessment, hasAccount: false, sessionValid: true, status: application.status });
+    const eligibility = describeEligibility({ terms: onboarding.terms, assessment: onboarding.assessment, hasAccount: false, sessionValid: true, status: application.status }, language);
     return (
       <ApplicationStep
-        terms={describeTerms(onboarding.terms)}
+        terms={describeTerms(onboarding.terms, language)}
         assessment={onboarding.assessment}
         eligibility={eligibility}
         status={application.status}
@@ -109,7 +113,7 @@ function renderStep({ onboarding, content, consent, risk, application, cash, act
   if (state === 'accountPending') return <ActivationStep mode="accountPending" application={onboarding.application} account={null} cash={cash} notice={application.notice} onRecheck={application.recheck} onOpenDashboard={onOpenDashboard} />;
   return (
     <ConsentStep
-      terms={describeTerms(onboarding.terms)}
+      terms={describeTerms(onboarding.terms, language)}
       content={content}
       busy={consent.busy}
       notice={consent.notice}

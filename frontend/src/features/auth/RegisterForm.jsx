@@ -1,7 +1,9 @@
 import { useRef, useState } from 'react';
 import { Button, FormField, InlineNotice, TextInput } from '../../components/index.js';
+import { useLanguage, useT } from '../../i18n/index.js';
+import { AUTH_MESSAGES } from './messages.js';
 import { PasswordField } from './PasswordField.jsx';
-import { REGISTER_COPY, describeFormProblems } from './registerModel.js';
+import { describeFormProblems, registerCopy } from './registerModel.js';
 import { useRegister } from './useRegister.js';
 
 const NOTICE_TONE = { uncertain: 'uncertain', fields: 'error', rateLimited: 'error', failed: 'error' };
@@ -22,6 +24,9 @@ const NOTICE_TONE = { uncertain: 'uncertain', fields: 'error', rateLimited: 'err
  */
 export function RegisterForm({ onSubmit, onRegistered, onGoToLogin }) {
   const [username, setUsername] = useState('');
+  const t = useT(AUTH_MESSAGES);
+  const language = useLanguage();
+  const copy = registerCopy(language);
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [fieldErrors, setFieldErrors] = useState({});
@@ -42,7 +47,7 @@ export function RegisterForm({ onSubmit, onRegistered, onGoToLogin }) {
     event.preventDefault();
     const refs = { username: usernameRef, email: emailRef, password: passwordRef };
     if (submitting || status === 'created') return;
-    const problems = describeFormProblems({ username, email, password });
+    const problems = describeFormProblems({ username, email, password }, language);
     setFieldErrors(problems);
     const first = ['username', 'email', 'password'].find((field) => problems[field]);
     if (first) {
@@ -67,23 +72,23 @@ export function RegisterForm({ onSubmit, onRegistered, onGoToLogin }) {
   const fieldsOnly = failure?.kind === 'fields' && Object.keys(failure.fieldErrors).length > 0;
   const busy = submitting || status === 'created';
   const statusText = status === 'created'
-    ? 'Akun Anda sudah dibuat. Membuka halaman masuk…'
+    ? t('register.created')
     : submitting
-      ? 'Sedang membuat akun Anda. Tunggu sebentar, jangan kirim lagi.'
-      : REGISTER_COPY.afterNote;
+      ? t('register.creating')
+      : copy.afterNote;
 
   return (
     <form noValidate onSubmit={handleSubmit} aria-busy={busy ? 'true' : undefined} className="mt-4 flex flex-col gap-5">
       {failure && !fieldsOnly ? (
         <InlineNotice
           tone={NOTICE_TONE[failure.kind] ?? 'error'}
-          action={uncertain ? { label: 'Buka halaman masuk', onClick: () => onGoToLogin({ username: username === '' ? null : username }) } : undefined}
+          action={uncertain ? { label: t('register.openLogin'), onClick: () => onGoToLogin({ username: username === '' ? null : username }) } : undefined}
         >
           {failure.message}
         </InlineNotice>
       ) : null}
 
-      <FormField label="Nama pengguna" required error={fieldErrors.username} hint={REGISTER_COPY.usernameHint}>
+      <FormField label={t('register.username')} required error={fieldErrors.username} hint={copy.usernameHint}>
         {(control) => (
           <TextInput
             {...control}
@@ -100,7 +105,7 @@ export function RegisterForm({ onSubmit, onRegistered, onGoToLogin }) {
         )}
       </FormField>
 
-      <FormField label="Email" required error={fieldErrors.email} hint={REGISTER_COPY.emailHint}>
+      <FormField label={t('register.email')} required error={fieldErrors.email} hint={copy.emailHint}>
         {(control) => (
           <TextInput
             {...control}
@@ -112,19 +117,19 @@ export function RegisterForm({ onSubmit, onRegistered, onGoToLogin }) {
             autoCapitalize="none"
             autoCorrect="off"
             spellCheck={false}
-            placeholder="nama@contoh.id"
+            placeholder={t('register.emailExample')}
             value={email}
             onChange={edit(setEmail, 'email')}
           />
         )}
       </FormField>
 
-      <PasswordField label="Sandi" value={password} onChange={edit(setPassword, 'password')} error={fieldErrors.password} hint={REGISTER_COPY.passwordHint} inputRef={passwordRef} />
+      <PasswordField label={t('register.password')} value={password} onChange={edit(setPassword, 'password')} error={fieldErrors.password} hint={copy.passwordHint} inputRef={passwordRef} />
 
-      <p className="rounded-md bg-bg px-4 py-3 text-label text-ink-2">{REGISTER_COPY.consentNote}</p>
+      <p className="rounded-md bg-bg px-4 py-3 text-label text-ink-2">{copy.consentNote}</p>
 
-      <Button type="submit" fullWidth variant={uncertain ? 'secondary' : 'primary'} loading={submitting} loadingLabel="Membuat akun…" disabled={status === 'created'}>
-        {uncertain ? 'Coba buat akun lagi' : 'Buat akun'}
+      <Button type="submit" fullWidth variant={uncertain ? 'secondary' : 'primary'} loading={submitting} loadingLabel={t('register.making')} disabled={status === 'created'}>
+        {t(uncertain ? 'register.retry' : 'register.submit')}
       </Button>
       <p aria-live="polite" className="-mt-2 text-label text-ink-2">{statusText}</p>
     </form>

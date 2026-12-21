@@ -1,3 +1,5 @@
+import { useT } from '../../i18n/index.js';
+import { ONBOARDING_MESSAGES } from './messages.js';
 import { cx } from '../../utils/cx.js';
 
 const MARK = {
@@ -15,8 +17,9 @@ const MARK = {
  * @param {Array<{ id: string, label: string, status: 'done' | 'current' | 'next' | 'todo', text: string }>} props.steps
  */
 export function OnboardingStepper({ steps }) {
+  const t = useT(ONBOARDING_MESSAGES);
   return (
-    <ol aria-label="Langkah persiapan akun" className="flex flex-col gap-2">
+    <ol aria-label={t('stepper.label')} className="flex flex-col gap-2">
       {steps.map((step, index) => (
         <li
           key={step.id}

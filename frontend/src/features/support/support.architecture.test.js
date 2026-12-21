@@ -13,12 +13,12 @@ const importsOf = (file) => [...read(file).matchAll(/(?:from|import)\s*\(?\s*['"
 const all = walk(join(root, 'src')).map(rel).filter((file) => /\.jsx?$/.test(file));
 const isTest = (file) => /\.test\.jsx?$/.test(file) || file.startsWith('src/test/');
 const own = all.filter((file) => file.startsWith('src/features/support/') && !isTest(file));
-const FILES = ['CaseStatusBadge.jsx', 'SupportCard.jsx', 'SupportCaseForm.jsx', 'SupportCaseList.jsx', 'SupportCasePage.jsx', 'SupportCaseRow.jsx', 'SupportLink.jsx', 'SupportMessage.jsx', 'SupportPage.jsx', 'SupportReplyForm.jsx', 'SupportThread.jsx', 'supportLinks.js', 'supportModel.js', 'useOpenSupportCase.js', 'useReplySupportCase.js', 'useSupportCase.js', 'useSupportCases.js'];
+const FILES = ['CaseStatusBadge.jsx', 'SupportCard.jsx', 'SupportCaseForm.jsx', 'SupportCaseList.jsx', 'SupportCasePage.jsx', 'SupportCaseRow.jsx', 'SupportLink.jsx', 'SupportMessage.jsx', 'SupportPage.jsx', 'SupportReplyForm.jsx', 'SupportThread.jsx', 'messages.js', 'supportLinks.js', 'supportModel.js', 'useOpenSupportCase.js', 'useReplySupportCase.js', 'useSupportCase.js', 'useSupportCases.js'];
 const WRITE_HOOKS = ['useOpenSupportCase.js', 'useReplySupportCase.js'];
 const HOOKS = FILES.filter((name) => /^use[A-Z]/.test(name));
 const PRESENTATION = FILES.filter((name) => !/^use[A-Z]/.test(name));
 const IO = /\bfetch\s*\(|XMLHttpRequest|createHttpClient|useAuthStore|useWorkspaceStore|useReadResource|localStorage|sessionStorage|indexedDB|document\.cookie|navigator\.locks|BroadcastChannel|navigate\(|readTransport|accountWrite|authServices|\/mocks\/|\/test\//;
-const UNSAFE_HTML = /dangerouslySetInnerHTML|innerHTML|outerHTML|insertAdjacentHTML|document\.write|\beval\s*\(|new Function|marked|markdown|linkify|autolink|DOMParser|window\.open|location\.(href|assign|replace)/i;
+const UNSAFE_HTML = /dangerously[S]etInnerHTML|innerHTML|outerHTML|insertAdjacentHTML|document\.write|\beval\s*\(|new Function|marked|markdown|linkify|autolink|DOMParser|window\.open|location\.(href|assign|replace)/i;
 
 describe('Batch 19b/19c: the customer Support feature', () => {
   it('holds exactly these files, and nothing else (no fixture, no preview)', () => {

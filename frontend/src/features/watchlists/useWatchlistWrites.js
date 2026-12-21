@@ -1,8 +1,11 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { getAccountWriteApi } from '../../services/accountWriteSetup.js';
+import { useLanguage } from '../../i18n/index.js';
+import { translate } from '../../i18n/translate.js';
 import { ERROR_CODES } from '../../services/appError.js';
 import { useAuthStore } from '../../stores/useAuthStore.js';
 import { usePantauanRefresh } from '../market/pantauanContext.js';
+import { WATCHLIST_MESSAGES } from './messages.js';
 import { describeWriteError, membershipIn, pickTargetList } from './watchlistModel.js';
 
 const generationNow = () => useAuthStore.getState().generation;
@@ -26,6 +29,8 @@ const generationNow = () => useAuthStore.getState().generation;
 export function useWatchlistWrites({ refresh, readFresh }) {
   const api = getAccountWriteApi();
   const refreshPantauan = usePantauanRefresh();
+  const language = useLanguage(); // a notice is written in the language of the moment it is made
+  const say = useCallback((key, values) => translate(WATCHLIST_MESSAGES, language, key, values), [language]);
   const [busy, setBusy] = useState(null);
   const [notice, setNotice] = useState(null);
   const busyRef = useRef(false);
@@ -41,7 +46,8 @@ export function useWatchlistWrites({ refresh, readFresh }) {
     if (error?.code === ERROR_CODES.REQUEST_ABORTED) return { outcome: 'session-changed', notice: null };
     const listName = ctx.target?.name ?? ids.listName;
     const watchlistId = ctx.target?.watchlistId ?? ids.watchlistId;
-    const symbol = ids.symbol ?? 'Saham';
+    const symbol = ids.symbol ?? say('stock');
+    const named = { symbol, list: listName };
     if (error?.outcomeUncertain === true) {
       let fresh;
       try {
@@ -50,16 +56,15 @@ export function useWatchlistWrites({ refresh, readFresh }) {
         fresh = null; // the read-back failed too: the outcome stays unknown
       }
       if (generationNow() !== generation) return { outcome: 'session-changed', notice: null };
-      if (kind === 'create') return { outcome: 'uncertain', notice: { tone: 'uncertain', recheck: true, text: 'Belum dapat dipastikan apakah daftar Pantauan Utama sudah dibuat. Periksa lagi sebelum mencoba lagi; permintaan tidak diulang otomatis.' } };
+      if (kind === 'create') return { outcome: 'uncertain', notice: { tone: 'uncertain', recheck: true, text: say('unsure.create') } };
       const seen = membershipIn(fresh, watchlistId, ids.instrumentId);
-      if (kind === 'add' && seen === 'present') return { outcome: 'verified', notice: { tone: 'success', recheck: false, text: `${symbol} tercatat di ${listName}. Jawaban server tidak sampai, tetapi pembacaan ulang daftar memastikannya.` } };
-      if (kind === 'remove' && seen === 'absent') return { outcome: 'verified', notice: { tone: 'success', recheck: false, text: `${symbol} tidak lagi ada di ${listName}. Jawaban server tidak sampai, tetapi pembacaan ulang daftar memastikannya.` } };
-      const wanted = kind === 'add' ? 'masuk ke' : 'keluar dari';
-      return { outcome: 'uncertain', notice: { tone: 'uncertain', recheck: true, text: `Belum dapat dipastikan apakah ${symbol} sudah ${wanted} ${listName}. Jawaban server tidak sampai dan pembacaan ulang belum memastikannya. Periksa lagi sebelum mengulang.` } };
+      if (kind === 'add' && seen === 'present') return { outcome: 'verified', notice: { tone: 'success', recheck: false, text: say('verified.add', named) } };
+      if (kind === 'remove' && seen === 'absent') return { outcome: 'verified', notice: { tone: 'success', recheck: false, text: say('verified.remove', named) } };
+      return { outcome: 'uncertain', notice: { tone: 'uncertain', recheck: true, text: say(kind === 'add' ? 'unsure.add' : 'unsure.remove', named) } };
     }
-    const lead = ctx.created ? `Daftar ${ctx.created.name} tersedia, tetapi ${symbol} belum ditambahkan. ` : '';
-    return { outcome: 'failed', notice: { tone: 'error', recheck: false, text: `${lead}${describeWriteError(error, kind)}` } };
-  }, [readFresh]);
+    const lead = ctx.created ? say('lead.created', { list: ctx.created.name, symbol }) : '';
+    return { outcome: 'failed', notice: { tone: 'error', recheck: false, text: `${lead}${describeWriteError(error, kind, language)}` } };
+  }, [readFresh, say, language]);
 
   const perform = useCallback(async (kind, ids, work) => {
     if (busyRef.current) return { outcome: 'ignored', notice: null };
@@ -90,24 +95,21 @@ export function useWatchlistWrites({ refresh, readFresh }) {
   const addToList = useCallback((ids) => perform('add', ids, async ({ generation }) => {
     const answer = await api.addWatchlistItem({ watchlistId: ids.watchlistId, instrumentId: ids.instrumentId, generation });
     const there = answer.data.alreadyThere;
-    return { outcome: there ? 'already-there' : 'added', notice: { tone: there ? 'info' : 'success', recheck: false, text: there ? `${ids.symbol} sudah ada di ${ids.listName}.` : `${ids.symbol} ditambahkan ke ${ids.listName}.` } };
-  }), [api, perform]);
+    return { outcome: there ? 'already-there' : 'added', notice: { tone: there ? 'info' : 'success', recheck: false, text: say(there ? 'alreadyThere' : 'added', { symbol: ids.symbol, list: ids.listName }) } };
+  }), [api, perform, say]);
 
   const removeFromList = useCallback((ids) => perform('remove', ids, async ({ generation }) => {
     await api.removeWatchlistItem({ watchlistId: ids.watchlistId, instrumentId: ids.instrumentId, generation });
-    return { outcome: 'removed', notice: { tone: 'success', recheck: false, text: `${ids.symbol} dihapus dari ${ids.listName}.` } };
-  }), [api, perform]);
+    return { outcome: 'removed', notice: { tone: 'success', recheck: false, text: say('removed', { symbol: ids.symbol, list: ids.listName }) } };
+  }), [api, perform, say]);
 
   /** The user pressed "Buat daftar Pantauan Utama": the only place a list is made without an instrument. */
   const createDefaultList = useCallback(() => perform('create', {}, async ({ generation }) => {
     const made = await api.createDefaultWatchlist({ userInitiated: true, generation });
     const name = made.watchlist.name;
-    const text = {
-      created: `Daftar ${name} dibuat.`,
-      'already-present': `Daftar ${name} sudah ada.`,
-    }[made.outcome] ?? `Daftar ${name} ada, tetapi tidak dapat dipastikan apakah permintaan ini yang membuatnya.`;
+    const text = say(['created', 'already-present'].includes(made.outcome) ? `made.${made.outcome}` : 'made.unsure', { list: name });
     return { outcome: made.outcome, notice: { tone: 'info', recheck: false, text } };
-  }), [api, perform]);
+  }), [api, perform, say]);
 
   /**
    * "Tambah ke pantauan" on Detail saham: add to the target list (watchlistModel.pickTargetList); when the user has NO list, make "Pantauan Utama" first (this IS the user's action)
@@ -125,9 +127,9 @@ export function useWatchlistWrites({ refresh, readFresh }) {
     ctx.target = { watchlistId: target.watchlistId, name: target.name };
     const answer = await api.addWatchlistItem({ watchlistId: target.watchlistId, instrumentId, generation: ctx.generation });
     const there = answer.data.alreadyThere;
-    const text = there ? `${symbol} sudah ada di ${target.name}.` : madeNow ? `Daftar ${target.name} dibuat dan ${symbol} ditambahkan.` : `${symbol} ditambahkan ke ${target.name}.`;
+    const text = say(there ? 'alreadyThere' : madeNow ? 'madeAndAdded' : 'added', { symbol, list: target.name });
     return { outcome: there ? 'already-there' : 'added', notice: { tone: there ? 'info' : 'success', recheck: false, text } };
-  }), [api, perform]);
+  }), [api, perform, say]);
 
   const recheck = useCallback(() => {
     refresh();

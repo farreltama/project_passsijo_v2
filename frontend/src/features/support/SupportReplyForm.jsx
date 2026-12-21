@@ -1,5 +1,7 @@
 import { useEffect, useId, useRef } from 'react';
 import { Button, FormField, InlineNotice } from '../../components/index.js';
+import { useT } from '../../i18n/index.js';
+import { SUPPORT_MESSAGES } from './messages.js';
 import { SupportCard } from './SupportCard.jsx';
 
 const AREA = 'mo-tint w-full rounded-md border border-ink-3 bg-panel px-4 py-3 text-body text-ink focus-box min-h-28 resize-y disabled:cursor-not-allowed disabled:border-line disabled:bg-disabled disabled:text-ink-3';
@@ -17,6 +19,7 @@ export function SupportReplyForm({ reply }) {
   const notes = useRef(null);
   const wasSubmitting = useRef(false);
   const statusId = useId();
+  const t = useT(SUPPORT_MESSAGES);
   const submitting = phase === 'submitting';
 
   useEffect(() => {
@@ -37,7 +40,7 @@ export function SupportReplyForm({ reply }) {
 
   return (
     <SupportCard labelledBy="balas-title">
-      <h2 id="balas-title" className="text-section font-bold text-ink">Balas</h2>
+      <h2 id="balas-title" className="text-section font-bold text-ink">{t('reply.title')}</h2>
       <form
         aria-labelledby="balas-title"
         aria-busy={submitting ? 'true' : undefined}
@@ -48,19 +51,19 @@ export function SupportReplyForm({ reply }) {
         }}
         className="mt-4 flex flex-col gap-4"
       >
-        <FormField label="Balasan Anda" required error={errors.body} hint="Jangan tulis sandi, kode verifikasi, atau nomor rekening bank.">
+        <FormField label={t('reply.label')} required error={errors.body} hint={t('reply.hint')}>
           {({ invalid, ...control }) => (
             <textarea {...control} ref={box} aria-invalid={invalid ? 'true' : undefined} disabled={submitting} value={text} onChange={(event) => reply.setText(event.target.value)} rows={5} autoComplete="off" className={AREA} />
           )}
         </FormField>
         <div ref={notes} tabIndex={-1} className="flex flex-col gap-4 outline-none">
-        {sent ? <p id={statusId} role="status" className="rounded-md bg-primary-soft px-4 py-3 text-label text-ink">Balasan terkirim. Bila belum tampil di percakapan, pakai "Muat ulang percakapan".</p> : null}
+        {sent ? <p id={statusId} role="status" className="rounded-md bg-primary-soft px-4 py-3 text-label text-ink">{t('reply.sent')}</p> : null}
         {notice ? (
           <InlineNotice tone={kind === 'uncertain' ? 'uncertain' : 'error'}>{notice}</InlineNotice>
         ) : null}
         </div>
         <div className="flex justify-end">
-          <Button type="submit" loading={submitting} loadingLabel="Mengirim…">Kirim balasan</Button>
+          <Button type="submit" loading={submitting} loadingLabel={t('sending')}>{t('reply.send')}</Button>
         </div>
       </form>
     </SupportCard>

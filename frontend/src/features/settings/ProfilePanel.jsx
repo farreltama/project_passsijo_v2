@@ -1,4 +1,6 @@
 import { DetailRow, ErrorState, InlineNotice, LoadingState, StatusBadge } from '../../components/index.js';
+import { useT } from '../../i18n/index.js';
+import { SETTINGS_MESSAGES } from './messages.js';
 import { SettingsCard } from './SettingsCard.jsx';
 
 /**
@@ -8,26 +10,27 @@ import { SettingsCard } from './SettingsCard.jsx';
  * @param {{ section: { status: 'loading' | 'error' | 'ready', data: object | null, errorMessage?: string, error?: object | null, retry: () => void, retrying: boolean, stale: boolean } }} props
  */
 export function ProfilePanel({ section }) {
+  const t = useT(SETTINGS_MESSAGES);
   return (
     <SettingsCard labelledBy="profil-akun-title">
-      <h2 id="profil-akun-title" className="text-section font-bold text-ink">Profil akun</h2>
-      {section.status === 'loading' ? <LoadingState embedded label="Memuat profil akun…" shape="text" rows={3} className="mt-6 min-h-[160px]" /> : null}
+      <h2 id="profil-akun-title" className="text-section font-bold text-ink">{t('profile.title')}</h2>
+      {section.status === 'loading' ? <LoadingState embedded label={t('profile.loading')} shape="text" rows={3} className="mt-6 min-h-[160px]" /> : null}
       {section.status === 'error' ? (
-        <ErrorState embedded className="mt-6" title="Profil akun tidak dapat dimuat" message={section.errorMessage} requestId={section.error?.requestId ?? null} onRetry={section.retry} retrying={section.retrying} />
+        <ErrorState embedded className="mt-6" title={t('profile.error')} message={section.errorMessage} requestId={section.error?.requestId ?? null} onRetry={section.retry} retrying={section.retrying} />
       ) : null}
       {section.status === 'ready' ? (
         <>
-          {section.stale ? <p role="status" className="mt-4 rounded-md bg-warning-soft px-4 py-3 text-label text-warning">Pembaruan terakhir gagal. Data di bawah mungkin sudah tidak terbaru.</p> : null}
+          {section.stale ? <p role="status" className="mt-4 rounded-md bg-warning-soft px-4 py-3 text-label text-warning">{t('stale')}</p> : null}
           <dl className="mt-6 flex flex-col gap-4 text-body">
-            <DetailRow label="Nama pengguna">{section.data.username}</DetailRow>
-            <DetailRow label="Email">
+            <DetailRow label={t('profile.username')}>{section.data.username}</DetailRow>
+            <DetailRow label={t('profile.email')}>
               <span className="break-all">{section.data.emailLabel}</span>
-              {section.data.emailVerifiedLabel ? <StatusBadge tone={section.data.emailVerifiedLabel === 'Terverifikasi' ? 'aktif' : 'menunggu'} className="ml-2 align-middle">{section.data.emailVerifiedLabel}</StatusBadge> : null}
+              {section.data.emailVerifiedLabel ? <StatusBadge tone={section.data.emailVerified ? 'aktif' : 'menunggu'} className="ml-2 align-middle">{section.data.emailVerifiedLabel}</StatusBadge> : null}
             </DetailRow>
-            <DetailRow label="Status akun">{section.data.statusLabel}</DetailRow>
+            <DetailRow label={t('profile.status')}>{section.data.statusLabel}</DetailRow>
           </dl>
           <InlineNotice tone="info" className="mt-6">
-            Data akun hanya dapat dilihat di versi ini. Mengubah nama tampilan akun belum tersedia. Nama dan bio yang dilihat orang lain di Komunitas diatur terpisah di Profil Komunitas.
+            {t('profile.note')}
           </InlineNotice>
         </>
       ) : null}

@@ -13,8 +13,8 @@ const importsOf = (file) => [...read(file).matchAll(/(?:from|import)\s*\(?\s*['"
 const all = walk(join(root, 'src')).map(rel).filter((file) => /\.jsx?$/.test(file));
 const own = (feature) => all.filter((file) => file.startsWith(`src/features/${feature}/`) && !/\.test\./.test(file));
 
-const WATCHLIST_FILES = ['Card.jsx', 'InstrumentPicker.jsx', 'Missing.jsx', 'WatchlistCard.jsx', 'WatchlistLink.jsx', 'WatchlistsPage.jsx', 'useWatchlistLists.js', 'useWatchlistToggle.js', 'useWatchlistWrites.js', 'useWatchlistsPage.js', 'watchlistLinks.js', 'watchlistModel.js'];
-const DOCUMENT_FILES = ['Card.jsx', 'DocumentListCard.jsx', 'DocumentsPage.jsx', 'documentModel.js', 'useDocumentDownload.js', 'useDocumentsPage.js'];
+const WATCHLIST_FILES = ['Card.jsx', 'InstrumentPicker.jsx', 'Missing.jsx', 'WatchlistCard.jsx', 'WatchlistLink.jsx', 'WatchlistsPage.jsx', 'messages.js', 'useWatchlistLists.js', 'useWatchlistToggle.js', 'useWatchlistWrites.js', 'useWatchlistsPage.js', 'watchlistLinks.js', 'watchlistModel.js'];
+const DOCUMENT_FILES = ['Card.jsx', 'DocumentListCard.jsx', 'DocumentsPage.jsx', 'documentModel.js', 'messages.js', 'useDocumentDownload.js', 'useDocumentsPage.js'];
 const HOOKS = (names) => names.filter((name) => /^use[A-Z]/.test(name));
 const PRESENTATION = (names) => names.filter((name) => !/^use[A-Z]/.test(name));
 const IO = /\bfetch\s*\(|XMLHttpRequest|createHttpClient|useAuthStore|useWorkspaceStore|useReadResource|localStorage|sessionStorage|indexedDB|document\.cookie|navigator\.locks|BroadcastChannel|\bset(Timeout|Interval)\s*\(|navigate\(|usePolling|readTransport|accountWrite|authServices|\/mocks\/|\/test\//;

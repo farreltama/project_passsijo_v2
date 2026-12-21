@@ -1,17 +1,22 @@
 // @vitest-environment node
 import { describe, expect, it } from 'vitest';
-import { CATEGORY_LABEL, describeCase, describeCaseDetail, describeMessages, describeSupportError, displayText, isCaseMissing, STATUS_INFO } from './supportModel.js';
+import { CATEGORIES, describeCase, describeCaseDetail, describeMessages, describeSupportError, displayText, isCaseMissing, STATUS_INFO } from './supportModel.js';
 import { SUPPORT_CATEGORIES, SUPPORT_STATUSES } from '../../utils/supportContract.js';
+import { SUPPORT_MESSAGES } from './messages.js';
 
 const base = { caseId: 7, caseNumber: 'SUP-20261203-7KQ2MX', subject: 'Judul', category: 'TRADING', priority: 'NORMAL', status: 'OPEN', orderId: null, paperTransferId: null, openedAt: '2026-12-03T01:00:00Z', firstResponseDueAt: null, firstRespondedAt: null, resolvedAt: null };
 const BIDI = [0x202a, 0x202b, 0x202c, 0x202d, 0x202e, 0x2066, 0x2067, 0x2068, 0x2069].map((code) => String.fromCharCode(code));
 const ZERO_WIDTH = [0x200b, 0x200c, 0x200e, 0x200f, 0x2060, 0xfeff, 0x00ad].map((code) => String.fromCharCode(code));
 
 describe('labels', () => {
-  it('every category and every status of the contract has words in Indonesian; none is left to a fallback', () => {
-    for (const category of SUPPORT_CATEGORIES) expect(CATEGORY_LABEL[category], category).toEqual(expect.any(String));
-    for (const status of SUPPORT_STATUSES) expect(STATUS_INFO[status], status).toMatchObject({ label: expect.any(String), tone: expect.any(String), hint: expect.any(String) });
-    expect(Object.keys(CATEGORY_LABEL).sort()).toEqual([...SUPPORT_CATEGORIES].sort());
+  it('every category and every status of the contract has words in both languages; none is left to a fallback', () => {
+    for (const category of SUPPORT_CATEGORIES) for (const language of ['id', 'en']) expect(SUPPORT_MESSAGES[language][`category.${category}`], category).toEqual(expect.any(String));
+    for (const status of SUPPORT_STATUSES) {
+      expect(STATUS_INFO[status], status).toMatchObject({ tone: expect.any(String), ongoing: expect.any(Boolean) });
+      for (const language of ['id', 'en']) expect([SUPPORT_MESSAGES[language][`status.${status}`], SUPPORT_MESSAGES[language][`status.${status}.hint`]], status).toEqual([expect.any(String), expect.any(String)]);
+    }
+    expect([...CATEGORIES].sort()).toEqual([...SUPPORT_CATEGORIES].sort());
+    expect(describeCase({ ...base, status: 'ASSIGNED' }, 'en')).toMatchObject({ statusLabel: 'Being handled', categoryLabel: 'Orders and trading' });
     expect(Object.keys(STATUS_INFO).sort()).toEqual([...SUPPORT_STATUSES].sort());
   });
 

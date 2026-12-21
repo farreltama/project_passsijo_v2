@@ -1,5 +1,7 @@
 import { useEffect, useId, useRef } from 'react';
 import { Button, ErrorState, InlineNotice, LoadingState } from '../../components/index.js';
+import { useLanguage, useT } from '../../i18n/index.js';
+import { ONBOARDING_MESSAGES } from './messages.js';
 import { RiskQuestion } from './RiskQuestion.jsx';
 import { answeredCount, describeProgress } from './riskModel.js';
 
@@ -25,6 +27,8 @@ export function RiskStep({ questionnaireStatus, errorMessage = null, onReload, q
   const hintId = useId();
   const sectionId = useId();
   const firstRender = useRef(true);
+  const t = useT(ONBOARDING_MESSAGES);
+  const language = useLanguage();
   useEffect(() => {
     if (firstRender.current) {
       firstRender.current = false;
@@ -33,19 +37,19 @@ export function RiskStep({ questionnaireStatus, errorMessage = null, onReload, q
     headingRef.current?.focus();
   }, [index]);
 
-  if (questionnaireStatus === 'loading') return <LoadingState label="Memuat pertanyaan profil risiko…" />;
+  if (questionnaireStatus === 'loading') return <LoadingState label={t('risk.loading')} />;
   if (questionnaireStatus === 'error' || questionnaire === null || questions.length === 0) {
     return (
       <ErrorState
-        title="Pertanyaan profil risiko tidak dapat dimuat"
-        message={questionnaireStatus === 'error' ? errorMessage ?? 'Terjadi kesalahan. Coba lagi sebentar lagi.' : 'Server tidak mengirim pertanyaan yang dapat dijawab.'}
+        title={t('risk.loadError')}
+        message={questionnaireStatus === 'error' ? errorMessage ?? t('page.errorFallback') : t('risk.noQuestions')}
         onRetry={onReload}
       />
     );
   }
 
   const question = questions[index];
-  const progress = describeProgress(index, questions.length);
+  const progress = describeProgress(index, questions.length, language);
   const last = index === questions.length - 1;
   const chosen = answers[question.id];
   const answered = answeredCount(questions, answers);
@@ -55,15 +59,15 @@ export function RiskStep({ questionnaireStatus, errorMessage = null, onReload, q
 
   return (
     <section aria-labelledby={sectionId} className="mo-enter rounded-[40px] border border-line bg-panel p-6 sm:p-10">
-      <h2 id={sectionId} className="sr-only">Profil risiko</h2>
+      <h2 id={sectionId} className="sr-only">{t('risk.title')}</h2>
       <p className="text-body text-ink-2">{progress.label}</p>
-      <div role="progressbar" aria-label="Kemajuan pertanyaan" aria-valuemin={1} aria-valuemax={questions.length} aria-valuenow={index + 1} aria-valuetext={progress.label} className="mt-2 h-2 w-full overflow-hidden rounded-pill bg-line">
+      <div role="progressbar" aria-label={t('risk.progressLabel')} aria-valuemin={1} aria-valuemax={questions.length} aria-valuenow={index + 1} aria-valuetext={progress.label} className="mt-2 h-2 w-full overflow-hidden rounded-pill bg-line">
         <div className="h-full rounded-pill bg-primary" style={{ width: `${progress.percent}%` }} />
       </div>
 
-      {expired ? <InlineNotice className="mt-4" tone="info">Profil risiko Anda yang terakhir sudah kedaluwarsa. Isi lagi agar pengajuan akun dapat dilanjutkan.</InlineNotice> : null}
+      {expired ? <InlineNotice className="mt-4" tone="info">{t('risk.expired')}</InlineNotice> : null}
       {notice ? (
-        <InlineNotice className="mt-4" tone={notice.tone} action={notice.recheck ? { label: 'Periksa lagi', onClick: onRecheck, disabled: sending } : undefined} onDismiss={notice.recheck ? undefined : onDismissNotice}>
+        <InlineNotice className="mt-4" tone={notice.tone} action={notice.recheck ? { label: t('recheck'), onClick: onRecheck, disabled: sending } : undefined} onDismiss={notice.recheck ? undefined : onDismissNotice}>
           {notice.text}
         </InlineNotice>
       ) : null}
@@ -73,20 +77,20 @@ export function RiskStep({ questionnaireStatus, errorMessage = null, onReload, q
       </div>
 
       <p id={hintId} className="mt-4 text-label text-ink-2">
-        {questionnaire.disclaimer ? `${questionnaire.disclaimer} ` : ''}Jawaban hanya ada di layar ini sampai Anda menekan Kirim jawaban di pertanyaan terakhir.
+        {questionnaire.disclaimer ? `${questionnaire.disclaimer} ` : ''}{t('risk.onScreen')}
       </p>
-      {attention === 'incomplete' ? <p role="alert" className="mt-2 text-label text-loss">Masih ada pertanyaan yang belum dijawab. Jawab pertanyaan ini dulu.</p> : null}
+      {attention === 'incomplete' ? <p role="alert" className="mt-2 text-label text-loss">{t('risk.incomplete')}</p> : null}
 
       <div className="mt-6 flex flex-wrap items-center justify-between gap-3">
-        <Button variant="secondary" disabled={index === 0 || sending} onClick={() => onGoTo(index - 1)}>Kembali</Button>
+        <Button variant="secondary" disabled={index === 0 || sending} onClick={() => onGoTo(index - 1)}>{t('risk.back')}</Button>
         {last ? (
-          <Button loading={sending} loadingLabel="Mengirim…" disabled={!allAnswered} aria-describedby={allAnswered ? undefined : hintId} onClick={onSubmit}>Kirim jawaban</Button>
+          <Button loading={sending} loadingLabel={t('sending')} disabled={!allAnswered} aria-describedby={allAnswered ? undefined : hintId} onClick={onSubmit}>{t('risk.send')}</Button>
         ) : (
-          <Button disabled={nextDisabled || sending} aria-describedby={nextDisabled ? hintId : undefined} onClick={() => onGoTo(index + 1)}>Lanjut</Button>
+          <Button disabled={nextDisabled || sending} aria-describedby={nextDisabled ? hintId : undefined} onClick={() => onGoTo(index + 1)}>{t('risk.next')}</Button>
         )}
       </div>
-      {nextDisabled && !last ? <p className="mt-2 text-right text-label text-ink-2">Pilih satu jawaban untuk melanjutkan.</p> : null}
-      {last && !allAnswered ? <p className="mt-2 text-right text-label text-ink-2">Jawab semua pertanyaan untuk mengirim ({answered} dari {questions.length} terjawab).</p> : null}
+      {nextDisabled && !last ? <p className="mt-2 text-right text-label text-ink-2">{t('risk.pickOne')}</p> : null}
+      {last && !allAnswered ? <p className="mt-2 text-right text-label text-ink-2">{t('risk.answerAll', { answered, total: questions.length })}</p> : null}
     </section>
   );
 }

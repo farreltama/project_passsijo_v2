@@ -1,5 +1,9 @@
 import { PENDING_APPLICATION_STATUSES, currentAssessmentOf } from '../../utils/onboardingContract.js';
+import { translate } from '../../i18n/translate.js';
 import { describeSectionError } from '../dashboard/dashboardModel.js';
+import { ONBOARDING_MESSAGES } from './messages.js';
+
+const wordsOf = (language) => (key, values) => translate(ONBOARDING_MESSAGES, language, key, values);
 
 /**
  * The onboarding state of Batch 18c (extended in 18d), as PURE functions of what the SERVER said (D-06): no storage, no flag, no guess. There is NO backend field named `onboardingCompleted`; the account's own existence is the only fact for "done".
@@ -97,10 +101,10 @@ export function describeJourney(server, { contentAvailable, risk, application })
 export const accountsConfirmedEmpty = (sections) => sections?.positions?.status === 'empty' && sections.positions.reason === 'noAccount';
 
 export const STEPS = Object.freeze([
-  Object.freeze({ id: 'terms', label: 'Ketentuan' }),
-  Object.freeze({ id: 'risk', label: 'Profil risiko' }),
-  Object.freeze({ id: 'application', label: 'Pengajuan akun' }),
-  Object.freeze({ id: 'activation', label: 'Aktivasi' }),
+  Object.freeze({ id: 'terms' }),
+  Object.freeze({ id: 'risk' }),
+  Object.freeze({ id: 'application' }),
+  Object.freeze({ id: 'activation' }), // their words: step.<id> of messages.js
 ]);
 
 /**
@@ -108,35 +112,31 @@ export const STEPS = Object.freeze([
  * @param {string} state
  * @param {{ activated?: boolean }} [options]
  */
-export function describeSteps(state, { activated = false } = {}) {
+export function describeSteps(state, { activated = false } = {}, language = 'id') {
+  const say = wordsOf(language);
   const termsDone = !['sessionUnavailable', 'accountLoading', 'accountError', 'consentLoading', 'consentError', 'consentUnavailable', 'consentPending'].includes(state);
   const riskDone = ['readyForApplication', 'applicationPending', 'accountPending'].includes(state) || activated;
   const riskNow = ['riskLoading', 'riskError', 'readyForRiskAssessment'].includes(state);
   const applicationDone = state === 'accountPending' || activated;
   const applicationNow = state === 'readyForApplication' || state === 'applicationPending';
-  const done = (text = 'Selesai') => ({ status: 'done', text });
-  const current = (text = 'Sedang diisi') => ({ status: 'current', text });
-  const todo = (text = 'Belum dimulai') => ({ status: 'todo', text });
+  const done = (text = say('step.done')) => ({ status: 'done', text });
+  const current = (text = say('step.current')) => ({ status: 'current', text });
+  const todo = (text = say('step.todo')) => ({ status: 'todo', text });
+  const step = (index) => ({ ...STEPS[index], label: say(`step.${STEPS[index].id}`) });
   return [
-    { ...STEPS[0], ...(termsDone ? done() : current()) },
-    { ...STEPS[1], ...(riskDone ? done() : riskNow ? current() : todo()) },
-    { ...STEPS[2], ...(applicationDone ? done() : applicationNow ? current() : todo()) },
-    { ...STEPS[3], ...(activated ? current('Aktif') : state === 'accountPending' ? current('Menunggu akun terbaca') : todo()) },
+    { ...step(0), ...(termsDone ? done() : current()) },
+    { ...step(1), ...(riskDone ? done() : riskNow ? current() : todo()) },
+    { ...step(2), ...(applicationDone ? done() : applicationNow ? current() : todo()) },
+    { ...step(3), ...(activated ? current(say('step.active')) : state === 'accountPending' ? current(say('step.waitAccount')) : todo()) },
   ];
 }
 
-const STANDING = Object.freeze({
-  NO_DECISION: { tone: 'menunggu', label: 'Belum ada keputusan' },
-  OUTDATED: { tone: 'menunggu', label: 'Versi baru, perlu keputusan ulang' },
-  DECLINED: { tone: 'netral', label: 'Ditolak' },
-  ACCEPTED: { tone: 'aktif', label: 'Disetujui' },
-  GRANTED: { tone: 'aktif', label: 'Disetujui' },
-  REVOKED: { tone: 'netral', label: 'Dicabut' },
-});
+const STANDING_TONE = Object.freeze({ NO_DECISION: 'menunggu', OUTDATED: 'menunggu', DECLINED: 'netral', ACCEPTED: 'aktif', GRANTED: 'aktif', REVOKED: 'netral' });
 
 /** What the screen says of the terms policy the SERVER listed: its version, when it was published and the customer's standing. Only fields of the contract. */
-export function describeTerms(terms) {
-  const standing = STANDING[terms.status] ?? { tone: 'netral', label: 'Status tidak dikenal' };
+export function describeTerms(terms, language = 'id') {
+  const known = Object.hasOwn(STANDING_TONE, terms.status ?? '');
+  const standing = { tone: known ? STANDING_TONE[terms.status] : 'netral', label: wordsOf(language)(known ? `standing.${terms.status}` : 'standing.unknown') };
   return {
     version: terms.version,
     publishedAt: terms.publishedAt,
@@ -153,13 +153,14 @@ export function describeTerms(terms) {
 export const describeReadError = describeSectionError;
 
 /** The text of a recorded decision's failure. Definite refusals only; an uncertain outcome is worded by the hook. */
-export function describeAcceptError(error) {
+export function describeAcceptError(error, language = 'id') {
   const code = typeof error?.code === 'string' ? error.code : '';
-  if (error?.status === 409 && code === 'POLICY_VERSION_OUTDATED') return 'Ketentuan diperbarui saat Anda membaca. Versi terbaru sudah dimuat; baca dan putuskan ulang.';
-  if (error?.status === 404 && code === 'POLICY_NOT_FOUND') return 'Ketentuan ini tidak ditemukan lagi di server. Daftar ketentuan sudah dimuat ulang.';
-  if (error?.status === 400) return 'Server tidak menerima keputusan ini. Muat ulang halaman, lalu coba lagi.';
-  if (error?.status === 401 || error?.status === 403) return 'Sesi Anda tidak dapat mencatat keputusan ini. Masuk lagi, lalu coba lagi.';
-  if (error?.status === 429) return 'Terlalu banyak percobaan. Tunggu sebentar, lalu coba lagi.';
-  if (error?.status >= 500) return 'Layanan sedang tidak tersedia, sehingga keputusan belum tercatat. Periksa lagi sebelum mengulang.';
-  return 'Keputusan belum dapat dicatat. Muat ulang halaman, lalu coba lagi.';
+  const say = wordsOf(language);
+  if (error?.status === 409 && code === 'POLICY_VERSION_OUTDATED') return say('accept.outdated');
+  if (error?.status === 404 && code === 'POLICY_NOT_FOUND') return say('accept.notFound');
+  if (error?.status === 400) return say('accept.400');
+  if (error?.status === 401 || error?.status === 403) return say('accept.session');
+  if (error?.status === 429) return say('tooMany');
+  if (error?.status >= 500) return say('accept.5xx');
+  return say('accept.failed');
 }

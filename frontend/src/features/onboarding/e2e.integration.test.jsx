@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { act, render, screen, waitFor } from '@testing-library/react';
+import { act, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { http, HttpResponse } from 'msw';
 import { MemoryRouter, useNavigate } from 'react-router';
@@ -116,7 +116,7 @@ async function enterCode(user) {
   await user.paste(MOCK_ONLY_VERIFICATION_CODE);
   await user.click(screen.getByRole('button', { name: 'Verifikasi' }));
 }
-const radios = () => screen.getAllByRole('radio');
+const radios = () => within(screen.getByRole('main')).getAllByRole('radio'); // the answers only: the ID/EN switch of the public header is a radio group too
 async function answerAll(user) {
   for (let step = 1; step <= 5; step += 1) {
     await screen.findByText(`Pertanyaan ${step} dari 5`);

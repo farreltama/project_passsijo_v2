@@ -40,7 +40,8 @@ describe('monthLabel and the tabs', () => {
   it('names the months in Indonesian', () => {
     expect(monthLabel('2026-01')).toBe('Januari 2026');
     expect(monthLabel('2026-12')).toBe('Desember 2026');
-    expect(DOCUMENT_TABS.map((tab) => tab.label)).toEqual(['Semua', 'Konfirmasi transaksi', 'Laporan bulanan']);
+    expect(DOCUMENT_TABS.map((tab) => tab.key)).toEqual(['tab.all', 'tab.TRADE_CONFIRMATION', 'tab.MONTHLY_STATEMENT']);
+    expect(monthLabel('2026-12', 'en')).toBe('December 2026');
   });
 });
 

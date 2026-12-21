@@ -1,5 +1,7 @@
 import { Button, StatusBadge, Timestamp } from '../../components/index.js';
 import { cx } from '../../utils/cx.js';
+import { useT } from '../../i18n/index.js';
+import { NOTIFICATION_MESSAGES } from './messages.js';
 import { NotificationLink } from './NotificationLink.jsx';
 
 /**
@@ -17,24 +19,25 @@ import { NotificationLink } from './NotificationLink.jsx';
  * @param {() => void} [props.onNavigate] called when the link is followed (the panel closes)
  */
 export function NotificationItem({ item, compact = false, busy, onMarkRead, onNavigate }) {
+  const t = useT(NOTIFICATION_MESSAGES);
   return (
     <li className={cx('border-l-4 px-4 py-3', item.unread ? 'border-primary bg-primary-soft/40' : 'border-transparent')}>
-      <article aria-label={`${item.unread ? 'Belum dibaca: ' : ''}${item.title}`} className="flex flex-col gap-1">
+      <article aria-label={item.unread ? t('item.unreadPrefix', { title: item.title }) : item.title} className="flex flex-col gap-1">
         <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-caption text-ink-2">
           <span>{item.categoryLabel}</span>
           <Timestamp value={item.createdAt} className="text-ink-2" />
-          {item.unread ? <StatusBadge tone="aktif" className="text-caption">Belum dibaca</StatusBadge> : compact ? null : <span>Sudah dibaca</span>}
+          {item.unread ? <StatusBadge tone="aktif" className="text-caption">{t('item.unread')}</StatusBadge> : compact ? null : <span>{t('item.read')}</span>}
         </div>
         <h3 className={cx('text-body text-ink', item.unread && 'font-bold')}>{item.title}</h3>
         {item.body ? <p className={cx('break-words text-label text-ink-2', compact && 'line-clamp-2')}>{item.body}</p> : null}
         <div className="flex flex-wrap items-center gap-x-3">
           {item.destination ? (
-            <NotificationLink to={item.destination.to} onClick={onNavigate} aria-label={`${item.destination.label}: ${item.title}`}>{item.destination.label}</NotificationLink>
+            <NotificationLink to={item.destination.to} onClick={onNavigate} aria-label={t('item.linkLabel', { link: item.destination.label, title: item.title })}>{item.destination.label}</NotificationLink>
           ) : item.hadLink ? (
-            <span className="text-caption text-ink-2">Tujuan tidak tersedia di aplikasi ini.</span>
+            <span className="text-caption text-ink-2">{t('item.noDestination')}</span>
           ) : null}
           {item.unread ? (
-            <Button variant="link" className="min-h-11" disabled={busy} onClick={() => onMarkRead(item)} aria-label={`Tandai dibaca: ${item.title}`}>Tandai dibaca</Button>
+            <Button variant="link" className="min-h-11" disabled={busy} onClick={() => onMarkRead(item)} aria-label={t('item.markReadOf', { title: item.title })}>{t('item.markRead')}</Button>
           ) : null}
         </div>
       </article>

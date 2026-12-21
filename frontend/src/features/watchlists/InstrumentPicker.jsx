@@ -1,5 +1,7 @@
 import { useId } from 'react';
 import { Button, ErrorState, LoadingState } from '../../components/index.js';
+import { useT } from '../../i18n/index.js';
+import { WATCHLIST_MESSAGES } from './messages.js';
 
 /**
  * The picker behind "Tambah saham" (Batch 17b; FigCraft "Kelola pantauan" draws only the button, so this panel has NO FigCraft reference: it is built from the design system). It lists the
@@ -17,19 +19,21 @@ import { Button, ErrorState, LoadingState } from '../../components/index.js';
  */
 export function InstrumentPicker({ picker, busy, onAdd, onPage, onClose, id }) {
   const titleId = useId();
+  const t = useT(WATCHLIST_MESSAGES);
+  const list = picker.listName;
   return (
     <section id={id} aria-labelledby={titleId} className="mt-6 rounded-md border border-line p-4 sm:p-6">
       <div className="flex flex-wrap items-center justify-between gap-3">
-        <h3 id={titleId} className="text-sub font-bold text-ink">Pilih saham untuk {picker.listName}</h3>
-        <Button variant="secondary" onClick={onClose}>Selesai</Button>
+        <h3 id={titleId} className="text-sub font-bold text-ink">{t('picker.title', { list })}</h3>
+        <Button variant="secondary" onClick={onClose}>{t('picker.done')}</Button>
       </div>
-      <p className="mt-1 text-label text-ink-2">Pencarian belum tersedia; daftar saham dibuka per halaman.</p>
+      <p className="mt-1 text-label text-ink-2">{t('picker.noSearch')}</p>
 
-      {picker.status === 'loading' ? <LoadingState embedded label="Memuat daftar saham…" className="mt-4 min-h-[160px]" /> : null}
-      {picker.status === 'error' ? <ErrorState embedded className="mt-4" title="Daftar saham tidak dapat dimuat" message={picker.errorMessage} onRetry={picker.retry} retrying={picker.retrying === true} /> : null}
+      {picker.status === 'loading' ? <LoadingState embedded label={t('picker.loading')} className="mt-4 min-h-[160px]" /> : null}
+      {picker.status === 'error' ? <ErrorState embedded className="mt-4" title={t('picker.error')} message={picker.errorMessage} onRetry={picker.retry} retrying={picker.retrying === true} /> : null}
       {picker.status === 'ready' ? (
         <>
-          <ul aria-label={`Saham yang dapat ditambahkan, halaman ${picker.page} dari ${picker.pageCount}`} className="mt-4 divide-y divide-line">
+          <ul aria-label={t('picker.list', { page: picker.page, pages: picker.pageCount })} className="mt-4 divide-y divide-line">
             {picker.rows.map((row) => (
               <li key={row.id} className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2 py-2">
                 <span className="min-w-0">
@@ -38,18 +42,18 @@ export function InstrumentPicker({ picker, busy, onAdd, onPage, onClose, id }) {
                   {row.note ? <span className="ml-2 text-caption text-ink-2">{row.note}</span> : null}
                 </span>
                 {row.listed ? (
-                  <span className="text-label text-ink-2">Sudah ada</span>
+                  <span className="text-label text-ink-2">{t('picker.listed')}</span>
                 ) : (
-                  <Button variant="secondary" disabled={busy} onClick={() => onAdd({ id: row.id, symbol: row.symbol })} aria-label={`Tambah ${row.symbol} ke ${picker.listName}`}>Tambah</Button>
+                  <Button variant="secondary" disabled={busy} onClick={() => onAdd({ id: row.id, symbol: row.symbol })} aria-label={t('picker.addTo', { symbol: row.symbol, list })}>{t('picker.add')}</Button>
                 )}
               </li>
             ))}
           </ul>
           <div className="mt-4 flex flex-wrap items-center justify-between gap-3">
-            <p role="status" className="text-label text-ink-2">Halaman {picker.page} dari {picker.pageCount}, {picker.total} saham</p>
-            <div className="flex flex-wrap gap-3" role="group" aria-label="Halaman daftar saham">
-              <Button variant="secondary" disabled={picker.page <= 1} onClick={() => onPage(picker.page - 1)}>Sebelumnya</Button>
-              <Button variant="secondary" disabled={picker.page >= picker.pageCount} onClick={() => onPage(picker.page + 1)}>Berikutnya</Button>
+            <p role="status" className="text-label text-ink-2">{t('picker.status', { page: picker.page, pages: picker.pageCount, total: picker.total })}</p>
+            <div className="flex flex-wrap gap-3" role="group" aria-label={t('picker.pages')}>
+              <Button variant="secondary" disabled={picker.page <= 1} onClick={() => onPage(picker.page - 1)}>{t('picker.prev')}</Button>
+              <Button variant="secondary" disabled={picker.page >= picker.pageCount} onClick={() => onPage(picker.page + 1)}>{t('picker.next')}</Button>
             </div>
           </div>
         </>

@@ -2,20 +2,19 @@
  * Pure rules of the customer Research screens (Batch 20b). No React, no network, no store. Every word comes from a field of the contract (utils/researchContract.js); nothing is made up: there is NO article text, summary or version note.
  * A document is shown as METADATA and a PDF (decisions D-R1, D-R2). Trading ideas are not shown (D-R3).
  */
+import { translate } from '../../i18n/translate.js';
+import { RESEARCH_MESSAGES } from './messages.js';
+
 export const RESEARCH_PAGE_SIZE = 10;
 
-export const TYPE_LABEL = Object.freeze({
-  TRADING_IDEA: 'Ide trading',
-  MARKET_BRIEF: 'Ringkasan pasar',
-  COMPANY: 'Perusahaan',
-  SECTOR: 'Sektor',
-  DISCLOSURE: 'Pengungkapan',
-  EDUCATION: 'Edukasi',
-});
-export const ACCESS_LABEL = Object.freeze({ PUBLIC: 'Terbuka untuk semua pelanggan', ENTITLED: 'Khusus pelanggan yang punya akses', INTERNAL: 'Internal' });
-export const VERSION_STATUS_LABEL = Object.freeze({ PUBLISHED: 'Versi terbit terkini', SUPERSEDED: 'Sudah digantikan versi lebih baru' });
-export const AUTHOR_TYPE_LABEL = Object.freeze({ INTERNAL_ANALYST: 'Analis internal', EXTERNAL_ANALYST: 'Analis eksternal', EDITORIAL: 'Tim editorial' });
-export const AUTHOR_ROLE_LABEL = Object.freeze({ LEAD: 'Penulis utama', CO_AUTHOR: 'Penulis pendamping', REVIEWER: 'Peninjau' });
+/** The research types the filter offers, in this order; their words are type.<TYPE> of RESEARCH_MESSAGES. */
+export const RESEARCH_TYPES = Object.freeze(['TRADING_IDEA', 'MARKET_BRIEF', 'COMPANY', 'SECTOR', 'DISCLOSURE', 'EDUCATION']);
+const ACCESS = ['PUBLIC', 'ENTITLED', 'INTERNAL'];
+const VERSION_STATUSES = ['PUBLISHED', 'SUPERSEDED'];
+const AUTHOR_TYPES = ['INTERNAL_ANALYST', 'EXTERNAL_ANALYST', 'EDITORIAL'];
+const AUTHOR_ROLES = ['LEAD', 'CO_AUTHOR', 'REVIEWER'];
+/** The word of a known value, or of `fallback` (a key, or '' for none). */
+const wordOf = (language, group, known, value, fallback) => (known.includes(value) ? translate(RESEARCH_MESSAGES, language, `${group}.${value}`) : fallback === '' ? '' : translate(RESEARCH_MESSAGES, language, fallback));
 
 // The characters that can make text read differently from what it is (bidirectional overrides and isolates, invisible joiners). The server may keep what a publisher typed; this does not rely on it.
 // eslint-disable-next-line no-control-regex
@@ -33,11 +32,11 @@ export function formatBytes(bytes) {
   return `${(kb / 1024).toFixed(1).replace('.', ',')} MB`;
 }
 
-function describeVersion(version) {
+function describeVersion(version, language) {
   return {
     versionNo: version.versionNo,
     status: version.status,
-    statusLabel: VERSION_STATUS_LABEL[version.status] ?? 'Versi',
+    statusLabel: wordOf(language, 'version', VERSION_STATUSES, version.status, 'version.other'),
     current: version.status === 'PUBLISHED',
     publishedAt: version.publishedAt,
     reportingPeriod: version.reportingPeriod === null ? null : displayText(version.reportingPeriod),
@@ -48,27 +47,27 @@ function describeVersion(version) {
 }
 
 /** @param {ReturnType<typeof import('../../utils/researchContract.js').normalizeResearchListItem>} item */
-export function describeResearchItem(item) {
-  const version = item.currentVersion === null ? null : describeVersion(item.currentVersion);
+export function describeResearchItem(item, language = 'id') {
+  const version = item.currentVersion === null ? null : describeVersion(item.currentVersion, language);
   return {
     id: item.documentId,
     title: displayText(item.title),
     publisher: displayText(item.publisher),
-    typeLabel: TYPE_LABEL[item.documentType] ?? 'Riset',
+    typeLabel: wordOf(language, 'type', RESEARCH_TYPES, item.documentType, 'type.other'),
     accessClass: item.accessClass,
-    accessLabel: ACCESS_LABEL[item.accessClass] ?? '',
+    accessLabel: wordOf(language, 'access', ACCESS, item.accessClass, ''),
     symbols: item.symbols.map(displayText),
     version,
   };
 }
 
-function describeAuthor(author) {
+function describeAuthor(author, language) {
   return {
     id: author.authorId,
     name: displayText(author.displayName),
     organization: author.organization === null ? null : displayText(author.organization),
-    typeLabel: AUTHOR_TYPE_LABEL[author.authorType] ?? 'Penulis',
-    roleLabel: AUTHOR_ROLE_LABEL[author.role] ?? '',
+    typeLabel: wordOf(language, 'author', AUTHOR_TYPES, author.authorType, 'author.other'),
+    roleLabel: wordOf(language, 'role', AUTHOR_ROLES, author.role, ''),
     conflictDisclosure: author.conflictDisclosure === null ? null : displayText(author.conflictDisclosure),
   };
 }
@@ -78,15 +77,15 @@ function describeAuthor(author) {
  * @param {ReturnType<typeof import('../../utils/researchContract.js').normalizeResearchDocument>} document
  * @param {{ version: ReturnType<typeof import('../../utils/researchContract.js').normalizeResearchVersionDetail> | null }} selection
  */
-export function describeResearchDocument(document, selection) {
-  const versions = document.versions.map(describeVersion);
-  const selectedVersion = selection.version === null ? null : { ...describeVersion(selection.version), authors: selection.version.authors.map(describeAuthor) };
+export function describeResearchDocument(document, selection, language = 'id') {
+  const versions = document.versions.map((version) => describeVersion(version, language));
+  const selectedVersion = selection.version === null ? null : { ...describeVersion(selection.version, language), authors: selection.version.authors.map((author) => describeAuthor(author, language)) };
   return {
     id: document.documentId,
     title: displayText(document.title),
     publisher: displayText(document.publisher),
-    typeLabel: TYPE_LABEL[document.documentType] ?? 'Riset',
-    accessLabel: ACCESS_LABEL[document.accessClass] ?? '',
+    typeLabel: wordOf(language, 'type', RESEARCH_TYPES, document.documentType, 'type.other'),
+    accessLabel: wordOf(language, 'access', ACCESS, document.accessClass, ''),
     licenseReference: document.licenseReference === null ? null : displayText(document.licenseReference),
     symbols: document.symbols.map(displayText),
     versions,
@@ -95,27 +94,27 @@ export function describeResearchDocument(document, selection) {
 }
 
 /** The words of a failed read. A 404 is "not found" and says nothing more (a document that does not exist and one this customer may not read look the same). */
-export function describeResearchError(error) {
+export function describeResearchError(error, language = 'id') {
   const status = error?.status ?? null;
   const code = error?.code ?? '';
-  if (code === 'INVALID_RESPONSE') return 'Data yang diterima tidak dapat dibaca. Coba lagi sebentar lagi.';
-  if (status === 403) return 'Akun ini tidak dapat membuka halaman Riset.';
-  if (status === 429) return 'Terlalu banyak permintaan. Coba lagi sebentar lagi.';
-  return 'Data Riset belum dapat dimuat. Coba lagi sebentar lagi.';
+  const say = (key) => translate(RESEARCH_MESSAGES, language, `error.${key}`);
+  if (code === 'INVALID_RESPONSE') return say('INVALID_RESPONSE');
+  if (status === 403 || status === 429) return say(String(status));
+  return say('failed');
 }
 export const isMissing = (error) => error?.status === 404;
 
 /** What a failed PDF download says, as words. Raw server text is never shown. `reload`: the page should read the document again. */
-export function describeResearchDownloadError(error) {
+export function describeResearchDownloadError(error, language = 'id') {
   const status = error?.status ?? null;
   const code = error?.code ?? '';
-  if (status === 404) return { text: 'Riset atau versi ini tidak ditemukan. Halaman akan dimuat ulang.', reload: true };
-  if (code === 'FILE_NOT_AVAILABLE' || status === 409) return { text: 'File PDF versi ini belum tersedia. Halaman akan dimuat ulang.', reload: true };
-  if (code === 'FILE_UNAVAILABLE' || status === 503) return { text: 'File PDF sedang tidak tersedia. Coba lagi nanti.', reload: false };
-  if (code === 'INVALID_RESPONSE') return { text: 'File yang diterima bukan PDF yang valid atau tidak cocok dengan versinya, jadi tidak disimpan.', reload: false };
-  if (code === 'DOWNLOAD_UNSUPPORTED' || code === 'DOWNLOAD_FAILED') return { text: 'Peramban tidak dapat menyimpan berkas ini. Coba lagi.', reload: false };
-  if (code === 'REQUEST_TIMEOUT' || code === 'NETWORK_ERROR') return { text: 'Unduhan terputus. Periksa koneksi lalu coba lagi.', reload: false };
-  if (status === 401) return { text: 'Sesi Anda berakhir. Masuk kembali untuk mengunduh.', reload: false };
-  if (status === 429) return { text: 'Terlalu banyak permintaan. Coba lagi sebentar lagi.', reload: false };
-  return { text: 'PDF belum dapat diunduh. Coba lagi.', reload: false };
+  const say = (key) => translate(RESEARCH_MESSAGES, language, `download.${key}`);
+  if (status === 404) return { text: say('404'), reload: true };
+  if (code === 'FILE_NOT_AVAILABLE' || status === 409) return { text: say('notReady'), reload: true };
+  if (code === 'FILE_UNAVAILABLE' || status === 503) return { text: say('unavailable'), reload: false };
+  if (code === 'INVALID_RESPONSE') return { text: say('INVALID_RESPONSE'), reload: false };
+  if (code === 'DOWNLOAD_UNSUPPORTED' || code === 'DOWNLOAD_FAILED') return { text: say('save'), reload: false };
+  if (code === 'REQUEST_TIMEOUT' || code === 'NETWORK_ERROR') return { text: say('network'), reload: false };
+  if (status === 401 || status === 429) return { text: say(String(status)), reload: false };
+  return { text: say('failed'), reload: false };
 }

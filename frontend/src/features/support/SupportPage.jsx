@@ -1,3 +1,5 @@
+import { useT } from '../../i18n/index.js';
+import { SUPPORT_MESSAGES } from './messages.js';
 import { SupportCaseForm } from './SupportCaseForm.jsx';
 import { SupportCaseList } from './SupportCaseList.jsx';
 
@@ -9,11 +11,12 @@ import { SupportCaseList } from './SupportCaseList.jsx';
  * @param {{ view: { list: object, create: object }, onPageChange: (page: number) => void }} props
  */
 export function SupportPage({ view, onPageChange }) {
+  const t = useT(SUPPORT_MESSAGES);
   return (
     <div className="flex flex-col gap-8">
       <header className="mt-2">
-        <h1 className="text-page font-bold text-ink">Bantuan</h1>
-        <p className="mt-1 text-body text-ink-2">Tanyakan masalah akun simulasi, order, atau data kepada tim BIONS.</p>
+        <h1 className="text-page font-bold text-ink">{t('title')}</h1>
+        <p className="mt-1 text-body text-ink-2">{t('lead')}</p>
       </header>
       <div className="grid items-start gap-6 lg:grid-cols-[minmax(0,5fr)_minmax(0,3fr)]">
         <SupportCaseList list={view.list} onPageChange={onPageChange} />

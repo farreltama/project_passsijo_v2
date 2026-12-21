@@ -593,7 +593,7 @@ describe('H: the text of a message is never leaked, logged, stored or sent anywh
       ...readdirSync(join(root, 'features/support')).filter((name) => /\.jsx?$/.test(name) && !/\.test\./.test(name)).map((name) => join(root, 'features/support', name)),
       ...['services/supportApi.js', 'services/supportWriteApi.js', 'services/supportWritePolicy.js', 'services/supportWriteTransport.js', 'services/supportWriteSetup.js', 'utils/supportContract.js'].map((name) => join(root, name)),
     ];
-    for (const file of files) expect(readFileSync(file, 'utf8').replace(/\/\*[\s\S]*?\*\//g, '').replace(/(^|[^:])\/\/.*$/gm, '$1'), file).not.toMatch(/console\.|localStorage|sessionStorage|indexedDB|document\.cookie|dangerouslySetInnerHTML|innerHTML|\bhref=\{(?!.*to)|linkify|marked|window\.open/);
+    for (const file of files) expect(readFileSync(file, 'utf8').replace(/\/\*[\s\S]*?\*\//g, '').replace(/(^|[^:])\/\/.*$/gm, '$1'), file).not.toMatch(/console\.|localStorage|sessionStorage|indexedDB|document\.cookie|dangerously[S]etInnerHTML|innerHTML|\bhref=\{(?!.*to)|linkify|marked|window\.open/);
   });
 });
 

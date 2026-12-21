@@ -5,6 +5,8 @@ import { useNotificationFeedContext } from '../../features/notifications/notific
 import { NotificationLinkContext } from '../../features/notifications/notificationLinks.js';
 import { badgeText } from '../../features/notifications/notificationModel.js';
 import { NotificationPanel } from '../../features/notifications/NotificationPanel.jsx';
+import { useT } from '../../i18n/index.js';
+import { SHELL_MESSAGES } from './messages.js';
 
 const renderLink = (props) => <Link {...props} />;
 
@@ -18,6 +20,7 @@ const renderLink = (props) => <Link {...props} />;
  */
 export function NotificationMenu() {
   const feed = useNotificationFeedContext();
+  const t = useT(SHELL_MESSAGES);
   const [open, setOpen] = useState(false);
   const containerRef = useRef(null);
   const buttonRef = useRef(null);
@@ -46,7 +49,7 @@ export function NotificationMenu() {
 
   if (!feed) return null;
   const count = feed.section.unreadCount;
-  const label = count !== null && count > 0 ? `Notifikasi, ${count} belum dibaca` : 'Notifikasi';
+  const label = count !== null && count > 0 ? t('notifications.unread', { count }) : t('notifications');
 
   return (
     <div ref={containerRef} className="sm:relative">
@@ -68,7 +71,7 @@ export function NotificationMenu() {
         ) : null}
       </button>
       {open ? (
-        <div id={panelId} role="region" aria-label="Notifikasi" aria-busy={writing ? 'true' : undefined} className="mo-fade absolute inset-x-4 top-16 z-30 mt-2 overflow-hidden rounded-card border border-line bg-panel shadow-overlay sm:inset-x-auto sm:right-0 sm:top-full sm:w-96">
+        <div id={panelId} role="region" aria-label={t('notifications')} aria-busy={writing ? 'true' : undefined} className="mo-fade absolute inset-x-4 top-16 z-30 mt-2 overflow-hidden rounded-card border border-line bg-panel shadow-overlay sm:inset-x-auto sm:right-0 sm:top-full sm:w-96">
           <NotificationLinkContext.Provider value={renderLink}>
             <NotificationPanel
               section={feed.section}

@@ -1,3 +1,5 @@
+import { useT } from '../../i18n/index.js';
+import { SUPPORT_MESSAGES } from './messages.js';
 import { SupportCard } from './SupportCard.jsx';
 import { SupportMessage } from './SupportMessage.jsx';
 
@@ -7,17 +9,18 @@ import { SupportMessage } from './SupportMessage.jsx';
  * @param {{ messages: ReturnType<typeof import('./supportModel.js').describeMessages>, ongoing: boolean }} props
  */
 export function SupportThread({ messages, ongoing }) {
+  const t = useT(SUPPORT_MESSAGES);
   return (
     <SupportCard labelledBy="percakapan-title" className="flex flex-col gap-4">
-      <h2 id="percakapan-title" className="text-section font-bold text-ink">Percakapan</h2>
+      <h2 id="percakapan-title" className="text-section font-bold text-ink">{t('thread.title')}</h2>
       {messages.length === 0 ? (
-        <p className="text-body text-ink-2">Belum ada pesan pada pertanyaan ini.</p>
+        <p className="text-body text-ink-2">{t('thread.none')}</p>
       ) : (
-        <ol aria-label="Riwayat pesan, yang terlama lebih dulu" className="flex flex-col gap-3">
+        <ol aria-label={t('thread.list')} className="flex flex-col gap-3">
           {messages.map((message) => <SupportMessage key={message.id} message={message} />)}
         </ol>
       )}
-      {ongoing ? null : <p className="rounded-md bg-disabled px-4 py-3 text-label text-ink">Pertanyaan yang sudah selesai tidak menerima balasan baru.</p>}
+      {ongoing ? null : <p className="rounded-md bg-disabled px-4 py-3 text-label text-ink">{t('thread.closed')}</p>}
     </SupportCard>
   );
 }

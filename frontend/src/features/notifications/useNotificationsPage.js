@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef } from 'react';
 import { useReadResource } from '../../hooks/useReadResource.js';
+import { useLanguage } from '../../i18n/index.js';
 import { getNotificationApi } from '../../services/readTransport.js';
 import { useAuthStore } from '../../stores/useAuthStore.js';
 import { describeSectionError } from '../dashboard/dashboardModel.js';
@@ -24,6 +25,7 @@ const authContextNow = () => `auth:${useAuthStore.getState().generation}`;
  */
 export function useNotificationsPage({ unreadOnly, page }) {
   const api = getNotificationApi();
+  const language = useLanguage();
   const feed = useNotificationFeedContext();
   const authContext = useAuthStore((state) => `auth:${state.generation}`);
   const read = useReadResource(({ signal }) => api.listNotifications({ unreadOnly, page, pageSize: NOTIFICATIONS_PAGE_SIZE, signal }), {
@@ -47,11 +49,11 @@ export function useNotificationsPage({ unreadOnly, page }) {
 
   const view = useMemo(() => {
     const base = { stale: false, error: null, retry: read.refresh, retrying: read.isLoading };
-    if (read.error && !read.hasLoaded) return { ...base, status: 'error', error: read.error, errorMessage: describeSectionError(read.error), data: null, unreadCount: null };
+    if (read.error && !read.hasLoaded) return { ...base, status: 'error', error: read.error, errorMessage: describeSectionError(read.error, language), data: null, unreadCount: null };
     if (!read.hasLoaded) return { ...base, status: 'loading', data: null, unreadCount: null };
     const { items, pageSize, total, unreadCount } = read.data;
     const pageCount = Math.max(1, Math.ceil(total / pageSize));
-    const data = { rows: items.map(describeNotification), page, pageCount, total, from: items.length > 0 ? (page - 1) * pageSize + 1 : 0, to: items.length > 0 ? (page - 1) * pageSize + items.length : 0 };
+    const data = { rows: items.map((item) => describeNotification(item, language)), page, pageCount, total, from: items.length > 0 ? (page - 1) * pageSize + 1 : 0, to: items.length > 0 ? (page - 1) * pageSize + items.length : 0 };
     let status = 'ready';
     let reason = null;
     if (total === 0) {
@@ -62,7 +64,7 @@ export function useNotificationsPage({ unreadOnly, page }) {
       reason = 'range';
     }
     return { ...base, status, reason, stale: read.isStale, data, unreadCount };
-  }, [read, page, unreadOnly]);
+  }, [read, page, unreadOnly, language]);
 
   return { list: view, busy: writes.busy, notice: writes.notice, onDismissNotice: writes.clearNotice, onRecheck: writes.recheck, onMarkRead: (item) => writes.markRead({ notificationId: item.id }), onMarkAllRead: writes.markAllRead };
 }

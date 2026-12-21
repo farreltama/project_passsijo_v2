@@ -12,7 +12,7 @@ const read = (file) => strip(readFileSync(join(root, file), 'utf8'));
 const importsOf = (file) => [...read(file).matchAll(/(?:from|import)\s*\(?\s*['"]([^'"]+)['"]/g)].map((m) => m[1]);
 const all = walk(join(root, 'src')).map(rel).filter((file) => /\.jsx?$/.test(file));
 const own = all.filter((file) => file.startsWith('src/features/notifications/') && !/\.test\./.test(file));
-const FILES = ['Card.jsx', 'NotificationItem.jsx', 'NotificationLink.jsx', 'NotificationPanel.jsx', 'NotificationsPage.jsx', 'notificationContext.js', 'notificationLinks.js', 'notificationModel.js', 'useNotificationFeed.js', 'useNotificationWrites.js', 'useNotificationsPage.js'];
+const FILES = ['Card.jsx', 'NotificationItem.jsx', 'NotificationLink.jsx', 'NotificationPanel.jsx', 'NotificationsPage.jsx', 'messages.js', 'notificationContext.js', 'notificationLinks.js', 'notificationModel.js', 'useNotificationFeed.js', 'useNotificationWrites.js', 'useNotificationsPage.js'];
 const HOOKS = FILES.filter((name) => /^use[A-Z]/.test(name));
 const PRESENTATION = FILES.filter((name) => !/^use[A-Z]/.test(name));
 const IO = /\bfetch\s*\(|XMLHttpRequest|createHttpClient|useAuthStore|useWorkspaceStore|useReadResource|localStorage|sessionStorage|indexedDB|document\.cookie|navigator\.locks|BroadcastChannel|navigate\(|usePolling|readTransport|accountWrite|authServices|\/mocks\/|\/test\//;
@@ -69,11 +69,11 @@ describe('Batch 17c: the notification feature', () => {
   });
 
   it('a link from a notification is only ever the answer of resolveDeepLink: the item builds no path of its own and the destination comes from one pure function', () => {
-    expect(read('src/features/notifications/notificationModel.js')).toMatch(/resolveDeepLink\(notification\.deepLink\)/);
+    expect(read('src/features/notifications/notificationModel.js')).toMatch(/resolveDeepLink\(notification\.deepLink, language\)/);
     const item = read('src/features/notifications/NotificationItem.jsx');
     expect(item).toMatch(/item\.destination\.to/);
-    expect(item).not.toMatch(/deepLink|window\.location|location\.href|dangerouslySetInnerHTML|href=\{/);
-    for (const file of own) expect(read(file), file).not.toMatch(/dangerouslySetInnerHTML|innerHTML|window\.open|location\.(href|assign|replace)/);
+    expect(item).not.toMatch(/deepLink|window\.location|location\.href|dangerously[S]etInnerHTML|href=\{/);
+    for (const file of own) expect(read(file), file).not.toMatch(/dangerously[S]etInnerHTML|innerHTML|window\.open|location\.(href|assign|replace)/);
     expect(importsOf('src/utils/deepLink.js')).toEqual([]);
   });
 

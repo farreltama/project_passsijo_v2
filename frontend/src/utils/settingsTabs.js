@@ -3,9 +3,9 @@
  * Anything else is ignored and reported, so a hand-edited address never selects something that does not exist.
  */
 export const SETTINGS_TABS = Object.freeze([
-  Object.freeze({ id: 'profile', label: 'Profil' }),
-  Object.freeze({ id: 'devices', label: 'Perangkat & sesi' }),
-  Object.freeze({ id: 'notifications', label: 'Notifikasi & izin' }),
+  Object.freeze({ id: 'profile' }),
+  Object.freeze({ id: 'devices' }),
+  Object.freeze({ id: 'notifications' }), // their words: tab.<id> of features/settings/messages.js
 ]);
 
 /**

@@ -1,9 +1,12 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useReadResource } from '../../hooks/useReadResource.js';
+import { useLanguage } from '../../i18n/index.js';
+import { translate } from '../../i18n/translate.js';
 import { getAccountWriteApi, getDeviceApi } from '../../services/accountWriteSetup.js';
 import { ERROR_CODES } from '../../services/appError.js';
 import { useAuthStore } from '../../stores/useAuthStore.js';
 import { describeSectionError } from '../dashboard/dashboardModel.js';
+import { SETTINGS_MESSAGES } from './messages.js';
 import { describeCurrentDevice, describeDevices, describeRevokeError, deviceStateIn } from './settingsModel.js';
 
 const generationNow = () => useAuthStore.getState().generation;
@@ -25,6 +28,8 @@ const authContextNow = () => `auth:${generationNow()}`;
 export function useDeviceManagement() {
   const readApi = getDeviceApi();
   const writeApi = getAccountWriteApi();
+  const language = useLanguage(); // a notice is written in the language of the moment it is made
+  const say = useCallback((key) => translate(SETTINGS_MESSAGES, language, key), [language]);
   const authContext = useAuthStore((state) => `auth:${state.generation}`);
   const read = useReadResource(({ signal }) => readApi.listDevices({ signal }), { key: 'settings:devices', context: authContext, getContext: authContextNow });
   const [busy, setBusy] = useState(null);
@@ -43,7 +48,7 @@ export function useDeviceManagement() {
     if (error?.code === ERROR_CODES.REQUEST_ABORTED) return { notice: null };
     // 200 with currentSessionEnded: the server ended THIS session, which the check before the write did not expect
     if (error?.outcomeUncertain === true && error?.status === 200) {
-      return { notice: { tone: 'uncertain', recheck: false, text: 'Server menyatakan sesi ini ikut berakhir, padahal perangkat yang dipilih bukan sesi ini. Perangkat dikeluarkan, tetapi sesi Anda mungkin sudah berakhir; jika Anda diminta masuk lagi, itu sebabnya.' } };
+      return { notice: { tone: 'uncertain', recheck: false, text: say('notice.sessionEnded') } };
     }
     if (error?.outcomeUncertain === true) {
       let fresh;
@@ -53,11 +58,11 @@ export function useDeviceManagement() {
         fresh = null; // the read-back failed too: the outcome stays unknown
       }
       if (generationNow() !== generation) return { notice: null };
-      if (deviceStateIn(fresh, deviceId) === 'gone') return { notice: { tone: 'success', recheck: false, text: 'Perangkat sudah tidak ada di daftar. Jawaban server tidak sampai, tetapi pembacaan ulang memastikannya.' } };
-      return { notice: { tone: 'uncertain', recheck: true, text: 'Belum dapat dipastikan apakah perangkat sudah dikeluarkan. Jawaban server tidak sampai dan pembacaan ulang belum memastikannya. Periksa lagi sebelum mengulang.' } };
+      if (deviceStateIn(fresh, deviceId) === 'gone') return { notice: { tone: 'success', recheck: false, text: say('notice.gone') } };
+      return { notice: { tone: 'uncertain', recheck: true, text: say('notice.unsure') } };
     }
-    return { notice: { tone: 'error', recheck: false, text: describeRevokeError(error) } };
-  }, [readApi]);
+    return { notice: { tone: 'error', recheck: false, text: describeRevokeError(error, language) } };
+  }, [readApi, say, language]);
 
   const revoke = useCallback(async (deviceId) => {
     if (busyRef.current) return;
@@ -68,7 +73,7 @@ export function useDeviceManagement() {
     let result;
     try {
       await writeApi.revokeDevice({ deviceId, generation });
-      result = { notice: { tone: 'success', recheck: false, text: 'Perangkat dikeluarkan. Sesi perangkat itu berakhir dan ia harus masuk lagi.' } };
+      result = { notice: { tone: 'success', recheck: false, text: say('notice.done') } };
     } catch (error) {
       result = await settleFailure(error, deviceId, generation);
     } finally {
@@ -79,16 +84,16 @@ export function useDeviceManagement() {
       setBusy(null);
       if (result.notice) setNotice(result.notice);
     }
-  }, [writeApi, settleFailure, refresh]);
+  }, [writeApi, settleFailure, refresh, say]);
 
   const view = useMemo(() => {
     const base = { stale: false, error: null, retry: read.refresh, retrying: read.isLoading };
-    if (read.error && !read.hasLoaded) return { ...base, status: 'error', error: read.error, errorMessage: describeSectionError(read.error), data: null };
+    if (read.error && !read.hasLoaded) return { ...base, status: 'error', error: read.error, errorMessage: describeSectionError(read.error, language), data: null };
     if (!read.hasLoaded) return { ...base, status: 'loading', data: null };
     const devices = read.data;
     if (devices.length === 0) return { ...base, status: 'empty', stale: read.isStale, data: { rows: [], currentNotice: null } };
-    return { ...base, status: 'ready', stale: read.isStale, data: { rows: describeDevices(devices, { stale: read.isStale, writing: busy !== null }), currentNotice: describeCurrentDevice(devices) } };
-  }, [read, busy]);
+    return { ...base, status: 'ready', stale: read.isStale, data: { rows: describeDevices(devices, { stale: read.isStale, writing: busy !== null }, language), currentNotice: describeCurrentDevice(devices, language) } };
+  }, [read, busy, language]);
 
   return { list: view, busy, notice, onDismissNotice: () => setNotice(null), onRecheck: refresh, onRevoke: revoke };
 }

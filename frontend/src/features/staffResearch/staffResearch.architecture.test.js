@@ -25,7 +25,7 @@ const importsOf = (file) => [...code(file).matchAll(/(?:from|import)\s*\(?\s*['"
 describe('layers', () => {
   it('the screens and pages draw and ask through their hooks: no router, HTTP client, storage, console, timer, store, service, raw HTML or form data', () => {
     for (const file of feature.filter((name) => !HOOKS.includes(name))) {
-      expect(code(file), file).not.toMatch(/react-router|createHttpClient|\bfetch\s*\(|localStorage|sessionStorage|indexedDB|document\.cookie|console\.|\bset(?:Timeout|Interval)\b|useAuthStore|getStaffResearch|staffServices|authServices|dangerouslySetInnerHTML|innerHTML|createObjectURL|FormData|FileReader|\.readAsText/);
+      expect(code(file), file).not.toMatch(/react-router|createHttpClient|\bfetch\s*\(|localStorage|sessionStorage|indexedDB|document\.cookie|console\.|\bset(?:Timeout|Interval)\b|useAuthStore|getStaffResearch|staffServices|authServices|dangerously[S]etInnerHTML|innerHTML|createObjectURL|FormData|FileReader|\.readAsText/);
     }
   });
 

@@ -1,4 +1,6 @@
 import { StatusBadge, Timestamp } from '../../components/index.js';
+import { useT } from '../../i18n/index.js';
+import { RESEARCH_MESSAGES } from './messages.js';
 import { ResearchLink } from './ResearchLink.jsx';
 
 /**
@@ -9,6 +11,7 @@ import { ResearchLink } from './ResearchLink.jsx';
  */
 export function ResearchCard({ item }) {
   const version = item.version;
+  const t = useT(RESEARCH_MESSAGES);
   return (
     <li className="py-5">
       <article aria-label={item.title} className="flex min-w-0 flex-col gap-1.5">
@@ -17,15 +20,15 @@ export function ResearchCard({ item }) {
           {item.accessClass === 'PUBLIC' ? null : <span>{item.accessLabel}</span>}
         </div>
         <h3 className="min-w-0 text-body font-bold text-ink [overflow-wrap:anywhere]">
-          <ResearchLink to={`/app/research/${item.id}`} aria-label={`Baca riset: ${item.title}`}>{item.title}</ResearchLink>
+          <ResearchLink to={`/app/research/${item.id}`} aria-label={t('card.read', { title: item.title })}>{item.title}</ResearchLink>
         </h3>
         <p className="text-label text-ink-2 [overflow-wrap:anywhere]">
           {item.publisher}
-          {version ? <>, <Timestamp kind="datetime" value={version.publishedAt} className="text-ink-2" />, versi {version.versionNo}</> : ', belum ada versi terbit'}
-          {version?.reportingPeriod ? `, periode ${version.reportingPeriod}` : ''}
+          {version ? <>, <Timestamp kind="datetime" value={version.publishedAt} className="text-ink-2" />{t('card.version', { no: version.versionNo })}</> : t('card.noVersion')}
+          {version?.reportingPeriod ? t('card.period', { period: version.reportingPeriod }) : ''}
         </p>
-        {item.symbols.length > 0 ? <p className="text-caption text-ink-2 [overflow-wrap:anywhere]">Saham: {item.symbols.join(', ')}</p> : null}
-        {version ? <p className="text-caption text-ink-2">{version.fileAvailable ? `1 lampiran PDF${version.fileSize ? `, ${version.fileSize}` : ''}` : 'PDF belum tersedia'}</p> : null}
+        {item.symbols.length > 0 ? <p className="text-caption text-ink-2 [overflow-wrap:anywhere]">{t('card.stocks', { list: item.symbols.join(', ') })}</p> : null}
+        {version ? <p className="text-caption text-ink-2">{version.fileAvailable ? `${t('card.pdf')}${version.fileSize ? `, ${version.fileSize}` : ''}` : t('card.noPdf')}</p> : null}
       </article>
     </li>
   );

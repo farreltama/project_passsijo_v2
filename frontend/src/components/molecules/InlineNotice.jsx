@@ -1,11 +1,13 @@
+import { useT } from '../../i18n/index.js';
 import { cx } from '../../utils/cx.js';
 import { Button } from '../atoms/Button.jsx';
+import { COMPONENT_MESSAGES } from '../messages.js';
 
 const TONES = {
-  success: { box: 'bg-primary-soft text-primary-ink', role: 'status', label: 'Berhasil' },
-  info: { box: 'bg-bg text-ink-2', role: 'status', label: 'Info' },
-  uncertain: { box: 'bg-warning-soft text-warning', role: 'alert', label: 'Belum pasti' },
-  error: { box: 'bg-loss-soft text-loss', role: 'alert', label: 'Gagal' },
+  success: { box: 'bg-primary-soft text-primary-ink', role: 'status' },
+  info: { box: 'bg-bg text-ink-2', role: 'status' },
+  uncertain: { box: 'bg-warning-soft text-warning', role: 'alert' },
+  error: { box: 'bg-loss-soft text-loss', role: 'alert' },
 };
 
 /**
@@ -22,12 +24,14 @@ const TONES = {
  * @param {string} [props.className]
  */
 export function InlineNotice({ tone, children, action, onDismiss, className }) {
-  const spec = TONES[tone] ?? TONES.info;
+  const t = useT(COMPONENT_MESSAGES);
+  const known = Object.hasOwn(TONES, tone ?? '') ? tone : 'info';
+  const spec = TONES[known];
   return (
     <div role={spec.role} className={cx('flex flex-wrap items-center gap-x-3 gap-y-1 rounded-md px-4 py-3 text-label', spec.box, className)}>
-      <p className="min-w-0 flex-1"><span className="font-bold">{spec.label}: </span>{children}</p>
+      <p className="min-w-0 flex-1"><span className="font-bold">{t(`notice.${known}`)}: </span>{children}</p>
       {action ? <Button variant="link" onClick={action.onClick} disabled={action.disabled === true}>{action.label}</Button> : null}
-      {onDismiss ? <Button variant="link" onClick={onDismiss}>Tutup</Button> : null}
+      {onDismiss ? <Button variant="link" onClick={onDismiss}>{t('notice.close')}</Button> : null}
     </div>
   );
 }

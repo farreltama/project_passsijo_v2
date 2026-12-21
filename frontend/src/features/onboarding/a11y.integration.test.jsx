@@ -44,7 +44,7 @@ function open(path, { terms = true, assessment = false } = {}) {
     </MemoryRouter>,
   );
 }
-const radios = () => screen.getAllByRole('radio');
+const radios = () => within(screen.getByRole('main')).getAllByRole('radio'); // the answers only: the ID/EN switch of the public header is a radio group too
 
 describe('the risk questionnaire with the keyboard only', () => {
   it('Tab reaches the group once, the arrows choose, Tab reaches "Lanjut" (the disabled "Kembali" is skipped), Enter moves on and focus lands on the new question', async () => {
@@ -52,7 +52,9 @@ describe('the risk questionnaire with the keyboard only', () => {
     open('/onboarding');
     await screen.findByText('Pertanyaan 1 dari 5', {}, FIRST_RENDER_WAIT);
     // from the page, Tab until the radio group is reached: only ONE radio of the group takes part in the Tab order
-    for (let step = 0; step < 12 && document.activeElement?.getAttribute('type') !== 'radio'; step += 1) await user.tab();
+    // (the ID/EN switch of the header is a radio group as well, and comes first: it is passed over)
+    const inAnswers = () => document.activeElement?.getAttribute('type') === 'radio' && screen.getByRole('main').contains(document.activeElement);
+    for (let step = 0; step < 16 && !inAnswers(); step += 1) await user.tab();
     expect(document.activeElement).toHaveAttribute('type', 'radio');
     await user.keyboard('{ArrowDown}');
     expect(radios()[1]).toBeChecked();

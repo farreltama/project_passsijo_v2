@@ -1,8 +1,11 @@
 import { useCallback, useMemo, useState } from 'react';
 import { useReadResource } from '../../hooks/useReadResource.js';
+import { useLanguage } from '../../i18n/index.js';
+import { translate } from '../../i18n/translate.js';
 import { getMarketApi } from '../../services/readTransport.js';
 import { useAuthStore } from '../../stores/useAuthStore.js';
 import { describeSectionError } from '../dashboard/dashboardModel.js';
+import { WATCHLIST_MESSAGES } from './messages.js';
 import { useWatchlistLists } from './useWatchlistLists.js';
 import { useWatchlistWrites } from './useWatchlistWrites.js';
 
@@ -10,7 +13,7 @@ import { useWatchlistWrites } from './useWatchlistWrites.js';
 export const PICKER_PAGE_SIZE = 20;
 
 const authContextNow = () => `auth:${useAuthStore.getState().generation}`;
-const STATUS_WORD = { SUSPENDED: 'Dihentikan', DELISTED: 'Tidak diperdagangkan' };
+const statusWord = (status, language) => (['SUSPENDED', 'DELISTED'].includes(status) ? translate(WATCHLIST_MESSAGES, language, `status.${status}`) : null);
 
 /**
  * The data and actions of /app/watchlists (Batch 17b; FigCraft "Kelola pantauan"):
@@ -24,6 +27,7 @@ const STATUS_WORD = { SUSPENDED: 'Dihentikan', DELISTED: 'Tidak diperdagangkan' 
  */
 export function useWatchlistsPage() {
   const marketApi = getMarketApi();
+  const language = useLanguage();
   const authContext = useAuthStore((state) => `auth:${state.generation}`);
   const lists = useWatchlistLists();
   const writes = useWatchlistWrites(lists);
@@ -51,13 +55,13 @@ export function useWatchlistsPage() {
         last: item.quote ? item.quote.lastPrice : null,
         observedAt: item.quote ? item.quote.observedAt : null,
         stale: item.quote ? item.quote.isStale : false,
-        suspended: STATUS_WORD[item.status] ?? null,
+        suspended: statusWord(item.status, language),
       })),
     })) ?? null;
 
     let status = lists.status;
     if (status === 'ready' && cards.length === 0) status = 'empty';
-    const section = { status, cards, error: lists.error, errorMessage: lists.error ? describeSectionError(lists.error) : null, stale: lists.stale, retry: lists.refresh, retrying: lists.retrying };
+    const section = { status, cards, error: lists.error, errorMessage: lists.error ? describeSectionError(lists.error, language) : null, stale: lists.stale, retry: lists.refresh, retrying: lists.retrying };
 
     let pickerView = null;
     if (picker !== null) {
@@ -71,15 +75,15 @@ export function useWatchlistsPage() {
           status: 'ready',
           pageCount: Math.max(1, Math.ceil(total / pageSize)),
           total,
-          rows: items.map((item) => ({ id: item.instrumentId, symbol: item.symbol, name: item.name, note: STATUS_WORD[item.status] ?? null, listed: held.has(item.instrumentId) })),
+          rows: items.map((item) => ({ id: item.instrumentId, symbol: item.symbol, name: item.name, note: statusWord(item.status, language), listed: held.has(item.instrumentId) })),
         };
-      } else if (instruments.error) pickerView = { ...base, status: 'error', errorMessage: describeSectionError(instruments.error) };
+      } else if (instruments.error) pickerView = { ...base, status: 'error', errorMessage: describeSectionError(instruments.error, language) };
       else pickerView = { ...base, status: 'loading' };
     }
     return { lists: section, picker: pickerView };
-  }, [lists, picker, instruments]);
+  }, [lists, picker, instruments, language]);
 
-  const nameOf = (watchlistId) => lists.lists?.find((list) => list.watchlistId === watchlistId)?.name ?? 'daftar ini';
+  const nameOf = (watchlistId) => lists.lists?.find((list) => list.watchlistId === watchlistId)?.name ?? translate(WATCHLIST_MESSAGES, language, 'thisList');
   return {
     ...view,
     busy: writes.busy,

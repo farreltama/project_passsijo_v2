@@ -52,7 +52,7 @@ const fill = async (name, text) => {
 };
 const writeNew = async (text = 'Catatan saya tentang limit order') => {
   await fill(/Isi postingan/, text);
-  await fill(/Kepentingan Anda/, 'Tidak ada');
+  await userEvent.click(await screen.findByRole('radio', { name: 'Tidak' })); // the affiliation is a Ya/Tidak choice (ADR 0007)
 };
 const registeredUser = (username) => {
   const made = mockAuth.createRegisteredUser({ username, email: `${username}@example.test`, password: 'synthetic-test-password-one' });
@@ -165,7 +165,7 @@ describe('COM-03: a lost answer is evidence, not proof', () => {
     open('/app/community/posts/201');
     await screen.findByRole('heading', { name: '8 balasan' });
     await fill(/Isi balasan/, 'Balasan saya yang pertama');
-    await fill(/Kepentingan Anda/, 'Tidak ada');
+    await userEvent.click(await screen.findByRole('radio', { name: 'Tidak' })); // the affiliation is a Ya/Tidak choice (ADR 0007)
     await press('Kirim balasan');
     expect(await screen.findByText(/Ada balasan dengan isi yang sama di daftar, tetapi itu bisa saja bukan kiriman barusan/)).toBeInTheDocument();
     expect(screen.queryByText(/Balasan Anda (sudah terbit|menunggu)/)).not.toBeInTheDocument();

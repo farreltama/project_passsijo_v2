@@ -1,5 +1,7 @@
 import { useEffect, useId, useRef } from 'react';
 import { Button, FormField, InlineNotice, TextInput } from '../../components/index.js';
+import { useT } from '../../i18n/index.js';
+import { SUPPORT_MESSAGES } from './messages.js';
 import { SupportCard } from './SupportCard.jsx';
 import { SupportLink } from './SupportLink.jsx';
 import { TOPIC_CHOICES } from './supportModel.js';
@@ -18,6 +20,7 @@ export function SupportCaseForm({ create }) {
   const { draft, phase, errors, notice, kind, found, coverage, checked, focusSeq } = create;
   const partial = coverage !== null && coverage.total > coverage.looked;
   const hintId = useId();
+  const t = useT(SUPPORT_MESSAGES);
   const refs = { category: useRef(null), subject: useRef(null), message: useRef(null) };
   const notes = useRef(null);
   const wasSubmitting = useRef(false);
@@ -50,7 +53,7 @@ export function SupportCaseForm({ create }) {
 
   return (
     <SupportCard labelledBy="kirim-pertanyaan-title">
-      <h2 id="kirim-pertanyaan-title" className="text-section font-bold text-ink">Kirim pertanyaan</h2>
+      <h2 id="kirim-pertanyaan-title" className="text-section font-bold text-ink">{t('form.title')}</h2>
       <form
         aria-labelledby="kirim-pertanyaan-title"
         aria-busy={submitting ? 'true' : undefined}
@@ -61,51 +64,51 @@ export function SupportCaseForm({ create }) {
         }}
         className="mt-6 flex flex-col gap-5"
       >
-        <FormField label="Topik" required error={errors.category}>
+        <FormField label={t('form.topic')} required error={errors.category}>
           {({ invalid, ...control }) => (
             <select {...control} ref={refs.category} aria-invalid={invalid ? 'true' : undefined} disabled={submitting} value={draft.category} onChange={(event) => create.setField('category', event.target.value)} className={`${AREA} h-12`}>
-              <option value="">Pilih topik</option>
-              {TOPIC_CHOICES.map((choice) => <option key={choice.value} value={choice.value}>{choice.label}</option>)}
+              <option value="">{t('form.chooseTopic')}</option>
+              {TOPIC_CHOICES.map((value) => <option key={value} value={value}>{t(`category.${value}`)}</option>)}
             </select>
           )}
         </FormField>
-        <FormField label="Judul" required error={errors.subject} hint="Minimal 5 karakter.">
+        <FormField label={t('form.subject')} required error={errors.subject} hint={t('form.subjectHint')}>
           {(control) => <TextInput {...control} ref={refs.subject} disabled={submitting} value={draft.subject} onChange={(event) => create.setField('subject', event.target.value)} autoComplete="off" />}
         </FormField>
-        <FormField label="Pesan" required error={errors.message} hint="Ceritakan apa yang terjadi dan kapan.">
+        <FormField label={t('form.message')} required error={errors.message} hint={t('form.messageHint')}>
           {({ invalid, ...control }) => (
             <textarea {...control} ref={refs.message} aria-invalid={invalid ? 'true' : undefined} disabled={submitting} value={draft.message} onChange={(event) => create.setField('message', event.target.value)} rows={6} autoComplete="off" className={`${AREA} min-h-32 resize-y py-3`} />
           )}
         </FormField>
-        <p className="rounded-md bg-warning-soft px-4 py-3 text-label text-warning">Jangan tulis sandi, kode verifikasi, atau nomor rekening bank di pesan.</p>
+        <p className="rounded-md bg-warning-soft px-4 py-3 text-label text-warning">{t('form.noSecrets')}</p>
 
         <div ref={notes} tabIndex={-1} className="flex flex-col gap-5 outline-none">
         {notice && !uncertain ? (
           <InlineNotice tone="error">
             {notice}
-            {kind === 'session' ? <> <SupportLink to="/login">Masuk kembali</SupportLink></> : null}
+            {kind === 'session' ? <> <SupportLink to="/login">{t('form.signIn')}</SupportLink></> : null}
           </InlineNotice>
         ) : null}
 
         {uncertain ? (
           <div role="alert" className="flex flex-col gap-3 rounded-md bg-warning-soft px-4 py-3 text-label text-warning">
-            <p>{notice ?? 'Status pengiriman pertanyaan belum dapat dipastikan. Periksa daftar pertanyaan sebelum mencoba mengirim kembali.'}</p>
-            <p>Isian Anda masih ada di formulir ini. Mengirim lagi dapat membuat pertanyaan ganda, karena server tidak menyediakan kunci untuk mengenali kiriman yang sama.</p>
+            <p>{notice ?? t('write.uncertain.open')}</p>
+            <p>{t('form.keep')}</p>
             <div className="flex flex-wrap gap-3">
-              <Button variant="secondary" onClick={create.check}>Periksa daftar pertanyaan</Button>
-              <Button variant="secondary" onClick={discard}>Buang draf</Button>
+              <Button variant="secondary" onClick={create.check}>{t('form.check')}</Button>
+              <Button variant="secondary" onClick={discard}>{t('form.discard')}</Button>
             </div>
             {checked ? (
               <div role="status" className="text-ink">
-                {found === null ? <p>Daftar belum dapat dimuat.</p> : found.length === 0 ? <p>Tidak ada pertanyaan yang cocok di daftar terbaru. Itu belum membuktikan bahwa pertanyaan tidak tersimpan.</p> : (
+                {found === null ? <p>{t('form.noList')}</p> : found.length === 0 ? <p>{t('form.noMatch')}</p> : (
                   <>
-                    <p>Pertanyaan berikut mirip dengan yang Anda kirim (judul dan topik sama, dibuat dalam beberapa menit terakhir). Itu belum tentu kiriman ini.</p>
+                    <p>{t('form.matches')}</p>
                     <ul className="mt-2 flex flex-col gap-1">
-                      {found.map((item) => <li key={item.id}><SupportLink to={`/app/support/${item.id}`}>Buka {item.number}: {item.subject}</SupportLink></li>)}
+                      {found.map((item) => <li key={item.id}><SupportLink to={`/app/support/${item.id}`}>{t('form.open', { number: item.number, subject: item.subject })}</SupportLink></li>)}
                     </ul>
                   </>
                 )}
-                {partial ? <p className="mt-2">Hanya {coverage.looked} pertanyaan terbaru yang diperiksa dari {coverage.total} pertanyaan Anda; kiriman ini bisa saja ada di luar yang diperiksa.</p> : null}
+                {partial ? <p className="mt-2">{t('form.partial', { looked: coverage.looked, total: coverage.total })}</p> : null}
               </div>
             ) : null}
           </div>
@@ -114,8 +117,8 @@ export function SupportCaseForm({ create }) {
         </div>
 
         <div className="flex flex-col items-end gap-2">
-          <Button type="submit" loading={submitting} loadingLabel="Mengirim…" disabled={waitsForCheck} aria-describedby={waitsForCheck ? hintId : undefined}>Kirim pertanyaan</Button>
-          {waitsForCheck ? <p id={hintId} className="text-caption text-ink-2">Periksa daftar pertanyaan dulu sebelum mengirim lagi.</p> : null}
+          <Button type="submit" loading={submitting} loadingLabel={t('sending')} disabled={waitsForCheck} aria-describedby={waitsForCheck ? hintId : undefined}>{t('form.send')}</Button>
+          {waitsForCheck ? <p id={hintId} className="text-caption text-ink-2">{t('form.checkFirst')}</p> : null}
         </div>
       </form>
     </SupportCard>

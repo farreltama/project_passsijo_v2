@@ -1,5 +1,7 @@
 import { useId } from 'react';
 import { Button, DetailRow, ErrorState, InlineNotice, LoadingState, MoneyText, StatusBadge, Timestamp } from '../../components/index.js';
+import { useLanguage, useT } from '../../i18n/index.js';
+import { ONBOARDING_MESSAGES } from './messages.js';
 import { describeApplicationStatus } from './applicationModel.js';
 
 /**
@@ -20,36 +22,38 @@ import { describeApplicationStatus } from './applicationModel.js';
  */
 export function ActivationStep({ mode, application, account, cash, notice, onRecheck, onOpenDashboard }) {
   const headingId = useId();
+  const t = useT(ONBOARDING_MESSAGES);
+  const language = useLanguage();
   if (mode === 'activated' && account !== null) {
     return (
       <section aria-labelledby={headingId} className="mo-enter rounded-[40px] border border-line bg-panel p-6 sm:p-10">
-        <StatusBadge tone="aktif">Akun aktif</StatusBadge>
-        <h2 id={headingId} className="mt-3 text-section text-ink">Akun simulasi Anda aktif</h2>
-        <p className="mt-2 text-body text-ink-2">Server mengonfirmasi akun simulasi Anda. Semua saldo di dalamnya uang virtual.</p>
+        <StatusBadge tone="aktif">{t('activate.badge')}</StatusBadge>
+        <h2 id={headingId} className="mt-3 text-section text-ink">{t('activate.title')}</h2>
+        <p className="mt-2 text-body text-ink-2">{t('activate.lead')}</p>
         <dl className="mt-6 flex flex-col gap-3 rounded-md bg-bg px-4 py-4">
-          <DetailRow label="Nama akun"><span className="break-all">{account.label}</span></DetailRow>
-          {account.activeRun?.runNumber ? <DetailRow label="Run">Run ke-{account.activeRun.runNumber}</DetailRow> : null}
+          <DetailRow label={t('activate.name')}><span className="break-all">{account.label}</span></DetailRow>
+          {account.activeRun?.runNumber ? <DetailRow label={t('activate.run')}>{t('activate.runNo', { n: account.activeRun.runNumber })}</DetailRow> : null}
         </dl>
         <div className="mt-4 rounded-md bg-bg px-4 py-4">
-          <p className="text-label text-ink-2">Kas tersedia</p>
+          <p className="text-label text-ink-2">{t('activate.cash')}</p>
           {cash.status === 'ready' ? (
             <>
               <MoneyText value={cash.cash.buyingPower} size="display" className="max-w-full whitespace-normal! break-all sm:whitespace-nowrap! sm:break-normal" />
-              <p className="text-label text-ink-2">Uang virtual. Per <Timestamp value={cash.cash.asOf} />.</p>
+              <p className="text-label text-ink-2">{t('activate.virtual')}<Timestamp value={cash.cash.asOf} />.</p>
             </>
           ) : cash.status === 'error' ? (
             <div className="flex flex-wrap items-center gap-3">
-              <p className="text-body text-ink">Kas belum dapat dibaca dari server.</p>
-              <Button variant="link" onClick={cash.refresh}>Periksa lagi</Button>
+              <p className="text-body text-ink">{t('activate.cashError')}</p>
+              <Button variant="link" onClick={cash.refresh}>{t('recheck')}</Button>
             </div>
           ) : cash.status === 'idle' ? (
-            <p className="text-body text-ink">Kas belum dapat dibaca: akun ini belum punya run aktif di server.</p>
+            <p className="text-body text-ink">{t('activate.noRun')}</p>
           ) : (
-            <LoadingState embedded label="Membaca kas dari server…" />
+            <LoadingState embedded label={t('activate.cashLoading')} />
           )}
         </div>
         <div className="mt-6">
-          <Button onClick={onOpenDashboard}>Buka Beranda</Button>
+          <Button onClick={onOpenDashboard}>{t('activate.home')}</Button>
         </div>
       </section>
     );
@@ -57,20 +61,20 @@ export function ActivationStep({ mode, application, account, cash, notice, onRec
   if (mode === 'pending') {
     return (
       <section aria-labelledby={headingId} className="mo-enter rounded-[40px] border border-line bg-panel p-6 sm:p-10">
-        <StatusBadge tone="menunggu">{describeApplicationStatus(application?.status)}</StatusBadge>
-        <h2 id={headingId} className="mt-3 text-section text-ink">Pengajuan Anda belum diputuskan</h2>
-        <p className="mt-2 text-body text-ink-2">Server sudah menerima pengajuan Anda, tetapi belum memutuskannya. Akun simulasi belum dibuat dan tidak ada saldo.</p>
-        {application?.applicationNumber ? <dl className="mt-4"><DetailRow label="Nomor pengajuan">{application.applicationNumber}</DetailRow></dl> : null}
-        {notice ? <InlineNotice className="mt-4" tone={notice.tone} action={notice.recheck ? { label: 'Periksa lagi', onClick: onRecheck } : undefined}>{notice.text}</InlineNotice> : null}
-        {!notice ? <div className="mt-4"><Button variant="secondary" onClick={onRecheck}>Periksa lagi</Button></div> : null}
+        <StatusBadge tone="menunggu">{describeApplicationStatus(application?.status, language)}</StatusBadge>
+        <h2 id={headingId} className="mt-3 text-section text-ink">{t('pending.title')}</h2>
+        <p className="mt-2 text-body text-ink-2">{t('pending.lead')}</p>
+        {application?.applicationNumber ? <dl className="mt-4"><DetailRow label={t('pending.number')}>{application.applicationNumber}</DetailRow></dl> : null}
+        {notice ? <InlineNotice className="mt-4" tone={notice.tone} action={notice.recheck ? { label: t('recheck'), onClick: onRecheck } : undefined}>{notice.text}</InlineNotice> : null}
+        {!notice ? <div className="mt-4"><Button variant="secondary" onClick={onRecheck}>{t('recheck')}</Button></div> : null}
       </section>
     );
   }
   return (
     <section aria-labelledby={headingId} className="mo-enter rounded-[40px] border border-line bg-panel p-6 sm:p-10">
-      <h2 id={headingId} className="text-section text-ink">Memeriksa akun simulasi Anda</h2>
-      <p className="mt-2 text-body text-ink-2">Server menyatakan pengajuan Anda disetujui, tetapi akunnya belum terbaca. Layar ini belum menyatakan akun aktif.</p>
-      {notice ? <InlineNotice className="mt-4" tone={notice.tone} action={notice.recheck ? { label: 'Periksa lagi', onClick: onRecheck } : undefined}>{notice.text}</InlineNotice> : <div className="mt-4"><Button variant="secondary" onClick={onRecheck}>Periksa lagi</Button></div>}
+      <h2 id={headingId} className="text-section text-ink">{t('approved.title')}</h2>
+      <p className="mt-2 text-body text-ink-2">{t('approved.lead')}</p>
+      {notice ? <InlineNotice className="mt-4" tone={notice.tone} action={notice.recheck ? { label: t('recheck'), onClick: onRecheck } : undefined}>{notice.text}</InlineNotice> : <div className="mt-4"><Button variant="secondary" onClick={onRecheck}>{t('recheck')}</Button></div>}
     </section>
   );
 }

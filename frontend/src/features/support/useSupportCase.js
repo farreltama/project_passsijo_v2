@@ -1,5 +1,6 @@
 import { useMemo } from 'react';
 import { useReadResource } from '../../hooks/useReadResource.js';
+import { useLanguage } from '../../i18n/index.js';
 import { getSupportApi } from '../../services/readTransport.js';
 import { useAuthStore } from '../../stores/useAuthStore.js';
 import { describeCaseDetail, describeSupportError, isCaseMissing } from './supportModel.js';
@@ -16,6 +17,7 @@ const authContextNow = () => `auth:${useAuthStore.getState().generation}`;
 export function useSupportCase(caseId) {
   const api = getSupportApi();
   const authContext = useAuthStore((state) => `auth:${state.generation}`);
+  const language = useLanguage();
   const read = useReadResource(({ signal }) => api.getCase({ caseId, signal }), {
     key: `support:case:${caseId}`,
     context: authContext,
@@ -26,9 +28,9 @@ export function useSupportCase(caseId) {
     const base = { stale: false, error: null, retry: read.refresh, retrying: read.isLoading };
     if (read.error && !read.hasLoaded) {
       if (isCaseMissing(read.error)) return { ...base, status: 'missing', error: read.error, data: null };
-      return { ...base, status: 'error', error: read.error, errorMessage: describeSupportError(read.error), data: null };
+      return { ...base, status: 'error', error: read.error, errorMessage: describeSupportError(read.error, language), data: null };
     }
     if (!read.hasLoaded) return { ...base, status: 'loading', data: null };
-    return { ...base, status: 'ready', stale: read.isStale, data: describeCaseDetail(read.data) };
-  }, [read]);
+    return { ...base, status: 'ready', stale: read.isStale, data: describeCaseDetail(read.data, language) };
+  }, [read, language]);
 }

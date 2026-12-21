@@ -1,4 +1,6 @@
 import { Timestamp } from '../../components/index.js';
+import { useT } from '../../i18n/index.js';
+import { SUPPORT_MESSAGES } from './messages.js';
 import { CaseStatusBadge } from './CaseStatusBadge.jsx';
 import { SupportLink } from './SupportLink.jsx';
 
@@ -9,6 +11,7 @@ import { SupportLink } from './SupportLink.jsx';
  * @param {{ item: ReturnType<typeof import('./supportModel.js').describeCase> }} props
  */
 export function SupportCaseRow({ item }) {
+  const t = useT(SUPPORT_MESSAGES);
   return (
     <li className="py-4">
       <article aria-label={`${item.number}: ${item.subject}`} className="flex min-w-0 flex-col gap-1">
@@ -18,11 +21,11 @@ export function SupportCaseRow({ item }) {
           <span>{item.categoryLabel}</span>
         </div>
         <h3 className="min-w-0 text-body font-bold text-ink [overflow-wrap:anywhere]">
-          <SupportLink to={`/app/support/${item.id}`} aria-label={`Buka pertanyaan ${item.number}: ${item.subject}`}>{item.subject}</SupportLink>
+          <SupportLink to={`/app/support/${item.id}`} aria-label={t('row.open', { number: item.number, subject: item.subject })}>{item.subject}</SupportLink>
         </h3>
         <p className="text-caption text-ink-2">
-          Dibuka <Timestamp value={item.openedAt} className="text-ink-2" />
-          {item.firstRespondedAt ? '' : item.ongoing ? ' · Belum ada balasan dari tim' : ''}
+          {t('row.opened')}<Timestamp value={item.openedAt} className="text-ink-2" />
+          {item.firstRespondedAt ? '' : item.ongoing ? t('row.noReply') : ''}
         </p>
       </article>
     </li>

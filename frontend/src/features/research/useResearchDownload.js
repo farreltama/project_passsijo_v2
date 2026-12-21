@@ -1,7 +1,10 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
+import { useLanguage } from '../../i18n/index.js';
+import { translate } from '../../i18n/translate.js';
 import { downloadFromResult } from '../../services/download.js';
 import { getResearchApi } from '../../services/readTransport.js';
 import { useAuthStore } from '../../stores/useAuthStore.js';
+import { RESEARCH_MESSAGES } from './messages.js';
 import { describeResearchDownloadError } from './researchModel.js';
 
 const generationNow = () => useAuthStore.getState().generation;
@@ -18,6 +21,7 @@ const generationNow = () => useAuthStore.getState().generation;
  */
 export function useResearchDownload({ reload }) {
   const api = getResearchApi();
+  const language = useLanguage();
   const [busy, setBusy] = useState(null);
   const [notice, setNotice] = useState(null);
   const running = useRef(false);
@@ -44,17 +48,17 @@ export function useResearchDownload({ reload }) {
       const result = await api.downloadVersion({ documentId, versionNo, expectedSha256: sha256, signal: abort.signal });
       if (!current()) return; // not saved: it may be the previous session's document
       const saved = downloadFromResult(result, `BIONS-riset-${documentId}-v${versionNo}.pdf`);
-      if (current()) setNotice({ tone: 'success', text: `${title}, versi ${versionNo}, disimpan sebagai ${saved.filename}.` });
+      if (current()) setNotice({ tone: 'success', text: translate(RESEARCH_MESSAGES, language, 'download.saved', { title, no: versionNo, file: saved.filename }) });
     } catch (error) {
       if (!current() || error?.code === 'REQUEST_ABORTED') return;
-      const words = describeResearchDownloadError(error);
+      const words = describeResearchDownloadError(error, language);
       setNotice({ tone: 'error', text: words.text });
       if (words.reload) reload();
     } finally {
       running.current = false;
       if (mounted.current && generationNow() === generation) setBusy(null);
     }
-  }, [api, reload]);
+  }, [api, reload, language]);
 
   return { busy, notice, download, clearNotice: () => setNotice(null) };
 }

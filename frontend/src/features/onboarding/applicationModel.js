@@ -1,13 +1,15 @@
+import { translate } from '../../i18n/translate.js';
 import { PENDING_APPLICATION_STATUSES } from '../../utils/onboardingContract.js';
+import { ONBOARDING_MESSAGES } from './messages.js';
+
+const wordsOf = (language) => (key, values) => translate(ONBOARDING_MESSAGES, language, key, values);
 
 /**
  * The application and activation steps as PURE functions (Batch 18d, FigCraft s12/s13). The balance, the run number and the account are only ever what the SERVER said: nothing here invents, converts or defaults a figure (D-10).
  */
-const STATUS_WORDS = Object.freeze({
-  DRAFT: 'Draf', SUBMITTED: 'Diajukan', UNDER_REVIEW: 'Sedang ditinjau', ACTION_REQUIRED: 'Perlu tindakan', APPROVED: 'Disetujui', REJECTED: 'Ditolak', WITHDRAWN: 'Ditarik',
-});
+const STATUSES = Object.freeze(['DRAFT', 'SUBMITTED', 'UNDER_REVIEW', 'ACTION_REQUIRED', 'APPROVED', 'REJECTED', 'WITHDRAWN']);
 /** The word for a status the server sent. */
-export const describeApplicationStatus = (status) => STATUS_WORDS[status] ?? 'Status tidak dikenal';
+export const describeApplicationStatus = (status, language = 'id') => wordsOf(language)(STATUSES.includes(status) ? `app.${status}` : 'app.unknown');
 export const isPendingApplication = (application) => application !== null && PENDING_APPLICATION_STATUSES.includes(application.status);
 
 /**
@@ -15,26 +17,24 @@ export const isPendingApplication = (application) => application !== null && PEN
  * @param {{ terms: object | null, assessment: object | null, hasAccount: boolean, sessionValid: boolean, status: string }} input status: the local application status
  * @returns {{ allowed: boolean, reason: string | null }}
  */
-export function describeEligibility({ terms, assessment, hasAccount, sessionValid, status }) {
-  if (!sessionValid) return { allowed: false, reason: 'Sesi Anda tidak tersedia. Masuk lagi untuk melanjutkan.' };
-  if (hasAccount) return { allowed: false, reason: 'Akun simulasi sudah ada, jadi tidak perlu mengajukan lagi.' };
-  if (terms === null || terms.permitted !== true) return { allowed: false, reason: 'Ketentuan belum tercatat disetujui di server.' };
-  if (assessment === null || assessment.status !== 'CURRENT') return { allowed: false, reason: 'Profil risiko yang berlaku belum ada di server.' };
-  if (status === 'submitting') return { allowed: false, reason: 'Pengajuan sedang dikirim. Tunggu jawabannya.' };
-  if (status === 'uncertain') return { allowed: false, reason: 'Hasil pengajuan sebelumnya belum pasti. Periksa dulu; pengajuan tidak dikirim lagi dari sini.' };
+export function describeEligibility({ terms, assessment, hasAccount, sessionValid, status }, language = 'id') {
+  const no = (key) => ({ allowed: false, reason: wordsOf(language)(`eligible.${key}`) });
+  if (!sessionValid) return no('session');
+  if (hasAccount) return no('hasAccount');
+  if (terms === null || terms.permitted !== true) return no('terms');
+  if (assessment === null || assessment.status !== 'CURRENT') return no('risk');
+  if (status === 'submitting') return no('submitting');
+  if (status === 'uncertain') return no('uncertain');
   return { allowed: true, reason: null };
 }
 
 /** The text of a definite refusal of the application. Unknown server errors are NOT worded as "not created": they are uncertain and reach the hook as such. */
-export function describeApplicationError(error) {
+export function describeApplicationError(error, language = 'id') {
   const code = typeof error?.code === 'string' ? error.code : '';
-  if (error?.status === 403 && code === 'TERMS_NOT_ACCEPTED') return 'Server belum mencatat persetujuan ketentuan Anda. Tidak ada akun yang dibuat.';
-  if (error?.status === 403 && code === 'RISK_PROFILE_REQUIRED') return 'Server belum memiliki profil risiko Anda. Tidak ada akun yang dibuat.';
-  if (error?.status === 403 && code === 'RISK_PROFILE_EXPIRED') return 'Profil risiko Anda sudah kedaluwarsa. Isi ulang profil risiko; tidak ada akun yang dibuat.';
-  if (error?.status === 409 && code === 'ACCOUNT_ALREADY_EXISTS') return 'Akun simulasi sudah ada di server.';
-  if (error?.status === 409 && code === 'IDEMPOTENCY_KEY_REUSED') return 'Pengajuan ini bentrok dengan pengajuan lain dengan kunci yang sama. Muat ulang halaman untuk melihat keadaan di server.';
-  if (error?.status === 400) return 'Server tidak menerima pengajuan ini. Periksa nama akun, lalu coba lagi.';
-  if (error?.status === 401) return 'Sesi Anda tidak dapat mengajukan akun. Masuk lagi, lalu periksa keadaan akun Anda.';
-  if (error?.status === 429) return 'Terlalu banyak percobaan. Tunggu sebentar, lalu coba lagi.';
-  return 'Pengajuan belum dapat dikonfirmasi. Periksa keadaan akun Anda sebelum mengulang.';
+  const say = wordsOf(language);
+  if (error?.status === 403 && ['TERMS_NOT_ACCEPTED', 'RISK_PROFILE_REQUIRED', 'RISK_PROFILE_EXPIRED'].includes(code)) return say(`apply.${code}`);
+  if (error?.status === 409 && ['ACCOUNT_ALREADY_EXISTS', 'IDEMPOTENCY_KEY_REUSED'].includes(code)) return say(`apply.${code}`);
+  if (error?.status === 400 || error?.status === 401) return say(`apply.${error.status}`);
+  if (error?.status === 429) return say('tooMany');
+  return say('apply.failed');
 }

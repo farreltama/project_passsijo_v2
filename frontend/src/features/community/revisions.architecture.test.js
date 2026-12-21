@@ -13,7 +13,7 @@ describe('the history of a post', () => {
       expect(code(file), file).not.toMatch(/react-router|createHttpClient|\bfetch\s*\(|localStorage|sessionStorage|indexedDB|document\.cookie|console\./);
     }
     expect(code('src/features/community/PostRevisionHistory.jsx')).not.toMatch(/getPostRevisionsApi|services\//);
-    expect(code('src/features/community/PostRevisionHistory.jsx')).not.toMatch(/dangerouslySetInnerHTML|innerHTML|href=/);
+    expect(code('src/features/community/PostRevisionHistory.jsx')).not.toMatch(/dangerously[S]etInnerHTML|innerHTML|href=/);
     expect(code('src/features/community/usePostRevisions.js')).toMatch(/getPostRevisionsApi/);
   });
 
@@ -34,7 +34,7 @@ describe('the Community mock is fail-closed', () => {
     const text = code('src/mocks/handlers/community.js');
     expect(text).not.toMatch(/USER_ID|\?\?\s*USER_ID|callerOf/);
     expect(text).toMatch(/authenticateBearer/);
-    expect(text.match(/http\.(get|post|put|delete)\(/g)).toHaveLength(19);
+    expect(text.match(/http\.(get|post|put|delete)\(/g)).toHaveLength(21); // 19 of Batch 20c, and the picture upload and read of main (POST /uploads, GET /posts/{id}/attachments/{id})
     // every route goes through the caller check (asCaller, onPost, onProfile) or calls the Bearer check itself
     const routes = text.slice(text.indexOf('export const communityHandlers')).split(/\n {2}http\./).slice(1);
     for (const route of routes) expect(route, route.slice(0, 60)).toMatch(/asCaller|onPost\(|onProfile\(|authenticateBearer/);

@@ -276,7 +276,9 @@ describe('the review of a revision (FigCraft s66): the exact revision, as text',
   });
 });
 
-describe('a decision (FigCraft s66): explicit, confirmed, once', () => {
+// these walk a whole decision (choose, review, confirm, read again): the first takes about 3 s alone, so under the full suite's load the 5 s default is too tight,
+// and a test that times out keeps running into the next one on the shared mock state
+describe('a decision (FigCraft s66): explicit, confirmed, once', { timeout: 20000 }, () => {
   it('nothing is chosen at first; asking for a review without a choice or with a bad reason sends nothing and shows no dialog', async () => {
     open('/staff/moderasi/revisi/202001');
     await heading('Tinjau revisi 1 dari postingan #202');

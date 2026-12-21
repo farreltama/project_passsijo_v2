@@ -1,7 +1,9 @@
 // @vitest-environment node
 import { describe, expect, it } from 'vitest';
 import { AppError, ERROR_CODES, emptyDetails } from '../../services/appError.js';
-import { REGISTER_COPY, describeFormProblems, describeRegisterFailure } from './registerModel.js';
+import { describeFormProblems, describeRegisterFailure, registerCopy } from './registerModel.js';
+
+const REGISTER_COPY = registerCopy();
 import { readRegistrationHandoff } from './registrationHandoff.js';
 
 const NOW = Date.parse('2026-12-18T03:00:00Z'); // 10.00 WIB

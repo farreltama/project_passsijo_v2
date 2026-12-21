@@ -1,5 +1,7 @@
 import { describe, expect, it } from 'vitest';
+import { SHELL_MESSAGES } from '../app/layouts/messages.js';
 import { STAFF_NAV_GROUPS } from '../app/navigation.js';
+import { translate } from '../i18n/translate.js';
 import { canUseStaffPage, describeGrant, readStaffGrants, STAFF_DOMAIN_PAGES, STAFF_GRANTS, STAFF_PAGES, staffDomainPagesFor, visibleStaffNav } from './staffPermissions.js';
 
 /** Batch 21b: the staff permission model. The grants are independent; ADMIN is not a superuser; an unknown code grants nothing; a bad profile grants nothing. */
@@ -76,7 +78,7 @@ describe('the pages each grant opens (ADMIN is NOT a superuser)', () => {
 });
 
 describe('the menu and the landing cards', () => {
-  const labels = (user) => visibleStaffNav(STAFF_NAV_GROUPS, user, NOW).flatMap((group) => group.items.map((item) => item.label));
+  const labels = (user) => visibleStaffNav(STAFF_NAV_GROUPS, user, NOW).flatMap((group) => group.items.map((item) => translate(SHELL_MESSAGES, 'id', item.labelKey)));
 
   it('shows each person only what their grants open, and drops a group that is left empty', () => {
     expect(labels(staff('SUPPORT'))).toEqual(['Ringkasan', 'Dukungan', 'Log audit', 'Peran dan akses']);

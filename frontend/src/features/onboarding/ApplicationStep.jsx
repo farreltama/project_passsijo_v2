@@ -1,6 +1,8 @@
 import { useId, useState } from 'react';
 import { Button, DetailRow, FormField, InlineNotice, TextInput, Timestamp } from '../../components/index.js';
 import { ACCOUNT_LABEL_MAX } from '../../utils/onboardingContract.js';
+import { useLanguage, useT } from '../../i18n/index.js';
+import { ONBOARDING_MESSAGES } from './messages.js';
 import { describeApplicationStatus } from './applicationModel.js';
 import { describeBand } from './riskModel.js';
 
@@ -24,6 +26,8 @@ export function ApplicationStep({ terms, assessment, eligibility, status, notice
   const headingId = useId();
   const reasonId = useId();
   const [label, setLabel] = useState('');
+  const t = useT(ONBOARDING_MESSAGES);
+  const language = useLanguage();
   const sending = status === 'submitting';
   const tooLong = label.length > ACCOUNT_LABEL_MAX;
   const canSubmit = eligibility.allowed && !tooLong;
@@ -31,19 +35,19 @@ export function ApplicationStep({ terms, assessment, eligibility, status, notice
 
   return (
     <section aria-labelledby={headingId} className="mo-enter rounded-[40px] border border-line bg-panel p-6 sm:p-10">
-      <h2 id={headingId} className="text-section text-ink">Ajukan akun simulasi</h2>
-      <p className="mt-2 text-body text-ink-2">Periksa ringkasan di bawah. Server memeriksa pengajuan Anda; akun baru ada setelah server menyetujuinya, dan layar ini hanya menyatakannya setelah server mengonfirmasi.</p>
+      <h2 id={headingId} className="text-section text-ink">{t('apply.title')}</h2>
+      <p className="mt-2 text-body text-ink-2">{t('apply.lead')}</p>
 
       <dl className="mt-6 flex flex-col gap-3 rounded-md bg-bg px-4 py-4">
-        <DetailRow label="Jenis akun">Simulasi, uang virtual</DetailRow>
-        <DetailRow label="Ketentuan">Disetujui, versi {terms.version}</DetailRow>
-        <DetailRow label="Profil risiko">{describeBand(assessment.riskBand)}{assessment.validUntil ? <span className="font-normal text-ink-2">, berlaku sampai <Timestamp value={assessment.validUntil} /></span> : null}</DetailRow>
-        <DetailRow label="Saldo awal">Ditentukan server, tampil setelah akun dibuat</DetailRow>
+        <DetailRow label={t('apply.type')}>{t('apply.typeValue')}</DetailRow>
+        <DetailRow label={t('apply.terms')}>{t('apply.termsValue', { version: terms.version })}</DetailRow>
+        <DetailRow label={t('apply.risk')}>{describeBand(assessment.riskBand, language)}{assessment.validUntil ? <span className="font-normal text-ink-2">{t('apply.validUntil')}<Timestamp value={assessment.validUntil} /></span> : null}</DetailRow>
+        <DetailRow label={t('apply.cash')}>{t('apply.cashValue')}</DetailRow>
       </dl>
 
-      {closed ? <InlineNotice className="mt-4" tone="info">Pengajuan Anda sebelumnya berstatus {describeApplicationStatus(lastApplication.status).toLowerCase()}. Anda dapat mengajukan lagi.</InlineNotice> : null}
+      {closed ? <InlineNotice className="mt-4" tone="info">{t('apply.previous', { status: describeApplicationStatus(lastApplication.status, language).toLowerCase() })}</InlineNotice> : null}
       {notice ? (
-        <InlineNotice className="mt-4" tone={notice.tone} action={notice.recheck ? { label: 'Periksa lagi', onClick: onRecheck, disabled: sending } : undefined} onDismiss={notice.recheck ? undefined : onDismissNotice}>
+        <InlineNotice className="mt-4" tone={notice.tone} action={notice.recheck ? { label: t('recheck'), onClick: onRecheck, disabled: sending } : undefined} onDismiss={notice.recheck ? undefined : onDismissNotice}>
           {notice.text}
         </InlineNotice>
       ) : null}
@@ -56,14 +60,14 @@ export function ApplicationStep({ terms, assessment, eligibility, status, notice
           if (canSubmit && !sending) onSubmit(label.trim() === '' ? {} : { accountLabel: label });
         }}
       >
-        <FormField label="Nama akun (opsional)" error={tooLong ? `Nama akun maksimal ${ACCOUNT_LABEL_MAX} karakter.` : undefined} hint="Kosongkan untuk memakai nama bawaan dari server.">
+        <FormField label={t('apply.name')} error={tooLong ? t('apply.nameTooLong', { max: ACCOUNT_LABEL_MAX }) : undefined} hint={t('apply.nameHint')}>
           {(control) => <TextInput {...control} name="accountLabel" type="text" autoComplete="off" value={label} onChange={(event) => setLabel(event.target.value)} />}
         </FormField>
         <div className="flex flex-col gap-2">
           <div>
-            <Button type="submit" loading={sending} loadingLabel="Mengajukan…" disabled={!canSubmit} aria-describedby={canSubmit ? undefined : reasonId}>Ajukan akun simulasi</Button>
+            <Button type="submit" loading={sending} loadingLabel={t('apply.applying')} disabled={!canSubmit} aria-describedby={canSubmit ? undefined : reasonId}>{t('apply.title')}</Button>
           </div>
-          {!canSubmit && !sending ? <p id={reasonId} className="text-label text-ink-2">{tooLong ? `Nama akun maksimal ${ACCOUNT_LABEL_MAX} karakter.` : eligibility.reason}</p> : null}
+          {!canSubmit && !sending ? <p id={reasonId} className="text-label text-ink-2">{tooLong ? t('apply.nameTooLong', { max: ACCOUNT_LABEL_MAX }) : eligibility.reason}</p> : null}
         </div>
       </form>
     </section>

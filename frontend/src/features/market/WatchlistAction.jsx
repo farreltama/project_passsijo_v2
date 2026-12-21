@@ -1,5 +1,7 @@
 import { Button } from '../../components/index.js';
+import { useT } from '../../i18n/index.js';
 import { MarketLink } from './MarketLink.jsx';
+import { MARKET_MESSAGES } from './messages.js';
 
 const STATIC_CLASS = 'focus-ring inline-flex min-h-11 cursor-not-allowed items-center rounded-pill border border-line px-5 text-body font-bold text-ink-3';
 
@@ -15,23 +17,24 @@ const STATIC_CLASS = 'focus-ring inline-flex min-h-11 cursor-not-allowed items-c
  * @param {boolean | null} props.watched
  */
 export function WatchlistAction({ watchlist, watched }) {
+  const t = useT(MARKET_MESSAGES);
   if (watchlist === null || watchlist === undefined) {
     return (
-      <button type="button" disabled title="Mengelola pantauan belum tersedia" className={STATIC_CLASS}>
-        {watched === true ? 'Hapus dari pantauan' : watched === false ? 'Tambah ke pantauan' : 'Pantauan'}
+      <button type="button" disabled title={t('detail.watchSoon')} className={STATIC_CLASS}>
+        {t(watched === true ? 'detail.unwatch' : watched === false ? 'detail.watch' : 'pantauan.title')}
       </button>
     );
   }
   if (watchlist.state === 'unknown') {
-    return <button type="button" disabled title="Pantauan belum dapat dibaca" className={STATIC_CLASS}>Pantauan</button>;
+    return <button type="button" disabled title={t('detail.watchUnread')} className={STATIC_CLASS}>{t('pantauan.title')}</button>;
   }
   if (watchlist.state === 'manage') {
-    return <MarketLink to="/app/watchlists" className="focus-ring inline-flex min-h-11 items-center rounded-pill border border-ink-3 px-5 text-body font-bold text-ink no-underline hover:bg-bg">Kelola di Pantauan</MarketLink>;
+    return <MarketLink to="/app/watchlists" className="focus-ring inline-flex min-h-11 items-center rounded-pill border border-ink-3 px-5 text-body font-bold text-ink no-underline hover:bg-bg">{t('detail.manage')}</MarketLink>;
   }
   const remove = watchlist.state === 'remove';
   return (
-    <Button variant="secondary" onClick={watchlist.onToggle} loading={watchlist.busy} loadingLabel={remove ? 'Menghapus…' : 'Menambahkan…'} title={remove ? `Hapus dari ${watchlist.listName}` : undefined}>
-      {remove ? 'Hapus dari pantauan' : 'Tambah ke pantauan'}
+    <Button variant="secondary" onClick={watchlist.onToggle} loading={watchlist.busy} loadingLabel={t(remove ? 'detail.removing' : 'detail.adding')} title={remove ? t('detail.removeFrom', { list: watchlist.listName }) : undefined}>
+      {t(remove ? 'detail.unwatch' : 'detail.watch')}
     </Button>
   );
 }

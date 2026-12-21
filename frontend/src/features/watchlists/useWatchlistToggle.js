@@ -1,4 +1,7 @@
 import { useMemo } from 'react';
+import { useLanguage } from '../../i18n/index.js';
+import { translate } from '../../i18n/translate.js';
+import { WATCHLIST_MESSAGES } from './messages.js';
 import { toggleModeOf } from './watchlistModel.js';
 import { useWatchlistLists } from './useWatchlistLists.js';
 import { useWatchlistWrites } from './useWatchlistWrites.js';
@@ -16,8 +19,9 @@ import { useWatchlistWrites } from './useWatchlistWrites.js';
 export function useWatchlistToggle({ instrumentId, symbol }) {
   const lists = useWatchlistLists();
   const writes = useWatchlistWrites(lists);
+  const language = useLanguage();
   return useMemo(() => {
-    const label = symbol ?? 'Saham';
+    const label = symbol ?? translate(WATCHLIST_MESSAGES, language, 'stock');
     const base = { busy: writes.busy !== null, notice: writes.notice, onDismissNotice: writes.clearNotice, onRecheck: writes.recheck };
     if (lists.status !== 'ready') return { ...base, state: 'unknown', listName: null, retry: lists.status === 'error' ? lists.refresh : null };
     const { mode, holder } = toggleModeOf(lists.lists, instrumentId);
@@ -26,5 +30,5 @@ export function useWatchlistToggle({ instrumentId, symbol }) {
     }
     if (mode === 'manage') return { ...base, state: 'manage', listName: null };
     return { ...base, state: 'add', listName: null, onToggle: () => writes.addToTargetOrCreate({ lists: lists.lists, instrumentId, symbol: label }) };
-  }, [lists, writes, instrumentId, symbol]);
+  }, [lists, writes, instrumentId, symbol, language]);
 }

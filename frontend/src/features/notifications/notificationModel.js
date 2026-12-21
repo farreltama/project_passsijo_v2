@@ -1,33 +1,26 @@
+import { translate } from '../../i18n/translate.js';
 import { resolveDeepLink } from '../../utils/deepLink.js';
+import { NOTIFICATION_MESSAGES } from './messages.js';
 
 /**
  * Pure rules of the notification screens (Batch 17c). No React, no network, no store. Every word comes from a field of the contract (utils/notificationContract.js); nothing is made up.
  */
-const CATEGORY_LABEL = Object.freeze({
-  ACCOUNT: 'Akun',
-  ORDER: 'Order',
-  CASH: 'Dana',
-  COMMUNITY: 'Komunitas',
-  RESEARCH: 'Riset',
-  SECURITY: 'Keamanan',
-  SUPPORT: 'Bantuan',
-  MARKETING: 'Informasi',
-});
+const CATEGORIES = Object.freeze(['ACCOUNT', 'ORDER', 'CASH', 'COMMUNITY', 'RESEARCH', 'SECURITY', 'SUPPORT', 'MARKETING']);
 
 /**
  * @param {ReturnType<typeof import('../../utils/notificationContract.js').normalizeNotification>} notification
  * @returns {{ id: number, title: string, body: string, categoryLabel: string, createdAt: string, unread: boolean, destination: { to: string, label: string } | null, hadLink: boolean }}
  *   `destination` is where the app may open the link (utils/deepLink.js), or null: a link the app may not open is shown as plain text (`hadLink` says there was one), never as a link.
  */
-export function describeNotification(notification) {
+export function describeNotification(notification, language = 'id') {
   return {
     id: notification.notificationId,
     title: notification.title,
     body: notification.body,
-    categoryLabel: CATEGORY_LABEL[notification.category] ?? 'Notifikasi',
+    categoryLabel: translate(NOTIFICATION_MESSAGES, language, `category.${CATEGORIES.includes(notification.category) ? notification.category : 'other'}`),
     createdAt: notification.createdAt,
     unread: notification.readAt === null,
-    destination: resolveDeepLink(notification.deepLink),
+    destination: resolveDeepLink(notification.deepLink, language),
     hadLink: notification.deepLink !== null,
   };
 }
@@ -41,15 +34,15 @@ export function stateIn(items, notificationId) {
 }
 
 /** Words for a failed write. A string, never the server's own text. `kind`: 'read' | 'readAll'. */
-export function describeWriteError(error, kind) {
+export function describeWriteError(error, kind, language = 'id') {
   const status = error?.status ?? null;
   const code = error?.code ?? '';
-  if (code === 'NOTIFICATION_NOT_FOUND' || status === 404) return 'Notifikasi tidak ditemukan. Daftar dimuat ulang.';
-  if (code === 'TOKEN_EXPIRED') return 'Sesi Anda baru saja kedaluwarsa dan perubahan belum disimpan. Sesi sedang diperbarui; ulangi tindakan Anda.';
-  if (code === 'INVALID_RESPONSE') return 'Jawaban server tidak dapat dibaca.';
-  if (status === 429) return 'Terlalu banyak permintaan. Coba lagi sebentar lagi.';
-  if (status === 401 || status === 403) return 'Perubahan tidak diizinkan untuk sesi ini.';
-  return kind === 'readAll' ? 'Notifikasi belum dapat ditandai dibaca semua. Coba lagi.' : 'Notifikasi belum dapat ditandai dibaca. Coba lagi.';
+  const say = (key) => translate(NOTIFICATION_MESSAGES, language, `error.${key}`);
+  if (code === 'NOTIFICATION_NOT_FOUND' || status === 404) return say('notFound');
+  if (code === 'TOKEN_EXPIRED' || code === 'INVALID_RESPONSE') return say(code);
+  if (status === 429) return say('429');
+  if (status === 401 || status === 403) return say('denied');
+  return say(kind === 'readAll' ? 'readAll' : 'read');
 }
 
 /** The badge text for an unread count: the number up to 99, then "99+". */

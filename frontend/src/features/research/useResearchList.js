@@ -1,5 +1,6 @@
 import { useMemo } from 'react';
 import { useReadResource } from '../../hooks/useReadResource.js';
+import { useLanguage } from '../../i18n/index.js';
 import { getResearchApi } from '../../services/readTransport.js';
 import { useAuthStore } from '../../stores/useAuthStore.js';
 import { describeResearchError, describeResearchItem, RESEARCH_PAGE_SIZE } from './researchModel.js';
@@ -15,6 +16,7 @@ const authContextNow = () => `auth:${useAuthStore.getState().generation}`;
  */
 export function useResearchList({ documentType, symbol, page }) {
   const api = getResearchApi();
+  const language = useLanguage();
   const authContext = useAuthStore((state) => `auth:${state.generation}`);
   const read = useReadResource(({ signal }) => api.listResearch({ documentType, symbol, page, pageSize: RESEARCH_PAGE_SIZE, signal }), {
     key: `research:list:${documentType ?? '-'}:${symbol ?? '-'}:${page}`,
@@ -24,11 +26,11 @@ export function useResearchList({ documentType, symbol, page }) {
 
   return useMemo(() => {
     const base = { stale: false, error: null, retry: read.refresh, retrying: read.isLoading };
-    if (read.error && !read.hasLoaded) return { ...base, status: 'error', error: read.error, errorMessage: describeResearchError(read.error), data: null };
+    if (read.error && !read.hasLoaded) return { ...base, status: 'error', error: read.error, errorMessage: describeResearchError(read.error, language), data: null };
     if (!read.hasLoaded) return { ...base, status: 'loading', data: null };
     const { items, pageSize, total } = read.data;
     const pageCount = Math.max(1, Math.ceil(total / pageSize));
-    const data = { rows: items.map(describeResearchItem), page, pageCount, total, from: items.length > 0 ? (page - 1) * pageSize + 1 : 0, to: items.length > 0 ? (page - 1) * pageSize + items.length : 0 };
+    const data = { rows: items.map((item) => describeResearchItem(item, language)), page, pageCount, total, from: items.length > 0 ? (page - 1) * pageSize + 1 : 0, to: items.length > 0 ? (page - 1) * pageSize + items.length : 0 };
     let status = 'ready';
     let reason = null;
     if (total === 0) {
@@ -39,5 +41,5 @@ export function useResearchList({ documentType, symbol, page }) {
       reason = 'range';
     }
     return { ...base, status, reason, stale: read.isStale, data };
-  }, [read, page, documentType, symbol]);
+  }, [read, page, documentType, symbol, language]);
 }

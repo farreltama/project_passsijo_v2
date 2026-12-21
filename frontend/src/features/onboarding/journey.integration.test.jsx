@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { act, render, screen, waitFor } from '@testing-library/react';
+import { act, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { http, HttpResponse } from 'msw';
 import { MemoryRouter } from 'react-router';
@@ -77,7 +77,7 @@ function renderAt(path, { profile, token }) {
   );
 }
 const location = () => screen.getByTestId('location').textContent;
-const radios = () => screen.getAllByRole('radio');
+const radios = () => within(screen.getByRole('main')).getAllByRole('radio'); // the answers only: the ID/EN switch of the public header is a radio group too
 const progress = (n) => screen.findByText(`Pertanyaan ${n} dari 5`, {}, n === 1 ? FIRST_RENDER_WAIT : undefined);
 
 /** Answers every question with its second option (B) and presses the last button. Stops before sending when `send` is false. */
@@ -304,7 +304,7 @@ describe('the risk questionnaire step', () => {
     await user.click(screen.getByRole('button', { name: 'Coba lagi' }));
     await waitFor(() => expect(calls).toBe(2));
     expect(await screen.findByText('Pertanyaan profil risiko tidak dapat dimuat')).toBeInTheDocument();
-    expect(screen.queryByRole('radio')).not.toBeInTheDocument();
+    expect(within(screen.getByRole('main')).queryByRole('radio')).not.toBeInTheDocument();
   });
 
   it('logout while the answer is on the wire: the late answer is discarded, nothing is drawn for the new context', async () => {

@@ -1,8 +1,11 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
+import { useLanguage } from '../../i18n/index.js';
+import { translate } from '../../i18n/translate.js';
 import { downloadFromResult } from '../../services/download.js';
 import { getDocumentApi } from '../../services/readTransport.js';
 import { useAuthStore } from '../../stores/useAuthStore.js';
 import { describeDownloadError } from './documentModel.js';
+import { DOCUMENT_MESSAGES } from './messages.js';
 
 const generationNow = () => useAuthStore.getState().generation;
 
@@ -19,6 +22,7 @@ const generationNow = () => useAuthStore.getState().generation;
  */
 export function useDocumentDownload({ reload }) {
   const api = getDocumentApi();
+  const language = useLanguage();
   const [busyId, setBusyId] = useState(null);
   const [notice, setNotice] = useState(null);
   const busy = useRef(false);
@@ -45,17 +49,17 @@ export function useDocumentDownload({ reload }) {
       const result = await api.downloadDocument({ documentId: row.id, expectedSha256: row.sha256, signal: abort.signal });
       if (!current()) return; // not saved: it may be the previous session's document
       const saved = downloadFromResult(result, `BIONS-dokumen-${row.id}.pdf`);
-      if (current()) setNotice({ tone: 'success', text: `${row.title} disimpan sebagai ${saved.filename}.` });
+      if (current()) setNotice({ tone: 'success', text: translate(DOCUMENT_MESSAGES, language, 'download.saved', { title: row.title, file: saved.filename }) });
     } catch (error) {
       if (!current() || error?.code === 'REQUEST_ABORTED') return;
-      const words = describeDownloadError(error);
+      const words = describeDownloadError(error, language);
       setNotice({ tone: 'error', text: words.text });
       if (words.reload) reload();
     } finally {
       busy.current = false;
       if (mounted.current && generationNow() === generation) setBusyId(null);
     }
-  }, [api, reload]);
+  }, [api, reload, language]);
 
   return { busyId, notice, download, clearNotice: () => setNotice(null) };
 }

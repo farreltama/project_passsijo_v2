@@ -5,7 +5,10 @@
  * Pantauan STRIP (usePantauan) is the one place that shows the instruments of all lists together, each once. Where one list has to be chosen (the button on Detail saham), the rule is
  * `pickTargetList`: the list named "Pantauan Utama" when there is one, otherwise the OLDEST list (the contract answers oldest first), and the screen says which list it used.
  */
-export const DEFAULT_LIST_NAME = 'Pantauan Utama';
+import { translate } from '../../i18n/translate.js';
+import { WATCHLIST_MESSAGES } from './messages.js';
+
+export const DEFAULT_LIST_NAME = 'Pantauan Utama'; // the name the server gives the list: data, the same in both languages
 
 /** @param {{ watchlistId: number, name: string, items: { instrumentId: number }[] }[]} lists */
 export function pickTargetList(lists) {
@@ -32,22 +35,18 @@ export function toggleModeOf(lists, instrumentId) {
 }
 
 /** Words for a failed write. A string, never the server's own text. `kind`: 'create' | 'add' | 'remove'. */
-export function describeWriteError(error, kind) {
+const CODES = ['WATCHLIST_FULL', 'WATCHLIST_NAME_TAKEN', 'WATCHLIST_LIMIT_REACHED', 'WATCHLIST_NOT_FOUND', 'INSTRUMENT_NOT_FOUND', 'TOKEN_EXPIRED', 'INVALID_RESPONSE'];
+
+export function describeWriteError(error, kind, language = 'id') {
   const status = error?.status ?? null;
   const code = error?.code ?? '';
-  if (code === 'WATCHLIST_FULL') return 'Daftar ini sudah penuh. Hapus saham lain dari daftar lebih dulu.';
-  if (code === 'WATCHLIST_NAME_TAKEN') return 'Nama daftar itu sudah dipakai.';
-  if (code === 'WATCHLIST_LIMIT_REACHED') return 'Jumlah daftar pantauan sudah mencapai batas.';
-  if (code === 'WATCHLIST_NOT_FOUND') return 'Daftar tidak ditemukan. Muat ulang halaman untuk melihat daftar terbaru.';
-  if (code === 'INSTRUMENT_NOT_FOUND') return 'Saham ini tidak ditemukan di pasar simulasi.';
-  if (code === 'TOKEN_EXPIRED') return 'Sesi Anda baru saja kedaluwarsa dan perubahan belum disimpan. Sesi sedang diperbarui; ulangi tindakan Anda.';
-  if (code === 'INVALID_RESPONSE') return 'Jawaban server tidak dapat dibaca.';
-  if (status === 429) return 'Terlalu banyak permintaan. Coba lagi sebentar lagi.';
-  if (status === 401 || status === 403) return 'Perubahan tidak diizinkan untuk sesi ini.';
-  if (status === 404) return 'Daftar atau saham tidak ditemukan.';
-  if (kind === 'remove') return 'Saham belum dapat dihapus. Coba lagi.';
-  if (kind === 'create') return 'Daftar belum dapat dibuat. Coba lagi.';
-  return 'Saham belum dapat ditambahkan. Coba lagi.';
+  const say = (key) => translate(WATCHLIST_MESSAGES, language, `error.${key}`);
+  if (CODES.includes(code)) return say(code);
+  if (status === 429) return say('429');
+  if (status === 401 || status === 403) return say('denied');
+  if (status === 404) return say('404');
+  if (kind === 'remove' || kind === 'create') return say(kind);
+  return say('add');
 }
 
 /** Whether a read-back of the lists proves what a write that was not answered did: 'present', 'absent' or 'unknown' (no read-back). */

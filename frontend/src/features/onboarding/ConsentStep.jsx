@@ -1,5 +1,7 @@
 import { useId, useState } from 'react';
 import { Button, InlineNotice, StatusBadge, Timestamp } from '../../components/index.js';
+import { useT } from '../../i18n/index.js';
+import { ONBOARDING_MESSAGES } from './messages.js';
 
 /**
  * Step 1 of the onboarding: "Baca dan setujui ketentuan" (organism; prototype s9/s10, as far as the contract and the legal-content rule allow).
@@ -22,37 +24,38 @@ import { Button, InlineNotice, StatusBadge, Timestamp } from '../../components/i
 export function ConsentStep({ terms, content, busy, notice, onAccept, onRecheck, onDismissNotice }) {
   const headingId = useId();
   const reasonId = useId();
+  const t = useT(ONBOARDING_MESSAGES);
   return (
     <section aria-labelledby={headingId} className="mo-enter rounded-[40px] border border-line bg-panel p-6 sm:p-10">
-      <h2 id={headingId} className="text-section text-ink">Baca dan setujui ketentuan</h2>
-      <p className="mt-2 text-body text-ink-2">Ketentuan ini berlaku untuk akun simulasi BIONS. Versi yang Anda setujui dicatat bersama persetujuan Anda.</p>
+      <h2 id={headingId} className="text-section text-ink">{t('terms.title')}</h2>
+      <p className="mt-2 text-body text-ink-2">{t('terms.lead')}</p>
 
-      <h3 className="mt-6 text-sub text-ink">Wajib untuk memakai BIONS</h3>
+      <h3 className="mt-6 text-sub text-ink">{t('terms.required')}</h3>
       <div className="mt-3 flex flex-col gap-2 rounded-md bg-bg px-4 py-4">
         <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
-          <p className="text-body text-ink">Syarat penggunaan simulasi</p>
+          <p className="text-body text-ink">{t('terms.name')}</p>
           <StatusBadge tone={terms.standingTone}>{terms.standingLabel}</StatusBadge>
         </div>
         <dl className="grid grid-cols-[auto_minmax(0,1fr)] gap-x-4 gap-y-1 text-label text-ink-2">
-          <dt>Versi</dt>
+          <dt>{t('terms.version')}</dt>
           <dd className="text-ink">{terms.version}</dd>
-          <dt>Diterbitkan</dt>
+          <dt>{t('terms.published')}</dt>
           <dd className="text-ink"><Timestamp value={terms.publishedAt} /></dd>
           {terms.decidedAt ? (
             <>
-              <dt>Keputusan terakhir</dt>
+              <dt>{t('terms.lastDecision')}</dt>
               <dd className="text-ink"><Timestamp value={terms.decidedAt} /></dd>
             </>
           ) : null}
         </dl>
-        {terms.outdated ? <p className="text-label text-ink-2">Keputusan Anda sebelumnya untuk versi yang lebih lama. Versi ini perlu diputuskan ulang.</p> : null}
+        {terms.outdated ? <p className="text-label text-ink-2">{t('terms.outdated')}</p> : null}
       </div>
 
       {notice ? (
         <InlineNotice
           className="mt-4"
           tone={notice.tone}
-          action={notice.recheck ? { label: 'Periksa lagi', onClick: onRecheck, disabled: busy } : undefined}
+          action={notice.recheck ? { label: t('recheck'), onClick: onRecheck, disabled: busy } : undefined}
           onDismiss={notice.recheck ? undefined : onDismissNotice}
         >
           {notice.text}
@@ -64,13 +67,13 @@ export function ConsentStep({ terms, content, busy, notice, onAccept, onRecheck,
       ) : (
         <>
           <InlineNotice className="mt-4" tone="info">
-            Isi ketentuan belum tersedia di versi ini, sehingga persetujuan belum dapat dicatat. Langkah ini belum bisa dilanjutkan.
+            {t('terms.noContent')}
           </InlineNotice>
           <div className="mt-6 flex flex-col gap-2">
             <div>
-              <Button disabled aria-describedby={reasonId}>Setujui dan lanjutkan</Button>
+              <Button disabled aria-describedby={reasonId}>{t('terms.accept')}</Button>
             </div>
-            <p id={reasonId} className="text-label text-ink-2">Belum bisa dilanjutkan: teks ketentuan yang resmi belum tersedia, jadi tidak ada yang dapat Anda baca dan setujui.</p>
+            <p id={reasonId} className="text-label text-ink-2">{t('terms.noContentReason')}</p>
           </div>
         </>
       )}
@@ -83,6 +86,7 @@ function AcceptForm({ terms, content, busy, onAccept, reasonId }) {
   const checkId = useId();
   const textId = useId();
   const canSubmit = read && terms.canAccept && !terms.permitted && !busy;
+  const t = useT(ONBOARDING_MESSAGES);
   return (
     <form
       noValidate
@@ -98,15 +102,15 @@ function AcceptForm({ terms, content, busy, onAccept, reasonId }) {
       </div>
       <label htmlFor={checkId} className="flex min-h-11 items-start gap-3 text-body text-ink">
         <input id={checkId} type="checkbox" checked={read} onChange={(event) => setRead(event.target.checked)} className="focus-ring mt-1 size-5" />
-        <span>Saya sudah membaca dan menyetujui {content.title} versi {terms.version}.</span>
+        <span>{t('terms.confirm', { title: content.title, version: terms.version })}</span>
       </label>
       <div className="flex flex-col gap-2">
         <div>
-          <Button type="submit" loading={busy} loadingLabel="Mencatat…" disabled={!canSubmit} aria-describedby={canSubmit ? undefined : reasonId}>Setujui dan lanjutkan</Button>
+          <Button type="submit" loading={busy} loadingLabel={t('terms.recording')} disabled={!canSubmit} aria-describedby={canSubmit ? undefined : reasonId}>{t('terms.accept')}</Button>
         </div>
         {!canSubmit && !busy ? (
           <p id={reasonId} className="text-label text-ink-2">
-            {terms.permitted ? 'Versi ini sudah Anda setujui.' : !terms.canAccept ? 'Server tidak mengizinkan persetujuan untuk ketentuan ini.' : 'Centang kotak di atas untuk melanjutkan.'}
+            {t(terms.permitted ? 'terms.alreadyAccepted' : !terms.canAccept ? 'terms.notAllowed' : 'terms.tick')}
           </p>
         ) : null}
       </div>

@@ -22,7 +22,7 @@ const importsOf = (file) => [...read(file).matchAll(/from\s+'([^']+)'/g)].map((m
 describe('Batch 17d: Settings boundaries', () => {
   it('the feature has exactly the files that were designed (no stray module)', () => {
     expect(feature.map((f) => f.split('/').pop()).sort()).toEqual([
-      'DevicesPanel.jsx', 'NotificationSettingsPanel.jsx', 'ProfilePanel.jsx', 'RevokeDeviceDialog.jsx', 'SettingsCard.jsx', 'SettingsPage.jsx', 'SettingsTabs.jsx', 'settingsModel.js', 'useDeviceManagement.js', 'useSettingsReads.js',
+      'DevicesPanel.jsx', 'NotificationSettingsPanel.jsx', 'ProfilePanel.jsx', 'RevokeDeviceDialog.jsx', 'SettingsCard.jsx', 'SettingsPage.jsx', 'SettingsTabs.jsx', 'messages.js', 'settingsModel.js', 'useDeviceManagement.js', 'useSettingsReads.js',
     ]);
   });
 
@@ -85,9 +85,9 @@ describe('Batch 17d: Settings boundaries', () => {
     expect(routes).toMatch(/path="profile" element=\{<MyProfileRoute \/>\}/);
   });
 
-  it('server text is drawn as text: no dangerouslySetInnerHTML, no raw server message', () => {
+  it('server text is drawn as text: no injected HTML, no raw server message', () => {
     for (const file of feature) {
-      expect(code(file), file).not.toMatch(/dangerouslySetInnerHTML|innerHTML|\.message\b/);
+      expect(code(file), file).not.toMatch(/dangerously[S]etInnerHTML|innerHTML|\.message\b/);
     }
   });
 });

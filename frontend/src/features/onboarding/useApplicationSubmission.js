@@ -1,20 +1,24 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
+import { useLanguage } from '../../i18n/index.js';
+import { translate } from '../../i18n/translate.js';
 import { ERROR_CODES } from '../../services/appError.js';
 import { getOnboardingWriteApi } from '../../services/onboardingWriteSetup.js';
 import { useAuthStore } from '../../stores/useAuthStore.js';
 import { createApplicationIntent } from './applicationIntent.js';
 import { describeApplicationError } from './applicationModel.js';
+import { ONBOARDING_MESSAGES } from './messages.js';
 
 const generationNow = () => useAuthStore.getState().generation;
 
+// the words are notice.app.<name> of messages.js, written in the language of the moment the notice is made
 const NOTICES = Object.freeze({
-  uncertain: { tone: 'uncertain', recheck: true, text: 'Belum dapat dipastikan apakah pengajuan Anda diterima. Jawaban server tidak sampai dan pembacaan ulang belum memastikannya. Periksa lagi; pengajuan tidak dikirim lagi dengan sendirinya.' },
-  createdUnverified: { tone: 'uncertain', recheck: true, text: 'Server menjawab bahwa pengajuan diterima, tetapi daftar pengajuan dan akun belum terbaca ulang untuk memastikannya. Periksa lagi.' },
-  mismatch: { tone: 'uncertain', recheck: true, text: 'Daftar pengajuan di server tidak menunjukkan pengajuan yang baru dikirim. Periksa lagi sebelum melakukan hal lain.' },
-  accountPending: { tone: 'uncertain', recheck: true, text: 'Pengajuan Anda disetujui, tetapi akun simulasinya belum terbaca. Periksa lagi.' },
-  pending: { tone: 'info', recheck: true, text: 'Pengajuan Anda sudah diterima server, tetapi belum diputuskan. Akun belum dibuat. Periksa lagi nanti.' },
-  notApproved: { tone: 'error', recheck: false, text: 'Server memutuskan bahwa pengajuan ini tidak disetujui. Akun belum dibuat.' },
-  stillNone: { tone: 'uncertain', recheck: true, text: 'Server belum menunjukkan pengajuan atau akun Anda. Periksa lagi sebentar lagi.' },
+  uncertain: { tone: 'uncertain', recheck: true },
+  createdUnverified: { tone: 'uncertain', recheck: true },
+  mismatch: { tone: 'uncertain', recheck: true },
+  accountPending: { tone: 'uncertain', recheck: true },
+  pending: { tone: 'info', recheck: true },
+  notApproved: { tone: 'error', recheck: false },
+  stillNone: { tone: 'uncertain', recheck: true },
 });
 
 /**
@@ -32,6 +36,8 @@ export function useApplicationSubmission({ refresh }) {
   const [status, setStatus] = useState('idle'); // idle | submitting | uncertain | confirmed | pending
   const [outcome, setOutcome] = useState(null); // { kind, application, account }
   const [notice, setNotice] = useState(null);
+  const language = useLanguage();
+  const noticeOf = useCallback((name) => ({ ...NOTICES[name], text: translate(ONBOARDING_MESSAGES, language, `notice.app.${name}`) }), [language]);
   const intent = useRef(null);
   const busyRef = useRef(false);
   const mounted = useRef(true);
@@ -55,27 +61,27 @@ export function useApplicationSubmission({ refresh }) {
       intent.current = null;
       setOutcome({ kind: 'pending', application, account: null });
       setStatus('pending');
-      setNotice(NOTICES.pending);
+      setNotice(noticeOf('pending'));
       refresh();
     } else if (kind === 'not-approved') {
       intent.current = null;
       setOutcome(null);
       setStatus('idle');
-      setNotice(NOTICES.notApproved);
+      setNotice(noticeOf('notApproved'));
       refresh();
     } else if (kind === 'account-pending') {
       setOutcome({ kind: 'account-pending', application, account: null });
       setStatus('uncertain');
-      setNotice(NOTICES.accountPending);
+      setNotice(noticeOf('accountPending'));
     } else if (kind === 'created-unverified') {
       setOutcome({ kind: 'unverified', application, account: result.account });
       setStatus('uncertain');
-      setNotice(NOTICES.createdUnverified);
+      setNotice(noticeOf('createdUnverified'));
     } else {
       setStatus('uncertain');
-      setNotice(kind === 'mismatch' ? NOTICES.mismatch : NOTICES.stillNone);
+      setNotice(noticeOf(kind === 'mismatch' ? 'mismatch' : 'stillNone'));
     }
-  }, [refresh]);
+  }, [refresh, noticeOf]);
 
   /** @param {{ accountLabel?: string, allowed: boolean }} input `allowed`: the eligibility of the screen (applicationModel.describeEligibility); nothing is sent when it is false */
   const submit = useCallback(async ({ accountLabel, allowed }) => {
@@ -99,20 +105,20 @@ export function useApplicationSubmission({ refresh }) {
       } else if (error?.outcomeUncertain === true) {
         if (mounted.current) {
           setStatus('uncertain');
-          setNotice(NOTICES.uncertain);
+          setNotice(noticeOf('uncertain'));
         }
       } else {
         intent.current = null; // a definite refusal ends the intent; the key can not be used for anything else
         if (mounted.current) {
           setStatus('idle');
-          setNotice({ tone: 'error', recheck: false, text: describeApplicationError(error) });
+          setNotice({ tone: 'error', recheck: false, text: describeApplicationError(error, language) });
         }
         if (error?.status === 409 || error?.status === 403) refresh();
       }
     } finally {
       busyRef.current = false;
     }
-  }, [status, apply, refresh]);
+  }, [status, apply, refresh, noticeOf, language]);
 
   /** "Periksa lagi": READS GET /applications and GET /accounts. It sends nothing and makes no key. */
   const recheck = useCallback(async () => {
@@ -124,15 +130,15 @@ export function useApplicationSubmission({ refresh }) {
       if (result.outcome === 'none') {
         if (generationNow() === generation && mounted.current) {
           setStatus('uncertain');
-          setNotice(NOTICES.stillNone);
+          setNotice(noticeOf('stillNone'));
         }
       } else apply(generation, result);
     } catch (error) {
-      if (error?.code !== ERROR_CODES.REQUEST_ABORTED && generationNow() === generation && mounted.current) setNotice(NOTICES.stillNone);
+      if (error?.code !== ERROR_CODES.REQUEST_ABORTED && generationNow() === generation && mounted.current) setNotice(noticeOf('stillNone'));
     } finally {
       busyRef.current = false;
     }
-  }, [apply]);
+  }, [apply, noticeOf]);
 
   return { status, outcome, notice, submit, recheck, dismissNotice: () => setNotice(null) };
 }
