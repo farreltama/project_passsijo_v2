@@ -22,5 +22,7 @@ tests {
     expect(page.data.length).to.be.within(1, 5);
     expect(page.data[0].assetType).to.equal("EQUITY");
     expect(page.data[0].symbol).to.be.a("string");
+    // Each stock carries its newest trading day (null only before its first bar).
+    page.data.forEach((instrument) => expect(instrument).to.have.property("latestDay"));
   });
 }

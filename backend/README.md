@@ -828,14 +828,24 @@ docker compose -f infra/compose.yml down
 
 `infra/compose.yml` reads `backend/.env` and only changes the addresses to `host.docker.internal`. It shares `backend/var/files` with `npm run dev`. The API is on http://localhost:3000 and the worker's health on http://localhost:3101.
 
-**CI** (`.github/workflows/ci.yml`, guide 19.2) runs on every pull request and on pushes to `main`. It uses no repository secrets: each run makes its own passwords.
+**CI** (`.github/workflows/ci.yml`, guide 19.2) runs on every pull request and on pushes to `main`, for the whole repository. It uses no repository secrets: each run makes its own passwords.
 
-| Job | Steps |
-| --- | --- |
-| Lint, unit and API tests | secret scan of the committed files; `npm ci`; lint; `check:openapi`; unit and API tests; `npm audit --omit=dev --audit-level=high`; the JUnit reports are kept 14 days |
-| Oracle, image and contract | Oracle Free, Mailpit and ClamAV containers; build the image, run its self check, scan it for secrets and record its digest in the run summary; create `passsijo_test`, `db:build:test`, `seed:test`; `test:integration`; `check:data:test`; start the API from the image (`NODE_ENV=production`) and run the Bruno contract against it; start the worker from the image; the JUnit reports of the integration tests and the contract run are kept 14 days |
+It checks only what a change touches. The first job compares the commit with the one before it (or a pull request with its base) and switches off the jobs for parts that did not change: a frontend-only commit skips the backend and Oracle jobs, and a change to Markdown files only runs just the secret scan. A change to the workflow, a manual run (`workflow_dispatch`), or a commit it cannot compare with runs everything. A change under `database_template/` also runs the backend jobs, because the Oracle tests build the schema from it.
+
+| Job | Runs when | Steps |
+| --- | --- | --- |
+| What changed | always | decides which jobs below run, and lists the changed files |
+| Secret scan | always | `scripts/secret-scan.js` over every tracked file in the repository |
+| Backend lint, unit and API tests | `backend/` or `database_template/` changed | `npm ci`; lint; `check:openapi`; unit and API tests; `npm audit --omit=dev --audit-level=high`; the JUnit reports are kept 14 days |
+| Database files match their definition | `database_template/` changed | runs `build_schema.py` and `gen_sql.py` again and `npm run schema:manifest`, then fails if `db/`, `tools/pg/`, `schema_v11.json` or `src/db/schemaManifest.json` differ from what is committed |
+| Frontend lint, tests and builds | `frontend/` or `netlify.toml` changed | `npm ci`; lint; `npm run audit` and `npm run smoke`; Vitest (mock API) with a JUnit report; `npm run build`; the Netlify demo build with the same variables as `netlify.toml`; `npm audit --omit=dev`; the report and the demo build are kept 7 days |
+| Oracle, image and contract | after the backend checks (and the database check, when it runs) pass | Oracle Free, Mailpit and ClamAV containers; build the image, run its self check, scan it for secrets and record its digest in the run summary; create `passsijo_test`, `db:build:test`, `seed:test`; `test:integration`; `check:data:test`; start the API from the image (`NODE_ENV=production`) and run the Bruno contract against it; start the worker from the image; the JUnit reports of the integration tests and the contract run are kept 14 days |
+
+| CI result | always | green when every job that ran passed; this is the one check to require in branch protection |
 
 Actions are pinned to commit SHAs. The workflow only reads the repository (`contents: read`). Images are built, not pushed: where they go is part of decision D15.
+
+The secret scan treats `*.test.js` and `*.spec.js` files like backend `test/` folders (made-up passwords allowed), does not count a `${...}` template as a literal, and allows a Vite mode file such as `frontend/.env.demo` when every variable in it is a public `VITE_*` one. `test/unit/secretScan.test.js` checks these rules.
 
 ## 6m. Guide gaps: operations, staff tools and delivery
 

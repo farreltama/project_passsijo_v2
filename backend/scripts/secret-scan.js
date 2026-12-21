@@ -7,7 +7,12 @@
  * It fails on: a .env file (other than *.example), a private key, a .npmrc with an auth token, a
  * .git folder inside an image, and a literal password/secret/token value in code or config. It
  * prints file and line only, never the value. A test value that is meant to be public can carry
- * the marker "secret-scan: allow" on its line. Under test/ the literal-password rule is off.
+ * the marker "secret-scan: allow" on its line. In tests (backend test/ folders and frontend
+ * *.test.js / *.spec.js files) the literal-password rule is off.
+ *
+ * A frontend Vite mode file such as frontend/.env.demo is allowed when every variable in it is
+ * VITE_*: Vite copies those into the public bundle, so they can never hold a secret, and the
+ * line rules below still check each value.
  *
  * This checks the current files only. Secrets that are in the git history must be changed
  * (rotated); deleting them from the files does not make them safe.
@@ -19,8 +24,16 @@ import { join, relative, sep } from 'node:path';
 const MAX_BYTES = 2 * 1024 * 1024;
 const SKIP_DIRS = new Set(['node_modules', '.git']);
 
+const ENV_FILE = /(^|\/)\.env(\.[^/]*)?$/;
+
+/** True for an env file whose every assignment is a public VITE_* variable (comments and blank lines aside). */
+function onlyPublicViteVariables(text) {
+  const assignments = text.split(/\r?\n/).map((line) => line.trim()).filter((line) => line && !line.startsWith('#'));
+  return assignments.length > 0 && assignments.every((line) => /^(export\s+)?VITE_[A-Z0-9_]*\s*=/.test(line));
+}
+
 const BAD_NAMES = [
-  { test: (name) => /(^|\/)\.env(\.[^/]*)?$/.test(name) && !name.endsWith('.example'), why: 'a .env file' },
+  { test: (name, text) => ENV_FILE.test(name) && !name.endsWith('.example') && !(text !== null && onlyPublicViteVariables(text)), why: 'a .env file' },
   { test: (name) => /\.(pem|key|p12|pfx|jks)$/i.test(name) || /(^|\/)id_(rsa|ecdsa|ed25519)$/.test(name), why: 'a key file' },
   { test: (name) => /(^|\/)(cwallet\.sso|ewallet\.p12)$/.test(name), why: 'an Oracle wallet' },
 ];
@@ -30,13 +43,13 @@ const BAD_LINES = [
   { re: /\/\/[^\s/]+\/:_authToken=[^\s$]/, why: 'an npm auth token' },
   // KEY=value in env-like files, when the value is not empty and not a ${...} placeholder.
   { re: /^\s*(export\s+)?[A-Z0-9_]*(PASSWORD|SECRET|TOKEN|_KEY)[A-Z0-9_]*\s*=\s*[^\s$#'"][^\s#]{7,}/, why: 'a secret assignment', envOnly: true },
-  // A password, secret or token written as a long string literal in code. Not applied under test/:
-  // tests sign up throw-away users with made-up passwords, and real test secrets live in .env.test,
-  // which the name rules catch.
-  { re: /\b(password|passwd|secret|token|apiKey|api_key)\w*\s*[:=]\s*['"`][^'"`\s]{12,}['"`]/i, why: 'a literal secret', notInTests: true },
+  // A password, secret or token written as a long string literal in code. Not applied to tests:
+  // they sign up throw-away users with made-up passwords, and real test secrets live in .env.test,
+  // which the name rules catch. A template with ${...} is built at run time, so it is not a literal.
+  { re: /\b(password|passwd|secret|token|apiKey|api_key)\w*\s*[:=]\s*['"`][^'"`\s$]{12,}['"`]/i, why: 'a literal secret', notInTests: true },
 ];
 
-const TEST_FILE = /(^|\/)test\//;
+const TEST_FILE = /(^|\/)test\/|\.(test|spec)\.[cm]?[jt]sx?$/;
 const ENV_LIKE = /(^|\/)(\.env[^/]*|[^/]+\.(env|ini|properties|conf|cfg|ya?ml|toml|sh))$/;
 
 function listRepoFiles() {
@@ -79,19 +92,21 @@ function listDirFiles(dir) {
   return { root: dir, names, problems };
 }
 
+function readText(full) {
+  try {
+    if (statSync(full).size > MAX_BYTES) return null;
+    const bytes = readFileSync(full);
+    return bytes.includes(0) ? null : bytes.toString('utf8'); // null: binary
+  } catch {
+    return null; // deleted in the working tree, or unreadable
+  }
+}
+
 function scan({ root, names, problems = [] }) {
   for (const name of names) {
-    for (const rule of BAD_NAMES) if (rule.test(name)) problems.push({ file: name, why: rule.why });
-    const full = join(root, name);
-    let text;
-    try {
-      if (statSync(full).size > MAX_BYTES) continue;
-      const bytes = readFileSync(full);
-      if (bytes.includes(0)) continue; // binary
-      text = bytes.toString('utf8');
-    } catch {
-      continue; // deleted in the working tree, or unreadable
-    }
+    const text = readText(join(root, name));
+    for (const rule of BAD_NAMES) if (rule.test(name, text)) problems.push({ file: name, why: rule.why });
+    if (text === null) continue;
     const lines = text.split(/\r?\n/);
     lines.forEach((line, index) => {
       if (line.includes('secret-scan: allow')) return;

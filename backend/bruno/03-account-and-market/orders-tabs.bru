@@ -1,0 +1,22 @@
+meta {
+  name: Order tabs
+  type: http
+  seq: 9
+}
+
+get {
+  url: {{baseUrl}}/api/v1/orders?accountId={{accountId}}&paperRunId={{paperRunId}}&group=OPEN&pageSize=5
+  body: none
+  auth: inherit
+}
+
+tests {
+  test("the open tab, with counts for every tab", function () {
+    expect(res.getStatus()).to.equal(200);
+    const page = res.getBody();
+    const open = ["QUEUED", "PENDING_ACK", "WORKING", "PARTIALLY_FILLED", "UNKNOWN"];
+    page.data.forEach((order) => expect(order.status).to.be.oneOf(open));
+    expect(page.counts.open).to.equal(page.total);
+    expect(page.counts.all).to.equal(page.counts.open + page.counts.finished);
+  });
+}

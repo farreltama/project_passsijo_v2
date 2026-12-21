@@ -1,0 +1,23 @@
+meta {
+  name: Index history
+  type: http
+  seq: 11
+}
+
+get {
+  url: {{baseUrl}}/api/v1/market/indices/1/bars?from=2026-02-01&to=2026-03-02
+  body: none
+  auth: inherit
+}
+
+tests {
+  test("daily levels, oldest first, each chained to the day before", function () {
+    expect(res.getStatus()).to.equal(200);
+    const bars = res.getBody().data;
+    expect(bars.length).to.be.above(1);
+    for (let i = 1; i < bars.length; i += 1) {
+      expect(bars[i].sessionDate > bars[i - 1].sessionDate).to.equal(true);
+      expect(bars[i].previousClose).to.equal(bars[i - 1].close);
+    }
+  });
+}

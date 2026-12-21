@@ -1,0 +1,25 @@
+meta {
+  name: Cash history
+  type: http
+  seq: 8
+}
+
+get {
+  url: {{baseUrl}}/api/v1/accounts/{{accountId}}/cash/activity?paperRunId={{paperRunId}}&pageSize=10
+  body: none
+  auth: inherit
+}
+
+tests {
+  test("settled cash lines, newest first, each with the balance after it", function () {
+    expect(res.getStatus()).to.equal(200);
+    const page = res.getBody();
+    expect(page.paperRunId).to.equal(bru.getVar("paperRunId"));
+    expect(page.data.length).to.be.above(0); // at least the starting cash
+    page.data.forEach((line) => {
+      expect(line.direction).to.be.oneOf(["IN", "OUT"]);
+      expect(line.amount).to.match(/^\d+\.\d{2}$/);
+      expect(line.balanceAfter).to.match(/^-?\d+\.\d{2}$/);
+    });
+  });
+}

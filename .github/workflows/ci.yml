@@ -1,5 +1,12 @@
-# Backend CI (developer guide 19.2). No repository secrets are used: every run makes throw-away
-# passwords for its own Oracle container, so pull requests from forks run the same checks.
+# CI for the whole repository (developer guide 19.2): backend, database definition and frontend.
+# No repository secrets are used: every run makes throw-away passwords for its own Oracle container,
+# so pull requests from forks run the same checks.
+#
+# Only the parts a change touches are checked: the "changes" job compares the commit with the one
+# before it (or with the pull request's base) and turns jobs off for parts that did not change. A
+# change to the workflow, a manual run, or a commit it cannot compare with checks everything, and a
+# change to Markdown only checks nothing but secrets. The secret scan always runs, and "CI result" is
+# the one check to require in branch protection.
 name: CI
 
 on:
@@ -23,8 +30,73 @@ defaults:
     working-directory: backend
 
 jobs:
+  changes:
+    name: What changed
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    outputs:
+      backend: ${{ steps.diff.outputs.backend }}
+      database: ${{ steps.diff.outputs.database }}
+      frontend: ${{ steps.diff.outputs.frontend }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+
+      - name: Compare with the previous commit or the pull request base
+        id: diff
+        working-directory: .
+        env:
+          EVENT: ${{ github.event_name }}
+          BEFORE: ${{ github.event.before }}
+          PR_BASE: ${{ github.event.pull_request.base.sha }}
+          PR_HEAD: ${{ github.event.pull_request.head.sha }}
+        run: |
+          everything() { printf 'backend=true\ndatabase=true\nfrontend=true\n' >> "$GITHUB_OUTPUT"; echo "Checking everything: $1"; }
+          case "$EVENT" in
+            pull_request) base="$PR_BASE"; head="$PR_HEAD"; range="$base...$head" ;;
+            push) base="$BEFORE"; head="$GITHUB_SHA"; range="$base..$head" ;;
+            *) everything "manual run"; exit 0 ;;
+          esac
+          if [ -z "$base" ] || ! git cat-file -e "$base^{commit}" 2>/dev/null; then
+            everything "no commit to compare with"; exit 0
+          fi
+          files=$(git diff --name-only "$range")
+          printf '%s\n' "$files" | sed 's/^/  /'
+          if printf '%s\n' "$files" | grep -q '^\.github/'; then everything "the workflow changed"; exit 0; fi
+          # Markdown (guides, READMEs, notes) changes nothing that a job builds or tests.
+          code=$(printf '%s\n' "$files" | grep -v '\.md$' || true)
+          has() { if printf '%s\n' "$code" | grep -qE "$1"; then echo true; else echo false; fi; }
+          database=$(has '^database_template/')
+          backend=$(has '^backend/')
+          # The backend's Oracle tests build the schema from database_template, so a schema change checks the backend too.
+          [ "$database" = true ] && backend=true
+          frontend=$(has '^(frontend/|netlify\.toml$)')
+          printf 'backend=%s\ndatabase=%s\nfrontend=%s\n' "$backend" "$database" "$frontend" | tee -a "$GITHUB_OUTPUT"
+
+  secrets:
+    name: Secret scan
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+
+      - name: No secrets in the committed files
+        # Every tracked file: .env files, private keys, npm tokens and literal passwords (prints file:line only).
+        # Frontend VITE_* mode files and test files follow the rules in the script's header.
+        run: node scripts/secret-scan.js
+
   checks:
-    name: Lint, unit and API tests
+    name: Backend lint, unit and API tests
+    needs: changes
+    if: needs.changes.outputs.backend == 'true'
     runs-on: ubuntu-24.04
     timeout-minutes: 15
     steps:
@@ -37,10 +109,6 @@ jobs:
           node-version: ${{ env.NODE_VERSION }}
           cache: npm
           cache-dependency-path: backend/package-lock.json
-
-      - name: No secrets in the committed files
-        # .env files, private keys, npm tokens and literal passwords (prints file:line only).
-        run: node scripts/secret-scan.js
 
       - name: Install (exact versions from the lockfile)
         run: npm ci
@@ -75,9 +143,111 @@ jobs:
           retention-days: 14
           if-no-files-found: ignore
 
+  database:
+    name: Database files match their definition
+    needs: changes
+    if: needs.changes.outputs.database == 'true'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    defaults:
+      run:
+        working-directory: database_template
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+
+      - name: Generate the schema and the SQL again
+        # tools/changes_v11.py and tools/seed_v11.py are the source; db/, tools/pg/ and schema_v11.json are
+        # generated from them (standard library only, so the runner's python3 is enough).
+        env:
+          PYTHONUTF8: '1'
+        run: |
+          python3 --version
+          python3 tools/build_schema.py
+          python3 tools/gen_sql.py
+
+      - name: The backend's schema manifest follows the schema
+        working-directory: backend
+        run: node scripts/schema-manifest.js
+
+      - name: Nothing differs from the committed files
+        working-directory: .
+        run: |
+          if ! git diff --exit-code --stat -- database_template backend/src/db/schemaManifest.json; then
+            echo "::error::The committed database files are not what the generator makes from changes_v11.py and seed_v11.py. Run the generator (database_template/README.md) and npm run schema:manifest, then commit the result."
+            exit 1
+          fi
+
+  frontend:
+    name: Frontend lint, tests and builds
+    needs: changes
+    if: needs.changes.outputs.frontend == 'true'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    defaults:
+      run:
+        working-directory: frontend
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+
+      - name: Install (exact versions from the lockfile)
+        run: npm ci
+
+      - name: Lint
+        run: npm run lint
+
+      - name: Project checks (MVP audit and the pre-merge smoke gate)
+        run: |
+          npm run audit
+          npm run smoke
+
+      - name: Tests (mock API)
+        run: npx vitest run --reporter=default --reporter=junit --outputFile.junit="$RUNNER_TEMP/junit/frontend.xml"
+
+      - name: Build for a real backend
+        run: npm run build
+
+      - name: Build the public demo exactly as Netlify does (netlify.toml)
+        env:
+          VITE_API_MODE: mock
+          VITE_API_BASE_URL: /api/v1
+          VITE_APP_ENV: staging
+        run: npm run build:demo
+
+      - name: No high advisory in what the browser runs
+        run: npm audit --omit=dev --audit-level=high
+
+      - name: Keep the test report and the demo build
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: frontend
+          path: |
+            ${{ runner.temp }}/junit/
+            frontend/dist/
+          retention-days: 7
+          if-no-files-found: ignore
+
   oracle:
     name: Oracle, image and contract
-    needs: checks
+    needs: [changes, checks, database]
+    # After the backend checks pass; also waits for the database check when that one runs.
+    if: >-
+      !cancelled() && needs.changes.outputs.backend == 'true' && needs.checks.result == 'success'
+      && (needs.database.result == 'success' || needs.database.result == 'skipped')
     runs-on: ubuntu-24.04
     timeout-minutes: 45
     env:
@@ -272,3 +442,25 @@ jobs:
             ${{ runner.temp }}/image.txt
           retention-days: 14
           if-no-files-found: ignore
+
+  result:
+    name: CI result
+    # The one check to require: green when every job that ran passed (skipped jobs had nothing to check).
+    if: always()
+    needs: [changes, secrets, checks, database, frontend, oracle]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - name: Every job that ran passed
+        working-directory: .
+        env:
+          RESULTS: ${{ toJSON(needs) }}
+        run: |
+          echo "$RESULTS" | node -e '
+            const needs = JSON.parse(require("fs").readFileSync(0, "utf8"));
+            const rows = Object.entries(needs).map(([job, n]) => `| ${job} | ${n.result} |`);
+            require("fs").appendFileSync(process.env.GITHUB_STEP_SUMMARY, ["### CI result", "| job | result |", "| --- | --- |", ...rows, ""].join("\n"));
+            const bad = Object.entries(needs).filter(([, n]) => !["success", "skipped"].includes(n.result));
+            for (const [job, n] of bad) console.log(`::error::${job}: ${n.result}`);
+            process.exit(bad.length ? 1 : 0);
+          '
