@@ -4,7 +4,7 @@
 | --- | --- |
 | Date | Check: 10 December 2026. Status brought up to date: 11 December 2026 |
 | Code checked | The check: `main` at `f4406e0` (after PR #22). The status below: branch `docs/fix-doc-errors` at `62fc226`, which holds PR #23, #24 and #25. These were not merged yet on 11 December |
-| Guide | `BIONS-Developer-Guide-withNodeandExpress.md` (sections 1–25) |
+| Guide | [`BIONS-Developer-Guide-withNodeandExpress.md`](docs/BIONS-Developer-Guide-withNodeandExpress.md) (sections 1–25) |
 | How | Four reviewers, one per area (platform and API, trading and money, content modules, operations and tests), read the code against the guide. Their main findings were then checked again in the code. On 11 December each listed fix and addition was looked up in the code, and lint, the OpenAPI check and the unit and API tests were run (all pass). The Oracle tests were not run again that day; `log-guide-gaps.md` records 131 of 131. Where the guide and the schema disagree, the schema wins. |
 
 ## 1. Summary
