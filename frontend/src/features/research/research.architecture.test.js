@@ -13,7 +13,7 @@ const importsOf = (file) => [...read(file).matchAll(/(?:from|import)\s*\(?\s*['"
 const all = walk(join(root, 'src')).map(rel).filter((file) => /\.jsx?$/.test(file));
 const isTest = (file) => /\.test\.jsx?$/.test(file) || file.startsWith('src/test/');
 const own = all.filter((file) => file.startsWith('src/features/research/') && !isTest(file));
-const FILES = ['ResearchAuthors.jsx', 'ResearchCard.jsx', 'ResearchDetailPage.jsx', 'ResearchDownload.jsx', 'ResearchFilters.jsx', 'ResearchLink.jsx', 'ResearchList.jsx', 'ResearchPage.jsx', 'ResearchPanel.jsx', 'ResearchStocks.jsx', 'ResearchVersionList.jsx', 'messages.js', 'researchLinks.js', 'researchModel.js', 'useResearchDetail.js', 'useResearchDownload.js', 'useResearchList.js'];
+const FILES = ['ResearchAuthors.jsx', 'ResearchCard.jsx', 'ResearchDetailPage.jsx', 'ResearchDownload.jsx', 'ResearchFeatured.jsx', 'ResearchFilters.jsx', 'ResearchHero.jsx', 'ResearchLink.jsx', 'ResearchList.jsx', 'ResearchPage.jsx', 'ResearchPanel.jsx', 'ResearchStocks.jsx', 'ResearchVersionList.jsx', 'messages.js', 'researchLinks.js', 'researchModel.js', 'useResearchDetail.js', 'useResearchDownload.js', 'useResearchList.js'];
 const HOOKS = FILES.filter((name) => /^use[A-Z]/.test(name));
 const PRESENTATION = FILES.filter((name) => !/^use[A-Z]/.test(name));
 const IO = /\bfetch\s*\(|XMLHttpRequest|createHttpClient|useAuthStore|useWorkspaceStore|useReadResource|localStorage|sessionStorage|indexedDB|document\.cookie|navigator\.locks|BroadcastChannel|navigate\(|readTransport|accountWrite|authServices|\/mocks\/|\/test\//;

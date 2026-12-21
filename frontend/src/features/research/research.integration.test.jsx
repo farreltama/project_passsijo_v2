@@ -12,6 +12,7 @@ import { RESEARCH_DOCUMENTS } from '../../mocks/data/researchDocuments.js';
 import { grantResearchTo, seedResearchDocuments, setResearchDownloadFailure } from '../../mocks/researchState.js';
 import { server } from '../../mocks/server.js';
 import { resetAuthStoreForTests, useAuthStore } from '../../stores/useAuthStore.js';
+import { usePreferencesStore } from '../../stores/usePreferencesStore.js';
 import { resetWorkspaceStoreForTests } from '../../stores/useWorkspaceStore.js';
 import { CUSTOMER, sessionOf } from '../../test/authFixtures.js';
 import { LocationProbe } from '../../test/LocationProbe.jsx';
@@ -109,7 +110,8 @@ async function openDetail(id, caller = demo(), query = '') {
   await waitFor(() => expect(screen.queryByRole('heading', { level: 1, name: 'Detail riset' })).not.toBeInTheDocument());
   return view;
 }
-const rows = () => within(screen.getByRole('list', { name: /^Riset, halaman/ })).getAllByRole('article');
+// every document of the page, in the server's order: on page 1 the newest is drawn large above "Riset lainnya", so the documents are the articles of the whole page
+const rows = () => within(main()).getAllByRole('article');
 const filterForm = () => screen.getByRole('form', { name: 'Saring riset' });
 const manyDocuments = (count) => Array.from({ length: count }, (_, index) => ({
   ...RESEARCH_DOCUMENTS[1],
@@ -119,6 +121,48 @@ const manyDocuments = (count) => Array.from({ length: count }, (_, index) => ({
 }));
 
 describe('the list /app/research (FigCraft s25, metadata only)', () => {
+  it('LAYOUT of the design: the banner, the newest document drawn large on page 1 (day, version, publisher avatar, "Baca riset") above "Riset lainnya"; no other page has it; the line under a title is server data, never a summary', async () => {
+    const user = userEvent.setup();
+    seedResearchDocuments(manyDocuments(12));
+    await openList('/app/research');
+    const newest = screen.getByRole('region', { name: 'Riset paling baru' });
+    const top = within(newest).getByRole('article');
+    expect(top).toHaveAttribute('aria-label', 'Dokumen sintetis 11');
+    expect(top).toHaveTextContent(/^Terbit \d{1,2} \w{3} 2026, versi \d/);
+    expect(within(top).getByText('TR')).toHaveAttribute('aria-hidden', 'true');
+    expect(within(top).getByRole('link', { name: 'Baca riset: Dokumen sintetis 11' })).toHaveAttribute('href', '/app/research/311');
+    expect(screen.getByRole('heading', { level: 2, name: 'Riset lainnya' })).toBeInTheDocument();
+    expect(within(screen.getByRole('list', { name: 'Riset, halaman 1 dari 2' })).getAllByRole('article')).toHaveLength(9);
+    expect(within(newest).getAllByRole('paragraph').map((p) => p.textContent)).toContain('Edukasi'); // where the design has a summary: the server's type, nothing written
+    await user.click(screen.getByRole('button', { name: 'Berikutnya' }));
+    expect(await screen.findByText('Menampilkan 11–12 dari 12 riset, halaman 2 dari 2')).toBeInTheDocument();
+    expect(screen.queryByRole('region', { name: 'Riset paling baru' })).not.toBeInTheDocument();
+    expect(screen.getByRole('heading', { level: 2, name: 'Riset terbaru' })).toHaveFocus();
+    expect(within(screen.getByRole('list', { name: 'Riset, halaman 2 dari 2' })).getAllByRole('article')).toHaveLength(2);
+  });
+
+  it('a page with one document draws it large and says "Riset lainnya" holds nothing else', async () => {
+    seedResearchDocuments(manyDocuments(1));
+    await openList('/app/research');
+    expect(within(screen.getByRole('region', { name: 'Riset paling baru' })).getByRole('article')).toHaveAttribute('aria-label', 'Dokumen sintetis 0');
+    expect(screen.getByText('Belum ada riset lain di halaman ini.')).toBeInTheDocument();
+    expect(screen.queryByRole('list', { name: /^Riset, halaman/ })).not.toBeInTheDocument();
+  });
+
+  it('ENGLISH: the banner, the newest document, "More research", the AI card and the guide follow the language setting', async () => {
+    usePreferencesStore.getState().setPreferences({ language: 'en' }); // src/test/setup.js puts Indonesian back
+    open('/app/research', demo());
+    await screen.findByRole('heading', { level: 1, name: 'Research' }, FIRST_RENDER_WAIT);
+    const top = within(await screen.findByRole('region', { name: 'Newest research' }, FIRST_RENDER_WAIT)).getByRole('article');
+    expect(top).toHaveTextContent(/^Published 8 Dec 2026, version 2/);
+    expect(top).toHaveTextContent('Education');
+    expect(top).toHaveTextContent('1 PDF attachment');
+    expect(within(top).getByRole('link', { name: /^Read the research: / })).toHaveTextContent('Read');
+    expect(screen.getByRole('heading', { level: 2, name: 'More research' })).toBeInTheDocument();
+    expect(screen.getByRole('region', { name: 'AI research assistant, coming soon' })).toBeInTheDocument();
+    expect(screen.getByRole('heading', { name: 'Before you use research' })).toBeInTheDocument();
+  });
+
   it('title, the demo customer\'s four documents newest first, each card made of server metadata (type, publisher, version, day, period, stocks, PDF) and NO summary; the guide and the AI card are information only', async () => {
     await openList('/app/research');
     expect(screen.getByText('Analisis dan materi belajar yang sudah diterbitkan tim riset BIONS.')).toBeInTheDocument();
