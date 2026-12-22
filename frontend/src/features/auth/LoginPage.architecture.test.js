@@ -21,3 +21,18 @@ describe('Batch 8e-1 scope of the login screen', () => {
     expect(text).not.toMatch(/verify-device|verifyCode|signOut|logout|setSession|markAnonymous|requireVerification/i);
   });
 });
+
+describe('the sign-in and registration pages show the same illustration', () => {
+  const source = (name) => readFileSync(join(import.meta.dirname, name), 'utf8');
+  it('both draw it through AuthIllustration, and neither names the picture itself', () => {
+    for (const page of ['LoginPage.jsx', 'RegisterPage.jsx']) {
+      expect(source(page), page).toMatch(/<AuthIllustration \/>/);
+      expect(source(page), page).not.toMatch(/masuk-panel/);
+    }
+  });
+  it('keeps its own proportions: never stretched to the card or cropped', () => {
+    const art = source('AuthArt.jsx');
+    expect(art).toMatch(/aspect-\[1200\/1161\] h-auto w-full/);
+    expect(art).not.toMatch(/object-cover|h-full/);
+  });
+});

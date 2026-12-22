@@ -8,12 +8,16 @@ const BASE = import.meta.env.BASE_URL;
  * Pictures only: they read no address and decide nothing.
  */
 
-/** The left panel on large screens: the illustration with the headline and the three things BIONS offers drawn in. Its alt text says all of that. */
+/**
+ * The left panel on large screens: the illustration with the headline and the three things BIONS offers drawn in. Its alt text says all of that.
+ * It keeps its own proportions and sits at the top of its column, whatever the height of the card beside it: never stretched or cropped, so it is the
+ * same picture, at the same size and place, on both pages.
+ */
 export function AuthIllustration() {
   const t = useT(AUTH_MESSAGES);
   return (
-    <div className="hidden lg:block lg:min-h-0">
-      <img src={`${BASE}assets/illustrations/masuk-panel.webp`} width={1200} height={1161} alt={t('login.heroAlt')} loading="lazy" className="block h-full w-full rounded-[40px] object-cover" />
+    <div className="hidden lg:block lg:self-start">
+      <img src={`${BASE}assets/illustrations/masuk-panel.webp`} width={1200} height={1161} alt={t('login.heroAlt')} loading="lazy" className="block aspect-[1200/1161] h-auto w-full rounded-[40px]" />
     </div>
   );
 }
