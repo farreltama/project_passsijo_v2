@@ -100,14 +100,15 @@ describe('the ownership matrix of the mock', () => {
   it('writes: an isolated customer can not write into the shared demo state, and an unknown or missing token can not change the demo customer\'s data either (they are refused, or they do their own harmless thing)', async () => {
     const a = await withAccount('first_one');
     const before = JSON.stringify((await get('/watchlists', null)).data);
-    // The Community is no longer gated here (Batch 20c, COM-02): its state is per customer; see communityOwnership.test.js.
+    expect(await status(client.post('/watchlists', { name: 'Baru' }, as(a.token)))).toBe(201); // a list of their own (watchlistsMock.test.js), like the Community (communityOwnership.test.js)
     for (const attempt of [
-      () => client.post('/watchlists', { name: 'Baru' }, as(a.token)),
       () => client.post('/watchlists/1/items', { instrumentId: 1 }, as(a.token)),
-      () => client.post('/orders', { accountId: 1 }, { headers: { Authorization: `Bearer ${a.token}`, 'Idempotency-Key': '0d1b6f0c-3a52-4c0e-8d27-0f9e2f7d4a55' } }),
+      () => client.post('/orders', { accountId: 1, paperRunId: 2, instrumentId: 1, side: 'BUY', orderType: 'LIMIT', quantity: 100, limitPrice: '5500.00', timeInForce: 'DAY' }, { headers: { Authorization: `Bearer ${a.token}`, 'Idempotency-Key': '0d1b6f0c-3a52-4c0e-8d27-0f9e2f7d4a55' } }),
+      () => client.post('/accounts/1/transfers', { paperRunId: 2, direction: 'TOP_UP', amount: '1000000.00' }, { headers: { Authorization: `Bearer ${a.token}`, 'Idempotency-Key': KEY } }),
+      () => client.post('/accounts/1/runs', { currentPaperRunId: 2 }, { headers: { Authorization: `Bearer ${a.token}`, 'Idempotency-Key': KEY } }),
       () => client.post(`/me/devices/1/revoke`, undefined, as(a.token)),
     ]) {
-      expect([403, 404]).toContain(await status(attempt()));
+      expect(await status(attempt())).toBe(404);
     }
     expect(JSON.stringify((await get('/watchlists', null)).data)).toBe(before);
     expect((await get('/me/devices', null)).data.data).toHaveLength(4);

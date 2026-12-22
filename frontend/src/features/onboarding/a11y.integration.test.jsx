@@ -143,7 +143,9 @@ describe('announcements', () => {
     gate.resolve();
   });
 
-  it('the blocked consent step: the disabled acceptance is explained and is not a keyboard trap', async () => {
+  it('the blocked consent step (a real backend, no approved text): the disabled acceptance is explained and is not a keyboard trap', async () => {
+    vi.stubEnv('VITE_API_MODE', 'real');
+    vi.stubEnv('VITE_API_BASE_URL', '/api/v1');
     const user = userEvent.setup();
     open('/onboarding', { terms: false });
     await screen.findByRole('heading', { name: 'Baca dan setujui ketentuan' }, FIRST_RENDER_WAIT);

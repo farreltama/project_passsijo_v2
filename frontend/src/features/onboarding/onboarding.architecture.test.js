@@ -16,7 +16,7 @@ const importsOf = (file) => [...read(file).matchAll(/from\s+['"]([^'"]+)['"]/g)]
 const all = walk(join(root, 'src')).map(rel);
 const sources = all.filter((file) => /\.jsx?$/.test(file) && !/\.test\./.test(file) && !file.startsWith('src/mocks/') && !file.startsWith('src/test/'));
 
-const PRESENTATION = ['OnboardingPage.jsx', 'ConsentStep.jsx', 'OnboardingStepper.jsx', 'onboardingModel.js', 'termsContent.js'].map((name) => `src/features/onboarding/${name}`);
+const PRESENTATION = ['OnboardingPage.jsx', 'ConsentStep.jsx', 'OnboardingStepper.jsx', 'onboardingModel.js'].map((name) => `src/features/onboarding/${name}`);
 
 describe('presentation', () => {
   it('imports no service, store, router, transport or mock, and starts no request', () => {
@@ -61,15 +61,19 @@ describe('presentation', () => {
   });
 });
 
-describe('the authoritative terms text (D-04)', () => {
-  it('is null, with no flag, query parameter or storage that could change it', () => {
-    const text = read('src/features/onboarding/termsContent.js');
-    expect(text).toMatch(/export function getTermsContent\(\) \{\s*return null;\s*\}/);
-    expect(text).not.toMatch(/import\.meta|location|search|process\.env|localStorage/);
-    expect(sources.filter((file) => importsOf(file).some((i) => /termsContent/.test(i))).sort()).toEqual(['src/app/pages/OnboardingRoute.jsx']);
+describe('the terms text (D-04, revised 2026-12-22: a marked draft for the mock API only)', () => {
+  it('has no approved text yet, and nothing but the API mode of the build decides whether the draft is shown', () => {
+    const text = read('src/features/legal/legalContent.js');
+    expect(text).toMatch(/const APPROVED = Object\.freeze\(\{ terms: null, privacy: null \}\);/);
+    expect(new Set([...text.matchAll(/import\.meta\.env\.(\w+)/g)].map((m) => m[1]))).toEqual(new Set(['VITE_API_MODE', 'DEV']));
+    expect(text).not.toMatch(/location|URLSearchParams|process\.env|localStorage|sessionStorage|window\./);
   });
-  it('the route is the only place that supplies the content, and it supplies only getTermsContent()', () => {
-    expect(read('src/app/pages/OnboardingRoute.jsx')).toMatch(/const content = getTermsContent\(\);/);
+  it('the draft is reached only through legalContent.js, and that only by the two routes that show the text', () => {
+    expect(sources.filter((file) => importsOf(file).some((i) => /draftLegalText/.test(i)))).toEqual(['src/features/legal/legalContent.js']);
+    expect(sources.filter((file) => importsOf(file).some((i) => /legalContent/.test(i))).sort()).toEqual(['src/app/pages/LegalRoute.jsx', 'src/app/pages/OnboardingRoute.jsx']);
+  });
+  it('the route is the only place that supplies the content, and it supplies only getLegalContent()', () => {
+    expect(read('src/app/pages/OnboardingRoute.jsx')).toMatch(/const content = getLegalContent\('terms', useLanguage\(\)\);/);
     expect(read('src/app/pages/OnboardingRoute.jsx')).not.toMatch(/(const|let|var)\s+content\s*=\s*\{/);
   });
 });

@@ -22,7 +22,7 @@ import { useRiskAssessment } from './useRiskAssessment.js';
 
 /**
  * Onboarding step 1 (Batch 18c) through the real routes, services and the ownership-aware mock. It proves behaviour against the MOCK, not the real backend. The terms below are a synthetic fixture, NOT legal text, and
- * "the capability" tests render the step with a fake `content` that the production route never supplies (termsContent.js returns null).
+ * "the capability" tests render the step with a fake `content` that no route supplies (features/legal/legalContent.js has the real source).
  */
 setupMockServer();
 const FIRST_RENDER_WAIT = { timeout: 5000 }; // F-26: one local wait on the first assertion of a test (a cold worker)
@@ -167,10 +167,10 @@ describe('who may enter', () => {
   it('another account signing in does not inherit the onboarding data of the first: the new session is read afresh', async () => {
     const { profile, token } = registeredCustomer();
     renderAt('/onboarding', { profile, token });
-    await screen.findByText('Syarat penggunaan simulasi', {}, FIRST_RENDER_WAIT);
+    await screen.findByText('Ketentuan Layanan', {}, FIRST_RENDER_WAIT);
     act(() => { signIn(CUSTOMER); }); // the demo customer, who has an account
     await waitFor(() => expect(location()).toBe('/app'));
-    expect(screen.queryByText('Syarat penggunaan simulasi')).not.toBeInTheDocument();
+    expect(screen.queryByText('Ketentuan Layanan')).not.toBeInTheDocument();
   });
 });
 
@@ -185,10 +185,10 @@ describe('the read states (never read as "no account")', () => {
     const { profile, token } = registeredCustomer();
     renderAt('/onboarding', { profile, token });
     expect(await screen.findByText('Langkah persiapan tidak dapat dimuat', {}, FIRST_RENDER_WAIT)).toBeInTheDocument();
-    expect(screen.queryByText('Syarat penggunaan simulasi')).not.toBeInTheDocument();
+    expect(screen.queryByText('Ketentuan Layanan')).not.toBeInTheDocument();
     expect(document.body.textContent).not.toContain('raw');
     await user.click(screen.getByRole('button', { name: 'Coba lagi' }));
-    expect(await screen.findByText('Syarat penggunaan simulasi')).toBeInTheDocument();
+    expect(await screen.findByText('Ketentuan Layanan')).toBeInTheDocument();
   });
 
   it('a failed consents read: an error with a retry', async () => {
@@ -220,7 +220,11 @@ describe('the read states (never read as "no account")', () => {
   });
 });
 
-describe('the consent step in production: the legal text does not exist, so nothing can be accepted (D-04)', () => {
+describe('the consent step with a real backend: no approved text exists, so nothing can be accepted (D-04)', () => {
+  beforeEach(() => {
+    vi.stubEnv('VITE_API_MODE', 'real');
+    vi.stubEnv('VITE_API_BASE_URL', '/api/v1');
+  });
   async function openStep() {
     const { profile, token } = registeredCustomer();
     renderAt('/onboarding', { profile, token });
@@ -229,7 +233,7 @@ describe('the consent step in production: the legal text does not exist, so noth
 
   it('shows the policy metadata the SERVER listed, in words, with no legal wording of its own', async () => {
     await openStep();
-    expect(screen.getByText('Syarat penggunaan simulasi')).toBeInTheDocument();
+    expect(screen.getByText('Ketentuan Layanan')).toBeInTheDocument();
     expect(screen.getByText('Belum ada keputusan')).toBeInTheDocument();
     expect(screen.getByText('Versi')).toBeInTheDocument();
     expect(screen.getByText('Diterbitkan')).toBeInTheDocument();
@@ -292,7 +296,33 @@ describe('the consent step in production: the legal text does not exist, so noth
   });
 });
 
-describe('the capability, with a fake text the production route never supplies (the service and the screen, not an approved consent)', () => {
+describe('the consent step in the demo: a marked draft of the terms (D-04, revised 2026-12-22)', () => {
+  async function openStep() {
+    const { profile, token } = registeredCustomer();
+    renderAt('/onboarding', { profile, token });
+    await screen.findByRole('heading', { name: 'Baca dan setujui ketentuan' }, FIRST_RENDER_WAIT);
+  }
+
+  it('says it is a draft in the notice, the title and the tick, and records nothing before the customer agrees', async () => {
+    await openStep();
+    expect(screen.getByText(/adalah draf untuk situs demo dan belum disetujui tim hukum/)).toBeInTheDocument();
+    expect(screen.getByRole('region', { name: 'Ketentuan Layanan (draf)' })).toHaveTextContent(/BIONS adalah simulasi/);
+    expect(screen.getByRole('checkbox')).toHaveAccessibleName('Saya sudah membaca dan menyetujui Ketentuan Layanan (draf) versi 1.');
+    expect(screen.getByRole('button', { name: 'Setujui dan lanjutkan' })).toBeDisabled();
+    expect(consentPosts()).toEqual([]);
+  });
+
+  it('agreeing records ONE consent and opens the risk profile', async () => {
+    const user = userEvent.setup();
+    await openStep();
+    await user.click(screen.getByRole('checkbox'));
+    await user.click(screen.getByRole('button', { name: 'Setujui dan lanjutkan' }));
+    expect(await screen.findByText('Pertanyaan 1 dari 5', {}, FIRST_RENDER_WAIT)).toBeInTheDocument();
+    expect(consentPosts()).toHaveLength(1);
+  });
+});
+
+describe('the capability, with a fake text no route supplies (the service and the screen, not an approved consent)', () => {
   function Harness({ content = FAKE_CONTENT }) {
     const onboarding = useOnboardingState();
     const consent = useConsentAcceptance({ terms: onboarding.terms, contentAvailable: content !== null, refresh: onboarding.refreshConsents });

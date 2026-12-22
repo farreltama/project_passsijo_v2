@@ -2,6 +2,7 @@
 import { afterEach, describe, expect, it } from 'vitest';
 import { setupMockServer } from '../test/mockServer.js';
 import { createHttpClient } from '../services/httpClient.js';
+import { createRegisteredUser, createSession, issueAccessToken } from './auth/index.js';
 import { resetScenario, setScenario } from './scenarios.js';
 import { resetWatchlistMock, setWatchlistLimitsForTests } from './watchlistState.js';
 
@@ -86,5 +87,43 @@ describe('documents', () => {
 
   it('asking for a statement is not mocked', async () => {
     expect((await fail(client.post('/accounts/1/statements', { month: '2026-11' }))).code).toBe('NETWORK_ERROR');
+  });
+});
+
+describe('watchlists per customer', () => {
+  const newCustomer = (username) => {
+    const user = createRegisteredUser({ username, email: `${username}@example.test`, password: 'synthetic-test-password-one' });
+    return { headers: { Authorization: `Bearer ${issueAccessToken(createSession({ userId: user.userId, mfaVerified: true }).sessionId).token}` } };
+  };
+  const namesOf = async (who) => (await client.get('/watchlists', who)).data.data.map((list) => list.name);
+
+  it('a customer who registered starts without a list, and makes, fills and empties their own', async () => {
+    const a = newCustomer('first_one');
+    expect(await namesOf(a)).toEqual([]);
+    const { data } = await client.post('/watchlists', { name: 'Pantauan saya' }, a);
+    expect((await client.post(`/watchlists/${data.watchlistId}/items`, { instrumentId: 2 }, a)).status).toBe(201);
+    expect((await client.get('/watchlists', a)).data.data).toMatchObject([{ watchlistId: data.watchlistId, items: [{ symbol: 'DEMO-B' }] }]);
+    expect((await client.delete(`/watchlists/${data.watchlistId}/items/2`, a)).status).toBe(204);
+    expect((await client.get('/watchlists', a)).data.data[0].items).toEqual([]);
+  });
+
+  it('nobody sees or changes the lists of somebody else, and a name or the limit of one customer does not count for another', async () => {
+    const a = newCustomer('first_one');
+    const b = newCustomer('second_one');
+    const demo = {}; // a request without a token is the demo customer (A40)
+    const demoBefore = (await client.get('/watchlists', demo)).data;
+    const mine = (await client.post('/watchlists', { name: 'Sama' }, a)).data.watchlistId;
+    for (const other of [b, demo]) {
+      expect((await fail(client.post(`/watchlists/${mine}/items`, { instrumentId: 1 }, other))).code).toBe('WATCHLIST_NOT_FOUND');
+      expect((await fail(client.delete(`/watchlists/${mine}/items/1`, other))).code).toBe('WATCHLIST_NOT_FOUND');
+    }
+    expect((await fail(client.post(`/watchlists/${demoBefore.data[0].watchlistId}/items`, { instrumentId: 1 }, a))).code).toBe('WATCHLIST_NOT_FOUND');
+    expect((await fail(client.delete(`/watchlists/${demoBefore.data[0].watchlistId}/items/1`, a))).code).toBe('WATCHLIST_NOT_FOUND');
+    expect((await client.get('/watchlists', demo)).data).toEqual(demoBefore);
+
+    setWatchlistLimitsForTests({ lists: 1 });
+    expect((await fail(client.post('/watchlists', { name: 'Lagi' }, a))).code).toBe('WATCHLIST_LIMIT_REACHED');
+    expect((await client.post('/watchlists', { name: 'Sama' }, b)).status).toBe(201);
+    expect([await namesOf(a), await namesOf(b)]).toEqual([['Sama'], ['Sama']]);
   });
 });

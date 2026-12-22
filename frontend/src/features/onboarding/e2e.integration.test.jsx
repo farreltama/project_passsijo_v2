@@ -21,8 +21,9 @@ import { setupMockServer } from '../../test/mockServer.js';
  * Batch 18e: the whole journey of a synthetic customer through the REAL screens, routes, services, transports and the per-user mock, in two distinct journeys, and the integration cases around it (session isolation, expiry,
  * reload, back and forward). It proves behaviour against the MOCK, not the real backend.
  *
- *   Journey A, the normal customer: Registration -> Login -> Device verification -> Onboarding. It ends at the unavailable legal-content state (D-04). It does NOT complete onboarding.
- *   Journey B, an explicit synthetic FIXTURE: the test records the terms for ONE synthetic user on the (mock) server before the page opens. It is test coverage of the later steps, NOT a journey a new customer can take:
+ *   Journey A, the normal customer: Registration -> Login -> Device verification -> Onboarding. In the demo it goes on to an active account, with a marked draft of the terms; with a real backend it ends at the unavailable
+ *   legal-content state (D-04) and does NOT complete onboarding.
+ *   Journey B, an explicit synthetic FIXTURE: the test records the terms for ONE synthetic user on the (mock) server before the page opens. It is test coverage of the later steps, not the journey of a customer:
  *   the fixture is not reachable from any control, query parameter or exposed hook of the application.
  */
 setupMockServer();
@@ -132,7 +133,29 @@ const applicationHeading = (options) => screen.findByRole('heading', { name: 'Aj
 const activeHeading = () => screen.findByRole('heading', { name: 'Akun simulasi Anda aktif' });
 
 describe('Journey A: the normal customer UI (Registration -> Login -> Device verification -> Onboarding)', () => {
-  it('registers without a session, signs in through the 202 code, and reaches the UNAVAILABLE legal-content state: onboarding is NOT completed', async () => {
+  it('in the demo: registers, signs in, agrees to the draft terms, answers the questions, applies, and lands on Beranda with an account of their own', async () => {
+    const user = userEvent.setup();
+    resetAuthStoreForTests();
+    store().markAnonymous();
+    mount('/register');
+    await register(user);
+    await signInOnLoginPage(user);
+    await enterCode(user);
+    await screen.findByRole('heading', { name: 'Baca dan setujui ketentuan' }, FIRST_RENDER_WAIT);
+    await user.click(screen.getByRole('checkbox', { name: /Ketentuan Layanan \(draf\)/ }));
+    await user.click(screen.getByRole('button', { name: 'Setujui dan lanjutkan' }));
+    await answerAll(user);
+    await applicationHeading();
+    await user.click(applyButton());
+    await activeHeading();
+    await user.click(screen.getByRole('button', { name: 'Buka Beranda' }));
+    await waitFor(() => expect(location()).toBe('/app'));
+    for (const path of ['/auth/register', '/me/consents', '/risk-assessments', '/applications']) expect(posts(path), path).toHaveLength(1);
+  }, 15_000); // the whole journey, typed and clicked: near the 5 s limit on a busy machine
+
+  it('with a real backend: registers without a session, signs in through the 202 code, and reaches the UNAVAILABLE legal-content state: onboarding is NOT completed', async () => {
+    vi.stubEnv('VITE_API_MODE', 'real');
+    vi.stubEnv('VITE_API_BASE_URL', '/api/v1');
     const user = userEvent.setup();
     resetAuthStoreForTests();
     store().markAnonymous();
@@ -534,7 +557,11 @@ describe('the edges of the activation', () => {
   });
 });
 
-describe('the legal-content blocker cannot be switched on (D-04), whatever the address or the page', () => {
+describe('with a real backend the legal-content blocker cannot be switched on (D-04), whatever the address or the page', () => {
+  beforeEach(() => {
+    vi.stubEnv('VITE_API_MODE', 'real');
+    vi.stubEnv('VITE_API_BASE_URL', '/api/v1');
+  });
   it.each([
     '/onboarding?konten=tersedia&terms=1&accept=1&bypass=1&fixture=1&debug=1#accept',
     '/onboarding?content=%7B%22title%22%3A%22x%22%2C%22text%22%3A%22y%22%7D',

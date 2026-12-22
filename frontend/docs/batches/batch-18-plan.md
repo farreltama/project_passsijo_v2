@@ -1,7 +1,7 @@
 # Batch 18 — Registrasi & Onboarding (rencana dan hasil per sub-batch)
 
 **Status:** 18a DISCOVERY APPROVED · 18b, 18c, 18d APPROVED FOR FRONTEND MOCK SCOPE · **18e READY FOR REVIEW**.
-**Onboarding penuh oleh pelanggan baru: BLOCKED — AUTHORITATIVE LEGAL CONTENT REQUIRED (D-04). Batch 18 BELUM production-ready; verifikasi backend nyata ditunda (Batch 22).**
+**Onboarding penuh oleh pelanggan baru: BISA di demo (mock) sejak 2026-12-22, dengan draf ketentuan yang ditandai. Dengan backend nyata tetap BLOCKED — AUTHORITATIVE LEGAL CONTENT REQUIRED (D-04). Batch 18 BELUM production-ready; verifikasi backend nyata ditunda (Batch 22).**
 Batch 16b–16d tetap DEFERRED. Integrasi backend nyata tetap Batch 22: semua bukti di sini adalah bukti mock (MSW) dan jsdom, bukan bukti backend.
 
 ## 1. Sumber (read only)
@@ -28,7 +28,7 @@ POST /auth/register (201 User, TANPA token)
 | D-01 | Form daftar memakai `username` (wajib di kontrak); tanpa "Nama tampilan" (kontrak tidak punya; `PUT /me/profile` milik profil Komunitas) | **DISETUJUI** |
 | D-02 | Aturan sandi mengikuti server; klien tidak berjanji panjang minimum (default backend 15, belum terverifikasi untuk produksi); klien hanya memeriksa batas 72 byte | **DISETUJUI** |
 | D-03 | Tidak ada kotak centang yang tampak mencatat persetujuan saat daftar; catatan teks menyatakan daftar belum mencatat persetujuan apa pun | **DISETUJUI** |
-| D-04 | Tidak ada teks Syarat atau Kebijakan privasi yang dikarang; isi hukum adalah ketergantungan 18c | **DISETUJUI** (konten hukum: **BELUM ADA**) |
+| D-04 | Tidak ada teks Syarat atau Kebijakan privasi yang dikarang; isi hukum adalah ketergantungan 18c. **Direvisi user 2026-12-22:** draf yang ditandai jelas boleh dipakai, hanya dengan API mock (server pengembangan dan demo publik) | **DISETUJUI** (teks yang disetujui tim hukum: **BELUM ADA**) |
 | D-07 | Transport tulis publik tersendiri, sempit; `accountWriteTransport` tidak diperluas | **DISETUJUI** |
 | D-09 | Setelah 201 ke `/login`; tanpa auto-login; sandi tidak disimpan atau dipakai ulang | **DISETUJUI** |
 | D-05 | `/app` (index) mengarah ke `/onboarding` hanya bila server MENGONFIRMASI tidak ada akun (`GET /accounts` terbaca dan kosong); rute pelanggan lain tidak dialihkan | **DISETUJUI** (18c) |
@@ -88,6 +88,8 @@ ConsentStep, RiskStep, ApplicationStep, ActivationStep, pengalihan onboarding, p
 `services/onboardingWritePolicy.js` (satu entri: `recordConsent`; hanya `TERMS_ACCEPTANCE` + `ACCEPT`), `onboardingWriteTransport.js` (Bearer, `generation` wajib, `replay: 'never'`, tanpa header, hasil sesi lama dibuang), `onboardingWriteApi.js` (`acceptTerms` dengan baca-balik `GET /me/consents`; `checkTerms` hanya baca), `onboardingWriteSetup.js` (berkas keenam yang mengimpor `authServices`; daftar di `authArchitecture.test.js` diperbarui). Tidak terjangkau lewat transport ini: `/risk-assessments`, `/applications`, order, dana, komunitas, perangkat, penonton lain. Allowlist 17a tetap enam operasi.
 
 ### 6.5 Langkah Ketentuan dan keselamatan konten hukum (D-04)
+> **Diganti 2026-12-22.** `termsContent.js` sudah dihapus. Teks kini datang dari `features/legal/legalContent.js`: draf (`draftLegalText.js`) bila `VITE_API_MODE=mock`, selain itu `null`. Perilaku `null` di bawah tetap berlaku untuk build dengan backend nyata, dan build itu tidak memuat draf. `/terms` dan `/privacy` memakai sumber yang sama.
+
 `termsContent.js` `getTermsContent()` mengembalikan `null` (tanpa flag, query, penyimpanan, atau rute yang mengubahnya). Selama `null`: ringkasan metadata kebijakan DARI SERVER (versi, waktu terbit, posisi), catatan "Isi ketentuan belum tersedia", **tanpa kotak centang**, tombol "Setujui dan lanjutkan" **nonaktif** dengan alasan tertulis (`aria-describedby`), dan `useConsentAcceptance` menolak bekerja (`contentAvailable` false). Kebijakan privasi dan email riset tidak ditampilkan. Kemampuan (kotak centang, satu POST, baca-balik, konflik versi, hasil tak pasti, logout saat POST) diuji dengan teks palsu yang tidak pernah diberikan route produksi. **Alur ini CONTRACT PENDING sampai teks resmi ada.**
 
 ### 6.6 Isolasi pengguna mock (REG-07)
@@ -126,7 +128,7 @@ Server: `accountLoading/accountError/existingAccount/consentLoading/consentError
 `getTermsContent()` tetap `null`; langkah Ketentuan nonaktif; langkah risiko dan pengajuan hanya tercapai bila SERVER melaporkan ketentuan disetujui. Tes menyiapkan persetujuan sebagai FIXTURE per pengguna uji (`recordConsentFor`); tidak ada default universal, tidak ada bypass UI, tidak ada POST consent saat mount. **Pelanggan baru belum dapat menyelesaikan onboarding lewat UI biasa sampai teks hukum resmi ada (D-04).**
 
 ### 7.9 Mock per pengguna (A43–A46)
-`mocks/onboardingState.js` + `handlers/onboarding.js`; gerbang kepemilikan (18c) diperluas hanya untuk akun yang DIMILIKI pelanggan itu (daftar, detail, kas, posisi, kinerja, dokumen, order kosong dari "run segar"); akun lain tetap 404. Order, estimasi, dan tulis lain pada akun sintetis ditolak `403 MOCK_NEW_USER_UNSUPPORTED`. Tulis ke penyimpanan bersama demo tetap ditolak (perlindungan 18c dipertahankan).
+`mocks/onboardingState.js` + `handlers/onboarding.js`; gerbang kepemilikan (18c) diperluas hanya untuk akun yang DIMILIKI pelanggan itu (daftar, detail, kas, posisi, kinerja, dokumen, order kosong dari "run segar"); akun lain tetap 404. Order, estimasi, dan tulis lain pada akun sintetis ditolak `403 MOCK_NEW_USER_UNSUPPORTED` (diubah 2026-12-22: order, transfer, dan run baru kini berjalan pada akun milik sendiri, dan pantauan disimpan per pelanggan; lihat ACCT-04). Tulis ke penyimpanan bersama demo tetap ditolak (perlindungan 18c dipertahankan).
 
 ### 7.10 Di luar 18d
 Integrasi dan hardening (18e), pembuatan run baru, pendanaan, order untuk akun sintetis, Support, Riset, Konsol Staf.
@@ -163,5 +165,5 @@ Akun yang dibuka aplikasi dibaca dengan benar oleh Beranda, Portofolio, Order, D
 `User` adalah identitas login simulator. `Account` yang dibuat lewat onboarding adalah akun **PAPER**; Paper Run milik akun simulasi itu. Kontrak saat ini TIDAK membangun federasi login dengan akun BIONS nyata yang terpisah, dan aplikasi tidak mengasumsikannya: tidak ada integrasi akun live, tidak ada SSO, tidak ada penggabungan identitas PAPER dan live, dan registrasi tidak mengasumsikan akun live yang ada. Integrasi akun live adalah **keputusan produk/arsitektur terpisah** (lihat backend-dependencies ACCT-03).
 
 ### 8.7 Status terbuka (tidak diselesaikan di 18e)
-D-04 teks hukum (OPEN); ONB-06 balapan setelah muat ulang (OPEN sampai perilaku backend diverifikasi); trading akun sintetis di mock (tidak didukung); batas kepemilikan lama A40 (tidak diselesaikan: pengguna fixture selain demo, tanpa token, dan token tak dikenal tetap mendapat dataset demo, hanya data demo, tidak pernah data pelanggan lain); verifikasi backend nyata (Batch 22); teks 150% pada Beranda dan header pelanggan (lihat findings ONB-12).
+D-04 teks hukum (OPEN); ONB-06 balapan setelah muat ulang (OPEN sampai perilaku backend diverifikasi); trading akun sintetis di mock (didukung sejak 2026-12-22: order, top-up/tarik dana, run baru; lihat ACCT-04); batas kepemilikan lama A40 (tidak diselesaikan: pengguna fixture selain demo, tanpa token, dan token tak dikenal tetap mendapat dataset demo, hanya data demo, tidak pernah data pelanggan lain); verifikasi backend nyata (Batch 22); teks 150% pada Beranda dan header pelanggan (lihat findings ONB-12).
 

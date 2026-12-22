@@ -113,7 +113,16 @@ describe('the screen', () => {
     expect(screen.queryByText(/Berlatih order|Practise orders/)).not.toBeInTheDocument();
   });
 
-  it.each([['/terms', 'Ketentuan Layanan'], ['/privacy', 'Kebijakan Privasi']])('%s is a public page that holds no legal text yet (D-04)', async (path, title) => {
+  it.each([['/terms', 'Ketentuan Layanan (draf)'], ['/privacy', 'Kebijakan Privasi (draf)']])('%s is a public page that shows a marked draft in the demo (D-04)', async (path, title) => {
+    renderApp(path, { status: 'anonymous' });
+    expect(await screen.findByRole('heading', { level: 1, name: title }, FIRST_RENDER_WAIT)).toBeInTheDocument();
+    expect(screen.getByText(/belum diperiksa atau disetujui tim hukum/)).toBeInTheDocument();
+    expect(screen.getAllByRole('heading', { level: 2 }).length).toBeGreaterThan(4);
+  });
+
+  it.each([['/terms', 'Ketentuan Layanan'], ['/privacy', 'Kebijakan Privasi']])('%s holds no legal text with a real backend until one is approved (D-04)', async (path, title) => {
+    vi.stubEnv('VITE_API_MODE', 'real');
+    vi.stubEnv('VITE_API_BASE_URL', '/api/v1');
     renderApp(path, { status: 'anonymous' });
     expect(await screen.findByRole('heading', { level: 1, name: title }, FIRST_RENDER_WAIT)).toBeInTheDocument();
     expect(screen.getByText(/belum diterbitkan/)).toBeInTheDocument();

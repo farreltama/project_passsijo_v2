@@ -2,7 +2,6 @@
 import { describe, expect, it } from 'vitest';
 import { AppError } from '../../services/appError.js';
 import { ONBOARDING_STATES, accountsConfirmedEmpty, describeAcceptError, describeSteps, describeTerms, deriveOnboardingState, termsPolicyOf } from './onboardingModel.js';
-import { getTermsContent } from './termsContent.js';
 
 const loading = { status: 'loading', data: null };
 const failed = { status: 'error', data: null };
@@ -91,11 +90,5 @@ describe('steps and words', () => {
     expect(err(401, 'SESSION_EXPIRED')).toMatch(/Masuk lagi/);
     expect(err(503, 'DATABASE_BUSY')).toMatch(/Periksa lagi sebelum mengulang/);
     for (const text of [err(409, 'POLICY_VERSION_OUTDATED'), err(500, 'X'), err(418, 'X')]) expect(text).not.toContain('SERVER TEXT');
-  });
-});
-
-describe('the authoritative terms text (D-04)', () => {
-  it('does not exist yet: the content is null, so no acceptance can be offered', () => {
-    expect(getTermsContent()).toBeNull();
   });
 });

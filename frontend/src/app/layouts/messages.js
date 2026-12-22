@@ -104,9 +104,6 @@ export const SHELL_MESSAGES = defineMessages({
     'placeholder.roles': 'Peran dan akses',
     'placeholder.guide': 'Panduan staf',
     'placeholder.preparing': 'Halaman ini sedang disiapkan.',
-    'placeholder.terms': 'Ketentuan Layanan',
-    'placeholder.privacy': 'Kebijakan Privasi',
-    'placeholder.legalPending': 'Teks resminya belum diterbitkan. Halaman ini akan memuatnya setelah disetujui. Sampai saat itu, tidak ada persetujuan yang dicatat.',
     'placeholder.staffHomeText': 'Pekerjaan yang menunggu Anda hari ini, sesuai peran Anda.',
   },
   en: {
@@ -211,9 +208,6 @@ export const SHELL_MESSAGES = defineMessages({
     'placeholder.roles': 'Roles and access',
     'placeholder.guide': 'Staff guide',
     'placeholder.preparing': 'This page is being prepared.',
-    'placeholder.terms': 'Terms of Service',
-    'placeholder.privacy': 'Privacy Policy',
-    'placeholder.legalPending': 'The official text is not published yet. This page will hold it once it is approved. Until then, no acceptance is recorded.',
     'placeholder.staffHomeText': 'The work waiting for you today, by your role.',
   },
 });
