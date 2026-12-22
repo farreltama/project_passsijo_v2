@@ -25,24 +25,23 @@ const deferred = () => {
 };
 
 describe('rendering (prototype "Masuk")', () => {
-  it('shows the heading, the two fields, the submit button, the device note and the forgot-password block', () => {
+  it('shows the heading, the two fields, the submit button (off until both are filled) and a one-line forgot-password help', () => {
     show();
     expect(screen.getByRole('heading', { level: 1, name: 'Masuk' })).toBeInTheDocument();
     expect(screen.getByText('Pakai nama pengguna yang terdaftar di BIONS.')).toBeInTheDocument();
     expect(usernameBox()).toHaveAttribute('autocomplete', 'username');
     expect(passwordBox()).toHaveAttribute('type', 'password');
     expect(passwordBox()).toHaveAttribute('autocomplete', 'current-password');
-    expect(submit()).toBeEnabled();
-    expect(screen.getByText('Jika Anda masuk dari perangkat baru, kami akan meminta kode dari email.')).toBeInTheDocument();
-    expect(screen.getByRole('heading', { level: 2, name: 'Lupa sandi?' })).toBeInTheDocument();
-    expect(screen.getByText(/Pemulihan akun mandiri belum tersedia/)).toBeInTheDocument();
+    expect(submit()).toBeDisabled();
+    expect(screen.queryByText(/perangkat baru/)).not.toBeInTheDocument();
+    expect(screen.getByText('Lupa sandi?').closest('p')).toHaveTextContent('Lupa sandi? Hubungi Bantuan untuk memulihkan akun Anda.');
   });
 
-  it('shows the hero illustration with its text as the accessible name, and a decorative icon', () => {
+  it('shows the hero illustration with its text as the accessible name, and no badge above the card', () => {
     const { container } = show();
     const hero = screen.getByRole('img', { name: /Latihan investasi saham dengan uang virtual/ });
     expect(hero).toHaveAttribute('src', expect.stringContaining('assets/illustrations/masuk-panel.webp'));
-    expect(container.querySelector('img[alt=""]')).toHaveAttribute('src', expect.stringContaining('candlestick-kecil.webp'));
+    expect(container.querySelector('img[src*="candlestick-kecil"]')).toBeNull();
   });
 });
 
@@ -88,40 +87,30 @@ describe('inputs', () => {
 });
 
 describe('required fields', () => {
-  it('names both missing fields, focuses the first and does not call onSubmit', async () => {
+  it('the button stays off until both fields are filled, so nothing can be sent half-done', async () => {
     const user = userEvent.setup();
     const onSubmit = vi.fn();
     show({ onSubmit });
-    await user.click(submit());
-    expect(screen.getByText('Nama pengguna wajib diisi.')).toBeInTheDocument();
-    expect(screen.getByText('Sandi wajib diisi.')).toBeInTheDocument();
-    expect(usernameBox()).toHaveAttribute('aria-invalid', 'true');
-    expect(usernameBox()).toHaveFocus();
+    expect(submit()).toBeDisabled();
+    await user.type(usernameBox(), 'raka');
+    expect(submit()).toBeDisabled();
+    await user.type(passwordBox(), 'rahasia-123');
+    expect(submit()).toBeEnabled();
+    await user.clear(passwordBox());
+    expect(submit()).toBeDisabled();
+    await user.keyboard('{Enter}');
     expect(onSubmit).not.toHaveBeenCalled();
   });
 
-  it('a blank username (spaces only) is missing, and a missing password focuses the password', async () => {
+  it('a blank username (spaces only) counts as empty', async () => {
     const user = userEvent.setup();
     const onSubmit = vi.fn();
     show({ onSubmit });
     await user.type(usernameBox(), '   ');
-    await user.click(submit());
-    expect(usernameBox()).toHaveFocus();
-    await user.clear(usernameBox());
-    await user.type(usernameBox(), 'raka');
-    await user.click(submit());
-    expect(passwordBox()).toHaveFocus();
-    expect(screen.queryByText('Nama pengguna wajib diisi.')).not.toBeInTheDocument();
+    await user.type(passwordBox(), 'rahasia-123');
+    expect(submit()).toBeDisabled();
+    await user.keyboard('{Enter}');
     expect(onSubmit).not.toHaveBeenCalled();
-  });
-
-  it('the message goes away when the user types in that field', async () => {
-    const user = userEvent.setup();
-    show({ onSubmit: vi.fn() });
-    await user.click(submit());
-    await user.type(usernameBox(), 'r');
-    expect(screen.queryByText('Nama pengguna wajib diisi.')).not.toBeInTheDocument();
-    expect(screen.getByText('Sandi wajib diisi.')).toBeInTheDocument();
   });
 });
 
@@ -283,9 +272,10 @@ describe('notice before the screen (prototype s33)', () => {
   });
 
   it('a notice without a detail shows only the title, and the form stays usable', () => {
-    show({ notice: { tone: 'warning', title: 'Sesi Anda berakhir.' } });
+    show({ notice: { tone: 'warning', title: 'Sesi Anda berakhir.' }, initialUsername: 'raka' });
     expect(screen.getByText('Sesi Anda berakhir.')).toBeInTheDocument();
-    expect(submit()).toBeEnabled();
+    expect(usernameBox()).toHaveValue('raka');
+    expect(passwordBox()).toBeEnabled();
   });
 });
 

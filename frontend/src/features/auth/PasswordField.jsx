@@ -17,8 +17,9 @@ import { AUTH_MESSAGES } from './messages.js';
  * @param {string} [props.name='password']
  * @param {boolean} [props.disabled=false]
  * @param {React.Ref<HTMLInputElement>} [props.inputRef]
+ * @param {string} [props.describedBy] id of more text about the field (the registration form's password checklist)
  */
-export function PasswordField({ label, value, onChange, error, hint, autoComplete = 'new-password', name = 'password', disabled = false, inputRef }) {
+export function PasswordField({ label, value, onChange, error, hint, autoComplete = 'new-password', name = 'password', disabled = false, inputRef, describedBy }) {
   const [visible, setVisible] = useState(false);
   const t = useT(AUTH_MESSAGES);
   return (
@@ -26,6 +27,7 @@ export function PasswordField({ label, value, onChange, error, hint, autoComplet
       {(control) => (
         <TextInput
           {...control}
+          aria-describedby={[control['aria-describedby'], describedBy].filter(Boolean).join(' ') || undefined}
           ref={inputRef}
           name={name}
           type={visible ? 'text' : 'password'}

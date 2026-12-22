@@ -9,6 +9,7 @@ const say = (key) => translate(DEMO_BANNER_MESSAGES, usePreferencesStore.getStat
  * The notice on top of the public demo (`npm run build:demo` only; main.jsx loads it through a dynamic import).
  * The demo is a public address with a sign-in form, so it must say that it is not a real service, that nobody should
  * type a real password, and which fictional account works. It is drawn outside React, so it follows the language itself.
+ * It is hidden on the sign-in pages (2026-12-22, at the owner's request: those pages look finished) and shown on every other page, the landing page included.
  */
 export function showDemoBanner(rootElement) {
   const banner = document.createElement('aside');
@@ -39,6 +40,11 @@ export function showDemoBanner(rootElement) {
   usePreferencesStore.subscribe((state, previous) => {
     if (state.language !== previous.language) draw();
   });
+  // The sign-in pages ask for a plain look (PublicLayout marks <html data-screen="sign-in">): the notice steps aside there and comes back elsewhere,
+  // so a visitor of the demo still reads it on the landing page, the demo's front door.
+  const follow = () => { banner.hidden = document.documentElement.dataset.screen === 'sign-in'; };
+  new MutationObserver(follow).observe(document.documentElement, { attributes: true, attributeFilter: ['data-screen'] });
+  follow();
   rootElement.before(banner);
   return banner;
 }

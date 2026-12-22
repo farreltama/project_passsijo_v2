@@ -4,7 +4,7 @@ import { AUTH_MESSAGES } from './messages.js';
 const BASE = import.meta.env.BASE_URL;
 
 /**
- * The pictures the sign-in and registration pages share (atoms of this feature), kept in one place so both pages always show the same ones.
+ * The picture the sign-in and registration pages share (an atom of this feature), kept in one place so both pages always show the same one.
  * Pictures only: they read no address and decide nothing.
  */
 
@@ -19,14 +19,5 @@ export function AuthIllustration() {
     <div className="hidden lg:block lg:self-start">
       <img src={`${BASE}assets/illustrations/masuk-panel.webp`} width={1200} height={1161} alt={t('login.heroAlt')} loading="lazy" className="block aspect-[1200/1161] h-auto w-full rounded-[40px]" />
     </div>
-  );
-}
-
-/** The small candlestick badge at the top of the card. Decoration: it has no alt text. */
-export function AuthBadge() {
-  return (
-    <span className="flex size-[52px] items-center justify-center rounded-md bg-pillar-invest">
-      <img src={`${BASE}assets/illustrations/candlestick-kecil.webp`} width={160} height={114} alt="" className="h-auto w-8" />
-    </span>
   );
 }

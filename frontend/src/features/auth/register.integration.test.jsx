@@ -20,7 +20,7 @@ import { currentLocation, renderApp } from '../../test/routerHelpers.jsx';
 setupMockServer();
 
 const registerPath = '/api/v1/auth/register';
-const PASSWORD = 'synthetic-test-password-one';
+const PASSWORD = 'Synthetic-test-password-1'; // meets the strong-password checklist (passwordRules.js)
 const store = () => useAuthStore.getState();
 // The first assertion of a test waits for the lazy screen and the module graph of a cold worker (the F-26 pattern of earlier batches: one local wait per test).
 const FIRST_RENDER_WAIT = { timeout: 5000 };
@@ -58,20 +58,27 @@ const username = () => screen.getByLabelText(/^Nama pengguna/);
 const email = () => screen.getByLabelText(/^Email/);
 const password = () => screen.getByLabelText(/^Sandi/);
 const submitButton = () => screen.getByRole('button', { name: /^(Buat akun|Coba buat akun lagi)$/ });
+const agree = () => screen.getByRole('checkbox', { name: /Saya menyetujui/ });
+/** The window that says the account is ready: its button goes on to the sign-in page. */
+async function continueToLogin(user) {
+  const dialog = await screen.findByRole('dialog', { name: 'Akun Anda sudah siap' });
+  await user.click(within(dialog).getByRole('button', { name: 'Lanjut ke halaman masuk' }));
+}
 
 async function openRegister() {
   renderApp('/register', { status: 'anonymous' });
   await screen.findByRole('heading', { level: 1, name: 'Buat akun' }, FIRST_RENDER_WAIT);
 }
 
-async function fill(user, { name = 'budi.sim_01', mail = 'budi.sim@example.test', secret = PASSWORD } = {}) {
+async function fill(user, { name = 'budi.sim_01', mail = 'budi.sim@example.test', secret = PASSWORD, tick = true } = {}) {
   await user.type(username(), name);
   await user.type(email(), mail);
   await user.type(password(), secret);
+  if (tick) await user.click(agree());
 }
 
 describe('the screen', () => {
-  it('has username, email and password, a show/hide button, and NO display name and NO consent control', async () => {
+  it('has username, email, password with its checklist, a show/hide button, the agreement tick, and NO display name', async () => {
     await openRegister();
     expect(username()).toHaveAttribute('autocomplete', 'username');
     expect(email()).toHaveAttribute('type', 'email');
@@ -79,14 +86,21 @@ describe('the screen', () => {
     expect(password()).toHaveAttribute('type', 'password');
     expect(password()).toHaveAttribute('autocomplete', 'new-password');
     expect(screen.queryByLabelText(/Nama tampilan/i)).not.toBeInTheDocument();
-    expect(screen.queryByRole('checkbox')).not.toBeInTheDocument();
-    expect(screen.getByText(/belum mencatat persetujuan apa pun/)).toBeInTheDocument();
+    expect(agree()).not.toBeChecked();
+    expect(screen.getByText('Sandi yang kuat berisi:')).toBeInTheDocument();
+    for (const rule of ['Minimal 15 karakter', 'Huruf besar dan huruf kecil', 'Minimal satu angka', 'Minimal satu simbol, misalnya ! @ # -']) expect(screen.getByText(rule)).toBeInTheDocument();
+    expect(password().getAttribute('aria-describedby')).toBeTruthy();
+    // the old hints and notes are gone: the rules show up when they are needed
+    expect(screen.queryByText(/3–50 karakter/)).not.toBeInTheDocument();
+    expect(screen.queryByText(/dikirim ke alamat ini|Setelah akun dibuat|belum mencatat persetujuan/)).not.toBeInTheDocument();
+    expect(screen.queryByRole('img', { name: '' })).not.toBeInTheDocument();
   });
 
-  it('shows the sign-in illustration, and links the terms and privacy pages for reading only, in a new tab', async () => {
+  it('shows the sign-in illustration, and the agreement links the terms and privacy pages in a new tab', async () => {
     await openRegister();
     const hero = screen.getByRole('img', { name: /^Latihan investasi saham dengan uang virtual/ });
     expect(hero).toHaveAttribute('src', expect.stringContaining('assets/illustrations/masuk-panel.webp'));
+    expect(agree()).toBeInTheDocument();
     const terms = screen.getByRole('link', { name: /^Ketentuan Layanan/ });
     const privacy = screen.getByRole('link', { name: /^Kebijakan Privasi/ });
     expect(terms).toHaveAttribute('href', '/terms');
@@ -132,55 +146,76 @@ describe('the screen', () => {
 });
 
 describe('validation before anything is sent', () => {
-  it('names every empty field, focuses the first, and sends nothing', async () => {
+  it('"Buat akun" stays off until every field passes and the agreement is ticked, and Enter sends nothing before that', async () => {
     const user = userEvent.setup();
     await openRegister();
-    await user.click(submitButton());
-    expect(screen.getByText('Nama pengguna wajib diisi.')).toBeInTheDocument();
-    expect(screen.getByText('Email wajib diisi.')).toBeInTheDocument();
-    expect(screen.getByText('Sandi wajib diisi.')).toBeInTheDocument();
-    expect(username()).toHaveFocus();
+    expect(submitButton()).toBeDisabled();
+    await fill(user, { tick: false });
+    expect(submitButton()).toBeDisabled(); // not ticked yet
+    await user.click(agree());
+    expect(submitButton()).toBeEnabled();
+    await user.click(agree());
+    expect(submitButton()).toBeDisabled();
+    await user.click(password());
+    await user.keyboard('{Enter}');
+    expect(registerRequests()).toHaveLength(0);
+  });
+
+  it('the password checklist ticks each rule as it is met, and the button waits for all four', async () => {
+    const user = userEvent.setup();
+    await openRegister();
+    const rule = (name) => screen.getByText(name).closest('li');
+    await fill(user, { secret: 'kata sandi panjang' });
+    expect(rule('Minimal 15 karakter')).toHaveTextContent('(terpenuhi)');
+    expect(rule('Huruf besar dan huruf kecil')).toHaveTextContent('(belum terpenuhi)');
+    expect(rule('Minimal satu angka')).toHaveTextContent('(belum terpenuhi)');
+    expect(submitButton()).toBeDisabled();
+    await user.type(password(), 'K9!');
+    for (const name of ['Huruf besar dan huruf kecil', 'Minimal satu angka', 'Minimal satu simbol, misalnya ! @ # -']) expect(rule(name)).toHaveTextContent('(terpenuhi)');
+    expect(submitButton()).toBeEnabled();
+  });
+
+  it('a wrong username or email shows its rule in a bubble while typing, an error once left, and changes nothing the user typed', async () => {
+    const user = userEvent.setup();
+    await openRegister();
+    await user.type(username(), 'Budi.Sim');
+    const tip = screen.getByText('3–50 karakter: huruf kecil, angka, titik, atau garis bawah. Contoh: raka.d');
     expect(username()).toHaveAttribute('aria-invalid', 'true');
-    expect(registerRequests()).toHaveLength(0);
-  });
-
-  it('does not change an upper-case username or an address with a space: it says what is wrong', async () => {
-    const user = userEvent.setup();
-    await openRegister();
-    await fill(user, { name: 'Budi.Sim', mail: 'budi sim@example.test' });
-    await user.click(submitButton());
+    expect(username().getAttribute('aria-describedby')).toBe(tip.closest('[role=status]').id);
+    await user.type(email(), 'budi sim@example.test');
+    expect(screen.queryByText(/^3–50 karakter/)).not.toBeInTheDocument(); // the bubble left with the focus
     expect(screen.getByText(/hanya berisi huruf kecil, angka, titik, atau garis bawah/)).toBeInTheDocument();
-    expect(screen.getByText(/alamat email yang lengkap/)).toBeInTheDocument();
+    expect(screen.getByText(/alamat email yang lengkap/)).toBeInTheDocument(); // the email's bubble
     expect(username()).toHaveValue('Budi.Sim');
+    await user.clear(username());
+    await user.type(username(), 'budi.sim');
+    expect(screen.queryByText(/hanya berisi huruf kecil/)).not.toBeInTheDocument();
+    expect(submitButton()).toBeDisabled();
     expect(registerRequests()).toHaveLength(0);
   });
 
-  it('a password over 72 bytes is refused here; a short one is left to the server', async () => {
+  it('a password over 72 bytes is refused here, even when every rule is met', async () => {
     const user = userEvent.setup();
     await openRegister();
-    await fill(user, { secret: 'x'.repeat(73) });
-    await user.click(submitButton());
+    await fill(user, { secret: `Aa1!${'x'.repeat(70)}` });
     expect(screen.getByText(/Maksimal 72 byte/)).toBeInTheDocument();
+    expect(submitButton()).toBeDisabled();
     expect(registerRequests()).toHaveLength(0);
-  });
-
-  it('clears a field error as soon as the field is edited', async () => {
-    const user = userEvent.setup();
-    await openRegister();
-    await user.click(submitButton());
-    await user.type(username(), 'b');
-    expect(screen.queryByText('Nama pengguna wajib diisi.')).not.toBeInTheDocument();
-    expect(screen.getByText('Email wajib diisi.')).toBeInTheDocument();
   });
 });
 
 describe('201: the account is created, nobody is signed in', () => {
-  it('sends ONE public POST with exactly the three fields, then goes to /login with the name filled in and a notice', async () => {
+  it('sends ONE public POST with exactly the three fields (the tick is not sent), says where codes go, then goes to /login with the name filled in', async () => {
     const user = userEvent.setup();
     await openRegister();
     await fill(user);
     await user.click(submitButton());
 
+    const dialog = await screen.findByRole('dialog', { name: 'Akun Anda sudah siap' });
+    expect(dialog).toHaveTextContent('Kode masuk untuk perangkat baru akan dikirim ke budi.sim@example.test.');
+    expect(password()).toHaveValue('');
+    expect(currentLocation()).toBe('/register');
+    await continueToLogin(user);
     await waitFor(() => expect(currentLocation()).toBe('/login'));
     expect(registerRequests()).toHaveLength(1);
     const [sent] = registerRequests();
@@ -188,6 +223,7 @@ describe('201: the account is created, nobody is signed in', () => {
     expect(sent.headers.authorization).toBeUndefined();
     expect(sent.headers['idempotency-key']).toBeUndefined();
     expect(sent.headers['content-type']).toMatch(/application\/json/);
+    expect(mockAuth.listRegisteredUsers()).toHaveLength(1);
     expect(mockAuth.listRegisteredUsers()).toMatchObject([{ username: 'budi.sim_01', email: 'budi.sim@example.test', role: 'CUSTOMER' }]);
 
     expect(await screen.findByRole('heading', { level: 1, name: 'Masuk' })).toBeInTheDocument();
@@ -201,6 +237,7 @@ describe('201: the account is created, nobody is signed in', () => {
     await openRegister();
     await fill(user);
     await user.click(submitButton());
+    await continueToLogin(user);
     await waitFor(() => expect(currentLocation()).toBe('/login'));
 
     expect(store()).toMatchObject({ status: 'anonymous', user: null, accessToken: null, challenge: null });
@@ -218,6 +255,7 @@ describe('after registering: the existing sign-in and device verification', () =
     await openRegister();
     await fill(user);
     await user.click(submitButton());
+    await continueToLogin(user);
     await screen.findByText('Akun Anda sudah dibuat.');
 
     await user.type(screen.getByLabelText(/^Sandi/), PASSWORD);
@@ -262,10 +300,11 @@ describe('refusals of the server', () => {
     expect(username()).not.toHaveAttribute('aria-invalid', 'true');
   });
 
-  it('400 password too short: the server rule is shown without inventing a number', async () => {
+  it('400 password too short (a server set to a longer minimum): the server rule is shown without inventing a number', async () => {
     const user = userEvent.setup();
+    server.use(http.post('*' + registerPath, () => HttpResponse.json({ error: { code: 'VALIDATION_FAILED', message: 'x', details: [{ location: 'body', field: 'password', issue: 'TOO_SHORT', message: 'x' }] } }, { status: 400 })));
     await openRegister();
-    await fill(user, { secret: 'short-one' });
+    await fill(user);
     await user.click(submitButton());
     const message = await screen.findByText(/Sandi terlalu pendek\. Gunakan sandi yang lebih panjang\./);
     expect(message).toBeInTheDocument();
@@ -309,7 +348,7 @@ describe('refusals of the server', () => {
     await openRegister();
     await fill(user);
     await user.click(submitButton());
-    await screen.findByText(/huruf kecil/);
+    await screen.findByText(/hanya berisi huruf kecil/);
     expect(document.body.textContent).not.toMatch(/SERVER-ONLY-TEXT|SERVER-DETAIL/);
   });
 });
@@ -411,6 +450,7 @@ describe('one request at a time', () => {
     await user.keyboard('{Enter}');
     expect(registerRequests()).toHaveLength(1);
     gate.resolve();
+    await continueToLogin(user);
     await waitFor(() => expect(currentLocation()).toBe('/login'));
     expect(registerRequests()).toHaveLength(1);
   });
@@ -449,7 +489,18 @@ describe('what the screen offers while it is working', () => {
     await user.tab();
     expect(screen.getByRole('button', { name: 'Tampilkan sandi' })).toHaveFocus();
     await user.tab();
+    expect(agree()).toHaveFocus();
+    await user.tab();
+    expect(screen.getByRole('link', { name: /^Ketentuan Layanan/ })).toHaveFocus();
+    await user.tab();
+    expect(screen.getByRole('link', { name: /^Kebijakan Privasi/ })).toHaveFocus();
+    await user.type(password(), PASSWORD);
+    await user.type(username(), 'budi.sim');
+    await user.type(email(), 'budi.sim@example.test');
+    await user.click(agree());
+    await user.tab(); // the terms link
+    await user.tab(); // the privacy link
+    await user.tab();
     expect(submitButton()).toHaveFocus();
-    expect(within(screen.getByRole('main')).getByText(/Setelah akun dibuat, Anda masuk/)).toBeInTheDocument();
   });
 });

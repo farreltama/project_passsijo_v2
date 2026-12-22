@@ -28,10 +28,11 @@ describe('the messages for what the client found wrong', () => {
 });
 
 describe('the copy invents no consent and no legal text (D-03, D-04)', () => {
-  it('says registering records no consent, and shows no terms or privacy text (only their names, as links the page fills in)', () => {
-    expect(REGISTER_COPY.consentNote).toMatch(/belum mencatat persetujuan apa pun/);
-    expect(REGISTER_COPY.consentNote).toMatch(/\{terms\}.*\{privacy\}/);
-    expect(JSON.stringify(REGISTER_COPY)).not.toMatch(/Saya (sudah membaca|menyetujui)|Baca syarat|Baca kebijakan|Syarat penggunaan|Kebijakan privasi/);
+  it('the agreement names the two documents (as links the form fills in) and shows none of their text', () => {
+    expect(REGISTER_COPY.agree).toBe('Saya menyetujui {terms} dan {privacy}.');
+    const { agree, ...rest } = REGISTER_COPY;
+    expect(agree).toBeTruthy();
+    expect(JSON.stringify(rest)).not.toMatch(/Saya (sudah membaca|menyetujui)|Baca syarat|Baca kebijakan|Syarat penggunaan|Kebijakan privasi/);
   });
 });
 

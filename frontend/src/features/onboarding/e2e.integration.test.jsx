@@ -27,7 +27,7 @@ import { setupMockServer } from '../../test/mockServer.js';
  */
 setupMockServer();
 const FIRST_RENDER_WAIT = { timeout: 5000 }; // F-26: one local wait on the first assertion of a test
-const PASSWORD = 'synthetic-test-password-one';
+const PASSWORD = 'Synthetic-test-password-1'; // meets the registration form's strong-password checklist
 const ANSWERS = { q1: 'B', q2: 'B', q3: 'B', q4: 'B', q5: 'B' };
 const risk = '*/api/v1/risk-assessments';
 const applications = '*/api/v1/applications';
@@ -98,13 +98,15 @@ function mountSignedIn(path, { profile, token }) {
   return mount(path);
 }
 
-/** Registration through the real form. */
-async function register(user, { name = 'budi.sim_01', mail = 'budi.sim@example.test' } = {}) {
+/** Registration through the real form: the three fields, the agreement tick, "Buat akun", then (when the account is made) "Lanjut ke halaman masuk" in the window that says so. */
+async function register(user, { name = 'budi.sim_01', mail = 'budi.sim@example.test', created = true } = {}) {
   await screen.findByRole('heading', { level: 1, name: 'Buat akun' }, FIRST_RENDER_WAIT);
   await user.type(screen.getByLabelText(/^Nama pengguna/), name);
   await user.type(screen.getByLabelText(/^Email/), mail);
   await user.type(screen.getByLabelText(/^Sandi/), PASSWORD);
+  await user.click(screen.getByRole('checkbox', { name: /Saya menyetujui/ }));
   await user.click(screen.getByRole('button', { name: /^(Buat akun|Coba buat akun lagi)$/ }));
+  if (created) await user.click(within(await screen.findByRole('dialog', { name: 'Akun Anda sudah siap' })).getByRole('button', { name: 'Lanjut ke halaman masuk' }));
 }
 async function signInOnLoginPage(user) {
   await user.type(await screen.findByLabelText(/^Sandi/), PASSWORD);
@@ -199,7 +201,7 @@ describe('Journey A: the normal customer UI (Registration -> Login -> Device ver
     store().markAnonymous();
     mockAuth.setRegistrationResponseLost(true);
     mount('/register');
-    await register(user);
+    await register(user, { created: false });
     expect(await screen.findByText(/Status pendaftaran belum dapat dipastikan\./)).toBeInTheDocument();
     expect(posts('/auth/register')).toHaveLength(1);
     expect(screen.getByLabelText(/^Sandi/)).toHaveValue('');
@@ -218,7 +220,7 @@ describe('Journey A: the normal customer UI (Registration -> Login -> Device ver
     store().markAnonymous();
     server.use(http.post('*/api/v1/auth/register', () => HttpResponse.json({ error: { code: 'INTERNAL_ERROR', message: 'raw', details: [], requestId: 'r' } }, { status: 500 })));
     mount('/register');
-    await register(user);
+    await register(user, { created: false });
     expect(await screen.findByText(/Status pendaftaran belum dapat dipastikan\./)).toBeInTheDocument();
     expect(posts('/auth/register')).toHaveLength(1);
     expect(screen.queryByText(/gagal/i)).not.toBeInTheDocument();
@@ -230,7 +232,7 @@ describe('Journey A: the normal customer UI (Registration -> Login -> Device ver
     store().markAnonymous();
     server.use(http.post('*/api/v1/auth/register', () => HttpResponse.json({ ok: true }, { status: 201 }), { once: true }));
     mount('/register');
-    await register(user);
+    await register(user, { created: false });
     expect(await screen.findByText(/Status pendaftaran belum dapat dipastikan\./)).toBeInTheDocument();
     server.use(http.post('*/api/v1/auth/register', () => HttpResponse.json({ error: { code: 'TOO_MANY_REQUESTS', message: 'raw', details: [], requestId: 'r' } }, { status: 429, headers: { 'Retry-After': '120' } }), { once: true }));
     await user.type(screen.getByLabelText(/^Sandi/), PASSWORD);

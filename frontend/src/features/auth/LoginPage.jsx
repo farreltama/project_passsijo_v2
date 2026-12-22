@@ -4,7 +4,7 @@ import { useLanguage, useT } from '../../i18n/index.js';
 import { translate } from '../../i18n/translate.js';
 import { describeAuthError } from '../../services/authErrors.js';
 import { formatTime } from '../../utils/dates.js';
-import { AuthBadge, AuthIllustration } from './AuthArt.jsx';
+import { AuthIllustration } from './AuthArt.jsx';
 import { AUTH_MESSAGES } from './messages.js';
 
 const FIELD_MAX = 200; // the same limit as services/authApi.js
@@ -129,7 +129,8 @@ export function LoginPage({ onSubmit, notice = null, initialUsername = '' }) {
     }
   }
 
-  let status = t('login.newDevice');
+  // Quiet unless something is happening: the code step after a new device explains itself.
+  let status = '';
   if (pending) status = t('login.pending');
   else if (rateLimited) status = t('login.waiting');
 
@@ -138,11 +139,10 @@ export function LoginPage({ onSubmit, notice = null, initialUsername = '' }) {
       <AuthIllustration />
 
       <section aria-labelledby="judul-masuk" className="mo-enter mx-auto w-full max-w-[478px] rounded-[40px] border border-line bg-panel p-6 sm:p-10 lg:mx-0 lg:flex lg:flex-col lg:justify-center">
-        <AuthBadge />
-        <h1 id="judul-masuk" className="mt-6 text-section text-ink">{t('login.title')}</h1>
+        <h1 id="judul-masuk" className="text-section text-ink">{t('login.title')}</h1>
         <p className="mt-1 text-body text-ink-2">{t('login.intro')}</p>
 
-        <form noValidate onSubmit={handleSubmit} aria-busy={pending ? 'true' : undefined} className="mt-4 flex flex-col gap-5">
+        <form noValidate onSubmit={handleSubmit} aria-busy={pending ? 'true' : undefined} className="mt-6 flex flex-col gap-5">
           {notice ? (
             <div role="status" className={`rounded-md px-4 py-3 text-body ${NOTICE_STYLES[notice.tone] ?? NOTICE_STYLES.info}`}>
               <p>{notice.title}</p>
@@ -197,16 +197,16 @@ export function LoginPage({ onSubmit, notice = null, initialUsername = '' }) {
             )}
           </FormField>
 
-          <Button type="submit" fullWidth loading={pending} loadingLabel={t('checking')} disabled={rateLimited}>
+          {/* off until both fields are filled (and during a wait); the checks in handleSubmit stay as a second line */}
+          <Button type="submit" fullWidth loading={pending} loadingLabel={t('checking')} disabled={rateLimited || username.trim() === '' || password === ''}>
             {t('login.submit')}
           </Button>
-          <p aria-live="polite" className="-mt-2 text-label text-ink-2">{status}</p>
+          <p aria-live="polite" className="-mt-3 text-label text-ink-2 empty:hidden">{status}</p>
         </form>
 
-        <div className="mt-6 border-t border-line pt-6">
-          <h2 className="text-sub text-ink">{t('login.forgot')}</h2>
-          <p className="mt-2 text-body text-ink-2">{t('login.forgotText')}</p>
-        </div>
+        <p className="mt-6 text-center text-label text-ink-2">
+          <span className="font-bold text-ink">{t('login.forgot')}</span> {t('login.forgotText')}
+        </p>
       </section>
     </div>
   );

@@ -1,4 +1,4 @@
-import { screen, within } from '@testing-library/react';
+import { cleanup, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { resetAuthStoreForTests } from '../../stores/useAuthStore.js';
@@ -15,13 +15,26 @@ afterEach(() => {
 });
 
 describe('PublicLayout', () => {
-  it('has the logo, the sign-up action, the public simulation strip and the disclaimer', () => {
+  it('the landing page keeps the public simulation strip; the sign-in pages leave it out and mark <html> for the demo notice', () => {
+    renderApp('/');
+    expect(screen.getByRole('note')).toHaveTextContent('BIONS adalah tempat latihan: semua saldo, harga, dan order memakai uang virtual.');
+    expect(document.documentElement.dataset.screen).toBeUndefined();
+    cleanup();
+    for (const path of ['/login', '/register', '/verify-device', '/terms', '/privacy']) {
+      renderApp(path);
+      expect(screen.queryByRole('note'), path).not.toBeInTheDocument();
+      expect(document.documentElement.dataset.screen, path).toBe('sign-in');
+      cleanup();
+      expect(document.documentElement.dataset.screen, path).toBeUndefined();
+    }
+  });
+
+  it('has the logo, the sign-up action and the disclaimer', () => {
     renderApp('/login');
     const header = screen.getByRole('banner');
     expect(within(header).getByRole('img', { name: 'BIONS' })).toHaveAttribute('src', expect.stringMatching(/assets\/brand\/logo_bions_teal\.png$/));
     expect(screen.getByText('Belum punya akun?')).toBeInTheDocument();
     expect(screen.getByRole('link', { name: 'Daftar' })).toHaveAttribute('href', '/register');
-    expect(screen.getByRole('note')).toHaveTextContent('BIONS adalah tempat latihan: semua saldo, harga, dan order memakai uang virtual.');
     expect(screen.getByRole('contentinfo')).toHaveTextContent('Tidak terhubung ke bursa, broker, atau rekening bank.');
   });
 
