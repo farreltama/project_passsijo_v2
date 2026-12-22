@@ -1,4 +1,4 @@
-import { screen, within } from '@testing-library/react';
+import { cleanup, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { resetAuthStoreForTests } from '../../stores/useAuthStore.js';
@@ -15,13 +15,21 @@ afterEach(() => {
 });
 
 describe('PublicLayout', () => {
-  it('has the logo, the sign-up action, the public simulation strip and the disclaimer', () => {
+  it('no public page draws the simulation strip (2026-12-22, at the owner\'s request)', () => {
+    for (const path of ['/', '/login', '/register', '/verify-device', '/forgot-password', '/terms', '/privacy']) {
+      renderApp(path);
+      expect(screen.queryByRole('note'), path).not.toBeInTheDocument();
+      expect(document.body.textContent, path).not.toMatch(/tempat latihan: semua saldo/);
+      cleanup();
+    }
+  });
+
+  it('has the logo, the sign-up action and the disclaimer', () => {
     renderApp('/login');
     const header = screen.getByRole('banner');
     expect(within(header).getByRole('img', { name: 'BIONS' })).toHaveAttribute('src', expect.stringMatching(/assets\/brand\/logo_bions_teal\.png$/));
     expect(screen.getByText('Belum punya akun?')).toBeInTheDocument();
     expect(screen.getByRole('link', { name: 'Daftar' })).toHaveAttribute('href', '/register');
-    expect(screen.getByRole('note')).toHaveTextContent('BIONS adalah tempat latihan: semua saldo, harga, dan order memakai uang virtual.');
     expect(screen.getByRole('contentinfo')).toHaveTextContent('Tidak terhubung ke bursa, broker, atau rekening bank.');
   });
 
@@ -71,18 +79,17 @@ describe('CustomerLayout', () => {
     expect(within(header).getByRole('button', { name: 'Menu akun' })).toBeInTheDocument();
   });
 
-  it('shows the simulation strip (variant app) with an action that goes to the explainer page', async () => {
-    renderApp('/app/market', { user: CUSTOMER });
-    expect(screen.getByRole('note')).toHaveTextContent('Mode simulasi: semua saldo, harga, dan order memakai uang virtual.');
-    await userEvent.click(screen.getByRole('button', { name: 'Apa bedanya dengan akun asli?' }));
-    expect(currentLocation()).toBe('/app/simulasi-dan-akun-asli');
+  it('draws no simulation strip (2026-12-22, at the owner\'s request); the explainer page still opens by its address', () => {
+    renderApp('/app/simulasi-dan-akun-asli', { user: CUSTOMER });
+    expect(screen.queryByRole('note')).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Apa bedanya dengan akun asli?' })).not.toBeInTheDocument();
     expect(screen.getByRole('heading', { level: 1, name: 'Simulasi dan akun asli' })).toBeInTheDocument();
   });
 
-  it('keeps the simulation strip and the disclaimer on every customer page', () => {
+  it('keeps the disclaimer, and no simulation strip, on every customer page', () => {
     for (const path of ['/app', '/app/orders', '/app/portfolio/', '/app/tidak-ada']) {
       const { unmount } = renderApp(path.replace(/\/$/, ''), { user: CUSTOMER });
-      expect(screen.getByRole('note'), path).toHaveTextContent('uang virtual');
+      expect(screen.queryByRole('note'), path).not.toBeInTheDocument();
       expect(screen.getByRole('contentinfo'), path).toHaveTextContent('simulasi dan tidak terhubung ke bursa, broker, atau rekening bank');
       unmount();
     }
@@ -129,11 +136,9 @@ describe('CustomerLayout', () => {
     expect(screen.getByRole('main')).toHaveClass('max-w-[1440px]', 'px-4', 'md:px-6', 'xl:px-20');
   });
 
-  it('shows the data-source badge only while the mock API is in use, and it is not the simulation strip', () => {
+  it('shows the data-source badge only while the mock API is in use', () => {
     renderApp('/app', { user: CUSTOMER }); // development without VITE_API_MODE: mock
     expect(screen.getByText('Data contoh')).toBeInTheDocument();
-    expect(screen.getByRole('note')).not.toHaveTextContent('Data contoh');
-    expect(screen.getByRole('note')).toHaveTextContent('uang virtual');
   });
 
   it('shows no data-source badge with the real API', () => {
@@ -141,7 +146,6 @@ describe('CustomerLayout', () => {
     vi.stubEnv('VITE_API_BASE_URL', '/api/v1');
     renderApp('/app', { user: CUSTOMER });
     expect(screen.queryByText('Data contoh')).not.toBeInTheDocument();
-    expect(screen.getByRole('note')).toHaveTextContent('uang virtual');
   });
 
   it('moves focus to the main content after navigating, and opens the new page at its top: the focus does not scroll the page down to the banner', async () => {

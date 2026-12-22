@@ -12,7 +12,7 @@ const renderLink = (props) => <Link {...props} />;
 
 /**
  * The bell of the customer header and the panel it opens (FigCraft s44; Batch 17c). It follows the conventions of AccountMenu: a button with aria-expanded and aria-controls, the panel is a surface under the header (full width
- * on a phone, `w-96` from sm), it enters with `mo-fade` (colour and motion classes of styles/motion.css, which respect prefers-reduced-motion), a click outside and Escape close it, and Escape returns the focus to the bell. It differs
+ * on a phone, `w-96` from sm), it opens from the bell with `mo-pop` (colour and motion classes of styles/motion.css, which respect prefers-reduced-motion), a click outside and Escape close it, and Escape returns the focus to the bell. It differs
  * where a notification list is not a menu: the panel is a labelled region with buttons and links (not a list of menu items), and it reads each time it is opened (decision K9: layout mount, opening, after a write; never a timer).
  *
  * The number on the bell is the SERVER's unread count of all notifications: shown only when it is known and above 0 (while loading, or after a failed read, it is not drawn, never "0"), and it is also in the accessible name of the
@@ -71,7 +71,7 @@ export function NotificationMenu() {
         ) : null}
       </button>
       {open ? (
-        <div id={panelId} role="region" aria-label={t('notifications')} aria-busy={writing ? 'true' : undefined} className="mo-fade absolute inset-x-4 top-16 z-30 mt-2 overflow-hidden rounded-card border border-line bg-panel shadow-overlay sm:inset-x-auto sm:right-0 sm:top-full sm:w-96">
+        <div id={panelId} role="region" aria-label={t('notifications')} aria-busy={writing ? 'true' : undefined} className="mo-pop absolute inset-x-4 top-16 z-30 mt-2 overflow-hidden rounded-card border border-line bg-panel shadow-overlay sm:inset-x-auto sm:right-0 sm:top-full sm:w-96">
           <NotificationLinkContext.Provider value={renderLink}>
             <NotificationPanel
               section={feed.section}

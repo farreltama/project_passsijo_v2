@@ -31,6 +31,17 @@ function FundsFigure({ funds }) {
   );
 }
 
+/** "Maks. dana" (BUY) / "Maks. dimiliki" (SELL): writes the most whole lots the side's own figure covers into the lots field. The sentence beside it says how many, or why there is no figure yet. */
+function MaxPick({ max }) {
+  const noteId = useId();
+  return (
+    <div className="flex items-center justify-between gap-3">
+      <p id={noteId} className="min-w-0 text-label text-ink-2">{max.note}</p>
+      <Button variant="secondary" disabled={!max.available} onClick={max.onPick} aria-describedby={noteId} className="shrink-0 !px-4 !text-label">{max.label}</Button>
+    </div>
+  );
+}
+
 /**
  * The order ticket of Detail saham (FigCraft "Order DEMO-A": Beli | Jual, "Jenis order", "Harga limit per lembar", "Jumlah (lot)", the estimate, and the review button). It only draws: every rule, figure and step comes
  * from its `ticket` (useOrderTicket.js). The − and + buttons beside the fields stay disabled (TKT-16).
@@ -42,6 +53,7 @@ function FundsFigure({ funds }) {
  *   quantity, the price-rule hint, and the two footnotes. Every one is a string shown as given.
  *
  * With `ticket` the two fields accept text; a field shows its own error or the server's refusal of its value; the value and the fees are the server's, after a review of exactly these values ("Dihitung saat ditinjau" before it);
+ * under the lots field, "Maks. dana" (BUY) or "Maks. dimiliki" (SELL) writes the most whole lots that figure covers, with a sentence that says how many (`ticket.max`; BUY leaves the fees to the review);
  * the third line is the side's own figure (buying power for BUY, sellable shares for SELL; "Belum tersedia" when it is not known, never zero). The button at the end opens the review, or, while an earlier order of this account
  * and run is not closed, the state of THAT order: no second order can be started before it.
  * Without `ticket` it is the static 13a look (disabled), which the page uses when it is given no ticket.
@@ -100,19 +112,22 @@ export function OrderTicket({ symbol, lotSize = null, figures = null, ticket = n
           incrementLabel={t('ticket.priceUp')}
           reasonId={reasonId}
         />
-        <StepperField
-          label={t('ticket.lots')}
-          hint={ticket ? ticket.lots.reading ?? lotHint : lotHint}
-          error={ticket?.lots.error ?? undefined}
-          value={ticket ? ticket.lots.text : figures?.lots ?? ''}
-          onChange={ticket?.lots.onChange}
-          disabled={ticket ? ticket.lots.disabled : true}
-          placeholder={t('ticket.empty')}
-          decrementLabel={t('ticket.lotsDown')}
-          incrementLabel={t('ticket.lotsUp')}
-          reasonId={reasonId}
-          inputMode="numeric"
-        />
+        <div className="flex flex-col gap-3">
+          <StepperField
+            label={t('ticket.lots')}
+            hint={ticket ? ticket.lots.reading ?? lotHint : lotHint}
+            error={ticket?.lots.error ?? undefined}
+            value={ticket ? ticket.lots.text : figures?.lots ?? ''}
+            onChange={ticket?.lots.onChange}
+            disabled={ticket ? ticket.lots.disabled : true}
+            placeholder={t('ticket.empty')}
+            decrementLabel={t('ticket.lotsDown')}
+            incrementLabel={t('ticket.lotsUp')}
+            reasonId={reasonId}
+            inputMode="numeric"
+          />
+          {ticket?.max ? <MaxPick max={ticket.max} /> : null}
+        </div>
       </div>
 
       <hr className="my-6 border-line" />
@@ -133,7 +148,7 @@ export function OrderTicket({ symbol, lotSize = null, figures = null, ticket = n
       {ticket?.expiredNote ? (
         <p role="status" className="mt-6 rounded-md bg-warning-soft px-4 py-3 text-label text-warning">
           {ticket.expiredNote.message}{' '}
-          <button type="button" onClick={ticket.expiredNote.onDismiss} className="focus-ring inline-flex min-h-11 items-center rounded-sm font-bold underline">{t('expired.ok')}</button>
+          <button type="button" onClick={ticket.expiredNote.onDismiss} className="mo-ulink focus-ring inline-flex min-h-11 items-center rounded-sm font-bold underline">{t('expired.ok')}</button>
         </p>
       ) : null}
       {ticket?.pending ? <p id={pendingId} role="status" className="mt-6 rounded-md bg-warning-soft px-4 py-3 text-label text-warning">{ticket.pending.message}</p> : null}

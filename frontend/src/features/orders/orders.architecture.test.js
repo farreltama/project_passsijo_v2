@@ -67,11 +67,12 @@ describe('Batch 11b: the order screens draw state; the data layer is separate', 
     expect(read('src/features/orders/OrderFilter.jsx')).toMatch(/<select/);
   });
 
-  it('the cancel button is disabled in the source and has no handler; a click handler exists only on the list\'s own page and filter controls', () => {
+  it('the cancel button is disabled in the source unless the page gives a cancelAction; a click handler exists only on the list\'s own page and filter controls and on that one cancel button', () => {
     expect(read('src/features/orders/OrderHeaderCard.jsx')).toMatch(/<button type="button" disabled/);
+    expect([...read('src/features/orders/OrderHeaderCard.jsx').matchAll(/onClick=\{([^}]*)\}/g)].map((m) => m[1])).toEqual(['pending ? cancelAction.onStatus : cancelAction.onCancel']); // the route decides what it does
     for (const file of orders) {
       const text = readFileSync(file, 'utf8');
-      if (name(file) === 'OrderListCard.jsx') continue; // page buttons, "Semua", and the retry: the caller decides what they do
+      if (name(file) === 'OrderListCard.jsx' || name(file) === 'OrderHeaderCard.jsx') continue; // page buttons, "Semua", and the retry: the caller decides what they do
       expect(text, rel(file)).not.toMatch(/onClick/);
     }
     expect(read('src/features/orders/OrderListCard.jsx')).toMatch(/<button key=\{name\} type="button" disabled/);

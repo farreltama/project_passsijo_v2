@@ -40,7 +40,7 @@ function FeedFilters({ scope, topic, topics, onFilter }) {
       </div>
       <div className="flex min-w-0 max-w-full items-center gap-2">
         <label htmlFor={id} className="text-label text-ink-2">{t('topic')}</label>
-        <select id={id} value={topic ?? ''} onChange={(event) => onFilter({ scope, topic: event.target.value || null })} className="focus-ring min-h-11 min-w-0 max-w-full flex-1 rounded-pill border border-line bg-panel px-4 text-label text-ink">
+        <select id={id} value={topic ?? ''} onChange={(event) => onFilter({ scope, topic: event.target.value || null })} className="mo-tint focus-ring min-h-11 min-w-0 max-w-full flex-1 rounded-pill border border-line bg-panel px-4 text-label text-ink hover:border-ink-3">
           <option value="">{t('allTopics')}</option>
           {topics.list.map(({ slug, name }) => <option key={slug} value={slug}>{name}</option>)}
           {isListed ? null : <option value={topic}>{topic}</option>}

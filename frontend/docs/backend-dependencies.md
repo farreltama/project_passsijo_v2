@@ -297,7 +297,7 @@ Sejak Batch 9b Beranda membaca data lewat service frontend (`src/services/dashbo
 | DASH-13 | "Modal awal run" | **Nilai kas awal tidak dapat dibaca lewat GET**: hanya ada di respons `POST /accounts/{id}/runs`. `performance.netContributions` (kas awal + tambah dana − tarik dana) dipakai sebagai "Modal bersih run" | PERBEDAAN dengan prototype (dua baris 9a diganti: Modal bersih run, Laba/rugi terealisasi) |
 | DASH-14 | Jumlah lot (posisi dan order) | `GET /api/v1/instruments?pageSize=100` (`lotSize`). Bila instrumen di luar 100 pertama atau `lotSize` null, layar menulis jumlah lembar | NOT VERIFIED; batas 100 instrumen |
 | DASH-15 | Indeks yang ditampilkan | Kontrak tidak menyebut indeks utama; frontend memakai indeks komposit (`SIMCOMP`), atau **indeks pertama** bila tidak ada | KEPUTUSAN FRONTEND; perlu konfirmasi kontrak |
-| DASH-16 | Nomor run ("Run 2") | Kontrak tidak punya nomor urut run; frontend menampilkan `paperRunId` | KEPUTUSAN FRONTEND; perlu konfirmasi |
+| DASH-16 | Nomor run ("Run 2") | Kontrak memberi `runNumber` di `activeRun` dan di daftar run akun, dan meminta nomor itu yang ditampilkan, bukan id. Semua layar memakainya, termasuk dialog dan hasil "Mulai run baru". Respons 201 `POST /accounts/{id}/runs` hanya memuat id, jadi nomornya dibaca dari `GET /accounts/{id}`; bila belum diketahui tampil "Run" saja | SUPPORTED |
 | DASH-17 | Komposisi kas dan saham | Dihitung frontend dari `settledCash` dan `marketValue` (piutang/utang belum settle tidak termasuk, agar keduanya berjumlah 100%) | KEPUTUSAN FRONTEND |
 | DASH-18 | Penegakan Bearer pada endpoint bisnis | Handler mock bisnis **tidak** menegakkan Bearer (hanya `/me`, logout); data mock sama untuk semua pengguna. Perilaku 401 di tes disimulasikan lewat skenario `error` | ASUMSI MOCK |
 | DASH-19 | Penanda "basi" dan waktu data | Hanya tersedia di: `performance.valuationStale`, `performance.holdings[].isStale` dan `priceAsOf`, `market/indices[].isStale`. Tidak ada pada `cash`, `positions`, `orders`, `research`, `feed`. Layar hanya menandai basi dari field itu dan tidak mengarang waktu | NOT VERIFIED; keadaan "gagal memuat ulang, data lama dipertahankan" belum dapat dipicu dari UI (tanpa kontrol refresh) |
@@ -549,10 +549,10 @@ Namun, penyelesaian backend dependencies dan pengujian integrasi yang relevan me
 
 | ID | Kebutuhan | Endpoint | Status | Catatan |
 |---|---|---|---|---|
-| ONB-02 | Terima ketentuan | `POST /me/consents` | **BLOCKED — AUTHORITATIVE LEGAL CONTENT REQUIRED (D-04, OPEN)** | Pelanggan baru tidak dapat menyelesaikan onboarding lewat UI biasa. |
+| ONB-02 | Terima ketentuan | `POST /me/consents` | Demo: CONNECTED (draf, 2026-12-22). Backend nyata: **BLOCKED — AUTHORITATIVE LEGAL CONTENT REQUIRED (D-04, OPEN)** | Di demo, pelanggan baru dapat menyelesaikan onboarding dengan draf ketentuan yang ditandai. Dengan backend nyata, langkah Ketentuan tetap nonaktif sampai teks yang disetujui diisi di `features/legal/legalContent.js` (`APPROVED`). |
 | ONB-06 | Reload dan niat pengajuan | `POST /applications`, `GET /applications`, `GET /accounts` | **OPEN** sampai perilaku backend nyata diverifikasi | Kunci idempotensi hanya di memori; pengajuan yang masih diproses saat reload bisa tampak belum ada. |
 | ACCT-03 | Federasi dengan akun BIONS nyata (live) | tidak ada di kontrak | **NOT SUPPORTED — keputusan produk/arsitektur terpisah** | `User` = identitas login simulator; `Account` dari onboarding = PAPER; Paper Run milik akun itu. Tidak ada SSO, tidak ada penggabungan identitas PAPER/live. |
-| ACCT-04 | Trading pada akun sintetis di mock | `POST /orders` pada akun baru | NOT SUPPORTED (mock) | 403 `MOCK_NEW_USER_UNSUPPORTED`; bukan perilaku backend. |
+| ACCT-04 | Trading pada akun sintetis di mock | `POST /orders` pada akun baru | SUPPORTED (mock, sejak 2026-12-22) | Order (estimasi, kirim, daftar, detail, batal), top-up/tarik dana, run baru, dan `GET /requests/{key}` berjalan pada akun milik pelanggan itu sendiri (`mocks/handlers/tradingScope.js`). Order tidak pernah terisi (tidak ada matching engine). |
 | VERIF-01 | Verifikasi backend nyata untuk registrasi dan onboarding | semua endpoint Batch 18 | DEFERRED (Batch 22) | Semua bukti Batch 18 adalah mock/jsdom. |
 
 | SUP-BE-01 | Baca kasus pelanggan (Batch 19b) | `GET /support/cases?page&pageSize`, `GET /support/cases/{id}` (kasus orang lain = 404 `CASE_NOT_FOUND`) | SUPPORTED (OpenAPI + kode backend dibaca) | Tanpa pencarian, sort, atau filter. Verifikasi backend nyata ditunda ke Batch 22. |
@@ -594,7 +594,7 @@ Namun, penyelesaian backend dependencies dan pengujian integrasi yang relevan me
 
 ## 9. Audit Integrasi Frontend–Backend (21 Desember 2026)
 
-> Catatan penggabungan PR #28 (21 Desember 2026): tabel 9.2 ditulis sebelum PR #28 digabung. Halaman Registrasi, Onboarding, Pantauan, Notifikasi, Bantuan, Dokumen, Riset, Pengaturan dan konsol staf sekarang terhubung ke MSW (lihat tabel Batch 17b–21 di atas); yang masih placeholder hanya `/app/funding`.
+> Catatan penggabungan PR #28 (21 Desember 2026): tabel 9.2 ditulis sebelum PR #28 digabung. Halaman Registrasi, Onboarding, Pantauan, Notifikasi, Bantuan, Dokumen, Riset, Pengaturan dan konsol staf sekarang terhubung ke MSW (lihat tabel Batch 17b–21 di atas); yang masih placeholder hanya `/app/funding`. Keadaan terbaru sisi pelanggan (22 Desember 2026) ada di 9.6.
 
 Perbandingan dua arah antara `backend/docs/openapi.yaml` (120 operasi, cocok dengan router backend) dan kode frontend (`src/services`, `src/app/routes.jsx`). Sumber bukti: bacaan kode 21 Desember 2026, serta uji manual browser → proxy Vite → backend nyata lokal pada 17 Desember 2026. Hanya `main` yang dihitung.
 
@@ -675,7 +675,7 @@ Backend dan database sekarang bisa menyimpan dan mengirim data dari 9.1 dan 9.3.
 
 | ID | Status | Yang tersedia sekarang |
 | --- | --- | --- |
-| INTG-03 | Selesai di lokal | `origin/docs/fix-doc-errors` digabung ke `main` (belum di-commit, belum di-push): alat pengguna staf, insiden, push, waktu settlement per fill, Frontend Developer Guide v1.5 (`docs/BIONS-Frontend-Developer-Guide-v1.5.md`). |
+| INTG-03 | Selesai | `origin/docs/fix-doc-errors` digabung ke `main` (`53e6079`, sudah di-push): alat pengguna staf, insiden, push, waktu settlement per fill, Frontend Developer Guide v1.5 (`docs/BIONS-Frontend-Developer-Guide-v1.5.md`). |
 | INTG-04 | Selesai | `POST /auth/logout` tidak menghapus cookie refresh milik sesi lain yang masih aktif. |
 | INTG-05 | Backend siap | `compactLayout` ditambahkan ke `/me/preferences`. Pemetaan `theme` (`light` ↔ `LIGHT`), `language` ↔ `languageCode`, `maskBalances` ↔ `hideBalances` dikerjakan saat penyambungan. |
 | INTG-06 | Tetap di frontend | Data mock yang harus disamakan; backend tidak berubah. |
@@ -694,3 +694,63 @@ Backend dan database sekarang bisa menyimpan dan mengirim data dari 9.1 dan 9.3.
 | Hapus postingan | Selesai | `DELETE /posts/{postId}` (penulis saja, 204). Postingan hilang untuk semua orang; riwayatnya tetap disimpan. |
 | Log audit, Peran & akses | Selesai | `GET /staff/audit-events` (COMPLIANCE, SECURITY_OPS, ADMIN) dan `GET /staff/role-grants`; mencabut peran lewat `POST /staff/users/{id}/roles/{userRoleId}/revoke`. Memberi peran tetap lewat perintah `npm run staff:create`. |
 | Asisten AI, akun asli | Tetap "segera hadir" | Sesuai keputusan, tidak ada backend. |
+
+### 9.6 Audit sisi pelanggan (22 Desember 2026, `main` di `63ec06d`)
+
+Yang diperiksa: rute (`src/app/routes.jsx`), semua layanan (`src/services`), catatan di komponen, dan layar pelanggan di desain FigCraft (`A · 10 Prototipe Desktop – Visual Enhancement`, `A · 11 Fitur tambahan`). Konsol staf tidak termasuk. Uji otomatis tidak dijalankan untuk audit ini.
+
+Ringkasnya: setiap layar pelanggan di desain sudah punya halaman, kecuali Dana virtual dan halaman depan publik. Kekurangan terbesar adalah layar yang masih menulis "Belum tersedia" padahal backend sudah mengirim datanya sejak 21 Desember (9.5). Bagian 9.2 di atas mencatat keadaan sebelum PR #28 dan tidak berlaku lagi.
+
+#### a. Layar yang belum dibangun
+
+| ID | Layar | Keadaan frontend | Backend |
+|---|---|---|---|
+| CUS-01 | Dana virtual (`/app/funding`) dan tombol "Tarik dana" di Portofolio | Placeholder; tombol nonaktif. Ditunda atas keputusan user (FE-FUND-01). | Siap: `GET/POST /accounts/{id}/transfers` |
+| CUS-02 | Halaman depan publik (`/`) | Placeholder; desain tidak punya frame untuk halaman ini | Tidak perlu |
+| CUS-03 | Lupa sandi | Hanya teks di halaman Masuk. Teks itu menyuruh menghubungi Bantuan, padahal Bantuan hanya bisa dibuka setelah masuk. | Tidak ada endpoint |
+| CUS-04 | Asisten riset AI; masuk lewat BIONS dan pindah mode (`A · 12`) | "Segera hadir", sesuai keputusan | Tidak ada |
+
+#### b. Sudah dibangun, masih "Belum tersedia", padahal backend sudah mengirim datanya
+
+Mock (MSW) juga belum punya endpoint dan field ini. Menyambungkan setiap baris berarti mengubah mock, normalisasi, dan layarnya.
+
+| ID | Layar | Yang tampil sekarang | Sumber di backend | Kode frontend |
+|---|---|---|---|---|
+| DASH-06 | Beranda: grafik indeks dan pilihan 1 bln, 3 bln, 6 bln, 1 thn | Area grafik kosong, pilihan nonaktif | `GET /market/indices/{indexId}/bars` | `features/dashboard/IndexCard.jsx` |
+| DASH-07 | Beranda: ringkasan pasar (naik, turun, tetap, volume, nilai, frekuensi) | Tidak tampil | `GET /market/summary` | `features/dashboard/IndexCard.jsx` |
+| MKT-08 | Pasar: kotak cari | Tidak menyaring apa pun | `GET /instruments?q=` | `features/market/StockListCard.jsx`, `useMarketPage.js` |
+| MKT-06 | Pasar: harga, tertinggi, terendah, volume tiap baris | Kosong | `latestDay` pada setiap item `GET /instruments` | `features/market/useMarketPage.js` |
+| MKT-11 | Status hari bursa (buka, tutup) | Tidak dipakai | `GET /market/sessions/today` | — |
+| ORD-09 | Daftar order: tab "Terbuka" dan "Selesai" beserta angkanya | Tab nonaktif | `GET /orders?group=OPEN\|FINISHED`, `counts` | `features/orders/OrderListCard.jsx` |
+| ORD-04 | Detail order: nilai, biaya dan pungutan tiap fill; dana yang ditahan di awal | Tidak tampil | `fills[].value`, `fees`, `charges`; `fillSummary`; `initialReservedCash`, `initialReservedQuantity` | `features/orders/orderDetailModel.js` |
+| PRT-06 | Portofolio: "Mutasi kas" dan "Lihat semua mutasi" | "Belum tersedia"; tautan nonaktif | `GET /accounts/{id}/cash/activity` | `features/portfolio/LedgerCard.jsx` |
+| PRT-08 | Portofolio: imbal hasil (%) | Selalu "Belum tersedia": `portfolioModel.js` mengisi `returnPercent: null` sendiri | `returnPercent` di `GET /accounts/{id}/performance` | `features/portfolio/portfolioModel.js` |
+| CUS-11 | Komunitas: "Riset yang sering dirujuk" | Tidak tampil | `GET /research/most-cited` | `features/community/CommunityPage.jsx` |
+| CUS-12 | Komunitas: menghapus postingan sendiri | Tidak ditawarkan; kebijakan tulis tidak mengizinkan `DELETE` | `DELETE /posts/{postId}` | `services/communityWritePolicy.js` |
+| A36 | Profil: gambar sampul | Dipilih dari handle | `coverCode` di `GET/PUT /me/profile` | `features/profile` |
+
+#### c. Hanya baca, padahal backend bisa mengubah
+
+| ID | Layar | Keadaan frontend | Endpoint yang belum dipakai |
+|---|---|---|---|
+| CUS-05 | Pengaturan › Notifikasi & izin: saluran notifikasi | Hanya baca | `PUT /me/notification-preferences` |
+| CUS-06 | Pengaturan › Notifikasi & izin: kebijakan | Hanya baca; keputusan hanya bisa diambil di onboarding | `POST /me/consents` (dipakai di onboarding saja) |
+| INTG-05 | Preferensi tampilan | Tema dan bahasa disimpan di browser saja. `maskBalances` dan `compactLayout` ada di store tetapi tidak dipakai layar mana pun. | `GET/PUT /me/preferences` |
+| CUS-07 | Pengaturan › Perangkat & sesi | Tidak bisa mengganti nama perangkat | `PATCH /me/devices/{deviceId}` |
+| CUS-08 | Kelola pantauan | Hanya bisa membuat "Pantauan Utama"; tidak bisa membuat daftar bernama lain atau menghapus daftar | `POST /watchlists` dengan nama, `DELETE /watchlists/{watchlistId}` |
+| CUS-09 | Dokumen | Tidak bisa meminta laporan bulanan | `POST /accounts/{id}/statements` |
+| CUS-10 | Lampiran postingan | Hanya gambar | Backend juga menerima PDF |
+| TKT-16 | Tiket order: tombol + dan − harga dan jumlah | Nonaktif | Frontend saja |
+
+#### d. Sudah dibangun, dimatikan, belum dicoba ke backend nyata
+
+- Mengirim order, membatalkan order, dan memulai run baru dimatikan kecuali `VITE_ENABLE_ORDER_SUBMISSION`, `VITE_ENABLE_ORDER_CANCEL` dan `VITE_ENABLE_RUN_RESET` bernilai `true`. Hanya `.env.demo` (demo Netlify) yang menyalakannya.
+- `POST /orders`, `POST /orders/{id}/cancel`, `POST /accounts/{id}/runs` dan `POST /uploads` baru diuji dengan mock (9.4).
+
+#### e. Penghalang memakai backend nyata
+
+INTG-01 (belum ada backend yang di-hosting), INTG-02 (cookie refresh tidak terkirim ke API di domain lain) dan INTG-06 (kode saham demo `DEMO-A` ditolak backend) di 9.1 masih terbuka.
+
+#### f. Belum dipakai, dan memang tidak dibutuhkan layar saat ini
+
+`GET/PUT/DELETE /me/push-registration` (untuk aplikasi mobile), `POST /me/deep-links/check` (alasannya di `utils/deepLink.js`), `GET /applications/{applicationId}`, `GET /documents/{documentId}` dan `GET /uploads/{fileId}`.

@@ -1,0 +1,228 @@
+import { useCallback, useEffect, useRef, useState } from 'react';
+import { Alert, StyleSheet, View } from 'react-native';
+import AppText from '../components/atoms/AppText';
+import Button from '../components/atoms/Button';
+import AppHeader from '../components/molecules/AppHeader';
+import BottomActionBar from '../components/molecules/BottomActionBar';
+import DetailCard, { DetailRow } from '../components/molecules/DetailCard';
+import ResultHero, { ToneBadge } from '../components/molecules/ResultHero';
+import Screen from '../components/molecules/Screen';
+import { useCash } from '../hooks/useOrderData';
+import { confirmTransfer, submitTransfer } from '../services/transferSubmission';
+import { useAccountStore } from '../store/useAccountStore';
+import { colors, space } from '../theme';
+import { formatTimeWib } from '../utils/datetime';
+import { plainError, transferErrorMessage } from '../utils/errors';
+import { formatRupiah } from '../utils/money';
+import { texts } from '../utils/texts';
+
+/** Pemeriksaan otomatis GET /requests/{key}: tiap 5 detik, paling lama 2 menit, lalu manual (sama dengan order). */
+const POLL_MS = 5000;
+const POLL_LIMIT = 24;
+/** Tombol kirim ulang (key sama) baru muncul setelah beberapa kali server belum punya hasil. */
+const RESEND_AFTER = 3;
+
+/**
+ * Hasil tambah/tarik dana virtual (frame I17c berhasil; ditolak dan belum pasti mengikuti pola S7/S8b order).
+ * Berhasil: kas dimuat ulang dari server (Kas settle, Daya beli).
+ *
+ * Params: { result: 'accepted'|'rejected'|'uncertain'|'blocked', pending, transfer?, error? }.
+ * `pending` = { transfer: { direction, amount, ... }, userId, sentAt, idempotencyKey? }.
+ *
+ * @returns {JSX.Element}
+ */
+export default function FundsResultScreen({ navigation, route }) {
+  const { pending } = route.params;
+  const [state, setState] = useState({
+    result: route.params.result,
+    transfer: route.params.transfer ?? null,
+    error: route.params.error ?? null,
+  });
+  const [misses, setMisses] = useState(0);
+  const [isBusy, setBusy] = useState(false);
+  const isChecking = useRef(false);
+  const accountId = useAccountStore((s) => s.activeAccountId);
+  const runNumber = useAccountStore((s) => s.activeRunNumber);
+  const accountLabel = useAccountStore((s) => s.accountLabel);
+  const reloadAccount = useAccountStore((s) => s.load);
+
+  const isAccepted = state.result === 'accepted';
+  const isUncertain = state.result === 'uncertain' || state.result === 'blocked';
+  const canConfirm = isUncertain && Boolean(pending.idempotencyKey);
+  const cash = useCash(isAccepted ? accountId : null, 0);
+
+  const apply = useCallback((outcome) => {
+    if (outcome.kind === 'accepted') setState({ result: 'accepted', transfer: outcome.transfer, error: null });
+    else if (outcome.kind === 'rejected')
+      setState({ result: 'rejected', transfer: null, error: plainError(outcome.error) });
+    else return false;
+    return true;
+  }, []);
+
+  const check = useCallback(async () => {
+    if (isChecking.current || !pending.idempotencyKey) return;
+    isChecking.current = true;
+    setBusy(true);
+    try {
+      if (!apply(await confirmTransfer(pending))) setMisses((count) => count + 1);
+    } finally {
+      isChecking.current = false;
+      setBusy(false);
+    }
+  }, [pending, apply]);
+
+  useEffect(() => {
+    if (!canConfirm || misses >= POLL_LIMIT) return undefined;
+    const timer = setTimeout(check, misses === 0 ? 0 : POLL_MS);
+    return () => clearTimeout(timer);
+  }, [canConfirm, misses, check]);
+
+  useEffect(() => {
+    if (state.result === 'rejected' && state.error?.code === 'PAPER_RUN_CLOSED') reloadAccount();
+  }, [state.result, state.error, reloadAccount]);
+
+  /** Kirim ulang niat yang SAMA: key tersimpan dipakai lagi, jadi tidak ada transfer ganda. */
+  const resend = async () => {
+    setBusy(true);
+    try {
+      const outcome = await submitTransfer({ transfer: pending.transfer, userId: pending.userId });
+      if (outcome.kind === 'retryable') Alert.alert(texts.transferSendFailedTitle, transferErrorMessage(outcome.error));
+      else if (!apply(outcome)) setMisses(0);
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const direction = pending.transfer.direction === 'WITHDRAW' ? 'WITHDRAW' : 'TOP_UP';
+  const amount = state.transfer?.amount ?? pending.transfer.amount;
+  const doneAt = state.transfer?.completedAt ?? state.transfer?.createdAt ?? null;
+  const isTopUp = direction === 'TOP_UP';
+  const amountText = formatRupiah(amount);
+  const accountLine = accountLabel ? texts.accountLine(accountLabel, runNumber) : null;
+  const backToFunds = () => navigation.popTo('Funds', { direction });
+  const toPortfolio = () => navigation.popTo('Main', { screen: 'Invest', params: { tab: 'portfolio' } });
+
+  let hero;
+  let actions;
+  if (isAccepted) {
+    hero = (
+      <ResultHero
+        tone="success"
+        centered
+        figure={amountText ? `${isTopUp ? '+' : '−'}${amountText}` : null}
+        title={texts.transferDoneTitle(direction)}
+        body={texts.transferDoneBody(runNumber)}
+      />
+    );
+    actions = (
+      <>
+        <Button variant="buy" title={texts.backToPortfolio} onPress={toPortfolio} />
+        <Button variant="secondary" title={texts.backToFunds} onPress={backToFunds} />
+      </>
+    );
+  } else if (state.result === 'rejected') {
+    const body = state.error?.code === 'PAPER_RUN_CLOSED' ? texts.runChangedNote : transferErrorMessage(state.error);
+    hero = (
+      <ResultHero
+        tone="failed"
+        centered
+        title={texts.transferRejectedTitle}
+        body={body}
+        badge={<ToneBadge tone="failed" label={texts.rejectedBadge} />}
+      />
+    );
+    actions = (
+      <>
+        <Button variant="buy" title={texts.editAmount} onPress={backToFunds} />
+        <Button variant="secondary" title={texts.backToPortfolio} onPress={toPortfolio} />
+      </>
+    );
+  } else {
+    const isBlocked = state.result === 'blocked';
+    hero = (
+      <ResultHero
+        tone="confirming"
+        centered
+        title={isBlocked ? texts.transferBlockedTitle : texts.transferConfirmingTitle}
+        body={isBlocked ? texts.transferBlockedBody : texts.transferConfirmingBody}
+        badge={<ToneBadge tone="confirming" label={texts.confirmingBadge} />}
+      />
+    );
+    actions = (
+      <>
+        <Button variant="secondary" title={texts.checkNow} onPress={check} loading={isBusy} />
+        {misses >= RESEND_AFTER ? (
+          <Button variant="link" title={texts.resendSame} onPress={resend} disabled={isBusy} />
+        ) : null}
+      </>
+    );
+  }
+
+  return (
+    <Screen
+      header={<AppHeader title={texts.fundsTitle} onBack={backToFunds} backIcon="x" backLabel={texts.close} />}
+      fullWidth
+      noBottomInset
+      footer={
+        <BottomActionBar stacked reason={isUncertain && misses >= RESEND_AFTER ? texts.transferResendNote : null}>
+          {actions}
+        </BottomActionBar>
+      }
+    >
+      {hero}
+      <View style={styles.details}>
+        <DetailCard title={texts.transferDetailSection}>
+          <DetailRow label={texts.transferKind} value={isTopUp ? texts.topUpLabel : texts.withdrawLabel} />
+          <DetailRow label={texts.amountRow} value={amountText} strong />
+          <DetailRow label={isTopUp ? texts.toLabel : texts.fromLabel} value={accountLine} />
+          {isAccepted ? (
+            <DetailRow label={texts.timeLabel} value={doneAt ? formatTimeWib(doneAt) : null} />
+          ) : pending.sentAt ? (
+            <DetailRow label={texts.sentAt} value={formatTimeWib(pending.sentAt)} />
+          ) : null}
+          {canConfirm ? (
+            <DetailRow
+              label={texts.checking}
+              value={misses >= POLL_LIMIT ? texts.checkingManual : texts.checkingAuto}
+              divided
+            />
+          ) : null}
+        </DetailCard>
+        {isAccepted ? (
+          <DetailCard title={texts.latestCashSection}>
+            <DetailRow
+              label={texts.settledCash}
+              value={formatRupiah(cash.data?.settledCash ?? null)}
+              pending={!cash.data && cash.isLoading}
+            />
+            <DetailRow
+              label={texts.buyingPower}
+              value={formatRupiah(cash.data?.buyingPower ?? null)}
+              pending={!cash.data && cash.isLoading}
+            />
+          </DetailCard>
+        ) : null}
+      </View>
+      {state.error?.requestId ? (
+        <View style={styles.reference}>
+          <AppText variant="caption" color={colors.textSubtle}>
+            {texts.requestId(state.error.requestId)}
+          </AppText>
+        </View>
+      ) : null}
+    </Screen>
+  );
+}
+
+const styles = StyleSheet.create({
+  details: {
+    paddingTop: space.s8,
+    paddingBottom: space.s16,
+    paddingHorizontal: space.s20,
+    gap: space.s20,
+  },
+  reference: {
+    paddingBottom: space.s24,
+    paddingHorizontal: space.s20,
+  },
+});

@@ -17,9 +17,9 @@ describe('status "checking": the session has not been checked yet', () => {
     expect(currentLocation()).toBe('/app/orders/5'); // no redirect yet: the session is not known to be absent
   });
 
-  it('the simulation notice stays visible', () => {
+  it('no simulation strip is drawn', () => {
     renderApp('/app');
-    expect(screen.getByRole('note')).toHaveTextContent('uang virtual');
+    expect(screen.queryByRole('note')).not.toBeInTheDocument(); // the simulation strip is not drawn (2026-12-22)
   });
 
   it('applies to the staff area and onboarding too', () => {
@@ -99,10 +99,10 @@ describe('status "authenticated": role scaffold', () => {
     expect(screen.getByRole('heading', { name: 'Anda tidak memiliki akses' })).toBeInTheDocument();
   });
 
-  it('the refusal offers a safe way back and keeps the simulation notice', () => {
+  it('the refusal offers a safe way back, without the simulation strip', () => {
     renderApp('/staff', { user: CUSTOMER });
     expect(screen.getByRole('link', { name: 'Kembali ke halaman awal' })).toHaveAttribute('href', '/');
-    expect(screen.getByRole('note')).toHaveTextContent('uang virtual');
+    expect(screen.queryByRole('note')).not.toBeInTheDocument(); // the simulation strip is not drawn (2026-12-22)
   });
 });
 

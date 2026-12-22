@@ -8,7 +8,7 @@ const text = readFileSync(join(import.meta.dirname, 'LoginPage.jsx'), 'utf8').re
 describe('Batch 8e-1 scope of the login screen', () => {
   it('imports no authentication service, store, transport or mock, and starts no request', () => {
     const imports = [...text.matchAll(/from\s+['"]([^'"]+)['"]/g)].map((m) => m[1]);
-    expect(imports.sort()).toEqual(['../../components/index.js', '../../i18n/index.js', '../../i18n/translate.js', '../../services/authErrors.js', '../../utils/dates.js', './messages.js', 'react']);
+    expect(imports.sort()).toEqual(['../../components/index.js', '../../i18n/index.js', '../../i18n/translate.js', '../../services/authErrors.js', '../../utils/dates.js', './AuthArt.jsx', './messages.js', 'react']);
     expect(text).not.toMatch(/\bfetch\s*\(|XMLHttpRequest|getAuthApi|useAuthStore|mocks\//);
   });
 
@@ -19,5 +19,20 @@ describe('Batch 8e-1 scope of the login screen', () => {
 
   it('has no OTP screen, no sign-out and no bypass', () => {
     expect(text).not.toMatch(/verify-device|verifyCode|signOut|logout|setSession|markAnonymous|requireVerification/i);
+  });
+});
+
+describe('the sign-in and registration pages show the same illustration', () => {
+  const source = (name) => readFileSync(join(import.meta.dirname, name), 'utf8');
+  it('both draw it through AuthIllustration, and neither names the picture itself', () => {
+    for (const page of ['LoginPage.jsx', 'RegisterPage.jsx']) {
+      expect(source(page), page).toMatch(/<AuthIllustration \/>/);
+      expect(source(page), page).not.toMatch(/masuk-panel/);
+    }
+  });
+  it('keeps its own proportions: never stretched to the card or cropped', () => {
+    const art = source('AuthArt.jsx');
+    expect(art).toMatch(/aspect-\[1200\/1161\] h-auto w-full/);
+    expect(art).not.toMatch(/object-cover|h-full/);
   });
 });

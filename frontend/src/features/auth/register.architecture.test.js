@@ -41,11 +41,17 @@ describe('the screen files', () => {
     expect(read('src/app/pages/RegisterRoute.jsx')).not.toMatch(/password|accessToken|useAuthStore|setSession/i);
   });
 
-  it('have no consent control, no legal text and no display name (D-01, D-03, D-04)', () => {
+  it('have ONE agreement tick that is never sent, no legal text and no display name (D-01; D-03/D-04 as revised 2026-12-22)', () => {
+    const form = read('src/features/auth/RegisterForm.jsx');
+    expect(form.match(/type="checkbox"/g)).toHaveLength(1);
+    expect(form).toMatch(/submit\(\{ username, email, password \}\)/); // the tick gates the button; it is not part of the request
+    expect(read('src/features/auth/RegisterPage.jsx')).not.toMatch(/type="checkbox"|role="checkbox"/);
     for (const file of ['src/features/auth/RegisterForm.jsx', 'src/features/auth/RegisterPage.jsx']) {
-      expect(read(file), file).not.toMatch(/type="checkbox"|role="checkbox"|<fieldset|Nama tampilan|displayName|display_name/);
+      expect(read(file), file).not.toMatch(/role="checkbox"|<fieldset|Nama tampilan|displayName|display_name/);
     }
-    expect(read('src/features/auth/registerModel.js')).not.toMatch(/Baca syarat|Baca kebijakan|Saya menyetujui|Saya sudah membaca/);
+    for (const file of ['src/features/auth/useRegister.js', 'src/features/auth/registerActions.js', 'src/services/registerApi.js', 'src/utils/registerContract.js']) {
+      expect(read(file), file).not.toMatch(/agree|consent|terms/i);
+    }
   });
 
   it('are the only files of the registration: the page is in features/auth and the route in src/app', () => {

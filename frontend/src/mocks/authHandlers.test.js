@@ -534,7 +534,7 @@ describe('scenarios and boundaries', () => {
     expect(await settle(client.get('/me'))).toMatchObject({ status: 401, code: 'AUTH_REQUIRED' });
   });
 
-  it('a business POST other than placing an order is not mocked', async () => {
-    expect((await post('/orders/8/cancel', {})).code).toBe(ERROR_CODES.NETWORK_ERROR);
+  it('a business POST other than placing, cancelling an order or starting a new run is not mocked', async () => {
+    expect((await post('/orders/8/replace', {})).code).toBe(ERROR_CODES.NETWORK_ERROR);
   });
 });

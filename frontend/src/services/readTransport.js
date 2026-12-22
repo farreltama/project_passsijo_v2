@@ -13,6 +13,7 @@ import { createProfileApi } from './profileApi.js';
 import { createResearchApi } from './researchApi.js';
 import { createSettingsApi } from './settingsApi.js';
 import { createSupportApi } from './supportApi.js';
+import { createTransferReadApi } from './transferApi.js';
 
 /**
  * The way the screens READ business data (Batch 9b): the app transport of authServices.js (Bearer token, one refresh on
@@ -130,4 +131,12 @@ export function getSupportApi() {
 export function getResearchApi() {
   if (researchApi === null) researchApi = createResearchApi(getReadTransport());
   return researchApi;
+}
+
+let transferReadApi = null;
+
+/** The virtual top-ups and withdrawals of a run (GET only; the writes are in orderTransport.js). */
+export function getTransferReadApi() {
+  if (transferReadApi === null) transferReadApi = createTransferReadApi(getReadTransport());
+  return transferReadApi;
 }

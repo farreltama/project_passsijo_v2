@@ -24,7 +24,7 @@ export function useMyProfile() {
 }
 
 /**
- * My community profile, the way others see it: GET /me/profile, then GET /profiles/{handle} for the numbers. Read when it is needed (the profile card asks only while it is open) and kept nowhere.
+ * My community profile, the way others see it: GET /me/profile, then GET /profiles/{handle} for the numbers. Read when it is needed (the account menu asks on its first opening and refreshes it on each later one) and kept in no store: only the component that reads it holds it, and a new sign-in clears it.
  * @param {{ enabled?: boolean }} [options]
  */
 export function useOwnProfile({ enabled = true } = {}) {

@@ -92,12 +92,12 @@ describe('main.jsx validates the configuration before the app starts', () => {
 });
 
 describe('ConfigErrorScreen', () => {
-  it('explains the problem, lists every problem, and keeps the simulation notice', () => {
+  it('explains the problem and lists every problem, with no simulation strip', () => {
     render(<ConfigErrorScreen problems={['VITE_API_BASE_URL is required when VITE_API_MODE is "real".', 'VITE_APP_ENV is required in a production build.']} />);
     expect(screen.getByRole('alert')).toHaveTextContent('Konfigurasi aplikasi tidak valid');
     expect(screen.getAllByRole('listitem')).toHaveLength(2);
     expect(screen.getByText(/VITE_API_BASE_URL is required/)).toBeInTheDocument();
-    expect(screen.getByRole('note')).toHaveTextContent('uang virtual');
+    expect(screen.queryByRole('note')).not.toBeInTheDocument(); // the simulation strip is not drawn (2026-12-22)
   });
 
   it('shows what the real configuration parser reports for a URL with credentials, without the URL itself', async () => {

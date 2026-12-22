@@ -87,7 +87,7 @@ describe('the demo build (npm run build:demo)', () => {
     expect(readFileSync(join(outDir, 'index.html'), 'utf8')).toMatch(/<meta name="robots" content="noindex, nofollow"/);
     expect(readFileSync(join(outDir, '_redirects'), 'utf8')).toMatch(/^\/\*\s+\/index\.html\s+200\s*$/m);
     const code = files(outDir).filter((p) => p.endsWith('.js')).map((p) => readFileSync(p, 'utf8')).join('\n');
-    expect(code).toMatch(/Situs demo/);
+    expect(code).toMatch(/Demo tidak bisa dimulai/);
     expect(code).toMatch(/raka_demo/);
   }, 60_000);
 

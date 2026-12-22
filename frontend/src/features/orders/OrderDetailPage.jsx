@@ -22,7 +22,7 @@ import { ORDERS_MESSAGES } from './messages.js';
  * @param {object[] | null} props.fills see OrderFillsCard
  * @param {object[] | null} props.events see OrderEventsCard
  */
-export function OrderDetailPage({ order, summary = null, funds = null, fills = null, events = null }) {
+export function OrderDetailPage({ order, cancelAction = null, summary = null, funds = null, fills = null, events = null }) {
   const t = useT(ORDERS_MESSAGES);
   const language = useLanguage();
   const rest = remainingQuantity(order.filledQuantity, order.quantity);
@@ -32,7 +32,7 @@ export function OrderDetailPage({ order, summary = null, funds = null, fills = n
       <h1 className="text-page font-bold text-ink">
         <OrderLink to="/app/orders" className="mo-link focus-ring inline-flex min-h-11 items-center rounded-sm"><span className="mo-link-text">{t('detail.crumb')}</span></OrderLink> / {formatOrderNumber(order.id)}
       </h1>
-      <OrderHeaderCard order={order} />
+      <OrderHeaderCard order={order} cancelAction={cancelAction} />
       {canceledRest ? (
         <p role="status" className="rounded-card bg-primary-soft px-5 py-4 text-body text-primary-ink sm:px-8">
           {t('detail.canceledRest', { rest: formatQuantity(rest, order.lotSize, language), filled: formatQuantity(order.filledQuantity, order.lotSize, language) })}

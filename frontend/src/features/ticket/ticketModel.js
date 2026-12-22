@@ -1,4 +1,4 @@
-import { formatIDR, parseMoneyInput } from '../../utils/money.js';
+import { formatIDR, isCanonicalMoney, moneyToMinor, parseMoneyInput } from '../../utils/money.js';
 import { isOnPriceStep, priceStepAt } from '../../utils/priceSteps.js';
 
 /**
@@ -75,6 +75,42 @@ export const groupDigits = (digits) => digits.replace(/\B(?=(\d{3})+(?!\d))/g, '
 export function sharesOf(lots, lotSize) {
   if (lotSize === null || lotSize === undefined || !Number.isSafeInteger(lotSize) || lotSize < 1) return null;
   return String(BigInt(lots) * BigInt(lotSize));
+}
+
+/** The largest number of lots the field takes: as many digits as parseLots allows. */
+const MAX_FIELD_LOTS = 10n ** BigInt(MAX_LOT_DIGITS) - 1n;
+
+/**
+ * The most whole lots the side's own figure covers: the "Maks. dana" / "Max cash" (BUY) and "Maks. dimiliki" / "Max owned" (SELL) buttons of the ticket. Exact (BigInt), always rounded down.
+ * - BUY: buying power ÷ (limit price × lot size). FEES ARE NOT IN IT: the fee schedule is the server's and the contract does not give it, so the server's estimate at review is what says the order fits (it may
+ *   then ask for fewer lots). The simulation has no trading limit apart from buying power (no margin), so there is no second figure to buy against.
+ * - SELL: the contract's sellable quantity ÷ lot size (shares that do not make a whole lot cannot be sold in lots).
+ * Capped at the largest quantity the field and an order request can carry, never above what the figure covers.
+ *
+ * @param {object} input
+ * @param {'BUY' | 'SELL'} input.side
+ * @param {string | null} input.price the limit price as canonical Money, once it is valid and on its step (BUY only)
+ * @param {number | null} input.lotSize
+ * @param {string | null} [input.buyingPower] canonical Money, null while it is not known (BUY only)
+ * @param {{ kind: 'known', value: number } | { kind: 'unknown' }} [input.sellable] SELL only
+ * @returns {{ state: 'ready', lots: string } | { state: 'none' } | { state: 'needPrice' } | { state: 'unknown' }} `none` = not even one lot
+ */
+export function maxLotsOf({ side, price, lotSize, buyingPower = null, sellable = { kind: 'unknown' } }) {
+  if (lotSize === null || lotSize === undefined || !Number.isSafeInteger(lotSize) || lotSize < 1) return { state: 'unknown' };
+  const size = BigInt(lotSize);
+  let lots;
+  if (side === 'SELL') {
+    if (sellable.kind !== 'known' || !Number.isSafeInteger(sellable.value)) return { state: 'unknown' };
+    lots = sellable.value > 0 ? BigInt(sellable.value) / size : 0n;
+  } else {
+    if (price === null || !isCanonicalMoney(price) || moneyToMinor(price) <= 0n) return { state: 'needPrice' };
+    if (buyingPower === null || !isCanonicalMoney(buyingPower)) return { state: 'unknown' };
+    const cash = moneyToMinor(buyingPower);
+    lots = cash > 0n ? cash / (moneyToMinor(price) * size) : 0n;
+  }
+  if (lots < 1n) return { state: 'none' };
+  const ceiling = MAX_ORDER_SHARES / size < MAX_FIELD_LOTS ? MAX_ORDER_SHARES / size : MAX_FIELD_LOTS;
+  return { state: 'ready', lots: String(lots < ceiling ? lots : ceiling) };
 }
 
 /**

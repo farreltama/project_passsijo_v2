@@ -1,4 +1,3 @@
-import { SimulationBanner } from '../components/index.js';
 import { useT } from '../i18n/index.js';
 import { SHELL_MESSAGES } from './layouts/messages.js';
 
@@ -13,7 +12,6 @@ export function ConfigErrorScreen({ problems }) {
   const t = useT(SHELL_MESSAGES);
   return (
     <div className="flex min-h-screen flex-col bg-bg">
-      <SimulationBanner variant="public" />
       <main className="mx-auto w-full max-w-2xl flex-1 px-4 py-10 md:px-6">
         <div role="alert" className="flex flex-col gap-3 rounded-card bg-panel p-6 shadow-card md:p-8">
           <h1 className="text-section text-ink">{t('config.title')}</h1>

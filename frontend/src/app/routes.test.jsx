@@ -12,10 +12,13 @@ const heading = (name) => screen.getByRole('heading', { level: 1, name });
 
 describe('public routes', () => {
   it.each([
-    ['/', 'BIONS'],
+    ['/', 'Belajar investasi saham tanpa mempertaruhkan uang sungguhan.'],
+    ['/forgot-password', 'Lupa kata sandi?'],
     ['/login', 'Masuk'],
     ['/register', 'Buat akun'], // Batch 18b: the registration screen replaced the placeholder titled "Daftar"
     ['/verify-device', 'Verifikasi tidak dapat dilanjutkan'],
+    ['/terms', 'Ketentuan Layanan (draf)'],
+    ['/privacy', 'Kebijakan Privasi (draf)'],
   ])('%s opens inside the public layout without a session', (path, title) => {
     renderApp(path);
     expect(heading(title)).toBeInTheDocument();
@@ -116,11 +119,10 @@ describe('route IDs are validated before anything would be fetched', () => {
 });
 
 describe('placeholders', () => {
-  it('say the page is being prepared and offer nothing to do', () => {
-    renderApp('/app/funding', { user: CUSTOMER }); // /app/portfolio left this list in Batch 12a, /app/watchlists and /app/documents in Batch 17b, /app/support in Batch 19b (each has its own route and test)
-    expect(screen.getByText('Halaman ini sedang disiapkan.')).toBeInTheDocument();
-    expect(within(screen.getByRole('main')).queryAllByRole('button')).toHaveLength(0);
-    expect(within(screen.getByRole('main')).queryAllByRole('link')).toHaveLength(0);
+  it('no customer page is a placeholder any more: /app/funding is "Dana virtual" (it left this list last; each page has its own route and test)', () => {
+    renderApp('/app/funding', { user: CUSTOMER });
+    expect(screen.getByRole('heading', { level: 1, name: 'Dana virtual' })).toBeInTheDocument();
+    expect(screen.queryByText('Halaman ini sedang disiapkan.')).toBeNull();
   });
 
   it('show no invented market data, balances or orders', () => {

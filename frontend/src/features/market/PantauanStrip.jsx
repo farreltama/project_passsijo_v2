@@ -35,7 +35,7 @@ export function PantauanStrip({ section, frameClass }) {
         {section.status === 'error' ? (
           <div className={cx(stateClass, 'flex-wrap gap-x-3')}>
             <span role="status">{t('pantauan.error')}</span>
-            <button type="button" onClick={section.retry} disabled={section.retrying === true} className="focus-ring inline-flex min-h-11 items-center rounded-sm font-bold text-ink underline disabled:cursor-wait disabled:text-ink-3">
+            <button type="button" onClick={section.retry} disabled={section.retrying === true} className="mo-ulink focus-ring inline-flex min-h-11 items-center rounded-sm font-bold text-ink underline disabled:cursor-wait disabled:text-ink-3">
               {t('retry')}
             </button>
           </div>
@@ -59,7 +59,7 @@ export function PantauanStrip({ section, frameClass }) {
           </ul>
         ) : null}
 
-        <MarketLink to="/app/watchlists" className="focus-ring ml-auto inline-flex min-h-11 items-center rounded-sm font-bold text-ink underline">
+        <MarketLink to="/app/watchlists" className="mo-ulink focus-ring ml-auto inline-flex min-h-11 items-center rounded-sm font-bold text-ink underline">
           {t('pantauan.manage')}
         </MarketLink>
       </div>

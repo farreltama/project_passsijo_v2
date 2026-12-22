@@ -1,0 +1,45 @@
+import { createBottomTabNavigator } from '@react-navigation/bottom-tabs';
+import TabBar from '../components/molecules/TabBar';
+import CommunityScreen from '../screens/CommunityScreen';
+import HomeScreen from '../screens/HomeScreen';
+import InvestScreen from '../screens/InvestScreen';
+import ProfileScreen from '../screens/ProfileScreen';
+import ResearchScreen from '../screens/ResearchScreen';
+import { texts } from '../utils/texts';
+
+const Tab = createBottomTabNavigator();
+
+/**
+ * Lima tab sesuai desain (bilah tab H1, A6): Beranda · Investasi · Riset · Komunitas · Profil.
+ * Fase 2 membuka Riset, Komunitas, dan Profil (keputusan pemilik 17 Des 2026, menggantikan guide §6.1 MVP).
+ * Header bawaan dimatikan: setiap layar memakai Screen (label Simulasi di atas header).
+ *
+ * @returns {JSX.Element}
+ */
+export default function MainTabs() {
+  return (
+    <Tab.Navigator screenOptions={{ headerShown: false }} tabBar={(props) => <TabBar {...props} />}>
+      <Tab.Screen name="Home" component={HomeScreen} options={{ title: texts.tabHome, tabBarIconName: 'house' }} />
+      <Tab.Screen
+        name="Invest"
+        component={InvestScreen}
+        options={{ title: texts.tabInvest, tabBarIconName: 'chart-line-up' }}
+      />
+      <Tab.Screen
+        name="Research"
+        component={ResearchScreen}
+        options={{ title: texts.tabResearch, tabBarIconName: 'book-open-text' }}
+      />
+      <Tab.Screen
+        name="Community"
+        component={CommunityScreen}
+        options={{ title: texts.tabCommunity, tabBarIconName: 'users-three' }}
+      />
+      <Tab.Screen
+        name="Profile"
+        component={ProfileScreen}
+        options={{ title: texts.tabProfile, tabBarIconName: 'user-circle' }}
+      />
+    </Tab.Navigator>
+  );
+}

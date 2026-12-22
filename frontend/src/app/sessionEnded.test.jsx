@@ -42,7 +42,7 @@ describe('session-ended dialog', () => {
     expect(button).toHaveClass('min-h-11', 'min-w-11', 'w-full', 'focus-ring');
     expect(within(modal).getAllByRole('button')).toHaveLength(1);
     expect(button).toHaveFocus();
-    expect(screen.getByRole('note')).toHaveTextContent('uang virtual');
+    expect(screen.queryByRole('note')).not.toBeInTheDocument(); // the simulation strip is not drawn (2026-12-22)
   });
 
   it('keeps focus on the only action for Tab and Shift+Tab, ignores Escape and backdrop, then uses Enter', async () => {

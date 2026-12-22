@@ -16,7 +16,7 @@ export function RequireStaffGrant({ page }) {
       <div role="alert" className="flex max-w-xl flex-col items-start gap-3 rounded-card bg-panel p-6 shadow-card md:p-8">
         <h1 className="text-section text-ink">Anda tidak memiliki akses ke halaman ini</h1>
         <p className="text-body text-ink-2">Peran staf Anda tidak membuka halaman ini. Menu hanya menampilkan halaman yang dapat Anda buka.</p>
-        <Link to="/staff" className="focus-ring inline-flex min-h-11 items-center rounded-sm font-bold text-ink underline">Kembali ke Ringkasan</Link>
+        <Link to="/staff" className="mo-ulink focus-ring inline-flex min-h-11 items-center rounded-sm font-bold text-ink underline">Kembali ke Ringkasan</Link>
       </div>
     );
   }

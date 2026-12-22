@@ -102,8 +102,9 @@ describe('2-6. a newly registered customer owns none of it', () => {
     const token = await newCustomerToken();
     expect((await fail(client.get('/orders', { ...as(token), query: { accountId } }))).code).toBe('ACCOUNT_NOT_FOUND');
     expect((await fail(client.get(`/orders/${orderId}`, as(token)))).code).toBe('ORDER_NOT_FOUND');
-    expect((await fail(client.get('/orders/estimate', { ...as(token), query: { accountId } }))).code).toBe('ACCOUNT_NOT_FOUND');
-    expect((await fail(client.post('/orders', { accountId }, { headers: { Authorization: `Bearer ${token}`, 'Idempotency-Key': '5f1c2b8e-8a39-4f4e-9d52-0c8a7a3f9b11' } }))).code).toBe('ACCOUNT_NOT_FOUND');
+    const order = { accountId, paperRunId: 2, instrumentId: 1, side: 'BUY', quantity: 100, limitPrice: '5500.00' }; // a correct order, so that only the owner can be what is wrong with it
+    expect((await fail(client.get('/orders/estimate', { ...as(token), query: order }))).code).toBe('ACCOUNT_NOT_FOUND');
+    expect((await fail(client.post('/orders', { ...order, orderType: 'LIMIT', timeInForce: 'DAY' }, { headers: { Authorization: `Bearer ${token}`, 'Idempotency-Key': '5f1c2b8e-8a39-4f4e-9d52-0c8a7a3f9b11' } }))).code).toBe('ACCOUNT_NOT_FOUND');
     expect((await fail(client.get('/requests/5f1c2b8e-8a39-4f4e-9d52-0c8a7a3f9b11', as(token)))).code).toBe('REQUEST_NOT_FOUND');
     expect((await client.get(`/orders/${orderId}`, as(demo))).status).toBe(200); // nothing was changed for the demo customer
   });
@@ -130,19 +131,12 @@ describe('2-6. a newly registered customer owns none of it', () => {
     expect((await fail(client.get('/me/profile', as(token)))).code).toBe('PROFILE_NOT_FOUND');
   });
 
-  it('writes into a store shared with the demo customer are refused (a MOCK answer), and nothing of the demo customer changes', async () => {
+  it('a watchlist of theirs is their own, the demo customer\'s lists can not be changed, and nothing of the demo customer changes', async () => {
     const demo = await demoToken();
     const before = JSON.stringify((await client.get('/watchlists', as(demo))).data);
     const token = await newCustomerToken();
-    // The Community is no longer gated here (Batch 20c, COM-02): its state is per customer; see communityOwnership.test.js.
-    for (const attempt of [
-      () => client.post('/watchlists', { name: 'Baru' }, as(token)),
-      () => client.post('/watchlists/1/items', { instrumentId: 1 }, as(token)),
-    ]) {
-      const error = await fail(attempt());
-      expect([403, 404]).toContain(error.status);
-    }
-    expect((await fail(client.post('/watchlists', { name: 'Baru' }, as(token)))).code).toBe('MOCK_NEW_USER_UNSUPPORTED');
+    expect((await client.post('/watchlists', { name: 'Baru' }, as(token))).status).toBe(201);
+    expect((await fail(client.post('/watchlists/1/items', { instrumentId: 1 }, as(token)))).code).toBe('WATCHLIST_NOT_FOUND');
     expect(JSON.stringify((await client.get('/watchlists', as(demo))).data)).toBe(before);
     expect((await client.get('/me/profile', as(demo))).status).toBe(200);
   });
@@ -179,12 +173,13 @@ describe('7-8. switching users and signing out leave no data behind', () => {
 });
 
 describe('9. unknown ids fail safely', () => {
-  it('an id that does not exist or is not an id is a 404 for the new customer, and the demo customer\'s answers are unchanged', async () => {
+  it('an id that does not exist or is not an id is a 404 for the new customer (a malformed order id is the 400 everybody gets), and the demo customer\'s answers are unchanged', async () => {
     const token = await newCustomerToken();
-    for (const path of ['/accounts/999999', '/accounts/abc', '/accounts/0/cash', '/orders/999999', '/orders/abc', '/documents/999999/download', '/documents/abc']) {
+    for (const path of ['/accounts/999999', '/accounts/abc', '/accounts/0/cash', '/orders/999999', '/documents/999999/download', '/documents/abc']) {
       expect((await fail(client.get(path, as(token)))).status, path).toBe(404);
     }
     const demo = await demoToken();
+    for (const caller of [token, demo]) expect((await fail(client.get('/orders/abc', as(caller)))).code).toBe('VALIDATION_FAILED');
     expect((await fail(client.get('/accounts/999999', as(demo)))).status).toBe(404);
   });
 });

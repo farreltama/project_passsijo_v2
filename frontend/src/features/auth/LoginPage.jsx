@@ -4,9 +4,9 @@ import { useLanguage, useT } from '../../i18n/index.js';
 import { translate } from '../../i18n/translate.js';
 import { describeAuthError } from '../../services/authErrors.js';
 import { formatTime } from '../../utils/dates.js';
+import { AuthIllustration } from './AuthArt.jsx';
 import { AUTH_MESSAGES } from './messages.js';
 
-const BASE = import.meta.env.BASE_URL;
 const FIELD_MAX = 200; // the same limit as services/authApi.js
 
 const NOTICE_STYLES = {
@@ -46,6 +46,11 @@ function presentFailure(error, now, language) {
   };
 }
 
+/** A plain link, for when no router link is given (tests, the page drawn on its own). */
+function PlainLink({ to, className, children }) {
+  return <a href={to} className={className}>{children}</a>;
+}
+
 /**
  * Sign-in screen (prototype "Masuk"; Batch 8e-1: the screen and its local form behaviour).
  *
@@ -58,8 +63,9 @@ function presentFailure(error, now, language) {
  * @param {string} [props.initialUsername] a user name to start with (Batch 18b: the one just registered; never a password)
  * @param {(credentials: { username: string, password: string, signal: AbortSignal }) => Promise<unknown>} [props.onSubmit]
  *   rejects with the AppError of the failed attempt; resolves when the parent took over (for example by navigating away)
+ * @param {(props: { to: string, className?: string, children: React.ReactNode }) => React.ReactNode} [props.ForgotLink] the router's link to "Lupa kata sandi?", from the route (a plain link without it)
  */
-export function LoginPage({ onSubmit, notice = null, initialUsername = '' }) {
+export function LoginPage({ onSubmit, notice = null, initialUsername = '', ForgotLink = PlainLink }) {
   const t = useT(AUTH_MESSAGES);
   const language = useLanguage();
   const [username, setUsername] = useState(initialUsername);
@@ -129,24 +135,20 @@ export function LoginPage({ onSubmit, notice = null, initialUsername = '' }) {
     }
   }
 
-  let status = t('login.newDevice');
+  // Quiet unless something is happening: the code step after a new device explains itself.
+  let status = '';
   if (pending) status = t('login.pending');
   else if (rateLimited) status = t('login.waiting');
 
   return (
     <div className="grid grid-cols-[minmax(0,1fr)] items-stretch gap-8 lg:grid-cols-[minmax(0,736fr)_minmax(0,478fr)] lg:gap-16">
-      <div className="hidden lg:block lg:min-h-0">
-        <img src={`${BASE}assets/illustrations/masuk-panel.webp`} width={1200} height={1161} alt={t('login.heroAlt')} loading="lazy" className="block h-full w-full rounded-[40px] object-cover" />
-      </div>
+      <AuthIllustration />
 
-      <section aria-labelledby="judul-masuk" className="mo-enter mx-auto w-full max-w-[478px] rounded-[40px] border border-line bg-panel p-6 sm:p-10 lg:mx-0 lg:flex lg:flex-col lg:justify-center">
-        <span className="flex size-[52px] items-center justify-center rounded-md bg-pillar-invest">
-          <img src={`${BASE}assets/illustrations/candlestick-kecil.webp`} width={160} height={114} alt="" className="h-auto w-8" />
-        </span>
-        <h1 id="judul-masuk" className="mt-6 text-section text-ink">{t('login.title')}</h1>
+      <section aria-labelledby="judul-masuk" className="mx-auto w-full max-w-[478px] rounded-[40px] border border-line bg-panel p-6 sm:p-10 lg:mx-0 lg:flex lg:flex-col lg:justify-center">
+        <h1 id="judul-masuk" className="text-section text-ink">{t('login.title')}</h1>
         <p className="mt-1 text-body text-ink-2">{t('login.intro')}</p>
 
-        <form noValidate onSubmit={handleSubmit} aria-busy={pending ? 'true' : undefined} className="mt-4 flex flex-col gap-5">
+        <form noValidate onSubmit={handleSubmit} aria-busy={pending ? 'true' : undefined} className="mt-6 flex flex-col gap-5">
           {notice ? (
             <div role="status" className={`rounded-md px-4 py-3 text-body ${NOTICE_STYLES[notice.tone] ?? NOTICE_STYLES.info}`}>
               <p>{notice.title}</p>
@@ -201,16 +203,16 @@ export function LoginPage({ onSubmit, notice = null, initialUsername = '' }) {
             )}
           </FormField>
 
-          <Button type="submit" fullWidth loading={pending} loadingLabel={t('checking')} disabled={rateLimited}>
+          {/* off until both fields are filled (and during a wait); the checks in handleSubmit stay as a second line */}
+          <Button type="submit" fullWidth loading={pending} loadingLabel={t('checking')} disabled={rateLimited || username.trim() === '' || password === ''}>
             {t('login.submit')}
           </Button>
-          <p aria-live="polite" className="-mt-2 text-label text-ink-2">{status}</p>
+          <p aria-live="polite" className="-mt-3 text-label text-ink-2 empty:hidden">{status}</p>
         </form>
 
-        <div className="mt-6 border-t border-line pt-6">
-          <h2 className="text-sub text-ink">{t('login.forgot')}</h2>
-          <p className="mt-2 text-body text-ink-2">{t('login.forgotText')}</p>
-        </div>
+        <p className="mt-6 text-center">
+          <ForgotLink to="/forgot-password" className="mo-ulink focus-ring inline-flex min-h-11 items-center rounded-sm px-1 text-label font-bold text-ink underline">{t('login.forgot')}</ForgotLink>
+        </p>
       </section>
     </div>
   );

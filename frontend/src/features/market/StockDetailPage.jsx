@@ -23,7 +23,7 @@ const LEARN_ITEMS = Object.freeze([
 
 function Back() {
   const t = useT(MARKET_MESSAGES);
-  return <MarketLink to="/app/market" className="focus-ring inline-flex min-h-11 items-center rounded-sm text-ink underline">{t('detail.back')}</MarketLink>;
+  return <MarketLink to="/app/market" className="mo-ulink focus-ring inline-flex min-h-11 items-center rounded-sm text-ink underline">{t('detail.back')}</MarketLink>;
 }
 
 /** The trading state in words: the instrument's own status first (a suspended or delisted instrument is not tradable whatever the quote says), then the quote's. */
@@ -125,7 +125,7 @@ function DetailBody({ instrument, quote, position, chart, range, reference, watc
       <h1 className="sr-only">{t('detail.titleOf', { symbol: stock.symbol })}</h1>
       <nav aria-label={t('detail.breadcrumb')} className="text-label text-ink-2">
         <ol className="flex flex-wrap items-center gap-x-2">
-          <li><MarketLink to="/app/market" className="focus-ring inline-flex min-h-11 min-w-11 items-center justify-center rounded-sm text-ink underline">{t('hero.title')}</MarketLink></li>
+          <li><MarketLink to="/app/market" className="mo-ulink focus-ring inline-flex min-h-11 min-w-11 items-center justify-center rounded-sm text-ink underline">{t('hero.title')}</MarketLink></li>
           <li aria-hidden="true">/</li>
           <li aria-current="page" className="text-ink">{stock.symbol}</li>
         </ol>

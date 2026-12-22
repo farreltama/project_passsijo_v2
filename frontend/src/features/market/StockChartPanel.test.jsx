@@ -86,7 +86,7 @@ describe('the states of the chart', () => {
   it('empty bars: "no history", no line, no table toggle', () => {
     const { container } = show({ section: ready([]) });
     expect(screen.getByText('Riwayat harga harian belum tersedia.')).toBeInTheDocument();
-    expect(container.querySelector('svg')).toBeNull();
+    expect(container.querySelector('svg[preserveAspectRatio]')).toBeNull();
     expect(screen.queryByRole('button', { name: /tabel data/ })).not.toBeInTheDocument();
   });
 
@@ -94,7 +94,7 @@ describe('the states of the chart', () => {
     const unpriced = [{ sessionDate: '2026-12-10', open: null, high: null, low: null, close: null, previousClose: null, volume: 0, isFinal: false }];
     const { container } = show({ section: ready(unpriced) });
     expect(screen.getByText('Riwayat harga harian belum tersedia.')).toBeInTheDocument();
-    expect(container.querySelector('svg')).toBeNull();
+    expect(container.querySelector('svg[preserveAspectRatio]')).toBeNull();
   });
 
   it('unavailable (the server day is missing for this range): it says so, draws nothing, keeps the range switch, and offers a retry', async () => {
@@ -199,10 +199,10 @@ describe('reading one session by pointer and by keyboard', () => {
     expect(screen.getByText(/Arahkan kursor ke grafik/)).toBeInTheDocument();
   });
 
-  it('Tab order: the range buttons, the plot, then the table toggle; nothing in the SVG is focusable', async () => {
+  it('Tab order: the chart type buttons, the range buttons, the plot, then the table toggle; nothing in the SVG is focusable', async () => {
     const user = userEvent.setup();
     const { container } = show();
-    for (let step = 0; step < 4; step += 1) await user.tab();
+    for (let step = 0; step < 6; step += 1) await user.tab();
     await user.tab();
     expect(plot()).toHaveFocus();
     await user.tab();
@@ -230,5 +230,42 @@ describe('a panel that keeps no state of its own across data', () => {
     await user.click(screen.getByRole('button', { name: '3 bln' }));
     expect(screen.getByText(/Arahkan kursor ke grafik/)).toBeInTheDocument();
     expect(screen.queryByText(/^9 Nov 2026/)).not.toBeInTheDocument();
+  });
+});
+
+describe('the chart type switch (candles or a line)', () => {
+  const kindGroup = () => screen.getByRole('group', { name: 'Jenis grafik' });
+
+  it('starts on candles, sits on the same row as the range switch, and says the choice in words', () => {
+    show();
+    const candle = within(kindGroup()).getByRole('button', { name: 'Lilin' });
+    const line = within(kindGroup()).getByRole('button', { name: 'Garis' });
+    expect(candle).toHaveAttribute('aria-pressed', 'true');
+    expect(line).toHaveAttribute('aria-pressed', 'false');
+    expect(kindGroup().parentElement).toContainElement(screen.getByRole('group', { name: 'Rentang grafik' }));
+    expect(kindGroup().parentElement.firstElementChild).toBe(kindGroup()); // the left end of the row
+  });
+
+  it('the line view draws one line of the closing prices instead of the candles, and the legend says so', async () => {
+    const user = userEvent.setup();
+    const { container } = show();
+    await user.click(screen.getByRole('button', { name: 'Garis' }));
+    expect(screen.getByRole('button', { name: 'Garis' })).toHaveAttribute('aria-pressed', 'true');
+    const price = container.querySelectorAll('svg[preserveAspectRatio]')[0];
+    expect(price.querySelectorAll('rect')).toHaveLength(0);
+    expect(price.querySelectorAll('path[fill="none"]').length).toBeGreaterThan(0);
+    expect(screen.getByText(/Garis = harga penutupan tiap sesi/)).toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: 'Lilin' }));
+    expect(price.querySelectorAll('rect').length).toBeGreaterThan(0);
+    expect(screen.getByText(/Lilin terbuka = naik/)).toBeInTheDocument();
+  });
+
+  it('the line view is read the same way: the plot still takes the keys and the readout names the session', async () => {
+    const user = userEvent.setup();
+    show();
+    await user.click(screen.getByRole('button', { name: 'Garis' }));
+    plot().focus();
+    await user.keyboard('{End}');
+    expect(screen.getByText(/: dibuka .*, ditutup /)).toBeInTheDocument();
   });
 });

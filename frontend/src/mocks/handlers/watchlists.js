@@ -2,6 +2,7 @@ import { http, HttpResponse } from 'msw';
 import { apiPath, errorResponse, fieldIssue, jsonResponse, nextRequestId, notFound, parseId, validationError } from '../http.js';
 import { withScenario } from '../scenarios.js';
 import { WATCHLIST_NAME_MAX, addWatchlistItem, createWatchlist, readWatchlists, removeWatchlistItem } from '../watchlistState.js';
+import { isIsolatedCaller, ownerOf } from './owner.js';
 
 const bodyOf = async (request) => {
   try {
@@ -12,10 +13,12 @@ const bodyOf = async (request) => {
   }
 };
 const exactly = (body, keys) => body !== null && Object.keys(body).length === keys.length && keys.every((key) => Object.hasOwn(body, key));
+/** Whose lists: a customer who registered has their own; everybody else is the demo customer (null), as everywhere in the mock (owner.js, A40). */
+const customerOf = (request) => (isIsolatedCaller(request) ? ownerOf(request) : null);
 const bad = (field, issue) => validationError([fieldIssue('body', field, issue, `${field} is not valid.`)]);
 
 /**
- * The watchlists of the customer (OpenAPI Watchlists, backend/docs/openapi.yaml read only), stateful in memory (src/mocks/watchlistState.js):
+ * The watchlists of the customer who asks (OpenAPI Watchlists, backend/docs/openapi.yaml read only), stateful in memory (src/mocks/watchlistState.js):
  *   GET    /api/v1/watchlists                                      -> { data: [Watchlist] }, oldest list first, each with its items and newest quotes
  *   POST   /api/v1/watchlists            { name }                  -> 201 Watchlist | 409 WATCHLIST_NAME_TAKEN | WATCHLIST_LIMIT_REACHED
  *   POST   /api/v1/watchlists/{id}/items { instrumentId }          -> 201 added | 200 already there | 404 | 409 WATCHLIST_FULL
@@ -27,7 +30,7 @@ const bad = (field, issue) => validationError([fieldIssue('body', field, issue, 
 export const watchlistHandlers = [
   http.get(
     apiPath('/watchlists'),
-    withScenario('watchlists', ({ empty }) => jsonResponse({ data: empty ? [] : readWatchlists() })),
+    withScenario('watchlists', ({ request, empty }) => jsonResponse({ data: empty ? [] : readWatchlists(customerOf(request)) })),
   ),
 
   http.post(
@@ -35,7 +38,7 @@ export const watchlistHandlers = [
     withScenario('watchlists', async ({ request }) => {
       const body = await bodyOf(request);
       if (!exactly(body, ['name']) || typeof body.name !== 'string' || body.name.trim() === '' || body.name.length > WATCHLIST_NAME_MAX) return bad('name', 'INVALID_VALUE');
-      const result = createWatchlist(body.name);
+      const result = createWatchlist(body.name, customerOf(request));
       if (result.conflict) return errorResponse({ status: 409, code: result.conflict, message: 'The watchlist could not be created.' });
       return jsonResponse(result.list, { status: 201 });
     }),
@@ -48,7 +51,7 @@ export const watchlistHandlers = [
       if (watchlistId === null) return validationError([fieldIssue('params', 'watchlistId', 'INVALID_ID', 'watchlistId must be a positive whole number.')]);
       const body = await bodyOf(request);
       if (!exactly(body, ['instrumentId']) || parseId(String(body.instrumentId)) === null || typeof body.instrumentId !== 'number') return bad('instrumentId', 'INVALID_VALUE');
-      const result = addWatchlistItem(watchlistId, body.instrumentId);
+      const result = addWatchlistItem(watchlistId, body.instrumentId, customerOf(request));
       if (result.missing) return notFound(result.missing, 'Not found.');
       if (result.conflict) return errorResponse({ status: 409, code: result.conflict, message: 'The watchlist is full.' });
       return jsonResponse(result.item, { status: result.created ? 201 : 200 });
@@ -57,11 +60,11 @@ export const watchlistHandlers = [
 
   http.delete(
     apiPath('/watchlists/:watchlistId/items/:instrumentId'),
-    withScenario('watchlists', ({ params }) => {
+    withScenario('watchlists', ({ request, params }) => {
       const watchlistId = parseId(params.watchlistId);
       const instrumentId = parseId(params.instrumentId);
       if (watchlistId === null || instrumentId === null) return validationError([fieldIssue('params', 'watchlistId', 'INVALID_ID', 'The ids must be positive whole numbers.')]);
-      const result = removeWatchlistItem(watchlistId, instrumentId);
+      const result = removeWatchlistItem(watchlistId, instrumentId, customerOf(request));
       if (result.missing) return notFound(result.missing, 'The watchlist was not found.');
       return new HttpResponse(null, { status: 204, headers: { 'X-Request-Id': nextRequestId() } });
     }),
