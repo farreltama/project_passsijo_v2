@@ -59,7 +59,7 @@ describe('the mock layer stays separate from the app', () => {
     }
   });
 
-  it('every mock handler is a GET, except the sign-in steps, placing an order, the customer\'s own community changes the three non-trading watchlist writes and the two notification reads-as-read: nothing here pretends to cancel or change an order', () => {
+  it('every mock handler is a GET, except the sign-in steps, the three trading writes (placing and cancelling an order, starting a new run), the customer\'s own community changes, the three non-trading watchlist writes and the two notification reads-as-read', () => {
     // handlers/auth.js (Batch 8b) and handlers/orders.js (Batch 14e) may answer POST, and only the paths listed here. Batch 17b: handlers/watchlists.js may answer the watchlist writes (two POST and one DELETE, named
     // below; none is trading, none takes an Idempotency-Key).
     // handlers/community.js also answers PUT and DELETE for the community screens (profile, follow, block, reaction, writing and editing a post or a reply), and the upload of a post's picture. The contract has no route that deletes a post. They stay forbidden everywhere else, and PATCH everywhere.
@@ -111,7 +111,8 @@ describe('the mock layer stays separate from the app', () => {
       const posts = [...text.matchAll(/http\.post\(\s*apiPath\('([^']+)'\)/g)].map((m) => m[1]);
       expect(text.match(/http\.post\(/g)?.length ?? 0, `${rel(path)}: every POST must use apiPath('...') with a literal path`).toBe(posts.length);
       if (rel(path) === 'src/mocks/handlers/auth.js') expect(posts.sort()).toEqual([...SIGN_IN_POST_PATHS].sort());
-      else if (rel(path) === 'src/mocks/handlers/orders.js') expect(posts).toEqual(['/orders']);
+      else if (rel(path) === 'src/mocks/handlers/orders.js') expect(posts.sort()).toEqual(['/orders', '/orders/:orderId/cancel']); // the cancel: after Batch 15, behind VITE_ENABLE_ORDER_CANCEL in the app
+      else if (rel(path) === 'src/mocks/handlers/accounts.js') expect(posts).toEqual(['/accounts/:accountId/runs']); // "Mulai run baru": behind VITE_ENABLE_RUN_RESET in the app
       else if (rel(path) === 'src/mocks/handlers/watchlists.js') expect(posts.sort()).toEqual([...WATCHLIST_POST_PATHS].sort());
       else if (rel(path) === 'src/mocks/handlers/notifications.js') expect(posts.sort()).toEqual([...NOTIFICATION_POST_PATHS].sort());
       else if (rel(path) === 'src/mocks/handlers/settings.js') expect(posts.sort()).toEqual([...SETTINGS_POST_PATHS].sort());
@@ -123,8 +124,9 @@ describe('the mock layer stays separate from the app', () => {
     }
   });
 
-  it('no handler answers another business POST: nothing at /orders/{id}, /accounts or /instruments can be submitted', () => {
+  it('no handler answers another business POST: at /orders/{id} only the cancel, at /accounts only the new run, nothing at /instruments', () => {
     const all = files.filter((p) => rel(p).startsWith('src/mocks/handlers/') && !isTest(p)).map((p) => readFileSync(p, 'utf8')).join('\n');
-    expect(all).not.toMatch(/http\.post\(\s*apiPath\('\/(orders\/|accounts|instruments)/);
+    const business = [...all.matchAll(/http\.post\(\s*apiPath\('(\/(?:orders\/|accounts|instruments)[^']*)'/g)].map((m) => m[1]);
+    expect(business.sort()).toEqual(['/accounts/:accountId/runs', '/orders/:orderId/cancel']);
   });
 });

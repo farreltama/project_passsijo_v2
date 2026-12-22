@@ -30,7 +30,7 @@ const isMissing = (error) => error?.status === 404;
  *
  * @param {number} orderId a valid id (the route has checked it)
  */
-export function useOrderDetail(orderId) {
+export function useOrderDetail(orderId, { reconcile } = {}) {
   const orderApi = getOrderApi();
   const marketApi = getMarketApi();
   const authContext = useAuthStore((state) => `auth:${state.generation}`);
@@ -50,7 +50,8 @@ export function useOrderDetail(orderId) {
     context: requestContext,
     getContext: readRequestContext,
   });
-  const current = poll.value ?? (order.hasLoaded ? order.data : null); // the newest answer for THIS order in THIS context, else the first read
+  const read = poll.value ?? (order.hasLoaded ? order.data : null); // the newest answer for THIS order in THIS context, else the first read
+  const current = read !== null && reconcile ? reconcile(read) : read; // a reading older than what a confirmed action of the page already showed is not shown
   const inContext = current !== null && belongsHere(current);
   const instrumentId = order.hasLoaded ? order.data.instrumentId : 0;
   const lot = useReadResource(({ signal }) => marketApi.getInstrument({ instrumentId, signal }), { key: `orders:lot:${instrumentId}`, enabled: inContext, context: authContext, getContext: authContextNow });
@@ -88,11 +89,12 @@ export function useOrderDetail(orderId) {
           timeInForce: value.timeInForce,
           submittedAt: value.placedAt,
           expiresAt: value.expiresAt,
+          source: value, // the order as the API gave it, for an action of the page (a cancel is drafted from it)
         },
         funds: buildFunds(value),
         fills: buildFills(value.fills),
         events: buildEvents(value.events, language),
       },
     };
-  }, [order, current, poll, lot, ready, inContext, workspace, language]);
+  }, [order, current, poll, lot, ready, inContext, workspace, language]); // `reconcile` reaches the result through `current`
 }

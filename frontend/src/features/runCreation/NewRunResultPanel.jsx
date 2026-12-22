@@ -60,8 +60,9 @@ function observationText(observation, t) {
  * @param {() => void} [props.onRetry] "Coba lagi" (same intent)
  * @param {() => void} [props.onClose] "Kembali"
  * @param {() => void} [props.onOpenOrders] "Lihat order terbuka" (BLOCKED) / "Buka Portofolio" (unavailable)
+ * @param {string} [props.titleId] the id of the heading, for a dialog that is named by it (ModalFrame)
  */
-export function NewRunResultPanel({ runState, unavailable = false, canRetry = false, onRecover, onRetry, onClose, onOpenOrders }) {
+export function NewRunResultPanel({ runState, unavailable = false, canRetry = false, onRecover, onRetry, onClose, onOpenOrders, titleId }) {
   const t = useT(NEW_RUN_MESSAGES);
   const id = useId();
   const heading = useRef(null);
@@ -168,8 +169,8 @@ export function NewRunResultPanel({ runState, unavailable = false, canRetry = fa
   }
 
   return (
-    <section aria-labelledby={`${id}-title`} aria-busy={status === 'RECOVERING' || status === 'CREATING' ? 'true' : undefined} className="flex w-full min-w-0 flex-col gap-4">
-      <h2 ref={heading} id={`${id}-title`} tabIndex={-1} className="text-section text-ink outline-none">{title}</h2>
+    <section aria-labelledby={titleId ?? `${id}-title`} aria-busy={status === 'RECOVERING' || status === 'CREATING' ? 'true' : undefined} className="flex w-full min-w-0 flex-col gap-4">
+      <h2 ref={heading} id={titleId ?? `${id}-title`} tabIndex={-1} className="text-section text-ink outline-none">{title}</h2>
       <div role="status" aria-atomic="true" className="flex flex-col gap-1 text-body text-ink-2">
         <span className="block">{message}</span>
         {detail}

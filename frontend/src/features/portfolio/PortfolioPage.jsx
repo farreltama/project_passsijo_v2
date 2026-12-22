@@ -20,7 +20,7 @@ import { PORTFOLIO_MESSAGES } from './messages.js';
  * @param {{ status: 'loading' | 'error' | 'empty' | 'ready', reason?: 'noAccount' | 'noRun', retry?: () => void, account?: { name: string, detail: string } | null,
  *   equity?: object, allocation?: object, holdings?: object, run?: object, ledger?: object }} props.view
  */
-export function PortfolioPage({ view }) {
+export function PortfolioPage({ view, runAction = null }) {
   const t = useT(PORTFOLIO_MESSAGES);
   if (view.status !== 'ready') {
     return (
@@ -38,7 +38,7 @@ export function PortfolioPage({ view }) {
       equity={<EquitySummaryCard section={view.equity} />}
       allocation={<AllocationCard section={view.allocation} />}
       holdings={<HoldingsCard section={view.holdings} />}
-      run={<RunCard section={view.run} />}
+      run={<RunCard section={view.run} runAction={runAction} />}
       ledger={<LedgerCard section={view.ledger} />}
     />
   );

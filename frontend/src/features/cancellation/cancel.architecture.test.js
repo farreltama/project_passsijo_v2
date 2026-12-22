@@ -4,8 +4,9 @@ import { join, relative, sep } from 'node:path';
 import { describe, expect, it } from 'vitest';
 
 /**
- * Batch 15b: the cancellation code exists and is TESTED, but it is NOT REACHABLE from the application. These tests prove the reachability from the SOURCE (who imports whom) and the layering. They do not prove, and this batch does not claim,
- * that no cancellation could ever be wired later: they pin down that none is wired now. The build check (src/mocks/productionIsolation.test.js) covers the bundle, and the two are kept apart on purpose: source evidence here, bundle evidence there.
+ * Batch 15b built the cancellation and kept it unreachable; it is now WIRED to the order page, behind VITE_ENABLE_ORDER_CANCEL (off unless a build says true). These tests pin down WHERE it is reached from, from the SOURCE (who imports whom),
+ * and the layering: the services through orderTransport.js only, the controller through ONE hook (useOrderCancel.js), the dialogs through ONE host (OrderCancelDialogs.jsx), and those two through the order page's route only. The orders feature itself
+ * still knows nothing of the cancellation: it gets a plain `cancelAction` from the route. The build check (src/mocks/productionIsolation.test.js) covers the bundle.
  */
 const root = join(import.meta.dirname, '..', '..', '..');
 const walk = (dir) => readdirSync(dir).flatMap((name) => (statSync(join(dir, name)).isDirectory() ? walk(join(dir, name)) : [join(dir, name)]));
@@ -25,44 +26,51 @@ const SERVICES = ['src/services/orderCancelApi.js', 'src/services/orderCancelRec
 const LOGIC = [`${FEATURE}/cancelModel.js`, `${FEATURE}/cancelController.js`, `${FEATURE}/cancelContext.js`, `${FEATURE}/orderReconcile.js`, 'src/utils/cancelOrderContract.js'];
 const PRESENTATION = [`${FEATURE}/CancelOrderDialog.jsx`, `${FEATURE}/CancelResultPanel.jsx`];
 const PREVIEW = [`${FEATURE}/CancelPreview.jsx`, `${FEATURE}/cancelFixture.js`];
+const HOST = [`${FEATURE}/useOrderCancel.js`, `${FEATURE}/OrderCancelDialogs.jsx`]; // the one hook and the one dialog host the order page uses
 const WORDS = [`${FEATURE}/messages.js`]; // the ID/EN word list (src/i18n/README.md)
 const CANCEL_FILES = [...SERVICES, ...LOGIC, ...PRESENTATION, ...PREVIEW];
 
-describe('Batch 15b: the cancellation files are exactly these, and nothing else was added to the application', () => {
-  it('the feature folder holds the logic, the two organisms and the preview, and nothing else (Batch 15d: the private row copy is gone; the shared DetailRow is used)', () => {
+describe('Batch 15b, wired: the cancellation files are exactly these, and the application reaches them in one place', () => {
+  it('the feature folder holds the logic, the two organisms, the preview, the hook and the dialog host, and nothing else (Batch 15d: the private row copy is gone; the shared DetailRow is used)', () => {
     const files = app.filter((p) => p.startsWith(`${FEATURE}/`)).sort();
-    expect(files).toEqual([...LOGIC.filter((p) => p.startsWith(FEATURE)), ...PRESENTATION, ...PREVIEW, ...WORDS].sort());
+    expect(files).toEqual([...LOGIC.filter((p) => p.startsWith(FEATURE)), ...PRESENTATION, ...PREVIEW, ...WORDS, ...HOST].sort());
   });
 
-  it('no application file outside the cancellation files names the cancel services, the controller, the context or the reconciliation', () => {
-    for (const file of [...SERVICES, `${FEATURE}/cancelController.js`, `${FEATURE}/cancelContext.js`]) expect(importersOf(file), file).toEqual([]);
-    expect(importersOf(`${FEATURE}/cancelModel.js`)).toEqual([`${FEATURE}/cancelController.js`]);
+  it('the cancel services are reached through orderTransport.js only, and the controller and its context through the one hook only', () => {
+    for (const file of SERVICES) expect(importersOf(file), file).toEqual(['src/services/orderTransport.js']);
+    for (const file of [`${FEATURE}/cancelController.js`, `${FEATURE}/cancelContext.js`]) expect(importersOf(file), file).toEqual([`${FEATURE}/useOrderCancel.js`]);
+    expect(importersOf(`${FEATURE}/cancelModel.js`).sort()).toEqual([`${FEATURE}/cancelController.js`, `${FEATURE}/useOrderCancel.js`]);
     expect(importersOf(`${FEATURE}/orderReconcile.js`)).toEqual([`${FEATURE}/cancelController.js`]);
     expect(importersOf('src/utils/cancelOrderContract.js').sort()).toEqual([`${FEATURE}/cancelController.js`, `${FEATURE}/cancelModel.js`, ...SERVICES].sort());
   });
 
-  it('the organisms and the fixture are reached only through the development preview, which only the route (behind the build-time gate) imports', () => {
-    for (const file of PRESENTATION) expect(importersOf(file), file).toEqual([`${FEATURE}/CancelPreview.jsx`]);
+  it('the organisms are reached through the development preview and the dialog host only; the fixture through the preview only; the hook and the host through the order page\'s route only', () => {
+    for (const file of PRESENTATION) expect(importersOf(file).sort(), file).toEqual([`${FEATURE}/CancelPreview.jsx`, `${FEATURE}/OrderCancelDialogs.jsx`]);
+    for (const file of HOST) expect(importersOf(file), file).toEqual(['src/app/pages/OrderDetailRoute.jsx']);
     expect(importersOf(`${FEATURE}/cancelFixture.js`)).toEqual([`${FEATURE}/CancelPreview.jsx`]);
     expect(importersOf(`${FEATURE}/CancelPreview.jsx`)).toEqual(['src/app/pages/StockDetailRoute.jsx']);
     expect(strip(read('src/app/pages/StockDetailRoute.jsx'))).toMatch(/const CancelPreview = import\.meta\.env\.DEV && \(import\.meta\.env\.VITE_API_MODE === 'mock' \|\| !import\.meta\.env\.VITE_API_MODE\)/);
   });
 
-  it('the order page is unchanged and the customer cancel button is still disabled, with no handler: nothing in the orders feature or its routes knows the cancellation', () => {
+  it('the orders feature knows nothing of the cancellation: its header gets a plain cancelAction from the route, and without one the button stays disabled with its reason', () => {
+    const card = strip(read('src/features/orders/OrderHeaderCard.jsx'));
     expect(read('src/features/orders/OrderHeaderCard.jsx')).toMatch(/<button type="button" disabled/);
-    expect(strip(read('src/features/orders/OrderHeaderCard.jsx'))).not.toMatch(/onClick|cancellation|cancelController|CancelOrderDialog/);
-    for (const file of app.filter((p) => p.startsWith('src/features/orders/') || /^src\/app\/pages\/(Orders|OrderDetail)Route/.test(p))) {
+    expect(card).not.toMatch(/cancellation|cancelController|CancelOrderDialog/);
+    expect([...card.matchAll(/onClick=\{([^}]*)\}/g)].map((m) => m[1])).toEqual(['pending ? cancelAction.onStatus : cancelAction.onCancel']);
+    expect(strip(read('src/app/pages/OrderDetailRoute.jsx'))).toMatch(/const cancelAction = cancel\.enabled && order/); // switched off: no action, the disabled button
+    for (const file of app.filter((p) => p.startsWith('src/features/orders/') || /^src\/app\/pages\/OrdersRoute/.test(p))) {
       expect(strip(read(file)), file).not.toMatch(/features\/cancellation|orderCancel|cancelController|cancelOrderContract|CancelOrderDialog|CancelResultPanel/);
     }
     expect(read('src/features/orders/OrderHeaderCard.jsx')).toMatch(/t\('header\.cancelSoon'\)/);
     expect(read('src/features/orders/messages.js')).toMatch(/'header\.cancelSoon': 'Pembatalan order belum tersedia\.'/);
   });
 
-  it('no route, layout, store or app file exposes a cancellation: the only app file that names it is the gated preview host', () => {
+  it('no route, layout or store exposes a cancellation: the app files that name it are the order page, the gated preview host and the transport', () => {
     expect(strip(read('src/app/routes.jsx'))).not.toMatch(/cancel|batal/i);
-    const naming = app.filter((p) => !p.startsWith(`${FEATURE}/`) && p !== 'src/i18n/legacyText.js' && !SERVICES.includes(p) && p !== 'src/utils/cancelOrderContract.js' && /features\/cancellation|orderCancel|cancelController|cancelOrderContract|CancelPreview/.test(strip(read(p))));
-    expect(naming).toEqual(['src/app/pages/StockDetailRoute.jsx']);
+    const naming = app.filter((p) => !p.startsWith(`${FEATURE}/`) && !p.startsWith('src/mocks/') && p !== 'src/i18n/legacyText.js' && !SERVICES.includes(p) && p !== 'src/utils/cancelOrderContract.js' && /features\/cancellation|orderCancel|cancelController|cancelOrderContract|CancelPreview/.test(strip(read(p))));
+    expect(naming.sort()).toEqual(['src/app/pages/OrderDetailRoute.jsx', 'src/app/pages/StockDetailRoute.jsx', 'src/config.js', 'src/services/orderTransport.js']); // config.js: the switch VITE_ENABLE_ORDER_CANCEL (features.orderCancel) only
     expect(strip(read('src/app/pages/StockDetailRoute.jsx'))).not.toMatch(/cancelController|orderCancel|createCancel|cancelOrder\(/);
+    expect(strip(read('src/app/pages/OrderDetailRoute.jsx'))).not.toMatch(/cancelController|orderCancelApi|createCancel|cancelOrder\(/); // the route uses the hook, never the controller or a service
   });
 
   it('the application transport getters never hand out a write: readTransport.js stays GET-only and nothing in authServices wires a cancellation', () => {
@@ -71,8 +79,9 @@ describe('Batch 15b: the cancellation files are exactly these, and nothing else 
     expect(strip(read('src/services/authTransportSetup.js'))).not.toMatch(/orderCancel|cancelOrder|CANCEL_ORDER|\/cancel|cancelController/);
   });
 
-  it('the normal mock API has no cancel handler: the isolated mock is in src/test and no application or mock-layer file imports it', () => {
-    for (const file of all.filter((p) => p.startsWith('src/mocks/') && !/\.test\./.test(p))) expect(strip(read(file)), file).not.toMatch(/\/cancel|cancelMock|CANCEL_ORDER/);
+  it('the demo mock answers the cancel in one place (handlers/orders.js with orderCancellation.js); the isolated test mock is still in src/test and no application or mock-layer file imports it', () => {
+    expect(all.filter((p) => p.startsWith('src/mocks/') && !/\.test\./.test(p) && /\/cancel['"`\s}]|CANCEL_ORDER/.test(strip(read(p)))).sort()).toEqual(['src/mocks/handlers/orders.js', 'src/mocks/orderCancellation.js']); // the cancelled-orders record that other mock files read is not a cancel route
+    for (const file of all.filter((p) => p.startsWith('src/mocks/') && !/\.test\./.test(p))) expect(strip(read(file)), file).not.toMatch(/cancelMock/);
     expect(app.filter((p) => importsOf(p).some((spec) => /cancelMock/.test(spec)))).toEqual([]);
   });
 });
@@ -84,7 +93,7 @@ describe('Batch 15b: layering of the cancellation files', () => {
     expect(strip(read('src/services/orderCancelRecoveryApi.js'))).not.toMatch(/\.(post|put|patch|delete)\(|\.request\(/);
     expect(strip(read('src/services/orderCancelRecoveryApi.js')).match(/['"`]\/requests\//g)).toHaveLength(1); // the one endpoint it names besides the order read (which goes through orderApi)
     // the path of the cancel is written in ONE place (the contract utility) and the service takes it from there
-    expect(all.filter((p) => !/\.test\./.test(p) && !p.startsWith('src/test/') && /\/cancel['"`\s}]|\/cancel$/.test(strip(read(p)))).sort()).toEqual(['src/utils/cancelOrderContract.js']);
+    expect(all.filter((p) => !/\.test\./.test(p) && !p.startsWith('src/test/') && /\/cancel['"`\s}]|\/cancel$/.test(strip(read(p)))).sort()).toEqual(['src/mocks/handlers/orders.js', 'src/utils/cancelOrderContract.js']); // and the mock's own route
   });
 
   it('the old services still know no cancel: orderApi, orderSubmissionApi and orderRecoveryApi are untouched by this batch', () => {

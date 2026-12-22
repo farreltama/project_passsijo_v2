@@ -1,8 +1,9 @@
 import { http } from 'msw';
-import { ORDER_STATUSES, findOrder, orders } from '../data/index.js';
+import { ORDER_STATUSES } from '../data/index.js';
 import { apiPath, clone, fieldIssue, jsonResponse, notFound, paginate, parseId, readPagination, validationError } from '../http.js';
-import { estimateAnswer, findPlacedOrder, outcomeAnswer, placeAnswer, placedOrders } from '../orderPlacement.js';
-import { simulateOrder, simulatedOrders } from '../orderSimulation.js';
+import { cancelAnswer, cancelOutcomeAnswer, currentOrder, ordersOfRun } from '../orderCancellation.js';
+import { estimateAnswer, outcomeAnswer, placeAnswer } from '../orderPlacement.js';
+import { newRunOutcomeAnswer } from '../runReset.js';
 import { withScenario } from '../scenarios.js';
 import { resolveScope } from './scope.js';
 
@@ -33,8 +34,7 @@ export const orderHandlers = [
         return validationError([fieldIssue('query', 'status', 'INVALID_VALUE', `status must be one of ${ORDER_STATUSES.join(', ')}.`)]);
       }
 
-      const inRun = orders.filter((order) => order.accountId === scope.accountId && order.paperRunId === scope.run.paperRunId);
-      const visible = empty ? [] : [...simulatedOrders(inRun), ...placedOrders(scope.run.paperRunId)].filter((order) => status === null || order.status === status);
+      const visible = empty ? [] : ordersOfRun(scope.run.paperRunId).filter((order) => order.accountId === scope.accountId && (status === null || order.status === status));
       visible.sort((a, b) => b.orderId - a.orderId); // newest first
       return jsonResponse({ ...paginate(clone(visible), pagination), paperRunId: scope.run.paperRunId });
     }),
@@ -51,9 +51,31 @@ export const orderHandlers = [
     withScenario('orders', async ({ request }) => placeAnswer(request.headers.get('idempotency-key'), await request.json().catch(() => null))),
   ),
 
+  // "Batalkan order" (src/mocks/orderCancellation.js). Before /orders/:orderId only for symmetry: the methods differ.
+  http.post(
+    apiPath('/orders/:orderId/cancel'),
+    withScenario('orders', async ({ request, params }) => {
+      const orderId = parseId(params.orderId);
+      if (orderId === null) return validationError([fieldIssue('params', 'orderId', 'INVALID_ID', 'orderId must be a positive whole number.')]);
+      const raw = await request.text();
+      let body;
+      try {
+        body = raw === '' ? {} : JSON.parse(raw);
+      } catch {
+        body = null;
+      }
+      return cancelAnswer(request.headers.get('idempotency-key'), orderId, body);
+    }),
+  ),
+
   http.get(
     apiPath('/requests/:key'),
-    withScenario('orders', ({ request, params }) => outcomeAnswer(params.key, new URL(request.url).searchParams.get('operation'))),
+    withScenario('orders', ({ request, params }) => {
+      const operation = new URL(request.url).searchParams.get('operation');
+      if (operation === 'CANCEL_ORDER') return cancelOutcomeAnswer(params.key);
+      if (operation === 'RESET_RUN') return newRunOutcomeAnswer(params.key);
+      return outcomeAnswer(params.key, operation);
+    }),
   ),
 
   http.get(
@@ -63,8 +85,7 @@ export const orderHandlers = [
       if (orderId === null) {
         return validationError([fieldIssue('params', 'orderId', 'INVALID_ID', 'orderId must be a positive whole number.')]);
       }
-      const seeded = findOrder(orderId);
-      const order = empty ? null : seeded ? simulateOrder(seeded) : findPlacedOrder(orderId);
+      const order = empty ? null : currentOrder(orderId);
       return order ? jsonResponse(clone(order)) : notFound('ORDER_NOT_FOUND', 'The order was not found.');
     }),
   ),

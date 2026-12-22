@@ -154,8 +154,8 @@ describe('responses and the dataset', () => {
     expect((await get('/orders', { accountId: 1 })).data.data).toHaveLength(9);
   });
 
-  it('a mutating method other than placing an order is not mocked, so it fails loudly instead of changing anything', async () => {
-    const error = await fail(client.post('/orders/8/cancel', {}));
+  it('a mutating method other than placing, cancelling an order or starting a new run is not mocked, so it fails loudly instead of changing anything', async () => {
+    const error = await fail(client.post('/orders/8/replace', {}));
     expect(error.code).toBe('NETWORK_ERROR');
   });
 });
