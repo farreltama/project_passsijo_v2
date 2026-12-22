@@ -22,7 +22,7 @@ const priceDisplay = (digits) => (digits ? formatPrice(`${digits}.00`, { cents: 
  * @param {string|null} props.lastPrice Harga terakhir (string uang server).
  * @param {string|null} props.maxLots Lot terbanyak untuk "Maks", atau null.
  * @param {string|null} props.tickText Kelipatan harga terformat, mis. "25".
- * @param {string|null} props.range Rentang harga hari ini terformat.
+ * @param {string|null} props.range Rentang harga yang berlaku, dari texts.priceRangeFor().
  * @param {string|null} props.priceError
  * @param {string|null} props.lotsError
  * @param {(text: string) => void} props.onChangePrice

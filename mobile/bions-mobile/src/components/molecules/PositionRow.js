@@ -104,6 +104,7 @@ export default function PositionRow({ position, holding, hidden, onViewStock, on
           variant="danger"
           title={texts.sell}
           accessibilityLabel={`${texts.sell} ${position.symbol}`}
+          disabled={position.sellableQuantity === 0}
           onPress={onSell}
         />
       </View>

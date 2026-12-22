@@ -1,6 +1,6 @@
 import { StyleSheet, View } from 'react-native';
 import { colors, space } from '../../theme';
-import { formatTimeWib } from '../../utils/datetime';
+import { formatPriceTimeWib } from '../../utils/datetime';
 import { formatPrice } from '../../utils/money';
 import { texts } from '../../utils/texts';
 import AppText from '../atoms/AppText';
@@ -13,20 +13,20 @@ const CHANGE_STYLE = {
 };
 
 /**
- * Ringkasan harga (frame I3): nama, harga terakhir 28, perubahan hari ini, jam data.
- * Perubahan hanya tampil bila quote segar dan bar hari ini punya previousClose (keputusan 6C).
- * Saat data lama (offline/basi), jam ditulis "Data 14.05 WIB" dengan warna amber (frame S4).
+ * Ringkasan harga (frame I3): nama, harga terakhir 28, perubahan di hari bursa terakhir, jam data.
+ * Saat data lama (offline/terlambat), jam ditulis "Data 14.05 WIB" dengan warna amber (frame S4).
  *
  * @param {object} props
  * @param {string} props.name
  * @param {string|null} props.lastPrice
- * @param {{ sign: 1|-1|0, absolute: string, percent: string } | null} props.change
+ * @param {{ sign: 1|-1|0, absolute: string, percent: string } | null} props.change Dari dayChange().
+ * @param {string} props.changeDay "hari ini", atau tanggal hari bursa terakhir.
  * @param {string|null} props.observedAt
- * @param {boolean} props.isOld Data lama: quote basi menurut server atau muat ulang gagal.
+ * @param {boolean} props.isOld Data lama: harga terlambat (isPriceDelayed) atau muat ulang gagal.
  * @returns {JSX.Element}
  */
-export default function StockSummary({ name, lastPrice, change, observedAt, isOld }) {
-  const time = observedAt ? formatTimeWib(observedAt) : '';
+export default function StockSummary({ name, lastPrice, change, changeDay, observedAt, isOld }) {
+  const time = observedAt ? formatPriceTimeWib(observedAt) : '';
   const style = change ? CHANGE_STYLE[change.sign] : null;
   return (
     <View style={styles.wrapper}>
@@ -42,7 +42,7 @@ export default function StockSummary({ name, lastPrice, change, observedAt, isOl
               {`${change.absolute} (${change.percent})`}
             </AppText>
             <AppText variant="small" color={colors.textSubtle}>
-              {texts.today}
+              {changeDay}
             </AppText>
           </View>
         ) : (

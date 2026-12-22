@@ -72,7 +72,7 @@ test('estimate 400 details (upstream backend shape) map to messages', () => {
   assert.equal(orderErrorMessage(error('INVALID_PRICE_STEP', { priceStep: '25.00' })), 'Harga harus kelipatan 25.');
   assert.equal(
     orderErrorMessage(error('PRICE_OUTSIDE_LIMIT', { lowerLimit: '4280.00', upperLimit: '6420.00', referencePrice: '5350.00' })),
-    'Harga harus di rentang hari ini 4.280–6.420.',
+    'Harga harus di rentang 4.280–6.420.',
   );
   assert.equal(
     orderErrorMessage(error('ORDER_VALUE_TOO_LARGE', { maxOrderValue: '1000000000.00' })),
