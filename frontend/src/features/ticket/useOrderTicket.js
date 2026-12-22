@@ -7,7 +7,7 @@ import { useWorkspaceStore } from '../../stores/useWorkspaceStore.js';
 import { buildPlaceOrderRequest, fingerprintOf } from '../../utils/placeOrderContract.js';
 import { describeEstimateFailure } from './estimateModel.js';
 import { buildReview } from './reviewModel.js';
-import { evaluateTicket, groupDigits } from './ticketModel.js';
+import { evaluateTicket, groupDigits, maxLotsOf } from './ticketModel.js';
 import { useOrderSubmission } from './useOrderSubmission.js';
 import { useLanguage } from '../../i18n/index.js';
 import { translate } from '../../i18n/translate.js';
@@ -35,6 +35,8 @@ function pendingText(state, say) {
  *
  * Form: local state only (no storage, no autosave, no store). It belongs to ONE context (login session, account, run, instrument): when any of them changes the form is a new empty one, derived in render (so a value typed for
  * another account, run or instrument is never shown, not even for one frame, and is discarded: A → B → A does not bring A's amounts back). Switching Beli / Jual clears the fields.
+ *
+ * Max: "Maks. dana" (BUY) and "Maks. dimiliki" (SELL) write the most whole lots the side's own figure covers into the lots field, like typing it (ticketModel.maxLotsOf). BUY leaves the fees out, so the review may still ask for fewer.
  *
  * Review: it is about ONE exact request. Any change of a field ends it, so what is sent is always what was reviewed, with the server's figures for it. A refusal stays beside its field until that value changes.
  *
@@ -134,6 +136,15 @@ export function useOrderTicket({ instrumentId, detail, initialSide = 'BUY' }) {
   const blocked = evaluation.tradability.state === 'blocked';
   const lotSize = instrument ? instrument.lotSize : null;
   const fieldsOpen = instrument !== null && !blocked;
+  // "Maks. dana" / "Maks. dimiliki": the most whole lots the side's own figure covers, from figures this hook already has (no extra read). BUY needs a valid limit price and a buying power that is not an older
+  // answer kept after a failed refresh; the fees are not in it (the server's estimate at review checks them).
+  const most = maxLotsOf({
+    side: form.side,
+    price: evaluation.price.state === 'valid' && evaluation.fieldErrors.price === null ? evaluation.price.price : null,
+    lotSize,
+    buyingPower: buy && funds.status === 'ready' && funds.stale !== true ? funds.value : null,
+    sellable,
+  });
 
   return {
     side: form.side,
@@ -142,6 +153,16 @@ export function useOrderTicket({ instrumentId, detail, initialSide = 'BUY' }) {
     price: { text: form.priceText, onChange: (text) => change({ ...form, priceText: text }), error: evaluation.fieldErrors.price ?? (refusal?.field === 'price' ? refusal.message : null), hint: evaluation.priceHint, disabled: !fieldsOpen },
     lots: { text: form.lotsText, onChange: (text) => change({ ...form, lotsText: text }), error: evaluation.fieldErrors.lots ?? (refusal?.field === 'lots' ? refusal.message : null), reading: evaluation.sharesReading, disabled: !fieldsOpen || lotSize === null },
     funds,
+    max: fieldsOpen && lotSize !== null
+      ? {
+        label: say(buy ? 'max.buy' : 'max.sell'),
+        note: say(`max.${buy ? 'buy' : 'sell'}.${most.state}`, { lots: most.state === 'ready' ? groupDigits(most.lots) : '' }),
+        available: most.state === 'ready',
+        onPick: () => {
+          if (most.state === 'ready') change({ ...form, lotsText: most.lots });
+        },
+      }
+      : null,
     figures: reviewed && estimate.status === 'ready' ? { value: estimate.data.grossValue, fees: estimate.data.estimatedFees } : null,
     requirements: evaluation.requirements,
     notes: evaluation.notes,
