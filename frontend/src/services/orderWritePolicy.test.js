@@ -1,7 +1,7 @@
 // @vitest-environment node
 import { describe, expect, it, vi } from 'vitest';
 import { AppError, ERROR_CODES } from './appError.js';
-import { guardOrderPost, ORDER_SUBMISSION_DISABLED } from './orderWritePolicy.js';
+import { guardCancelPost, guardOrderPost, guardRunPost, ORDER_CANCEL_DISABLED, ORDER_SUBMISSION_DISABLED, RUN_RESET_DISABLED } from './orderWritePolicy.js';
 
 const KEY = '3f0f6d0e-6a55-4b8e-9a55-0c2f6f3f7a11';
 const good = () => ({ auth: 'bearer', replay: 'never', generation: 3, headers: { 'Idempotency-Key': KEY } });
@@ -86,5 +86,35 @@ describe('guardOrderPost (the boundary of the order write)', () => {
     on = false;
     expect((await fail(guarded('/orders', {}, good()))).code).toBe(ORDER_SUBMISSION_DISABLED);
     expect(post).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe.each([
+  ['guardCancelPost', guardCancelPost, '/orders/42/cancel', ORDER_CANCEL_DISABLED, ['/orders', '/orders/42', '/orders/0/cancel', '/orders/abc/cancel', '/orders/42/cancel/x', '/accounts/1/runs']],
+  ['guardRunPost', guardRunPost, '/accounts/1/runs', RUN_RESET_DISABLED, ['/orders', '/accounts/1', '/accounts/0/runs', '/accounts/1/runs/2', '/orders/42/cancel']],
+])('%s (the boundary of the other customer trading writes)', (_, guard, path, disabledCode, others) => {
+  const make = (enabled = true) => {
+    const post = vi.fn(async () => ({ data: {}, status: 200 }));
+    return { post, guarded: guard(post, { isEnabled: () => enabled }) };
+  };
+
+  it('sends its one path with the order options, and nothing while switched off', async () => {
+    const on = make();
+    await on.guarded(path, {}, good());
+    expect(on.post).toHaveBeenCalledWith(path, {}, good());
+    const off = make(false);
+    const error = await fail(off.guarded(path, {}, good()));
+    expect(error).toBeInstanceOf(AppError);
+    expect(error.code).toBe(disabledCode);
+    expect(off.post).not.toHaveBeenCalled();
+  });
+
+  it('refuses every other path, and the options an order refuses', async () => {
+    const { post, guarded } = make();
+    for (const other of others) expect((await fail(guarded(other, {}, good())))?.code, other).toBe(ERROR_CODES.INVALID_REQUEST);
+    for (const options of [{ ...good(), replay: 'once' }, { ...good(), generation: undefined }, { ...good(), headers: {} }, { ...good(), extra: 1 }]) {
+      expect((await fail(guarded(path, {}, options)))?.code).toBe(ERROR_CODES.INVALID_REQUEST);
+    }
+    expect(post).not.toHaveBeenCalled();
   });
 });

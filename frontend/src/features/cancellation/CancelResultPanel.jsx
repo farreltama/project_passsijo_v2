@@ -78,8 +78,9 @@ function canceledSentence(order, lotSize, t, language) {
  * @param {() => void} [props.onReview] "Periksa order lagi" (reads the order again, then asks for a new confirmation)
  * @param {() => void} [props.onClose] "Kembali"
  * @param {() => void} [props.onOpenOrders] "Buka Daftar order"
+ * @param {string} [props.titleId] the id of the heading, for a dialog that is named by it (ModalFrame)
  */
-export function CancelResultPanel({ cancellation, unavailable = false, canRetry = false, label = '', lotSize = null, onRecover, onRetry, onReview, onClose, onOpenOrders }) {
+export function CancelResultPanel({ cancellation, unavailable = false, canRetry = false, label = '', lotSize = null, onRecover, onRetry, onReview, onClose, onOpenOrders, titleId }) {
   const t = useT(CANCEL_MESSAGES);
   const language = useLanguage();
   const id = useId();
@@ -187,8 +188,8 @@ export function CancelResultPanel({ cancellation, unavailable = false, canRetry 
   }
 
   return (
-    <section aria-labelledby={`${id}-title`} aria-busy={status === 'RECOVERING' || status === 'CANCELLING' ? 'true' : undefined} className="flex w-full min-w-0 flex-col gap-4">
-      <h2 ref={heading} id={`${id}-title`} tabIndex={-1} className="text-section text-ink outline-none">{title}</h2>
+    <section aria-labelledby={titleId ?? `${id}-title`} aria-busy={status === 'RECOVERING' || status === 'CANCELLING' ? 'true' : undefined} className="flex w-full min-w-0 flex-col gap-4">
+      <h2 ref={heading} id={titleId ?? `${id}-title`} tabIndex={-1} className="text-section text-ink outline-none">{title}</h2>
       <div role="status" aria-atomic="true" className="flex flex-col gap-1 text-body text-ink-2">
         <span className="block">{message}</span>
         {detail}

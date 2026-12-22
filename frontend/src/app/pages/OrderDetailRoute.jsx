@@ -1,17 +1,41 @@
-import { Link, useParams } from 'react-router';
+import { useLayoutEffect, useRef } from 'react';
+import { Link, useNavigate, useParams } from 'react-router';
+import { OrderCancelDialogs } from '../../features/cancellation/OrderCancelDialogs.jsx';
+import { useOrderCancel } from '../../features/cancellation/useOrderCancel.js';
+import { ORDERS_MESSAGES } from '../../features/orders/messages.js';
 import { OrderDetailScreen } from '../../features/orders/OrderDetailScreen.jsx';
 import { OrdersLinkContext } from '../../features/orders/ordersLinks.js';
 import { useOrderDetail } from '../../features/orders/useOrderDetail.js';
+import { useT } from '../../i18n/index.js';
 import { parseRouteId } from '../../utils/identifiers.js';
 import { NotFoundPage } from './NotFoundPage.jsx';
 
 const renderLink = (props) => <Link {...props} />;
 
+/**
+ * The order page joins two features that do not know each other: the order (features/orders) and "Batalkan order" (features/cancellation, behind VITE_ENABLE_ORDER_CANCEL). The orders feature only gets a plain `cancelAction`;
+ * switched off, it gets none and keeps its disabled button with "Pembatalan order belum tersedia."
+ */
 function Detail({ orderId }) {
-  const section = useOrderDetail(orderId);
+  const t = useT(ORDERS_MESSAGES);
+  const navigate = useNavigate();
+  const reread = useRef(null);
+  const cancel = useOrderCancel(orderId, { onCanceled: () => reread.current?.() });
+  const section = useOrderDetail(orderId, { reconcile: cancel.reconcile });
+  useLayoutEffect(() => {
+    reread.current = section.status === 'ready' ? section.refresh : null;
+  });
+
+  const order = section.status === 'ready' ? section.data.order : null;
+  const note = cancel.pending ? t('header.cancelPending') : cancel.refusal === 'stale' ? t('header.cancelStale') : cancel.refusal ? t('header.cancelNotNow') : null;
+  const cancelAction = cancel.enabled && order
+    ? { onCancel: () => cancel.start(order.source, { stale: section.stale }), onStatus: cancel.showStatus, pending: cancel.pending, note }
+    : null;
+
   return (
     <OrdersLinkContext.Provider value={renderLink}>
-      <OrderDetailScreen section={section} />
+      <OrderDetailScreen section={section} cancelAction={cancelAction} />
+      {cancelAction ? <OrderCancelDialogs cancel={cancel} label={order.symbol} lotSize={order.lotSize} returnFocusId="order-identitas" onOpenOrders={() => navigate('/app/orders')} /> : null}
     </OrdersLinkContext.Provider>
   );
 }

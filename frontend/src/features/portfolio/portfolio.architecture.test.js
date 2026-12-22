@@ -120,12 +120,14 @@ describe('the shared atoms are reused, not copied; the layers hold no data acces
     expect(arithmetic.sort()).toEqual(['AllocationDonut.jsx', 'portfolioFormat.js']);
   });
 
-  it('nothing buys, sells, cancels, resets or changes anything: no form, no input, no submit, no HTTP verb; every control that is not a link is disabled', () => {
+  it('nothing buys, sells, cancels or changes anything: no form, no input, no submit, no HTTP verb; the only write is the run card calling the runAction its page gives', () => {
     for (const file of folder.filter((p) => PRESENTATION.includes(name(p)))) {
       const text = strip(read(file));
       expect(text, file).not.toMatch(/<form|<input|<textarea|<select|type="submit"|\bPOST\b|\bPUT\b|\bPATCH\b|\bDELETE\b|onSubmit|onChange|window\.open|dialog/);
       // the only handler a card may have is the reload of a READ (a note about reads that disagree): never a write
-      expect([...text.matchAll(/onClick=\{([^}]*)\}/g)].map((m) => m[1]).filter((handler) => handler !== 'section.reload'), file).toEqual([]);
+      // "Mulai run baru" is the one other handler: the page gives it (runAction), and the card only calls it
+      const allowed = ['section.reload', ...(name(file) === 'RunCard.jsx' ? ['runAction.pending ? runAction.onStatus : runAction.onStart'] : [])];
+      expect([...text.matchAll(/onClick=\{([^}]*)\}/g)].map((m) => m[1]).filter((handler) => !allowed.includes(handler)), file).toEqual([]);
     }
     expect(read('src/features/portfolio/DeferredAction.jsx')).toMatch(/<Button[^>]*\bdisabled\b/);
     expect(read('src/features/portfolio/HoldingsCard.jsx')).not.toMatch(/<tr[^>]*(onClick|href|to=)/); // no clickable row: the instrument is a real link in its own cell
@@ -160,7 +162,7 @@ describe('the shared atoms are reused, not copied; the layers hold no data acces
 
   it('no application file imports the mock layer or a test fixture for the Portofolio (the data comes from the API, or from its mock, never from a sample in the bundle)', () => {
     for (const file of [...folder, 'src/app/pages/PortfolioRoute.jsx', 'src/services/portfolioApi.js', 'src/utils/portfolioContract.js']) expect(importsOf(file).filter((i) => /mocks\/|\/test\/|[Ff]ixture/.test(i)), file).toEqual([]);
-    expect(importsOf('src/app/pages/PortfolioRoute.jsx').sort()).toEqual(['../../features/portfolio/PortfolioPage.jsx', '../../features/portfolio/portfolioLinks.js', '../../features/portfolio/usePortfolio.js', 'react-router']);
+    expect(importsOf('src/app/pages/PortfolioRoute.jsx').sort()).toEqual(['../../features/portfolio/PortfolioPage.jsx', '../../features/portfolio/messages.js', '../../features/portfolio/portfolioLinks.js', '../../features/portfolio/usePortfolio.js', '../../features/runCreation/NewRunDialogs.jsx', '../../features/runCreation/useNewRun.js', '../../i18n/index.js', 'react-router']);
     expect(app.filter((p) => /[Ff]ixture|Preview/.test(name(p)) && p.includes('portfolio'))).toEqual([]);
     expect(statSync(join(src, 'test/portfolioFixtures.js')).isFile()).toBe(true);
     const importers = all.filter((p) => importsOf(p).some((i) => /portfolioFixtures/.test(i)));

@@ -1,4 +1,5 @@
-import { ACTIVE_RUN_ID, activeRun, findAccount, findRun } from '../data/index.js';
+import { findAccount } from '../data/index.js';
+import { activeRunNow, findRunNow } from '../runState.js';
 import { fieldIssue, notFound, parseId, validationError } from '../http.js';
 
 /**
@@ -24,7 +25,7 @@ export function resolveScope(rawAccountId, accountLocation, search) {
   }
 
   const rawRun = search.get('paperRunId');
-  let paperRunId = ACTIVE_RUN_ID;
+  let paperRunId = null;
   if (rawRun !== null) {
     const parsed = parseId(rawRun);
     if (parsed === null) {
@@ -34,7 +35,7 @@ export function resolveScope(rawAccountId, accountLocation, search) {
   }
 
   if (!findAccount(accountId)) return { response: notFound('ACCOUNT_NOT_FOUND', 'The account was not found.') };
-  const run = rawRun === null ? activeRun : findRun(paperRunId);
+  const run = rawRun === null ? activeRunNow() : findRunNow(paperRunId);
   if (!run) return { response: notFound('PAPER_RUN_NOT_FOUND', 'The simulation run was not found.') };
   return { accountId, run };
 }

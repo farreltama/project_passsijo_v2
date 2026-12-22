@@ -29,12 +29,14 @@ const importersOf = (file) => app.filter((p) => importsOf(p).some((spec) => reso
 describe('one way to send an order', () => {
   it('the services are reached through orderTransport.js only; the controller, the context and the transport through the hook only; the hook through the ticket hook only', () => {
     for (const file of SUBMISSION_SERVICES) expect(importersOf(file), file).toEqual(['src/services/orderTransport.js']);
-    for (const file of ['src/services/orderTransport.js', 'src/services/unresolvedOrderStore.js', 'src/features/ticket/submissionController.js', 'src/features/ticket/submissionContext.js']) expect(importersOf(file), file).toEqual(['src/features/ticket/useOrderSubmission.js']);
+    for (const file of ['src/services/unresolvedOrderStore.js', 'src/features/ticket/submissionController.js', 'src/features/ticket/submissionContext.js']) expect(importersOf(file), file).toEqual(['src/features/ticket/useOrderSubmission.js']);
+    // the transport also builds the two other customer trading writes; each is reached through its own hook (cancel.architecture.test.js, runCreation.architecture.test.js)
+    expect(importersOf('src/services/orderTransport.js').sort()).toEqual(['src/features/cancellation/useOrderCancel.js', 'src/features/runCreation/useNewRun.js', 'src/features/ticket/useOrderSubmission.js']);
     expect(importersOf('src/features/ticket/useOrderSubmission.js')).toEqual(['src/features/ticket/useOrderTicket.js']);
     expect(importersOf('src/features/ticket/submissionModel.js').sort()).toEqual(['src/features/ticket/submissionController.js', 'src/features/ticket/useOrderSubmission.js']);
   });
   it('the key of an order is made by its controller only; the request is built by the ticket hook', () => {
-    // The controllers of cancelling and of a new run make the key of their own request. Neither is reachable from the application (cancel.architecture.test.js, runCreation.architecture.test.js).
+    // The controllers of cancelling and of a new run make the key of their own request; each is reached through its own hook (cancel.architecture.test.js, runCreation.architecture.test.js).
     const makers = app.filter((p) => p !== 'src/utils/idempotencyKey.js' && /newIdempotencyKey/.test(strip(read(p))));
     expect(makers.sort()).toEqual(['src/features/cancellation/cancelController.js', 'src/features/runCreation/newRunController.js', 'src/features/ticket/submissionController.js']);
     expect(app.filter((p) => p !== 'src/utils/placeOrderContract.js' && /buildPlaceOrderRequest/.test(strip(read(p))))).toEqual(['src/features/ticket/useOrderTicket.js']);

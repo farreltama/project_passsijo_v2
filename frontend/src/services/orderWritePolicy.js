@@ -14,10 +14,19 @@ import { AppError, ERROR_CODES } from './appError.js';
  *  - any option other than auth 'bearer', replay 'never', generation, signal, and the one header Idempotency-Key (a UUID): no Authorization header of the caller's own, no other header.
  * It makes no key, never sends twice and keeps nothing. The method is fixed by what it wraps: it is `post` only.
  *
+ * The same boundary, with its own switch and its own ONE path, wraps the two other customer trading writes (wired after Batch 15):
+ *
+ *   POST /orders/{orderId}/cancel     ("Batalkan order"; VITE_ENABLE_ORDER_CANCEL, code ORDER_CANCEL_DISABLED)
+ *   POST /accounts/{accountId}/runs   ("Mulai run baru"; VITE_ENABLE_RUN_RESET, code RUN_RESET_DISABLED)
+ *
  * No React, no store, no network of its own.
  */
 export const ORDER_WRITE_PATH = '/orders';
 export const ORDER_SUBMISSION_DISABLED = 'ORDER_SUBMISSION_DISABLED';
+export const ORDER_CANCEL_DISABLED = 'ORDER_CANCEL_DISABLED';
+export const RUN_RESET_DISABLED = 'RUN_RESET_DISABLED';
+const CANCEL_PATH = /^\/orders\/[1-9]\d{0,15}\/cancel$/;
+const RUN_PATH = /^\/accounts\/[1-9]\d{0,15}\/runs$/;
 
 const ALLOWED_OPTIONS = new Set(['auth', 'replay', 'headers', 'generation', 'signal']);
 const invalid = (message) => new AppError(message, { code: ERROR_CODES.INVALID_REQUEST });
@@ -27,12 +36,13 @@ const isPlain = (value) => value !== null && typeof value === 'object' && !Array
  * @param {(path: string, body: unknown, options: object) => Promise<unknown>} post the app transport's post
  * @param {{ isEnabled: () => boolean }} gate
  */
-export function guardOrderPost(post, { isEnabled }) {
-  if (typeof post !== 'function') throw new TypeError('guardOrderPost needs a post function.');
-  if (typeof isEnabled !== 'function') throw new TypeError('guardOrderPost needs isEnabled.');
+/** One customer trading write: its switch, the one path it may post to, and the code of "switched off". */
+function guardWrite(post, { isEnabled, allows, disabled, what }) {
+  if (typeof post !== 'function') throw new TypeError(`The ${what} guard needs a post function.`);
+  if (typeof isEnabled !== 'function') throw new TypeError(`The ${what} guard needs isEnabled.`);
   return async (path, body, options) => {
-    if (!isEnabled()) throw new AppError('Order submission is switched off in this build.', { code: ORDER_SUBMISSION_DISABLED });
-    if (path !== ORDER_WRITE_PATH) throw invalid('This transport sends orders only.');
+    if (!isEnabled()) throw new AppError(`The ${what} is switched off in this build.`, { code: disabled });
+    if (typeof path !== 'string' || !allows(path)) throw invalid(`This transport sends the ${what} only.`);
     if (!isPlain(options)) throw invalid('An order is sent with options that name its authentication generation.');
     if (Object.keys(options).some((name) => !ALLOWED_OPTIONS.has(name))) throw invalid('An order accepts only auth, replay, headers, generation and signal.');
     if (options.auth !== 'bearer' || options.replay !== 'never') throw invalid('An order is sent as bearer and never replayed.');
@@ -43,4 +53,16 @@ export function guardOrderPost(post, { isEnabled }) {
     }
     return post(path, body, options);
   };
+}
+
+export function guardOrderPost(post, { isEnabled }) {
+  return guardWrite(post, { isEnabled, allows: (path) => path === ORDER_WRITE_PATH, disabled: ORDER_SUBMISSION_DISABLED, what: 'order submission' });
+}
+
+export function guardCancelPost(post, { isEnabled }) {
+  return guardWrite(post, { isEnabled, allows: (path) => CANCEL_PATH.test(path), disabled: ORDER_CANCEL_DISABLED, what: 'order cancellation' });
+}
+
+export function guardRunPost(post, { isEnabled }) {
+  return guardWrite(post, { isEnabled, allows: (path) => RUN_PATH.test(path), disabled: RUN_RESET_DISABLED, what: 'new simulation run' });
 }

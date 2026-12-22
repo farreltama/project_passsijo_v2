@@ -1,10 +1,12 @@
 import { fingerprintOf, isPlaceOrderRequest } from '../utils/placeOrderContract.js';
 import { minorToMoney, moneyToMinor } from '../utils/money.js';
 import { isOnPriceStep, normalizePriceSteps, priceStepAt } from '../utils/priceSteps.js';
-import { barsByInstrument, cashByRun, findInstrument, findRun, instrumentDetail, positionsByRun } from './data/index.js';
+import { isCancelled } from './cancelledOrders.js';
+import { barsByInstrument, findInstrument, instrumentDetail } from './data/index.js';
 import { ACCOUNT_ID, MOCK_NOW, MOCK_TODAY } from './data/anchor.js';
 import { errorResponse, fieldIssue, jsonResponse, notFound, validationError } from './http.js';
 import { applyPlan, elapsedMs } from './orderSimulation.js';
+import { baseCashOf, basePositionsOf, findRunNow } from './runState.js';
 
 /**
  * Orders placed against the mock API: the estimate, the placement and the stored outcomes, in memory of THIS page. Loading the page again starts from the dataset, like every other part of the mock.
@@ -37,12 +39,13 @@ export const findPlacedOrder = (orderId) => {
 
 const costOf = (gross) => (gross * FEE_PER_TEN_THOUSAND + 5_000n) / 10_000n;
 const grossOf = (order) => moneyToMinor(order.limitPrice) * BigInt(order.quantity);
-const heldCash = (paperRunId) => placed.filter(({ order }) => order.paperRunId === paperRunId && order.side === 'BUY').reduce((sum, { order }) => sum + grossOf(order) + costOf(grossOf(order)), 0n);
-const heldShares = (paperRunId, instrumentId) => placed.filter(({ order }) => order.paperRunId === paperRunId && order.side === 'SELL' && order.instrumentId === instrumentId).reduce((sum, { order }) => sum + order.quantity, 0);
+const holds = (order, paperRunId) => order.paperRunId === paperRunId && !isCancelled(order.orderId); // a cancelled order holds nothing any more
+const heldCash = (paperRunId) => placed.filter(({ order }) => holds(order, paperRunId) && order.side === 'BUY').reduce((sum, { order }) => sum + grossOf(order) + costOf(grossOf(order)), 0n);
+const heldShares = (paperRunId, instrumentId) => placed.filter(({ order }) => holds(order, paperRunId) && order.side === 'SELL' && order.instrumentId === instrumentId).reduce((sum, { order }) => sum + order.quantity, 0);
 
 /** The dataset's cash of a run with what the placed BUY orders hold. */
 export function cashWithPlaced(paperRunId) {
-  const cash = cashByRun[paperRunId];
+  const cash = baseCashOf(paperRunId);
   const held = heldCash(paperRunId);
   const less = (value) => minorToMoney(moneyToMinor(value) - held);
   return { ...cash, reservedForBuyOrders: minorToMoney(moneyToMinor(cash.reservedForBuyOrders) + held), buyingPower: less(cash.buyingPower), withdrawableCash: less(cash.withdrawableCash) };
@@ -50,7 +53,7 @@ export function cashWithPlaced(paperRunId) {
 
 /** The dataset's positions of a run with what the placed SELL orders hold. */
 export function positionsWithPlaced(paperRunId) {
-  return (positionsByRun[paperRunId] ?? []).map((position) => {
+  return basePositionsOf(paperRunId).map((position) => {
     const held = heldShares(paperRunId, position.instrumentId);
     return { ...position, reservedForSell: position.reservedForSell + held, sellableQuantity: position.sellableQuantity - held };
   });
@@ -61,7 +64,7 @@ const conflict = (code, message, details) => ({ response: errorResponse({ status
 
 /** Every check of an order, in the order of the backend. @returns {{ response: Response, stored?: object } | { estimate: object }} */
 function assess(order, location) {
-  const run = order.accountId === ACCOUNT_ID ? findRun(order.paperRunId) : null;
+  const run = order.accountId === ACCOUNT_ID ? findRunNow(order.paperRunId) : null;
   if (order.accountId !== ACCOUNT_ID) return { response: notFound('ACCOUNT_NOT_FOUND', 'The account was not found.') };
   if (!run) return { response: notFound('PAPER_RUN_NOT_FOUND', 'The simulation run was not found.') };
   if (run.status !== 'ACTIVE') return conflict('PAPER_RUN_CLOSED', 'This simulation run has ended.', []);

@@ -1,5 +1,6 @@
 import { http } from 'msw';
-import { freshPerformance, performanceByRun } from '../data/index.js';
+import { freshPerformance } from '../data/index.js';
+import { basePerformanceOf } from '../runState.js';
 import { apiPath, clone, jsonResponse } from '../http.js';
 import { withScenario } from '../scenarios.js';
 import { resolveScope } from './scope.js';
@@ -12,7 +13,7 @@ export const performanceHandlers = [
       const scope = resolveScope(params.accountId, 'params', new URL(request.url).searchParams);
       if (scope.response) return scope.response;
       const { paperRunId } = scope.run;
-      return jsonResponse(clone(empty ? freshPerformance(paperRunId) : performanceByRun[paperRunId]));
+      return jsonResponse(clone(empty ? freshPerformance(paperRunId) : basePerformanceOf(paperRunId)));
     }),
   ),
 ];
