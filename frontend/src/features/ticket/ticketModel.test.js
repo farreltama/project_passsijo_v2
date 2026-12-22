@@ -1,6 +1,6 @@
 // @vitest-environment node
 import { describe, expect, it } from 'vitest';
-import { MAX_ORDER_SHARES, ORDER_TYPE, TIME_IN_FORCE, evaluateTicket, groupDigits, parseLimitPrice, parseLots, sharesOf, tradabilityOf } from './ticketModel.js';
+import { MAX_ORDER_SHARES, ORDER_TYPE, TIME_IN_FORCE, evaluateTicket, groupDigits, maxLotsOf, parseLimitPrice, parseLots, sharesOf, tradabilityOf } from './ticketModel.js';
 
 /**
  * Batch 13b: the pure rules of the order ticket, tested against what the API contract states (PlaceOrderRequest, Instrument, Quote, CashView, PositionView). node evidence: no DOM, no network.
@@ -159,5 +159,47 @@ describe('what a request can carry (TKT-19)', () => {
     const huge = { ...ACTIVE, lotSize: 9007199254740991 };
     expect(evaluateTicket({ ...base, lotsText: '2', instrument: huge })).toMatchObject({ fieldErrors: { lots: expect.stringMatching(/terlalu besar/) }, reviewEligible: false });
     expect(evaluateTicket({ ...base, lotsText: '1', instrument: huge }).fieldErrors.lots).toBeNull();
+  });
+});
+
+describe('the most lots a side can take ("Maks. dana" / "Maks. dimiliki")', () => {
+  const buy = { side: 'BUY', price: '5500.00', lotSize: 100, buyingPower: '3427155.50' };
+  it('BUY: buying power ÷ (limit price × lot size), rounded down, fees left to the server', () => {
+    expect(maxLotsOf(buy)).toEqual({ state: 'ready', lots: '6' });
+    expect(maxLotsOf({ ...buy, buyingPower: '1100000.00' })).toEqual({ state: 'ready', lots: '2' });
+    expect(maxLotsOf({ ...buy, buyingPower: '1099999.99' })).toEqual({ state: 'ready', lots: '1' }); // one sen short of two lots: never rounded up
+  });
+  it('BUY: needs a limit price first, and a buying power that is known; less than one lot is "none", never zero lots', () => {
+    expect(maxLotsOf({ ...buy, price: null })).toEqual({ state: 'needPrice' });
+    expect(maxLotsOf({ ...buy, price: '0.00' })).toEqual({ state: 'needPrice' });
+    expect(maxLotsOf({ ...buy, buyingPower: null })).toEqual({ state: 'unknown' });
+    expect(maxLotsOf({ ...buy, buyingPower: '3.427.155,50' })).toEqual({ state: 'unknown' }); // only canonical Money is read
+    expect(maxLotsOf({ ...buy, buyingPower: '549999.99' })).toEqual({ state: 'none' });
+    expect(maxLotsOf({ ...buy, buyingPower: '0.00' })).toEqual({ state: 'none' });
+    expect(maxLotsOf({ ...buy, buyingPower: '-10.00' })).toEqual({ state: 'none' });
+  });
+  it('SELL: the sellable quantity ÷ lot size, rounded down; the price is not needed', () => {
+    const sell = { side: 'SELL', price: null, lotSize: 100 };
+    expect(maxLotsOf({ ...sell, sellable: { kind: 'known', value: 700 } })).toEqual({ state: 'ready', lots: '7' });
+    expect(maxLotsOf({ ...sell, sellable: { kind: 'known', value: 750 } })).toEqual({ state: 'ready', lots: '7' }); // 50 odd shares are not a lot
+    expect(maxLotsOf({ ...sell, sellable: { kind: 'known', value: 99 } })).toEqual({ state: 'none' });
+    expect(maxLotsOf({ ...sell, sellable: { kind: 'known', value: 0 } })).toEqual({ state: 'none' });
+    expect(maxLotsOf({ ...sell, sellable: { kind: 'unknown' } })).toEqual({ state: 'unknown' });
+    expect(maxLotsOf(sell)).toEqual({ state: 'unknown' });
+  });
+  it('an unknown lot size gives no figure on either side', () => {
+    expect(maxLotsOf({ ...buy, lotSize: null })).toEqual({ state: 'unknown' });
+    expect(maxLotsOf({ side: 'SELL', price: null, lotSize: 0, sellable: { kind: 'known', value: 700 } })).toEqual({ state: 'unknown' });
+  });
+  it('is capped at what the field and an order request can carry, so the button never writes an amount the ticket refuses', () => {
+    const most = maxLotsOf({ side: 'BUY', price: '1.00', lotSize: 1, buyingPower: '99999999999999999.00' });
+    expect(most).toEqual({ state: 'ready', lots: '999999999' });
+    expect(parseLots(most.lots).state).toBe('valid');
+    expect(maxLotsOf({ side: 'SELL', price: null, lotSize: 9007199254740991, sellable: { kind: 'known', value: 9007199254740991 } })).toEqual({ state: 'ready', lots: '1' });
+  });
+  it('what it writes passes the ticket checks: the SELL maximum is not over the sellable quantity', () => {
+    const sellable = { kind: 'known', value: 750 };
+    const most = maxLotsOf({ side: 'SELL', price: null, lotSize: 100, sellable });
+    expect(evaluateTicket({ ...base, side: 'SELL', lotsText: most.lots, sellable }).fieldErrors.lots).toBeNull();
   });
 });
