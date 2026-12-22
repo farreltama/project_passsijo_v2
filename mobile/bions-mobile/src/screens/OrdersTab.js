@@ -3,16 +3,19 @@ import { FlatList, RefreshControl, StyleSheet, View } from 'react-native';
 import AppText from '../components/atoms/AppText';
 import Skeleton from '../components/atoms/Skeleton';
 import ChipGroup from '../components/molecules/ChipGroup';
-import Divider from '../components/molecules/Divider';
 import EmptyState from '../components/molecules/EmptyState';
+import InfoNote from '../components/molecules/InfoNote';
 import InlineError from '../components/molecules/InlineError';
 import OrderRow from '../components/molecules/OrderRow';
+import OrdersOpenStrip from '../components/molecules/OrdersOpenStrip';
 import Pager from '../components/molecules/Pager';
 import StaleNotice from '../components/molecules/StaleNotice';
 import { ORDER_PAGE_SIZE, useOrderList } from '../hooks/useInvestData';
+import { useCash } from '../hooks/useOrderData';
 import { useAccountStore } from '../store/useAccountStore';
 import { colors, space } from '../theme';
-import { filterOrders } from '../utils/orders';
+import { formatDayHeading } from '../utils/datetime';
+import { filterOrders, groupOrdersByDay, orderCounts } from '../utils/orders';
 import { texts } from '../utils/texts';
 
 const FILTERS = [
@@ -25,7 +28,8 @@ const FILTERS = [
  * Bagian Order di tab Investasi (frame I14 Daftar order, S9 Order kosong).
  * Data: GET /orders?accountId&paperRunId (run aktif, terbaru dulu, berpaginasi). Filter status API hanya
  * menerima satu status, jadi saringan Terbuka/Selesai bekerja di halaman yang dimuat (50 order per halaman).
- * Tanggal settle per order tidak ada di daftar; tampil di Detail order.
+ * Tanggal settle per order tidak ada di daftar; tampil di Detail order. Tampilan: chip saring dengan jumlah,
+ * strip order terbuka (+ dana ditahan dari /cash), kartu order dikelompokkan per tanggal WIB.
  *
  * @param {object} props
  * @param {any} props.navigation
@@ -44,6 +48,7 @@ export default function OrdersTab({ navigation, filter, page, onChangeParams, re
 
   const [pullTick, setPullTick] = useState(0);
   const orders = useOrderList(accountId, paperRunId, page, reloadKey + pullTick);
+  const cash = useCash(accountId, reloadKey + pullTick);
 
   if (accountStatus === 'error') {
     return (
@@ -57,18 +62,32 @@ export default function OrdersTab({ navigation, filter, page, onChangeParams, re
   }
 
   const data = orders.data;
-  const rows = filterOrders(data?.data, filter);
+  const rows = groupOrdersByDay(filterOrders(data?.data, filter));
+  const counts = orderCounts(data?.data);
+  const chips = FILTERS.map((item) => ({
+    ...item,
+    label: data ? texts.filterWithCount(item.label, counts[item.key]) : item.label,
+  }));
   const filterLabel = FILTERS.find((item) => item.key === filter)?.label ?? texts.filterAll;
 
   const header = (
     <View style={styles.header}>
       <ChipGroup
         label={texts.orderFilterLabel}
-        items={FILTERS}
+        items={chips}
         value={filter}
         onChange={(key) => onChangeParams({ filter: key })}
       />
-      {data && orders.error ? <StaleNotice updatedAt={orders.updatedAt} error={orders.error} onRetry={orders.refetch} /> : null}
+      {counts.open > 0 && filter !== 'open' ? (
+        <OrdersOpenStrip
+          openCount={counts.open}
+          held={cash.data?.reservedForBuyOrders ?? null}
+          onPress={() => onChangeParams({ filter: 'open' })}
+        />
+      ) : null}
+      {data && orders.error ? (
+        <StaleNotice updatedAt={orders.updatedAt} error={orders.error} onRetry={orders.refetch} />
+      ) : null}
     </View>
   );
 
@@ -83,7 +102,7 @@ export default function OrdersTab({ navigation, filter, page, onChangeParams, re
     empty = (
       <View accessibilityState={{ busy: true }}>
         {[0, 1, 2].map((index) => (
-          <View key={index} style={styles.skeletonRow}>
+          <View key={index} style={[styles.inset, styles.skeletonCard]}>
             <Skeleton width={110} height={18} />
             <Skeleton width={200} height={14} />
             <Skeleton width={120} height={12} />
@@ -103,11 +122,11 @@ export default function OrdersTab({ navigation, filter, page, onChangeParams, re
     );
   } else {
     empty = (
-      <View style={styles.padded}>
-        <AppText variant="small" color={colors.textMuted}>
-          {texts.ordersFilterEmpty(filterLabel)}
-        </AppText>
-      </View>
+      <EmptyState
+        icon="receipt"
+        title={texts.ordersFilterEmptyTitle(filterLabel)}
+        body={texts.ordersFilterEmpty(filterLabel)}
+      />
     );
   }
 
@@ -121,9 +140,7 @@ export default function OrdersTab({ navigation, filter, page, onChangeParams, re
       />
       {paperRunId != null ? (
         <View style={styles.note}>
-          <AppText variant="caption" color={colors.textSubtle}>
-            {texts.ordersNote(paperRunId)}
-          </AppText>
+          <InfoNote text={texts.ordersNote(paperRunId)} />
         </View>
       ) : null}
     </View>
@@ -132,11 +149,24 @@ export default function OrdersTab({ navigation, filter, page, onChangeParams, re
   return (
     <FlatList
       data={data ? rows : []}
-      keyExtractor={(item) => String(item.orderId)}
-      renderItem={({ item }) => (
-        <OrderRow order={item} onPress={(order) => navigation.navigate('OrderDetail', { orderId: order.orderId })} />
-      )}
-      ItemSeparatorComponent={Divider}
+      keyExtractor={(item) => item.key}
+      style={styles.list}
+      renderItem={({ item }) =>
+        item.type === 'day' ? (
+          <View style={styles.day} accessibilityRole="header">
+            <AppText variant="label" color={colors.textMuted}>
+              {formatDayHeading(item.day, texts.ordersToday) || texts.notAvailable}
+            </AppText>
+          </View>
+        ) : (
+          <View style={[styles.inset, styles.cardGap]}>
+            <OrderRow
+              order={item.order}
+              onPress={(order) => navigation.navigate('OrderDetail', { orderId: order.orderId })}
+            />
+          </View>
+        )
+      }
       ListHeaderComponent={header}
       ListEmptyComponent={empty}
       ListFooterComponent={footer}
@@ -155,19 +185,32 @@ export default function OrdersTab({ navigation, filter, page, onChangeParams, re
 }
 
 const styles = StyleSheet.create({
+  list: {
+    backgroundColor: colors.canvas,
+  },
   header: {
     gap: space.s12,
     paddingTop: space.s12,
-    paddingBottom: space.s8,
+    paddingBottom: space.s4,
     paddingHorizontal: space.s20,
   },
   padded: {
     padding: space.s20,
   },
-  skeletonRow: {
-    gap: space.s8,
-    paddingVertical: space.s12,
+  inset: {
     paddingHorizontal: space.s20,
+  },
+  cardGap: {
+    paddingBottom: space.s12,
+  },
+  day: {
+    paddingTop: space.s12,
+    paddingBottom: space.s8,
+    paddingHorizontal: space.s24,
+  },
+  skeletonCard: {
+    gap: space.s8,
+    paddingVertical: space.s16,
   },
   note: {
     paddingTop: space.s8,

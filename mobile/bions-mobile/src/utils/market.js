@@ -122,3 +122,42 @@ export function tradingRulesRows({ instrument, lastPrice, todayBar, session, tex
     { label: texts.ruleMarketHours, value: hours },
   ];
 }
+
+/**
+ * Keadaan sesi bursa hari ini untuk papan sesi di Pasar. Jam dari GET /market/sessions/today (UTC),
+ * tidak di-hardcode (guide §13.5). `progress` per seribu dari jam buka sampai tutup.
+ *
+ * @param {{ isTradingDay: boolean, opensAt: string|null, closesAt: string|null }|null} session
+ * @param {number} [now=Date.now()]
+ * @returns {{ kind: 'unknown'|'holiday'|'before'|'open'|'after', opensAt: string|null, closesAt: string|null,
+ *   progress: number, minutesLeft: number }}
+ */
+export function sessionState(session, now = Date.now()) {
+  const base = { opensAt: session?.opensAt ?? null, closesAt: session?.closesAt ?? null, progress: 0, minutesLeft: 0 };
+  if (!session) return { kind: 'unknown', ...base };
+  if (!session.isTradingDay) return { kind: 'holiday', ...base };
+  const opens = Date.parse(session.opensAt ?? '');
+  const closes = Date.parse(session.closesAt ?? '');
+  if (Number.isNaN(opens) || Number.isNaN(closes) || closes <= opens) return { kind: 'unknown', ...base };
+  if (now < opens) return { kind: 'before', ...base, minutesLeft: Math.ceil((opens - now) / 60000) };
+  if (now >= closes) return { kind: 'after', ...base, progress: 1000 };
+  return {
+    kind: 'open',
+    ...base,
+    progress: Math.floor(((now - opens) * 1000) / (closes - opens)),
+    minutesLeft: Math.ceil((closes - now) / 60000),
+  };
+}
+
+/**
+ * Durasi singkat dalam bahasa Indonesia, mis. 130 → "2 jam 10 menit", 45 → "45 menit", 120 → "2 jam".
+ * @param {number} minutes
+ * @returns {string}
+ */
+export function formatDuration(minutes) {
+  const total = Math.max(0, Math.round(minutes));
+  const hours = Math.floor(total / 60);
+  const rest = total % 60;
+  if (hours === 0) return `${rest} menit`;
+  return rest === 0 ? `${hours} jam` : `${hours} jam ${rest} menit`;
+}

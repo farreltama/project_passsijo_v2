@@ -1,21 +1,23 @@
 import { useState } from 'react';
 import { FlatList, RefreshControl, StyleSheet, View } from 'react-native';
-import AppText from '../components/atoms/AppText';
 import Skeleton from '../components/atoms/Skeleton';
 import ChipGroup from '../components/molecules/ChipGroup';
-import Divider from '../components/molecules/Divider';
 import EmptyState from '../components/molecules/EmptyState';
 import FilterField from '../components/molecules/FilterField';
+import InfoNote from '../components/molecules/InfoNote';
 import InlineError from '../components/molecules/InlineError';
+import { ListBoxBottom, ListBoxLine, ListBoxRow, ListBoxTop } from '../components/molecules/ListBox';
+import MarketSessionBoard from '../components/molecules/MarketSessionBoard';
 import Pager from '../components/molecules/Pager';
-import SectionHeader from '../components/molecules/SectionHeader';
 import StaleNotice from '../components/molecules/StaleNotice';
 import StockRow from '../components/molecules/StockRow';
 import Toast from '../components/molecules/Toast';
 import { useWatchlist } from '../hooks/useHomeData';
-import { INSTRUMENT_PAGE_SIZE, useInstrumentPage } from '../hooks/useInvestData';
+import { INSTRUMENT_PAGE_SIZE, useDailyPreviousClose, useInstrumentPage } from '../hooks/useInvestData';
+import { useTodaySession } from '../hooks/useStockData';
 import { useWatchlistEditor } from '../hooks/useWatchlistToggle';
 import { colors, space } from '../theme';
+import { priceChange } from '../utils/money';
 import { texts } from '../utils/texts';
 
 const LISTS = [
@@ -25,8 +27,10 @@ const LISTS = [
 
 /**
  * Bagian Pasar di tab Investasi (frame I1 Semua saham, I2 Pantauan saya, S3 gagal, S10 kosong).
- * Data: GET /instruments per halaman + /quote per baris, GET /watchlists. Tanpa persen harian (§13.5)
- * dan tanpa kartu indeks (keputusan "ikut guide"). Saringan kode hanya di halaman yang dimuat.
+ * Data: GET /instruments per halaman + /quote per baris, GET /watchlists, GET /market/sessions/today,
+ * dan bar hari ini per baris untuk persen harian (keputusan pemilik 22 Des 2026; sebelumnya hanya di
+ * Detail saham). Tanpa kartu indeks. Saringan kode hanya di halaman yang dimuat.
+ * Tampilan: papan sesi, chip dengan jumlah, baris saham dalam satu wadah putih, catatan berikon.
  *
  * @param {object} props
  * @param {any} props.navigation
@@ -44,6 +48,7 @@ export default function MarketTab({ navigation, list, page, onChangeParams, relo
   const instruments = useInstrumentPage(page, reloadKey + pullTick, !isWatchlist);
   const watchlist = useWatchlist(reloadKey + pullTick);
   const editor = useWatchlistEditor(watchlist);
+  const session = useTodaySession();
 
   const query = isWatchlist ? watchlist : instruments;
   const source = isWatchlist ? (watchlist.data?.items ?? []) : (instruments.data?.items ?? []);
@@ -51,15 +56,32 @@ export default function MarketTab({ navigation, list, page, onChangeParams, relo
   const rows = needle ? source.filter((item) => item.symbol.toUpperCase().includes(needle)) : source;
   // Pantauan boleh null (pengguna belum punya daftar), jadi "sudah dimuat" dilihat dari updatedAt.
   const hasData = query.updatedAt != null;
+  const previous = useDailyPreviousClose(
+    source.map((item) => item.instrumentId),
+    reloadKey + pullTick,
+  );
+  const changeOf = (item) =>
+    item.quote && !item.quote.isStale
+      ? priceChange(item.quote.lastPrice, previous.data?.[item.instrumentId] ?? null)
+      : null;
+  const chips = [
+    { key: 'all', label: LISTS[0].label, count: instruments.data?.total },
+    { key: 'watchlist', label: LISTS[1].label, count: watchlist.data?.items.length },
+  ].map((item) => ({
+    key: item.key,
+    label: item.count != null ? texts.filterWithCount(item.label, item.count) : item.label,
+  }));
+  const showBox = hasData && rows.length > 0;
 
   const openStock = (item) =>
     navigation.navigate('StockDetail', { instrumentId: item.instrumentId, symbol: item.symbol });
 
   const header = (
     <View style={styles.header}>
+      <MarketSessionBoard session={session} />
       <ChipGroup
         label={texts.marketListLabel}
-        items={LISTS}
+        items={chips}
         value={list}
         onChange={(key) => onChangeParams({ list: key })}
       />
@@ -75,15 +97,15 @@ export default function MarketTab({ navigation, list, page, onChangeParams, relo
       ) : null}
     </View>
   );
-  // Frame I2: nama daftar dan jumlah saham di atas baris Pantauan. Pilihan daftar/Kelola belum ada (§10 C2).
+  // Frame I2: nama daftar dan jumlah saham jadi kepala wadah Pantauan. Pilihan daftar/Kelola belum ada (§10 C2).
   const listHeader = (
     <View>
       {header}
-      {isWatchlist && watchlist.data ? (
-        <>
-          <SectionHeader title={watchlist.data.name} meta={texts.watchlistStockCount(watchlist.data.items.length)} />
-          <Divider />
-        </>
+      {showBox ? (
+        <ListBoxTop
+          title={isWatchlist ? (watchlist.data?.name ?? null) : null}
+          meta={isWatchlist && watchlist.data ? texts.watchlistStockCount(watchlist.data.items.length) : null}
+        />
       ) : null}
     </View>
   );
@@ -136,6 +158,7 @@ export default function MarketTab({ navigation, list, page, onChangeParams, relo
 
   const footer = (
     <View>
+      {showBox ? <ListBoxBottom /> : null}
       {!isWatchlist && instruments.data ? (
         <Pager
           page={instruments.data.page}
@@ -145,14 +168,7 @@ export default function MarketTab({ navigation, list, page, onChangeParams, relo
         />
       ) : null}
       <View style={styles.note}>
-        <AppText variant="caption" color={colors.textSubtle}>
-          {texts.syntheticNote}
-        </AppText>
-        {!isWatchlist ? (
-          <AppText variant="caption" color={colors.textSubtle}>
-            {texts.filterNote}
-          </AppText>
-        ) : null}
+        <InfoNote text={isWatchlist ? texts.syntheticNote : `${texts.syntheticNote} ${texts.filterNote}`} />
       </View>
     </View>
   );
@@ -162,17 +178,22 @@ export default function MarketTab({ navigation, list, page, onChangeParams, relo
       data={hasData ? rows : []}
       keyExtractor={(item) => String(item.instrumentId)}
       renderItem={({ item }) => (
-        <StockRow
-          item={item}
-          onPress={openStock}
-          watch={{
-            isSaved: editor.isSaved(item.instrumentId),
-            isBusy: editor.busyId === item.instrumentId,
-            onToggle: () => editor.toggle(item.instrumentId),
-          }}
-        />
+        <ListBoxRow>
+          <StockRow
+            item={item}
+            market
+            change={changeOf(item)}
+            onPress={openStock}
+            watch={{
+              isSaved: editor.isSaved(item.instrumentId),
+              isBusy: editor.busyId === item.instrumentId,
+              onToggle: () => editor.toggle(item.instrumentId),
+            }}
+          />
+        </ListBoxRow>
       )}
-      ItemSeparatorComponent={Divider}
+      ItemSeparatorComponent={ListBoxLine}
+      style={styles.list}
       ListHeaderComponent={listHeader}
       ListEmptyComponent={empty}
       ListFooterComponent={footer}
@@ -189,6 +210,9 @@ export default function MarketTab({ navigation, list, page, onChangeParams, relo
 }
 
 const styles = StyleSheet.create({
+  list: {
+    backgroundColor: colors.canvas,
+  },
   header: {
     gap: space.s12,
     paddingTop: space.s16,
@@ -200,12 +224,14 @@ const styles = StyleSheet.create({
   },
   skeletonRow: {
     minHeight: 68,
+    marginHorizontal: space.s20,
+    marginBottom: 1,
+    backgroundColor: colors.surface,
     justifyContent: 'center',
     gap: space.s8,
     paddingHorizontal: space.s20,
   },
   note: {
-    gap: space.s4,
     paddingTop: space.s8,
     paddingBottom: space.s32,
     paddingHorizontal: space.s20,

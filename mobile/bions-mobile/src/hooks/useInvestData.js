@@ -1,6 +1,7 @@
 import * as accountService from '../services/accountService';
 import * as instrumentService from '../services/instrumentService';
 import * as orderService from '../services/orderService';
+import { jakartaDate } from '../utils/market';
 import { useRequest } from './useRequest';
 
 /** Ukuran halaman daftar saham (frame I1: tombol Sebelumnya/Berikutnya). */
@@ -44,7 +45,9 @@ export function useInstrumentPage(page, reloadKey, enabled = true) {
   return useRequest(
     async (signal) => {
       const result = await instrumentService.listInstruments({ page, pageSize: INSTRUMENT_PAGE_SIZE }, signal);
-      const quotes = await Promise.allSettled(result.data.map((item) => instrumentService.getQuote(item.instrumentId, signal)));
+      const quotes = await Promise.allSettled(
+        result.data.map((item) => instrumentService.getQuote(item.instrumentId, signal)),
+      );
       const items = result.data.map((item, index) => ({
         instrumentId: item.instrumentId,
         symbol: item.symbol,
@@ -81,4 +84,32 @@ export function usePerformance(accountId, reloadKey) {
     enabled: accountId != null,
     reloadKey,
   });
+}
+
+/**
+ * Tutup kemarin per saham dari bar hari ini (GET /bars from=to=hari ini), untuk persen harian di Pasar.
+ * Sama dengan Detail saham: tanpa bar hari ini (pasar belum buka, libur) persen tidak ditampilkan.
+ *
+ * @param {number[]} instrumentIds
+ * @param {number} reloadKey
+ * @returns {{ data: Record<number, string|null>|null }}
+ */
+export function useDailyPreviousClose(instrumentIds, reloadKey) {
+  const today = jakartaDate();
+  const ids = instrumentIds.join(',');
+  return useRequest(
+    async (signal) => {
+      const results = await Promise.allSettled(
+        instrumentIds.map((id) => instrumentService.getBars(id, { from: today, to: today }, signal)),
+      );
+      const map = {};
+      instrumentIds.forEach((id, index) => {
+        const bars = results[index].status === 'fulfilled' ? results[index].value : [];
+        map[id] = bars.find((bar) => bar.sessionDate === today)?.previousClose ?? null;
+      });
+      return map;
+    },
+    `dailyPrevClose:${ids}:${today}`,
+    { reloadKey, enabled: instrumentIds.length > 0 },
+  );
 }

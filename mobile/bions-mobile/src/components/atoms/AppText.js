@@ -11,6 +11,7 @@ import { colors, fontFamily, typeScale } from '../../theme';
  * @param {number} [props.numberOfLines] Batasi jumlah baris untuk teks panjang.
  * @param {boolean} [props.fit=false] Satu baris yang mengecil (sampai 70%) bila tidak muat, bukan terpotong "…".
  *   Untuk angka uang: digit tidak boleh hilang di layar sempit (frame R1, 360 dp).
+ * @param {boolean} [props.tabular=false] Angka berlebar sama (tabular), supaya kolom harga lurus.
  * @param {string} [props.accessibilityLabel] Label pembaca layar bila berbeda dari teks.
  * @param {import('react').ReactNode} props.children Isi teks.
  * @returns {JSX.Element}
@@ -21,6 +22,7 @@ export default function AppText({
   align = 'left',
   numberOfLines,
   fit = false,
+  tabular = false,
   accessibilityLabel,
   children,
 }) {
@@ -38,6 +40,7 @@ export default function AppText({
         fontWeight: preset.fontWeight,
         color,
         textAlign: align,
+        fontVariant: tabular ? ['tabular-nums'] : undefined,
       }}
     >
       {children}

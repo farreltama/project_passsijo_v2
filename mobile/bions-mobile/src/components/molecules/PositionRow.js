@@ -1,7 +1,7 @@
-import { StyleSheet, View } from 'react-native';
-import { colors, space } from '../../theme';
+import { Pressable, StyleSheet, View } from 'react-native';
+import { colors, radius, space } from '../../theme';
 import { formatDateWib } from '../../utils/datetime';
-import { formatPrice, formatRupiah, moneySign } from '../../utils/money';
+import { formatPrice, formatRupiah, moneySign, percentOf } from '../../utils/money';
 import { formatLots } from '../../utils/orders';
 import { texts } from '../../utils/texts';
 import AppText from '../atoms/AppText';
@@ -9,9 +9,9 @@ import Button from '../atoms/Button';
 import Icon from '../atoms/Icon';
 
 /**
- * Baris posisi (frame I11 "Posisi"): kode, lot dan yang bisa dijual, rata-rata; nilai pasar, laba/rugi
- * belum terealisasi (tanda + ikon arah, tidak hanya warna), harga terakhir. Aksi: Lihat saham.
- * Tombol Jual tidak ditampilkan: Jual ditunda di MVP (guide §1.1).
+ * Kartu posisi (frame I11 "Posisi"). Ketuk bagian atas → halaman saham. Isi: kode dan lot;
+ * nilai pasar dan harga terakhir; rata-rata dan chip laba/rugi belum terealisasi (tanda + ikon arah +
+ * persen dari biaya perolehan, tidak hanya warna). Baris bawah: lot yang bisa dijual dan tombol Jual.
  *
  * @param {object} props
  * @param {import('../../services/accountService').Position} props.position
@@ -24,64 +24,85 @@ export default function PositionRow({ position, holding, onViewStock, onSell }) 
   const pnl = holding?.unrealizedProfitLoss ?? null;
   const sign = moneySign(pnl);
   const pnlColor = sign === 1 ? colors.gain : sign === -1 ? colors.loss : colors.textMuted;
-  const pnlIcon = sign === 1 ? 'caret-up-fill' : sign === -1 ? 'caret-down-fill' : null;
+  const pnlTint = sign === 1 ? colors.gainTint : sign === -1 ? colors.lossTint : colors.sunken;
+  const percent = percentOf(pnl, holding?.carryingCost ?? null);
   const average = formatPrice(position.averageCost);
   const price = formatPrice(holding?.price);
+  const marketValue = formatRupiah(holding?.marketValue) ?? texts.notAvailable;
+  const lots = formatLots(position.totalQuantity);
+  const sellable = texts.sellableLine(formatLots(position.sellableQuantity));
   const pendingBuys = (position.pendingSettlements ?? []).filter((item) => item.side === 'BUY');
+  const pnlText = sign !== null ? `${formatRupiah(pnl, { signed: true })}${percent ? ` (${percent.text})` : ''}` : null;
 
+  // Bagian atas yang bisa diketuk dan tombol Jual dipisah, supaya tidak ada tombol di dalam tombol.
   return (
-    <View style={styles.row}>
-      <View style={styles.top}>
-        <View style={styles.left}>
-          <AppText variant="label">{position.symbol}</AppText>
-          <AppText variant="small" color={colors.textSubtle}>
-            {texts.positionLine(formatLots(position.totalQuantity), formatLots(position.sellableQuantity))}
-          </AppText>
-          {average ? (
-            <AppText variant="small" color={colors.textSubtle}>
-              {texts.averagePrice(average)}
+    <View style={styles.card}>
+      <Pressable
+        onPress={onViewStock}
+        accessibilityRole="button"
+        accessibilityLabel={[position.symbol, position.name, lots, marketValue, pnlText].filter(Boolean).join(', ')}
+        accessibilityHint={texts.positionHint}
+        style={({ pressed }) => [styles.main, pressed && styles.pressed]}
+      >
+        <View style={styles.row}>
+          <View style={styles.flex}>
+            <AppText variant="bodyStrong" numberOfLines={1}>
+              {position.symbol}
             </AppText>
-          ) : null}
+            <AppText variant="small" color={colors.textSubtle} numberOfLines={1}>
+              {lots}
+            </AppText>
+          </View>
+          <View style={styles.right}>
+            <AppText variant="bodyStrong" align="right">
+              {marketValue}
+            </AppText>
+            {price ? (
+              <AppText variant="caption" color={colors.textSubtle} align="right">
+                {texts.priceLine(price)}
+              </AppText>
+            ) : null}
+          </View>
         </View>
-        <View style={styles.right}>
-          <AppText variant="bodyStrong" align="right">
-            {formatRupiah(holding?.marketValue) ?? texts.notAvailable}
-          </AppText>
-          {sign !== null ? (
-            <View style={styles.change}>
-              {pnlIcon ? <Icon name={pnlIcon} size={14} color={pnlColor} /> : null}
-              <AppText variant="small" color={pnlColor}>
-                {formatRupiah(pnl, { signed: true })}
+
+        <View style={styles.row}>
+          <View style={styles.flex}>
+            {average ? (
+              <AppText variant="caption" color={colors.textSubtle}>
+                {texts.averagePrice(average)}
+              </AppText>
+            ) : null}
+          </View>
+          {pnlText ? (
+            <View style={[styles.pnl, { backgroundColor: pnlTint }]}>
+              {sign !== 0 ? (
+                <Icon name={sign === 1 ? 'caret-up-fill' : 'caret-down-fill'} size={12} color={pnlColor} />
+              ) : null}
+              <AppText variant="caption" color={pnlColor}>
+                {pnlText}
               </AppText>
             </View>
           ) : null}
-          {price ? (
-            <AppText variant="caption" color={colors.textSubtle} align="right">
-              {texts.priceLine(price)}
-            </AppText>
-          ) : null}
         </View>
-      </View>
-      {pendingBuys.map((item) => (
-        <AppText key={`${item.dueAt}-${item.quantity}`} variant="caption" color={colors.amber}>
-          {texts.pendingSettle(formatLots(item.quantity), formatDateWib(item.dueAt))}
-        </AppText>
-      ))}
-      {/* Frame I11: Jual (garis merah) dan Lihat saham (garis teal) berdampingan, jarak 12. */}
-      <View style={styles.actions}>
+
+        {pendingBuys.map((item) => (
+          <AppText key={`${item.dueAt}-${item.quantity}`} variant="caption" color={colors.amber}>
+            {texts.pendingSettle(formatLots(item.quantity), formatDateWib(item.dueAt))}
+          </AppText>
+        ))}
+      </Pressable>
+
+      <View style={styles.bottom}>
+        <View style={styles.flex}>
+          <AppText variant="small" color={colors.textMuted}>
+            {sellable}
+          </AppText>
+        </View>
         <Button
-          flex
           variant="danger"
           title={texts.sell}
           accessibilityLabel={`${texts.sell} ${position.symbol}`}
           onPress={onSell}
-        />
-        <Button
-          flex
-          variant="secondary"
-          title={texts.viewStock}
-          accessibilityLabel={`${texts.viewStock} ${position.symbol}`}
-          onPress={onViewStock}
         />
       </View>
     </View>
@@ -89,17 +110,26 @@ export default function PositionRow({ position, holding, onViewStock, onSell }) 
 }
 
 const styles = StyleSheet.create({
+  card: {
+    borderRadius: radius.r16,
+    borderWidth: 1,
+    borderColor: colors.line,
+    backgroundColor: colors.surface,
+    overflow: 'hidden',
+  },
+  main: {
+    gap: space.s12,
+    padding: space.s16,
+  },
+  pressed: {
+    backgroundColor: colors.canvas,
+  },
   row: {
-    gap: space.s12,
-    paddingTop: space.s12,
-    paddingBottom: space.s16,
-    paddingHorizontal: space.s20,
-  },
-  top: {
     flexDirection: 'row',
+    alignItems: 'center',
     gap: space.s12,
   },
-  left: {
+  flex: {
     flex: 1,
     gap: space.s4,
   },
@@ -107,13 +137,21 @@ const styles = StyleSheet.create({
     alignItems: 'flex-end',
     gap: space.s4,
   },
-  actions: {
-    flexDirection: 'row',
-    gap: space.s12,
-  },
-  change: {
+  pnl: {
     flexDirection: 'row',
     alignItems: 'center',
     gap: space.s4,
+    paddingVertical: 2,
+    paddingHorizontal: space.s8,
+    borderRadius: radius.pill,
+  },
+  bottom: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: space.s12,
+    paddingVertical: space.s8,
+    paddingHorizontal: space.s16,
+    borderTopWidth: 1,
+    borderTopColor: colors.line,
   },
 });

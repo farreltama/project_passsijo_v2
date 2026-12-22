@@ -42,10 +42,9 @@ export default function FillProgress({ progress, note }) {
 }
 
 const styles = StyleSheet.create({
+  /** Tanpa padding: diletakkan di dalam kartu ringkasan Detail order. */
   box: {
     gap: space.s8,
-    paddingVertical: space.s8,
-    paddingHorizontal: space.s20,
   },
   row: {
     flexDirection: 'row',
@@ -58,7 +57,7 @@ const styles = StyleSheet.create({
   track: {
     height: space.s8,
     borderRadius: radius.pill,
-    backgroundColor: colors.sunken,
+    backgroundColor: colors.line,
     overflow: 'hidden',
   },
   fill: {

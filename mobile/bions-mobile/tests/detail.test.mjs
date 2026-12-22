@@ -1,7 +1,16 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { priceChange, toCents, fromCents, formatPrice, formatInteger } from '../src/utils/money.js';
-import { periodRange, jakartaDate, barForDate, chartPoints, priceRange, tickForPrice } from '../src/utils/market.js';
+import { percentOf, shareOf, priceChange, toCents, fromCents, formatPrice, formatInteger } from '../src/utils/money.js';
+import {
+  sessionState,
+  formatDuration,
+  periodRange,
+  jakartaDate,
+  barForDate,
+  chartPoints,
+  priceRange,
+  tickForPrice,
+} from '../src/utils/market.js';
 import { formatShortDate } from '../src/utils/datetime.js';
 
 test('priceChange follows (last − prevClose) ÷ prevClose × 100 with BigInt', () => {
@@ -80,4 +89,32 @@ test('tick comes from server bands, compared in cents', () => {
   assert.equal(tickForPrice(rules, '4999.99'), 10);
   assert.equal(tickForPrice(rules, '5425.00'), 25);
   assert.equal(tickForPrice(undefined, '5425.00'), null);
+});
+
+test('percentOf rounds half up with BigInt and keeps the sign', () => {
+  assert.deepEqual(percentOf('505230.00', '3184770.00'), { sign: 1, text: '+15,86%' });
+  assert.deepEqual(percentOf('-76828.00', '552828.00'), { sign: -1, text: '−13,90%' });
+  assert.deepEqual(percentOf('0.00', '1000.00'), { sign: 0, text: '0,00%' });
+  assert.equal(percentOf(null, '1000.00'), null);
+  assert.equal(percentOf('10.00', '0.00'), null);
+});
+
+test('shareOf splits into per-mille parts and ignores empty or negative values', () => {
+  assert.deepEqual(shareOf(['1.00', '3.00']), [250, 750]);
+  assert.deepEqual(shareOf(['5.00', null, '-2.00']), [1000, 0, 0]);
+  assert.equal(shareOf(['0.00', null]), null);
+});
+
+test('sessionState: holiday, before, open with progress, after; formatDuration', () => {
+  const day = { isTradingDay: true, opensAt: '2026-12-22T02:00:00Z', closesAt: '2026-12-22T09:00:00Z' };
+  assert.equal(sessionState(null).kind, 'unknown');
+  assert.equal(sessionState({ isTradingDay: false, opensAt: null, closesAt: null }).kind, 'holiday');
+  const before = sessionState(day, Date.parse('2026-12-22T01:30:00Z'));
+  assert.deepEqual([before.kind, before.minutesLeft], ['before', 30]);
+  const open = sessionState(day, Date.parse('2026-12-22T05:30:00Z'));
+  assert.deepEqual([open.kind, open.progress, open.minutesLeft], ['open', 500, 210]);
+  assert.equal(sessionState(day, Date.parse('2026-12-22T09:00:00Z')).kind, 'after');
+  assert.equal(formatDuration(130), '2 jam 10 menit');
+  assert.equal(formatDuration(45), '45 menit');
+  assert.equal(formatDuration(120), '2 jam');
 });

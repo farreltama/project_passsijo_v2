@@ -5,7 +5,7 @@ import Button from '../components/atoms/Button';
 import OrderStatusBadge from '../components/atoms/OrderStatusBadge';
 import AppHeader from '../components/molecules/AppHeader';
 import BottomActionBar from '../components/molecules/BottomActionBar';
-import InfoRow from '../components/molecules/InfoRow';
+import OrderResultDetails from '../components/molecules/OrderResultDetails';
 import ResultHero, { ToneBadge } from '../components/molecules/ResultHero';
 import Screen from '../components/molecules/Screen';
 import { confirmOutcome, submitOrder } from '../services/orderSubmission';
@@ -13,7 +13,7 @@ import { useAccountStore } from '../store/useAccountStore';
 import { colors, space } from '../theme';
 import { formatShortDate, formatTimeWib } from '../utils/datetime';
 import { orderErrorMessage, plainError } from '../utils/errors';
-import { formatInteger, formatPrice, formatRupiah, fromCents, toCents } from '../utils/money';
+import { formatInteger, formatRupiah } from '../utils/money';
 import { texts } from '../utils/texts';
 
 /** Pemeriksaan otomatis GET /requests/{key}: tiap 5 detik, paling lama 2 menit, lalu manual. */
@@ -51,7 +51,8 @@ export default function OrderResultScreen({ navigation, route }) {
     try {
       const outcome = await confirmOutcome(intent);
       if (outcome.kind === 'accepted') setState({ result: 'accepted', order: outcome.order, error: null });
-      else if (outcome.kind === 'rejected') setState({ result: 'rejected', order: null, error: plainError(outcome.error) });
+      else if (outcome.kind === 'rejected')
+        setState({ result: 'rejected', order: null, error: plainError(outcome.error) });
       else setMisses((count) => count + 1);
     } finally {
       isChecking.current = false;
@@ -76,7 +77,8 @@ export default function OrderResultScreen({ navigation, route }) {
     try {
       const outcome = await submitOrder(intent);
       if (outcome.kind === 'accepted') setState({ result: 'accepted', order: outcome.order, error: null });
-      else if (outcome.kind === 'rejected') setState({ result: 'rejected', order: null, error: plainError(outcome.error) });
+      else if (outcome.kind === 'rejected')
+        setState({ result: 'rejected', order: null, error: plainError(outcome.error) });
       else if (outcome.kind === 'retryable') Alert.alert(texts.sendFailedTitle, orderErrorMessage(outcome.error));
       else setMisses(0);
     } finally {
@@ -91,28 +93,58 @@ export default function OrderResultScreen({ navigation, route }) {
   const lots = formatInteger(Math.floor(quantity / lotSize));
   const side = intent.order.side === 'SELL' ? 'SELL' : 'BUY';
   const isSell = side === 'SELL';
-  const priceCents = toCents(limitPrice);
-  const value = priceCents === null ? null : fromCents(priceCents * BigInt(quantity));
   const sentIso = state.order?.submittedAt ?? state.order?.queuedAt ?? state.order?.createdAt ?? intent.sentAt ?? null;
+  const headline = `${texts.orderSide(side)} ${symbol}`;
+  // Yang ditahan: saham untuk Jual yang diterima, dana dari server untuk Beli.
+  let held = formatRupiah(state.order?.reservedCash ?? null);
+  if (isSell) held = state.result === 'accepted' ? texts.lotsValue(lots) : null;
   const backToStock = () => navigation.popTo('StockDetail', { instrumentId: intent.order.instrumentId, symbol });
 
   let hero;
   if (state.result === 'accepted' && state.order?.status === 'UNKNOWN') {
-    hero = <ResultHero tone="confirming" title={texts.unknownOrderTitle} body={texts.unknownOrderBody} badge={<OrderStatusBadge status="UNKNOWN" />} />;
+    hero = (
+      <ResultHero
+        tone="confirming"
+        centered
+        figure={headline}
+        title={texts.unknownOrderTitle}
+        body={texts.unknownOrderBody}
+        badge={<OrderStatusBadge status="UNKNOWN" />}
+      />
+    );
   } else if (state.result === 'accepted') {
-    const body = state.order?.status === 'QUEUED' && state.order?.sessionDate
-      ? texts.acceptedQueuedBody(formatShortDate(state.order.sessionDate))
-      : isSell
-        ? texts.acceptedSellBody
-        : texts.acceptedBody;
-    hero = <ResultHero tone="success" title={texts.acceptedTitle} body={body} badge={<OrderStatusBadge status={state.order?.status} />} />;
+    const body =
+      state.order?.status === 'QUEUED' && state.order?.sessionDate
+        ? texts.acceptedQueuedBody(formatShortDate(state.order.sessionDate))
+        : isSell
+          ? texts.acceptedSellBody
+          : texts.acceptedBody;
+    hero = (
+      <ResultHero
+        tone="success"
+        centered
+        figure={headline}
+        title={texts.acceptedTitle}
+        body={body}
+        badge={<OrderStatusBadge status={state.order?.status} />}
+      />
+    );
   } else if (state.result === 'rejected') {
     const body = state.error?.code === 'PAPER_RUN_CLOSED' ? texts.runClosedNote : orderErrorMessage(state.error);
-    hero = <ResultHero tone="failed" title={texts.rejectedTitle} body={body} badge={<ToneBadge tone="failed" label={texts.rejectedBadge} />} />;
+    hero = (
+      <ResultHero
+        tone="failed"
+        centered
+        title={texts.rejectedTitle}
+        body={body}
+        badge={<ToneBadge tone="failed" label={texts.rejectedBadge} />}
+      />
+    );
   } else {
     hero = (
       <ResultHero
         tone="confirming"
+        centered
         title={state.result === 'blocked' ? texts.blockedTitle : texts.confirmingTitle}
         body={state.result === 'blocked' ? texts.blockedBody : texts.confirmingBody}
         badge={<ToneBadge tone="confirming" label={texts.confirmingBadge} />}
@@ -160,7 +192,9 @@ export default function OrderResultScreen({ navigation, route }) {
     actions = (
       <>
         <Button variant="secondary" title={texts.checkNow} onPress={check} loading={isBusy} />
-        {misses >= RESEND_AFTER ? <Button variant="link" title={texts.resendSame} onPress={resend} disabled={isBusy} /> : null}
+        {misses >= RESEND_AFTER ? (
+          <Button variant="link" title={texts.resendSame} onPress={resend} disabled={isBusy} />
+        ) : null}
       </>
     );
   }
@@ -177,22 +211,18 @@ export default function OrderResultScreen({ navigation, route }) {
       }
     >
       {hero}
-      <View style={styles.rows}>
-        {state.order?.orderId ? <InfoRow label={texts.orderNumber} value={`#${state.order.orderId}`} /> : null}
-        <InfoRow label={texts.orderLabel} value={texts.orderShort(side, symbol, lots)} />
-        <InfoRow label={texts.limitPriceLabel} value={formatPrice(limitPrice)} />
-        {state.result === 'rejected' ? <InfoRow label={texts.orderValue} value={formatRupiah(value)} /> : null}
-        {!isSell && state.order?.reservedCash ? (
-          <InfoRow label={texts.heldByServer} value={formatRupiah(state.order.reservedCash)} />
-        ) : null}
-        {isSell && state.result === 'accepted' ? (
-          <InfoRow label={texts.sharesHeld} value={texts.lotsValue(lots)} />
-        ) : null}
-        {sentIso ? <InfoRow label={texts.sentAt} value={formatTimeWib(sentIso)} /> : null}
-        {isUncertain ? (
-          <InfoRow label={texts.checking} value={misses >= POLL_LIMIT ? texts.checkingManual : texts.checkingAuto} />
-        ) : null}
-      </View>
+      <OrderResultDetails
+        side={side}
+        symbol={symbol}
+        name={intent.name ?? null}
+        orderId={state.order?.orderId ?? null}
+        limitPrice={limitPrice}
+        quantity={quantity}
+        lotSize={lotSize}
+        held={held}
+        sentAt={sentIso ? formatTimeWib(sentIso) : null}
+        checking={isUncertain ? (misses >= POLL_LIMIT ? texts.checkingManual : texts.checkingAuto) : null}
+      />
       {state.error?.requestId ? (
         <View style={styles.reference}>
           <AppText variant="caption" color={colors.textSubtle}>
@@ -205,13 +235,8 @@ export default function OrderResultScreen({ navigation, route }) {
 }
 
 const styles = StyleSheet.create({
-  rows: {
-    paddingTop: space.s8,
-    paddingBottom: space.s16,
-    paddingHorizontal: space.s20,
-  },
   reference: {
-    paddingTop: space.s8,
+    paddingBottom: space.s24,
     paddingHorizontal: space.s20,
   },
 });

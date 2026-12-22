@@ -27,6 +27,16 @@ export const colors = {
   tealSoft: '#D1ECE9',
   /** Lingkaran pintasan, latar badge proses (color/teal/50). */
   tealTint: '#E2F4F1',
+  /**
+   * Latar kotak pintasan Beranda: empat warna berdekatan di sekitar teal merek (bukan dari file v2,
+   * permintaan pemilik desain 2026-12-22). Ikon di atasnya tetap tealDark.
+   */
+  shortcutTeal: '#C4E8E2',
+  shortcutMint: '#CDEBD6',
+  shortcutSky: '#C9E4EE',
+  shortcutLime: '#E0EDBE',
+  /** Segmen "Dana ditahan" di bar komposisi Portofolio (bukan dari file v2, 2026-12-22). */
+  limeDeep: '#A9C93F',
   /** Penanda jumlah notifikasi belum dibaca (color/orange/600). */
   badge: '#B3420E',
 

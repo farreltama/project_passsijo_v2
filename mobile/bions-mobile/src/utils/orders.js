@@ -1,6 +1,7 @@
 /**
  * Aturan tampilan order (guide §13.1–13.2). Fungsi murni, tanpa React.
  */
+import { jakartaDayKey } from './datetime';
 import { fromCents, toCents } from './money';
 
 /** 1 lot = 100 saham (guide §13.1). */
@@ -156,12 +157,25 @@ const EVENT_INFO = {
 export function orderTimeline(detail) {
   const items = [];
   for (const fill of detail?.fills ?? []) {
-    items.push({ key: `fill-${fill.fillId}`, icon: 'check-circle', kind: 'fill', at: fill.executedAt, quantity: fill.quantity, price: fill.price });
+    items.push({
+      key: `fill-${fill.fillId}`,
+      icon: 'check-circle',
+      kind: 'fill',
+      at: fill.executedAt,
+      quantity: fill.quantity,
+      price: fill.price,
+    });
   }
   for (const event of detail?.events ?? []) {
     if (event.eventType === 'FILL') continue;
     const info = EVENT_INFO[event.eventType] ?? { icon: 'clock', key: 'other' };
-    items.push({ key: `event-${event.sequenceNo}`, icon: info.icon, kind: info.key, at: event.occurredAt, reasonCode: event.reasonCode });
+    items.push({
+      key: `event-${event.sequenceNo}`,
+      icon: info.icon,
+      kind: info.key,
+      at: event.occurredAt,
+      reasonCode: event.reasonCode,
+    });
   }
   return items.sort((a, b) => (Date.parse(b.at) || 0) - (Date.parse(a.at) || 0));
 }
@@ -178,4 +192,50 @@ export function fillSettlementState(fill) {
   if (status === 'PENDING') return 'pending';
   if (status === 'FAILED') return 'failed';
   return 'unknown';
+}
+
+/**
+ * Nilai order = harga limit × jumlah saham (BigInt). Null bila harga tidak terbaca.
+ *
+ * @param {string|null} limitPrice
+ * @param {number} quantity
+ * @returns {string|null} String uang, mis. "615000.00".
+ */
+export function orderValue(limitPrice, quantity) {
+  const cents = toCents(limitPrice);
+  if (cents === null || !Number.isInteger(quantity)) return null;
+  return fromCents(cents * BigInt(quantity));
+}
+
+/**
+ * Jumlah order per saringan (Semua / Terbuka / Selesai) dari halaman yang dimuat.
+ *
+ * @param {Array<{ status: string }>|null|undefined} orders
+ * @returns {{ all: number, open: number, done: number }}
+ */
+export function orderCounts(orders) {
+  const list = orders ?? [];
+  const open = list.filter((order) => OPEN_STATUSES.includes(order.status)).length;
+  return { all: list.length, open, done: list.length - open };
+}
+
+/**
+ * Baris daftar order dengan judul tanggal (WIB) di antara kelompok. Urutan order tidak diubah.
+ *
+ * @template T
+ * @param {Array<T & { orderId: number, submittedAt?: string|null, queuedAt?: string|null }>} orders
+ * @returns {Array<{ type: 'day', key: string, day: string } | { type: 'order', key: string, order: T }>}
+ */
+export function groupOrdersByDay(orders) {
+  const rows = [];
+  let lastDay = null;
+  for (const order of orders ?? []) {
+    const day = jakartaDayKey(order.submittedAt ?? order.queuedAt ?? '') || '';
+    if (day !== lastDay) {
+      rows.push({ type: 'day', key: `day:${day || 'unknown'}:${rows.length}`, day });
+      lastDay = day;
+    }
+    rows.push({ type: 'order', key: `order:${order.orderId}`, order });
+  }
+  return rows;
 }

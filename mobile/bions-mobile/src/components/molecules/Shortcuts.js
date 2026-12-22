@@ -1,14 +1,15 @@
 import { Pressable, StyleSheet, View } from 'react-native';
-import { colors, space } from '../../theme';
+import { colors, radius, space } from '../../theme';
 import AppText from '../atoms/AppText';
 import Icon from '../atoms/Icon';
 
 /**
- * Baris pintasan (frame H1): lingkaran 52 dengan ikon 24, label 12 di bawahnya.
- * Lebar tiap item 88; pada 360 dp label boleh dua baris (frame R1).
+ * Baris pintasan (frame H1): kotak 52 bersudut lengkung dengan ikon 24, label 12 di bawahnya.
+ * Label dua kata selalu dipecah jadi dua baris ("Jelajahi / pasar") agar tidak padat.
+ * Tiap item boleh punya warna latar sendiri (`tone`); bawaannya tealTint.
  *
  * @param {object} props
- * @param {Array<{ key: string, label: string, icon: string, onPress: () => void }>} props.items
+ * @param {Array<{ key: string, label: string, icon: string, tone?: string, onPress: () => void }>} props.items
  * @returns {JSX.Element}
  */
 export default function Shortcuts({ items }) {
@@ -22,11 +23,11 @@ export default function Shortcuts({ items }) {
           accessibilityLabel={item.label}
           style={({ pressed }) => [styles.item, pressed && styles.pressed]}
         >
-          <View style={styles.circle}>
+          <View style={[styles.tile, { backgroundColor: item.tone ?? colors.tealTint }]}>
             <Icon name={item.icon} size={24} color={colors.tealDark} />
           </View>
           <AppText variant="caption" align="center" numberOfLines={2}>
-            {item.label}
+            {item.label.replace(' ', '\n')}
           </AppText>
         </Pressable>
       ))}
@@ -51,11 +52,10 @@ const styles = StyleSheet.create({
   pressed: {
     opacity: 0.6,
   },
-  circle: {
+  tile: {
     width: 52,
     height: 52,
-    borderRadius: 26,
-    backgroundColor: colors.tealTint,
+    borderRadius: radius.r16,
     alignItems: 'center',
     justifyContent: 'center',
   },

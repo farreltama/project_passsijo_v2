@@ -110,6 +110,42 @@ export function priceChange(lastPrice, previousClose) {
 }
 
 /**
+ * Persen bagian terhadap dasar, mis. laba/rugi belum terealisasi ÷ biaya perolehan × 100.
+ * Dihitung dengan BigInt; dibulatkan 2 desimal (setengah ke atas) hanya untuk tampilan.
+ *
+ * @param {string|null} part
+ * @param {string|null} base Harus positif.
+ * @returns {{ sign: 1|-1|0, text: string } | null} Null bila data tidak lengkap. Contoh text: "+9,52%".
+ */
+export function percentOf(part, base) {
+  const value = toCents(part);
+  const whole = toCents(base);
+  if (value === null || whole === null || whole <= 0n) return null;
+  const sign = value > 0n ? 1 : value < 0n ? -1 : 0;
+  const abs = value < 0n ? -value : value;
+  const hundredths = (abs * 10000n * 2n + whole) / (whole * 2n);
+  const mark = sign === 1 ? '+' : sign === -1 ? '−' : '';
+  return { sign, text: `${mark}${hundredths / 100n},${String(hundredths % 100n).padStart(2, '0')}%` };
+}
+
+/**
+ * Pembagian komposisi untuk bar: tiap nilai uang → bagian per seribu dari jumlah semuanya.
+ * Nilai kosong atau negatif dihitung nol. Null bila jumlahnya nol.
+ *
+ * @param {Array<string|null>} values
+ * @returns {number[] | null} Mis. ["1", "3"] → [250, 750].
+ */
+export function shareOf(values) {
+  const cents = values.map((value) => {
+    const c = toCents(value);
+    return c !== null && c > 0n ? c : 0n;
+  });
+  const total = cents.reduce((sum, c) => sum + c, 0n);
+  if (total === 0n) return null;
+  return cents.map((c) => Number((c * 1000n * 2n + total) / (total * 2n)));
+}
+
+/**
  * Format Rupiah, mis. "15293822.00" → "Rp15.293.822,00".
  * Dengan `signed`, nilai positif diberi "+" dan negatif "−" (tanda minus, bukan tanda hubung),
  * supaya untung/rugi tidak hanya dibedakan warna (guide §5.3).

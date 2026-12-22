@@ -1,12 +1,10 @@
 import { useState } from 'react';
 import { FlatList, RefreshControl, StyleSheet, View } from 'react-native';
-import AppText from '../components/atoms/AppText';
-import Icon from '../components/atoms/Icon';
 import Skeleton from '../components/atoms/Skeleton';
-import Divider from '../components/molecules/Divider';
 import EmptyState from '../components/molecules/EmptyState';
-import InfoRow from '../components/molecules/InfoRow';
 import InlineError from '../components/molecules/InlineError';
+import PortfolioDetails from '../components/molecules/PortfolioDetails';
+import PortfolioSummary from '../components/molecules/PortfolioSummary';
 import PositionRow from '../components/molecules/PositionRow';
 import SectionHeader from '../components/molecules/SectionHeader';
 import StaleNotice from '../components/molecules/StaleNotice';
@@ -14,23 +12,18 @@ import { usePerformance, usePositions } from '../hooks/useInvestData';
 import { useCash } from '../hooks/useOrderData';
 import { useAccountStore } from '../store/useAccountStore';
 import { colors, space } from '../theme';
-import { formatTimeWib } from '../utils/datetime';
-import { formatRupiah, moneySign } from '../utils/money';
 import { texts } from '../utils/texts';
 
-/** Warna untung/rugi. Nilai selalu juga diberi tanda +/− (guide §5.3). */
-function signColor(value) {
-  const sign = moneySign(value);
-  if (sign === 1) return colors.gain;
-  if (sign === -1) return colors.loss;
-  return colors.text;
+/** Jarak antarkartu saham. */
+function Gap() {
+  return <View style={styles.gap} />;
 }
 
 /**
  * Bagian Portofolio di tab Investasi (frame I11). Data: GET /accounts/{id}/performance (ekuitas,
  * laba/rugi, nilai per saham), /positions (saham), /cash (kas dan daya beli). Satu sumber gagal tidak
  * mengosongkan bagian lain (guide §10.1). Imbal hasil (%) selalu "Belum tersedia" (§13.6).
- * Tanpa Jual, Tambah/Tarik dana, dan Mulai run baru (ditunda di MVP).
+ * Tampilan: ringkasan (PortfolioSummary), kartu saham (PositionRow), kas dan laba/rugi (PortfolioDetails).
  *
  * @param {object} props
  * @param {any} props.navigation
@@ -65,73 +58,14 @@ export default function PortfolioTab({ navigation, onChangeParams, reloadKey }) 
 
   const perf = performance.data;
   const holdings = new Map((perf?.holdings ?? []).map((item) => [item.instrumentId, item]));
-
-  let summary;
-  if (!perf && performance.error) {
-    summary = (
-      <View style={styles.padded}>
-        <InlineError title={texts.portfolioErrorTitle} error={performance.error} onRetry={performance.refetch} />
-      </View>
-    );
-  } else if (!perf) {
-    summary = (
-      <View style={styles.summary} accessibilityState={{ busy: true }}>
-        <Skeleton width={96} height={18} />
-        <Skeleton width={220} height={34} />
-        <Skeleton width={180} height={18} />
-      </View>
-    );
-  } else {
-    const profitSign = moneySign(perf.netProfitLoss);
-    const profitIcon = profitSign === 1 ? 'caret-up-fill' : profitSign === -1 ? 'caret-down-fill' : null;
-    summary = (
-      <View style={styles.summary}>
-        <AppText variant="small" color={colors.textSubtle}>
-          {texts.totalEquity}
-        </AppText>
-        {perf.totalEquity ? (
-          <AppText variant="figure" numberOfLines={1}>
-            {formatRupiah(perf.totalEquity)}
-          </AppText>
-        ) : (
-          <AppText color={colors.textMuted}>{texts.valuationIncomplete}</AppText>
-        )}
-        {profitSign !== null ? (
-          <View style={styles.profit}>
-            {profitIcon ? <Icon name={profitIcon} size={14} color={signColor(perf.netProfitLoss)} /> : null}
-            <AppText variant="small" color={signColor(perf.netProfitLoss)}>
-              {formatRupiah(perf.netProfitLoss, { signed: true })}
-            </AppText>
-            <AppText variant="small" color={colors.textSubtle}>
-              {texts.netProfitRun}
-            </AppText>
-          </View>
-        ) : null}
-        <AppText variant="caption" color={colors.textSubtle}>
-          {texts.equityFormula}
-        </AppText>
-        {perf.valuationStale ? (
-          <AppText variant="caption" color={colors.amber}>
-            {texts.valuationStale}
-          </AppText>
-        ) : null}
-        {perf.asOf ? (
-          <AppText variant="caption" color={colors.textSubtle}>
-            {texts.asOf(formatTimeWib(perf.asOf))}
-          </AppText>
-        ) : null}
-        {performance.error ? <StaleNotice updatedAt={performance.updatedAt} error={performance.error} onRetry={performance.refetch} /> : null}
-      </View>
-    );
-  }
+  const count = positions.data?.length ?? 0;
 
   const header = (
     <View>
-      {summary}
-      <Divider kind="section" />
-      <SectionHeader title={texts.stocksTitle} />
+      <PortfolioSummary performance={performance} cash={cash.data} />
+      <SectionHeader title={texts.stocksTitle} meta={count > 0 ? texts.stocksCount(count) : undefined} />
       {positions.data && positions.error ? (
-        <View style={styles.inset}>
+        <View style={styles.staleGap}>
           <StaleNotice updatedAt={positions.updatedAt} error={positions.error} onRetry={positions.refetch} />
         </View>
       ) : null}
@@ -164,74 +98,35 @@ export default function PortfolioTab({ navigation, onChangeParams, reloadKey }) 
     );
   }
 
-  const cashData = cash.data;
   const footer = (
-    <View style={styles.footer}>
-      <View style={styles.inset}>
-        <AppText variant="caption" color={colors.textSubtle}>
-          {texts.portfolioSettleNote}
-        </AppText>
-      </View>
-
-      <Divider kind="section" />
-      <SectionHeader title={texts.cashTitle} />
-      <View style={styles.inset}>
-        {!cashData && cash.error ? (
-          <InlineError title={texts.cashLoadErrorTitle} error={cash.error} onRetry={cash.refetch} />
-        ) : (
-          <>
-            <InfoRow label={texts.settledCash} value={formatRupiah(cashData?.settledCash)} />
-            <InfoRow label={texts.buyingPower} value={formatRupiah(cashData?.buyingPower)} />
-            <InfoRow label={texts.reservedForBuy} value={formatRupiah(cashData?.reservedForBuyOrders)} />
-            <InfoRow label={texts.unsettledBuy} value={formatRupiah(perf?.unsettledBuyPayables)} />
-            <InfoRow label={texts.unsettledSell} value={formatRupiah(perf?.unsettledSellReceivables)} />
-            {cashData && cash.error ? <StaleNotice updatedAt={cash.updatedAt} error={cash.error} onRetry={cash.refetch} /> : null}
-          </>
-        )}
-      </View>
-
-      <Divider kind="section" />
-      <SectionHeader title={texts.pnlTitle} />
-      <View style={styles.inset}>
-        <InfoRow
-          label={texts.unrealizedPnl}
-          value={formatRupiah(perf?.unrealizedProfitLoss, { signed: true })}
-          valueColor={signColor(perf?.unrealizedProfitLoss)}
-        />
-        <InfoRow
-          label={texts.realizedPnl}
-          value={formatRupiah(perf?.realizedProfitLoss, { signed: true })}
-          valueColor={signColor(perf?.realizedProfitLoss)}
-        />
-        <InfoRow label={texts.returnPercent} value={null} />
-      </View>
-
-      <Divider kind="section" />
-      <SectionHeader title={texts.runTitle} />
-      <View style={styles.inset}>
-        <InfoRow
-          label={texts.runActive}
-          value={accountStatus === 'ready' ? texts.accountLine(accountLabel, paperRunId) : null}
-        />
-      </View>
-    </View>
+    <PortfolioDetails
+      cash={cash}
+      perf={perf}
+      runLine={accountStatus === 'ready' ? texts.accountLine(accountLabel, paperRunId) : null}
+    />
   );
 
   return (
     <FlatList
       data={positions.data ?? []}
       keyExtractor={(item) => String(item.positionId ?? item.instrumentId)}
+      style={styles.list}
       renderItem={({ item }) => (
-        <PositionRow
-          position={item}
-          holding={holdings.get(item.instrumentId) ?? null}
-          onViewStock={() => navigation.navigate('StockDetail', { instrumentId: item.instrumentId, symbol: item.symbol })}
-          onSell={() =>
-            navigation.navigate('OrderForm', { side: 'SELL', instrumentId: item.instrumentId, symbol: item.symbol })
-          }
-        />
+        <View style={styles.inset}>
+          <PositionRow
+            position={item}
+            holding={holdings.get(item.instrumentId) ?? null}
+            onViewStock={() =>
+              navigation.navigate('StockDetail', { instrumentId: item.instrumentId, symbol: item.symbol })
+            }
+            onSell={() =>
+              navigation.navigate('OrderForm', { side: 'SELL', instrumentId: item.instrumentId, symbol: item.symbol })
+            }
+          />
+        </View>
       )}
-      ItemSeparatorComponent={Divider}
+      ItemSeparatorComponent={Gap}
+      contentContainerStyle={styles.content}
       ListHeaderComponent={header}
       ListEmptyComponent={empty}
       ListFooterComponent={footer}
@@ -253,27 +148,25 @@ const styles = StyleSheet.create({
   padded: {
     padding: space.s20,
   },
-  summary: {
-    gap: space.s8,
-    paddingVertical: space.s16,
-    paddingHorizontal: space.s20,
+  list: {
+    backgroundColor: colors.canvas,
   },
-  profit: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    flexWrap: 'wrap',
-    gap: space.s4,
+  content: {
+    flexGrow: 1,
   },
   inset: {
     paddingHorizontal: space.s20,
+  },
+  staleGap: {
+    paddingHorizontal: space.s20,
+    paddingBottom: space.s12,
+  },
+  gap: {
+    height: space.s12,
   },
   skeletonRow: {
     gap: space.s8,
     paddingVertical: space.s16,
     paddingHorizontal: space.s20,
-  },
-  footer: {
-    paddingTop: space.s8,
-    paddingBottom: space.s32,
   },
 });

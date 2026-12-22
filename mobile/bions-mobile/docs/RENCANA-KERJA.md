@@ -41,10 +41,11 @@ Tab aktif hanya **Beranda** dan **Investasi** (guide §6.1). Riset, Komunitas, d
 > **Pembaruan 17 Des 2026:** pemilik meminta semua bagian desain muncul di mobile. Baris Riset, Dana/Dokumen,
 > Jual, "Mulai run baru", dan tab Profil di tabel ini **dibuka kembali** dan dijadwalkan di Fase 2 (Tahap 13–20).
 > Persen harian di daftar dan kartu indeks tetap mengikuti guide sampai pemilik memutuskan lain (lihat §9).
+> **Pembaruan 22 Des 2026:** pemilik menyetujui persen harian di daftar Pasar. Kartu indeks tetap tidak ditampilkan.
 
 | Desain | Guide | Yang dibangun |
 | --- | --- | --- |
-| Persen harian di Beranda, Pasar, Pantauan (I1, I2, H1) | Hanya di Detail saham (§13.5) | Tanpa persen di daftar mana pun. |
+| Persen harian di Beranda, Pasar, Pantauan (I1, I2, H1) | Hanya di Detail saham (§13.5) | Pasar (Semua saham dan Pantauan saya): persen harian tampil sejak 22 Des 2026 (disetujui pemilik), disembunyikan bila harga basi atau bar hari ini belum ada. Beranda tetap tanpa persen. |
 | Kartu indeks di Pasar (I1) | Indeks boleh tampil dengan tanda basi (§2.1) | **Tidak ditampilkan** (keputusan sebelumnya). |
 | Kartu Riset dan pintasan Dana/Dokumen di Beranda (H1b) | Riset dan Dana ditunda | Tidak ada kartu Riset. Pintasan Dana/Dokumen memberi pesan "segera hadir". |
 | Tombol Jual di Detail saham dan Portofolio (I3, I11) | Jual ditunda | Hanya tombol Beli. Di Portofolio pakai "Lihat saham". |
@@ -123,7 +124,7 @@ Kerjakan berurutan. **Satu tahap selesai penuh sebelum lanjut** (guide §17.1). 
 **Endpoint:** `GET /instruments`, `GET /instruments/{id}/quote` per baris, `GET/POST/DELETE /watchlists…`.
 
 1. Buat sub-tab "Semua saham" dan "Pantauan saya".
-2. Daftar saham: kode, nama, harga terakhir. **Tanpa persen harian** (§4).
+2. Daftar saham: kode, nama, harga terakhir, dan persen harian (disetujui pemilik 22 Des 2026, §4).
 3. Tambah kotak saring kode di halaman ini (filter di klien, dengan keterangan; tidak ada pencarian di backend).
 4. Tambah navigasi "Sebelumnya / Berikutnya" bila `/instruments` berpaginasi.
 5. Pantauan saya: daftar dari `/watchlists`, bintang terisi.
@@ -338,7 +339,7 @@ FlatList untuk daftar, tidak ada hex di luar `theme/`. Endpoint di bawah sudah a
 | 5 | Perlu endpoint `/orders/preview` dari branch terpisah? | **Tidak lagi:** app memakai `GET /orders/estimate` yang sudah ada di `main`. |
 | 6 | Dependensi untuk unduh/buka PDF (Riset, Dokumen)? | **Diputuskan 17 Des 2026:** `expo-file-system` + `expo-sharing`. |
 | 9 | Trading idea di Detail riset? | **Diputuskan 17 Des 2026:** disembunyikan; hanya "Saham di tulisan ini" dengan tombol buka halaman saham. |
-| 7 | Persen harian di daftar dan kartu indeks di Pasar (desain) vs guide? | Tetap ikut guide sampai pemilik memutuskan. |
+| 7 | Persen harian di daftar dan kartu indeks di Pasar (desain) vs guide? | **Diputuskan 22 Des 2026:** persen harian tampil di daftar Pasar; kartu indeks tetap tidak ditampilkan. |
 | 8 | "Mulai run baru" dan tombol "Ikuti"? | "Ikuti" **selesai** (endpoint ada). "Mulai run baru" masih menunggu pemilik. |
 
 ## 10. Catatan keterbatasan (belum atau tidak bisa dibuat)
@@ -368,7 +369,7 @@ Daftar ini mencatat bagian desain atau guide yang tidak muncul di mobile, besert
 | --- | --- | --- |
 | B1 | Trading idea di Detail riset (arah, harga masuk, target, stop) | Keputusan pemilik 17 Des 2026: riset untuk belajar, bukan ajakan membeli/menjual. |
 | B2 | X1 "Tanya tentang riset" (asisten AI) | Tidak ada di prototipe (GAP-B04). |
-| B3 | Persen harian di daftar saham dan kartu indeks di Pasar | Ikut guide sampai pemilik memutuskan (§9 no. 7). |
+| B3 | Persen harian di daftar saham dan kartu indeks di Pasar | Persen harian di Pasar sudah tampil (22 Des 2026). Kartu indeks tetap tidak ditampilkan (§9 no. 7). |
 | B4 | Jenis order selain LIMIT + DAY | Guide §12.2: MVP hanya LIMIT + DAY. |
 | B5 | Blokir beli saat HALTED/SUSPENDED | Hanya pemberitahuan sampai backend memutuskan (MB-D13). |
 | B6 | Tombol beli langsung dari Riset | Desain L2: order dibuat dari halaman saham. |
@@ -409,3 +410,4 @@ Daftar ini mencatat bagian desain atau guide yang tidak muncul di mobile, besert
 | 1.2 | 17 Des 2026 | Tahap 13–16 selesai. Dependensi PDF diputuskan. Bagian §10 "Catatan keterbatasan" ditambahkan atas permintaan pemilik. |
 | 1.3 | 18 Des 2026 | Tahap 17–21 selesai (kecuali commit). Endpoint follow ternyata ada (A4 diperbarui). Tes pindah ke repo dengan `node:test`; expo 58.1.4. Daftar uji Tahap 22 di `docs/UJI-ALUR.md`. |
 | 1.4 | 18 Des 2026 | Audit desain vs figcraft: lembar I7b "Setelah order dikirim" (3 langkah + ikon kalender dari file desain) dan kepala Pantauan I2 (nama daftar + jumlah saham). Perbaikan red box FlatList di Riset/Komunitas. |
+| 1.5 | 22 Des 2026 | Rapikan tampilan Beranda, Portofolio, Order, dan Pasar. Pasar: papan sesi bursa dan persen harian di daftar (disetujui pemilik); kartu indeks tetap tidak ditampilkan. |

@@ -162,3 +162,22 @@ test('confirmCancel: CANCEL_ORDER operation; COMPLETED / REJECTED / 404 pending'
   fakeFetch(async () => respond(404, { error: { code: 'REQUEST_NOT_FOUND' } }));
   assert.equal((await confirmCancel({ orderId: 11, version: 0, idempotencyKey: 'k3' })).kind, 'pending');
 });
+
+test('orderValue, orderCounts, groupOrdersByDay', () => {
+  assert.equal(orders.orderValue('6150.00', 100), '615000.00');
+  assert.equal(orders.orderValue(null, 100), null);
+  assert.deepEqual(orders.orderCounts([{ status: 'QUEUED' }, { status: 'FILLED' }, { status: 'PARTIALLY_FILLED' }]), {
+    all: 3,
+    open: 2,
+    done: 1,
+  });
+  const rows = orders.groupOrdersByDay([
+    { orderId: 3, submittedAt: '2026-12-22T01:21:00Z' },
+    { orderId: 2, submittedAt: '2026-12-21T13:31:00Z' },
+    { orderId: 1, submittedAt: '2026-12-21T13:20:00Z' },
+  ]);
+  assert.deepEqual(
+    rows.map((row) => (row.type === 'day' ? row.day : row.order.orderId)),
+    ['2026-12-22', 3, '2026-12-21', 2, 1],
+  );
+});

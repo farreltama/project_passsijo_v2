@@ -41,8 +41,9 @@ export default function OrderTimeline({ items, emptyText }) {
 }
 
 const styles = StyleSheet.create({
+  /** Tanpa padding samping: diletakkan di dalam DetailCard "Riwayat". */
   wrapper: {
-    paddingHorizontal: space.s20,
+    paddingVertical: space.s4,
   },
   row: {
     flexDirection: 'row',

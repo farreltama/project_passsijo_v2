@@ -83,16 +83,30 @@ export default function HomeScreen({ navigation }) {
       key: 'market',
       label: texts.shortcutMarket,
       icon: 'magnifying-glass',
+      tone: colors.shortcutTeal,
       onPress: () => goToInvest({ tab: 'market', list: 'all' }),
     },
-    { key: 'topup', label: texts.shortcutTopUp, icon: 'wallet', onPress: () => navigation.navigate('Funds') },
+    {
+      key: 'topup',
+      label: texts.shortcutTopUp,
+      icon: 'wallet',
+      tone: colors.shortcutMint,
+      onPress: () => navigation.navigate('Funds'),
+    },
     {
       key: 'orders',
       label: texts.shortcutOrders,
       icon: 'receipt',
+      tone: colors.shortcutSky,
       onPress: () => goToInvest({ tab: 'orders', filter: 'all' }),
     },
-    { key: 'docs', label: texts.shortcutDocuments, icon: 'file-text', onPress: () => navigation.navigate('Documents') },
+    {
+      key: 'docs',
+      label: texts.shortcutDocuments,
+      icon: 'file-text',
+      tone: colors.shortcutLime,
+      onPress: () => navigation.navigate('Documents'),
+    },
   ];
 
   const header = (
