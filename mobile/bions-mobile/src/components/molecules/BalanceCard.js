@@ -20,7 +20,7 @@ import InlineError from './InlineError';
  * @param {{ cash: import('../../services/accountService').Cash, performance: import('../../services/accountService').Performance } | null} props.balance
  * @param {any} props.error
  * @param {boolean} props.isLoading
- * @param {boolean} props.hidden Saldo disembunyikan (tombol mata atau guard privasi).
+ * @param {boolean} props.hidden Saldo disembunyikan (hooks/useBalanceVisibility).
  * @param {() => void} props.onToggleHidden
  * @param {() => void} props.onRetry
  * @param {() => void} [props.onPress] Ketuk kartu → Portofolio (frame H1).

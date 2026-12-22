@@ -13,44 +13,127 @@ import { texts } from '../utils/texts';
 
 /** Refresh yang sedang berjalan: hanya boleh satu. */
 let refreshInFlight = null;
+/** Penukaran refresh token yang sedang menunggu server. Logout membutuhkan token barunya. */
+let rotationInFlight = null;
 /** Naik tiap sesi mulai atau berakhir, supaya jawaban lama tidak menghidupkan sesi lagi. */
 let generation = 0;
 
 const signedOut = { status: 'signedOut', user: null, accessToken: null, restoreError: null };
 
+/** Jawaban /auth/refresh yang berarti sesi itu memang sudah tidak berlaku di server. */
+const isRefused = (error) => [400, 401, 403].includes(error?.status);
+
+let tokenQueue = Promise.resolve();
+/**
+ * Operasi refresh token di SecureStore dijalankan berurutan, supaya simpan yang terlambat tidak menimpa
+ * hapus saat keluar.
+ *
+ * @template T
+ * @param {() => Promise<T>} operation
+ * @returns {Promise<T>}
+ */
+function inTokenOrder(operation) {
+  const result = tokenQueue.then(operation);
+  tokenQueue = result.catch(() => {});
+  return result;
+}
+
+/**
+ * Akhiri sesi lama di server setelah HP keluar. Bila access token sudah kedaluwarsa, sesi lama di-refresh
+ * dulu hanya untuk keperluan ini; token barunya tidak disimpan dan tidak menghidupkan sesi di HP.
+ *
+ * @param {{ accessToken: string|null, refreshToken: string|null, rotation: Promise<any>|null }} old
+ * @returns {Promise<boolean>} true bila server pasti sudah mengakhirinya (atau tidak ada sesi lagi).
+ */
+async function revokeSession({ accessToken, refreshToken, rotation }) {
+  // Refresh yang masih menunggu server memegang token terbaru; yang tersimpan sudah tidak berlaku.
+  const rotated = await rotation?.catch(() => null);
+  const token = rotated?.accessToken ?? accessToken;
+  const renewal = rotated?.refreshToken ?? refreshToken;
+
+  if (token) {
+    try {
+      await authService.logout(token);
+      return true;
+    } catch (error) {
+      if (error.code === 'SESSION_ENDED') return true;
+      if (error.status !== 401) return false;
+    }
+  }
+  if (!renewal) return !token;
+
+  let fresh;
+  try {
+    fresh = await authService.refresh(renewal);
+  } catch (error) {
+    return isRefused(error);
+  }
+  try {
+    await authService.logout(fresh.accessToken);
+    return true;
+  } catch (error) {
+    return error.status === 401;
+  }
+}
+
 export const useAuthStore = create((set, get) => {
-  async function endSession(notice = texts.sessionExpired) {
+  /**
+   * Keluar di HP ini, langsung (tanpa menunggu jaringan). Jawaban milik sesi lama diabaikan sejak saat ini.
+   * @returns {Promise<string|null>} Refresh token lama, yang sudah dihapus dari penyimpanan.
+   */
+  function dropLocalSession(notice) {
     generation += 1;
+    refreshInFlight = null;
     set({ ...signedOut, notice });
-    await deleteRefreshToken();
+    return inTokenOrder(async () => {
+      const saved = await getRefreshToken().catch(() => null);
+      // Penyimpanan HP yang gagal tidak boleh membatalkan keluar; sesinya tetap diakhiri di server.
+      await deleteRefreshToken().catch(() => {});
+      return saved;
+    });
+  }
+
+  async function endSession(notice = texts.sessionExpired) {
+    await dropLocalSession(notice);
   }
 
   async function startSession(tokens) {
     generation += 1;
-    await saveRefreshToken(tokens.refreshToken);
+    await inTokenOrder(() => saveRefreshToken(tokens.refreshToken));
     set({ status: 'signedIn', user: tokens.user, accessToken: tokens.accessToken, notice: null, restoreError: null });
+  }
+
+  /** Lempar bila sesi yang memulai pekerjaan ini sudah berakhir. */
+  function assertCurrent(startedAt) {
+    if (startedAt !== generation) throw new ApiError({ status: 401, code: 'SESSION_EXPIRED' });
   }
 
   async function runRefresh() {
     const startedAt = generation;
-    const refreshToken = await getRefreshToken();
+    const refreshToken = await inTokenOrder(getRefreshToken);
+    assertCurrent(startedAt);
     if (!refreshToken) {
       await endSession();
       throw new ApiError({ status: 401, code: 'SESSION_EXPIRED' });
     }
 
     let tokens;
+    const rotation = authService.refresh(refreshToken);
+    rotationInFlight = rotation;
     try {
-      tokens = await authService.refresh(refreshToken);
+      tokens = await rotation;
     } catch (error) {
       // Ditolak server: sesi selesai. Jaringan/503: token disimpan untuk dicoba lagi.
-      if ([400, 401, 403].includes(error.status) && startedAt === generation) await endSession();
+      if (isRefused(error) && startedAt === generation) await endSession();
       throw error;
+    } finally {
+      if (rotationInFlight === rotation) rotationInFlight = null;
     }
-    if (startedAt !== generation) throw new ApiError({ status: 401, code: 'SESSION_EXPIRED' });
+    assertCurrent(startedAt);
 
     // Token baru disimpan dulu: yang lama sudah tidak boleh dipakai.
-    await saveRefreshToken(tokens.refreshToken);
+    await inTokenOrder(() => saveRefreshToken(tokens.refreshToken));
+    assertCurrent(startedAt);
     set({ accessToken: tokens.accessToken });
 
     try {
@@ -63,10 +146,12 @@ export const useAuthStore = create((set, get) => {
   }
 
   function refreshOnce() {
-    refreshInFlight ??= runRefresh().finally(() => {
-      refreshInFlight = null;
+    if (refreshInFlight) return refreshInFlight;
+    const running = runRefresh().finally(() => {
+      if (refreshInFlight === running) refreshInFlight = null;
     });
-    return refreshInFlight;
+    refreshInFlight = running;
+    return running;
   }
 
   configureSession({
@@ -123,15 +208,18 @@ export const useAuthStore = create((set, get) => {
       await startSession(await authService.verifyCode({ challengeId, code, deviceKey }, signal));
     },
 
+    /**
+     * Keluar: HP ini keluar lebih dulu, baru sesi lamanya diakhiri di server. Bila server tidak bisa
+     * memastikan, layar Masuk mengatakannya. Promise selesai setelah percobaan ke server selesai.
+     */
     async logout() {
-      await refreshInFlight?.catch(() => {});
-      let notice = null;
-      try {
-        if (get().accessToken) await authService.logout();
-      } catch (error) {
-        if (error.status !== 401) notice = texts.logoutUnconfirmed;
-      }
-      await endSession(notice);
+      const { accessToken } = get();
+      const rotation = rotationInFlight;
+      const dropped = dropLocalSession(null);
+      const endedAt = generation;
+      const refreshToken = await dropped;
+      const isRevoked = await revokeSession({ accessToken, refreshToken, rotation });
+      if (!isRevoked && endedAt === generation) set({ notice: texts.logoutUnconfirmed });
     },
   };
 });

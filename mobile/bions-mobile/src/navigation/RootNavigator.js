@@ -28,6 +28,7 @@ import LoginScreen from '../screens/LoginScreen';
 import StockDetailScreen from '../screens/StockDetailScreen';
 import SessionScreen from '../screens/SessionScreen';
 import VerifyCodeScreen from '../screens/VerifyCodeScreen';
+import { usePrivacyGuard } from '../hooks/usePrivacyGuard';
 import { useAuthStore } from '../store/useAuthStore';
 import { texts } from '../utils/texts';
 
@@ -41,6 +42,7 @@ const Stack = createNativeStackNavigator();
 export default function RootNavigator() {
   const status = useAuthStore((s) => s.status);
   const restore = useAuthStore((s) => s.restore);
+  usePrivacyGuard();
 
   useEffect(() => {
     restore();

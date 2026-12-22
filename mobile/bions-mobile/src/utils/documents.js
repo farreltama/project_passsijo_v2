@@ -42,13 +42,26 @@ export function documentTitle(doc) {
 }
 
 /**
- * Baris kedua (frame A7): run dan tanggal; versi bila lebih dari 1.
+ * Baris kedua (frame A7): run dan tanggal; versi bila lebih dari 1. Dokumen hanya membawa ID run, jadi
+ * nomornya dicari pemanggil di daftar run akun (`runNumberOf`). Tanpa nomor, hanya tanggal yang tampil.
+ *
  * @param {import('../services/documentService').SimDocument} doc
+ * @param {number|null} [runNumber]
  */
-export function documentSubtitle(doc) {
+export function documentSubtitle(doc, runNumber = null) {
   const date = formatDateWib(doc.generatedAt ?? doc.createdAt);
-  const line = texts.docSubtitle(doc.paperRunId, date);
+  const line = texts.docSubtitle(runNumber, date);
   return doc.versionNo > 1 ? texts.docVersion(line, doc.versionNo) : line;
+}
+
+/**
+ * Nomor run milik akun untuk satu ID run.
+ * @param {Array<{ paperRunId: number, runNumber: number|null }>} runs
+ * @param {number} paperRunId
+ * @returns {number|null}
+ */
+export function runNumberOf(runs, paperRunId) {
+  return runs.find((run) => run.paperRunId === paperRunId && run.runNumber)?.runNumber ?? null;
 }
 
 /**

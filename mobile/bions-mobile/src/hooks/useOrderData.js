@@ -52,12 +52,8 @@ export function useOrderEstimate(order, reloadKey) {
  * @param {number} reloadKey
  */
 export function usePendingOrder(userId, reloadKey) {
-  return useRequest(
-    async () => {
-      const pending = await loadPendingOrder();
-      return pending && pending.userId === userId ? pending : null;
-    },
-    `pendingOrder:${userId}`,
-    { enabled: userId != null, reloadKey },
-  );
+  return useRequest(() => loadPendingOrder(userId), `pendingOrder:${userId}`, {
+    enabled: userId != null,
+    reloadKey,
+  });
 }

@@ -26,11 +26,13 @@ function settlementText(fill) {
  * @param {object} props.order Order dari GET /orders/{orderId}.
  * @param {number} props.lotSize
  * @param {string|null} props.average Harga rata-rata terisi, atau null.
- * @param {string|null} props.held Dana masih ditahan (sudah diformat) atau "Sudah dilepas".
+ * @param {string|null} props.fees Total biaya isian dari server, atau null.
+ * @param {{ label: string, value: string|null }|null} props.held Dana (Beli) atau saham (Jual) yang ditahan,
+ *   sudah diformat, atau "Sudah dilepas".
  * @param {Array<{ key: string, icon: string, text: string, time: string }>} props.timeline
  * @returns {JSX.Element}
  */
-export default function OrderDetailCards({ order, lotSize, average, held, timeline }) {
+export default function OrderDetailCards({ order, lotSize, average, fees, held, timeline }) {
   const fills = order.fills ?? [];
   // Status settle per fill hanya ada bila server mengirimnya; repo utama belum, jadi bagiannya disembunyikan.
   const hasSettlement = fills.some((fill) => fillSettlementState(fill) !== 'unknown');
@@ -45,10 +47,8 @@ export default function OrderDetailCards({ order, lotSize, average, held, timeli
           value={texts.quantityValue(formatInteger(lots), formatInteger(order.quantity))}
         />
         {average ? <DetailRow label={texts.averageFill} value={formatPrice(average)} /> : null}
-        {order.filledQuantity > 0 && order.feeTotal != null ? (
-          <DetailRow label={texts.feesRecorded} value={formatRupiah(order.feeTotal)} />
-        ) : null}
-        {held ? <DetailRow label={texts.stillHeld} value={held} strong divided /> : null}
+        {fees ? <DetailRow label={texts.feesRecorded} value={formatRupiah(fees)} /> : null}
+        {held ? <DetailRow label={held.label} value={held.value} strong divided /> : null}
       </DetailCard>
 
       {hasSettlement ? (

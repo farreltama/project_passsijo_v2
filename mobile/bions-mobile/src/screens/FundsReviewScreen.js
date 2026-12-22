@@ -31,6 +31,7 @@ export default function FundsReviewScreen({ navigation, route }) {
   const direction = route.params.direction === 'WITHDRAW' ? 'WITHDRAW' : 'TOP_UP';
   const accountId = useAccountStore((s) => s.activeAccountId);
   const paperRunId = useAccountStore((s) => s.activePaperRunId);
+  const runNumber = useAccountStore((s) => s.activeRunNumber);
   const accountLabel = useAccountStore((s) => s.accountLabel);
   const reloadAccount = useAccountStore((s) => s.load);
   const userId = useAuthStore((s) => s.user?.userId ?? null);
@@ -81,7 +82,7 @@ export default function FundsReviewScreen({ navigation, route }) {
   };
 
   const after = cashAfter(cash.data?.settledCash, amount, direction);
-  const accountLine = accountLabel && paperRunId != null ? texts.accountLine(accountLabel, paperRunId) : null;
+  const accountLine = accountLabel && paperRunId != null ? texts.accountLine(accountLabel, runNumber) : null;
 
   return (
     <Screen
@@ -107,7 +108,7 @@ export default function FundsReviewScreen({ navigation, route }) {
       }
     >
       <View style={styles.hero}>
-        <TransferHero direction={direction} amount={amount} runId={paperRunId ?? ''} />
+        <TransferHero direction={direction} amount={amount} runNumber={runNumber} />
       </View>
       {sendError ? (
         <View style={styles.padded}>

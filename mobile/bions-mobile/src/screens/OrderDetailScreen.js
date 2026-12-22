@@ -21,15 +21,7 @@ import { colors, space } from '../theme';
 import { formatDateTimeWib, formatWhenWib } from '../utils/datetime';
 import { errorMessage, orderErrorMessage, plainError } from '../utils/errors';
 import { formatPrice, formatRupiah } from '../utils/money';
-import {
-  averageFillPrice,
-  canCancel,
-  fillProgress,
-  fillsValue,
-  formatLots,
-  LOT_SIZE,
-  orderTimeline,
-} from '../utils/orders';
+import { canCancel, fillProgress, fillTotals, formatLots, LOT_SIZE, orderHold, orderTimeline } from '../utils/orders';
 import { texts } from '../utils/texts';
 
 /** Pemeriksaan ulang setelah batal dikirim: tiap 5 detik, paling lama 2 menit. */
@@ -150,7 +142,7 @@ export default function OrderDetailScreen({ navigation, route }) {
   const isOpen = canCancel(order);
   const isProcessing = isOpen && (cancel.phase === 'processing' || order.cancelRequestedAt != null);
   const sentIso = order.submittedAt ?? order.queuedAt ?? null;
-  const average = averageFillPrice(order.filledValue ?? fillsValue(order.fills ?? []), order.filledQuantity);
+  const { average, fees } = fillTotals(order);
 
   let note = null;
   if (order.status === 'UNKNOWN') note = texts.unknownOrderBody;
@@ -163,9 +155,15 @@ export default function OrderDetailScreen({ navigation, route }) {
   else if (order.status === 'REJECTED' && order.terminalReasonCode)
     note = errorMessage({ code: order.terminalReasonCode }, { includeReference: false });
 
+  const hold = orderHold(order);
   let held = null;
-  if (order.reservation?.status === 'ACTIVE') held = formatRupiah(order.reservation.reservedCash);
-  else if (order.reservation?.status === 'RELEASED') held = texts.holdReleased;
+  if (hold) {
+    const amount = hold.kind === 'shares' ? formatLots(hold.quantity) : formatRupiah(hold.cash);
+    held = {
+      label: hold.kind === 'shares' ? texts.sharesStillHeld : texts.stillHeld,
+      value: hold.isReleased ? texts.holdReleased : amount || null,
+    };
+  }
 
   const timeline = orderTimeline(order).map((item) => ({
     key: item.key,
@@ -244,7 +242,14 @@ export default function OrderDetailScreen({ navigation, route }) {
         </View>
       ) : null}
 
-      <OrderDetailCards order={order} lotSize={lotSize} average={average} held={held} timeline={timeline} />
+      <OrderDetailCards
+        order={order}
+        lotSize={lotSize}
+        average={average}
+        fees={fees}
+        held={held}
+        timeline={timeline}
+      />
 
       <BottomSheet
         visible={isSheetOpen}

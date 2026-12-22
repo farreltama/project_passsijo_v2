@@ -1,6 +1,6 @@
 import { StyleSheet, View } from 'react-native';
 import { colors, radius, space } from '../../theme';
-import { formatRupiah, moneySign, toCents } from '../../utils/money';
+import { formatRupiah, HIDDEN_MONEY, moneySign, toCents } from '../../utils/money';
 import { texts } from '../../utils/texts';
 import AppText from '../atoms/AppText';
 import Icon from '../atoms/Icon';
@@ -23,10 +23,11 @@ function isNonZero(value) {
  * @param {object} props
  * @param {{ data: import('../../services/accountService').Cash|null, error: any, updatedAt: number|null, refetch: () => void }} props.cash
  * @param {import('../../services/accountService').Performance|null} props.perf
+ * @param {boolean} props.hidden Nilai rupiah disembunyikan.
  * @param {string|null} props.runLine Mis. "Akun Simulasi Budi, Run 1"; null bila akun belum siap.
  * @returns {JSX.Element}
  */
-export default function PortfolioDetails({ cash, perf, runLine }) {
+export default function PortfolioDetails({ cash, perf, hidden, runLine }) {
   const cashData = cash.data;
   return (
     <View style={styles.wrapper}>
@@ -36,18 +37,34 @@ export default function PortfolioDetails({ cash, perf, runLine }) {
         <InlineError title={texts.cashLoadErrorTitle} error={cash.error} onRetry={cash.refetch} />
       ) : (
         <DetailCard title={texts.cashTitle}>
-          <DetailRow label={texts.settledCash} value={formatRupiah(cashData?.settledCash)} pending={!cashData} />
-          <DetailRow label={texts.buyingPower} value={formatRupiah(cashData?.buyingPower)} pending={!cashData} strong />
+          <DetailRow
+            label={texts.settledCash}
+            value={formatRupiah(cashData?.settledCash)}
+            pending={!cashData}
+            hidden={hidden}
+          />
+          <DetailRow
+            label={texts.buyingPower}
+            value={formatRupiah(cashData?.buyingPower)}
+            pending={!cashData}
+            hidden={hidden}
+            strong
+          />
           <DetailRow
             label={texts.reservedForBuy}
             value={formatRupiah(cashData?.reservedForBuyOrders)}
             pending={!cashData}
+            hidden={hidden}
           />
           {isNonZero(perf?.unsettledBuyPayables) ? (
-            <DetailRow label={texts.unsettledBuy} value={formatRupiah(perf.unsettledBuyPayables)} />
+            <DetailRow label={texts.unsettledBuy} value={formatRupiah(perf.unsettledBuyPayables)} hidden={hidden} />
           ) : null}
           {isNonZero(perf?.unsettledSellReceivables) ? (
-            <DetailRow label={texts.unsettledSell} value={formatRupiah(perf.unsettledSellReceivables)} />
+            <DetailRow
+              label={texts.unsettledSell}
+              value={formatRupiah(perf.unsettledSellReceivables)}
+              hidden={hidden}
+            />
           ) : null}
         </DetailCard>
       )}
@@ -62,8 +79,8 @@ export default function PortfolioDetails({ cash, perf, runLine }) {
           </AppText>
         </View>
         <View style={styles.tiles}>
-          <PnlTile label={texts.unrealizedPnl} value={perf?.unrealizedProfitLoss ?? null} />
-          <PnlTile label={texts.realizedPnl} value={perf?.realizedProfitLoss ?? null} />
+          <PnlTile label={texts.unrealizedPnl} value={perf?.unrealizedProfitLoss ?? null} hidden={hidden} />
+          <PnlTile label={texts.realizedPnl} value={perf?.realizedProfitLoss ?? null} hidden={hidden} />
         </View>
         <AppText variant="caption" color={colors.textSubtle}>
           {texts.returnPercentNote}
@@ -82,10 +99,10 @@ export default function PortfolioDetails({ cash, perf, runLine }) {
 /**
  * Kotak laba/rugi: latar hijau/merah lembut, angka bertanda + ikon arah (tidak hanya warna).
  *
- * @param {{ label: string, value: string|null }} props
+ * @param {{ label: string, value: string|null, hidden: boolean }} props
  * @returns {JSX.Element}
  */
-function PnlTile({ label, value }) {
+function PnlTile({ label, value, hidden }) {
   const sign = moneySign(value);
   const color = sign === 1 ? colors.gain : sign === -1 ? colors.loss : colors.text;
   const tint = sign === 1 ? colors.gainTint : sign === -1 ? colors.lossTint : colors.canvas;
@@ -94,7 +111,7 @@ function PnlTile({ label, value }) {
     <View
       style={[styles.tile, { backgroundColor: tint }]}
       accessible
-      accessibilityLabel={`${label}: ${text ?? texts.notAvailable}`}
+      accessibilityLabel={`${label}: ${hidden ? texts.balanceHidden : (text ?? texts.notAvailable)}`}
     >
       <AppText variant="caption" color={colors.textMuted}>
         {label}
@@ -104,7 +121,7 @@ function PnlTile({ label, value }) {
           <Icon name={sign === 1 ? 'caret-up-fill' : 'caret-down-fill'} size={14} color={color} />
         ) : null}
         <AppText variant="valueStrong" color={text ? color : colors.textSubtle} numberOfLines={1} fit>
-          {text ?? texts.notAvailable}
+          {hidden ? HIDDEN_MONEY : (text ?? texts.notAvailable)}
         </AppText>
       </View>
     </View>

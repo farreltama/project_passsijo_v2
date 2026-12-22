@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { formatRupiah, formatPrice, moneySign, parseMoney } from '../src/utils/money.js';
-import { formatLots, pickOpenOrders, orderStatusInfo } from '../src/utils/orders.js';
+import { formatLots, orderStatusInfo } from '../src/utils/orders.js';
 import { formatDateTimeWib, formatTimeWib } from '../src/utils/datetime.js';
 import { errorMessage } from '../src/utils/errors.js';
 
@@ -37,24 +37,9 @@ test('moneySign and formatPrice', () => {
   assert.equal(formatPrice(null), null);
 });
 
-test('orders helpers: lots, open filter, status labels', () => {
+test('orders helpers: lots, status labels', () => {
   assert.equal(formatLots(800), '8 lot');
   assert.equal(formatLots(150), '150 lembar');
-  const orders = [
-    'FILLED',
-    'WORKING',
-    'EXPIRED',
-    'QUEUED',
-    'UNKNOWN',
-    'PARTIALLY_FILLED',
-    'CANCELED',
-    'PENDING_ACK',
-    'REJECTED',
-  ].map((status, orderId) => ({ orderId, status }));
-  assert.deepEqual(
-    pickOpenOrders(orders).map((o) => o.status),
-    ['WORKING', 'QUEUED', 'UNKNOWN', 'PARTIALLY_FILLED', 'PENDING_ACK'],
-  );
   assert.equal(orderStatusInfo('PARTIALLY_FILLED').label, 'Terisi sebagian');
   assert.equal(orderStatusInfo('SOMETHING_NEW').label, 'SOMETHING_NEW');
 });

@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { FlatList, RefreshControl, StyleSheet, View } from 'react-native';
 import AppText from '../components/atoms/AppText';
 import Skeleton from '../components/atoms/Skeleton';
@@ -13,9 +13,10 @@ import StaleNotice from '../components/molecules/StaleNotice';
 import { ORDER_PAGE_SIZE, useOrderList } from '../hooks/useInvestData';
 import { useCash } from '../hooks/useOrderData';
 import { useAccountStore } from '../store/useAccountStore';
+import { usePrivacyStore } from '../store/usePrivacyStore';
 import { colors, space } from '../theme';
 import { formatDayHeading } from '../utils/datetime';
-import { filterOrders, groupOrdersByDay, orderCounts } from '../utils/orders';
+import { groupOrdersByDay, orderCounts } from '../utils/orders';
 import { texts } from '../utils/texts';
 
 const FILTERS = [
@@ -26,8 +27,8 @@ const FILTERS = [
 
 /**
  * Bagian Order di tab Investasi (frame I14 Daftar order, S9 Order kosong).
- * Data: GET /orders?accountId&paperRunId (run aktif, terbaru dulu, berpaginasi). Filter status API hanya
- * menerima satu status, jadi saringan Terbuka/Selesai bekerja di halaman yang dimuat (50 order per halaman).
+ * Data: GET /orders?accountId&paperRunId&group (run aktif, terbaru dulu, berpaginasi). Saringan Terbuka/Selesai
+ * dan jumlahnya dari server, jadi berlaku untuk seluruh run, bukan hanya halaman yang dimuat.
  * Tanggal settle per order tidak ada di daftar; tampil di Detail order. Tampilan: chip saring dengan jumlah,
  * strip order terbuka (+ dana ditahan dari /cash), kartu order dikelompokkan per tanggal WIB.
  *
@@ -43,12 +44,24 @@ export default function OrdersTab({ navigation, filter, page, onChangeParams, re
   const accountStatus = useAccountStore((s) => s.status);
   const accountId = useAccountStore((s) => s.activeAccountId);
   const paperRunId = useAccountStore((s) => s.activePaperRunId);
+  const runNumber = useAccountStore((s) => s.activeRunNumber);
   const accountError = useAccountStore((s) => s.error);
   const loadAccount = useAccountStore((s) => s.load);
 
   const [pullTick, setPullTick] = useState(0);
-  const orders = useOrderList(accountId, paperRunId, page, reloadKey + pullTick);
+  const orders = useOrderList(accountId, paperRunId, filter, page, reloadKey + pullTick);
   const cash = useCash(accountId, reloadKey + pullTick);
+  const isRevealed = usePrivacyStore((s) => s.isRevealed);
+
+  // Data run lain tidak ditampilkan. Data saringan lain hanya dipakai untuk jumlah di chip.
+  const loaded = orders.data?.paperRunId === paperRunId ? orders.data : null;
+  const data = loaded?.filter === filter ? loaded : null;
+
+  // Halaman ini sudah tidak ada (mis. order terbuka berkurang): kembali ke halaman 1.
+  const isPastEnd = data != null && page > 1 && data.page === page && data.data.length === 0 && data.total > 0;
+  useEffect(() => {
+    if (isPastEnd) onChangeParams({ orderPage: 1 });
+  }, [isPastEnd, onChangeParams]);
 
   if (accountStatus === 'error') {
     return (
@@ -61,12 +74,11 @@ export default function OrdersTab({ navigation, filter, page, onChangeParams, re
     return <EmptyState icon="receipt" title={texts.tabOrders} body={texts.accountEmpty} />;
   }
 
-  const data = orders.data;
-  const rows = groupOrdersByDay(filterOrders(data?.data, filter));
-  const counts = orderCounts(data?.data);
+  const rows = groupOrdersByDay(data?.data);
+  const counts = orderCounts(loaded?.counts);
   const chips = FILTERS.map((item) => ({
     ...item,
-    label: data ? texts.filterWithCount(item.label, counts[item.key]) : item.label,
+    label: counts ? texts.filterWithCount(item.label, counts[item.key]) : item.label,
   }));
   const filterLabel = FILTERS.find((item) => item.key === filter)?.label ?? texts.filterAll;
 
@@ -76,13 +88,13 @@ export default function OrdersTab({ navigation, filter, page, onChangeParams, re
         label={texts.orderFilterLabel}
         items={chips}
         value={filter}
-        onChange={(key) => onChangeParams({ filter: key })}
+        onChange={(key) => onChangeParams({ filter: key, orderPage: 1 })}
       />
-      {counts.open > 0 && filter !== 'open' ? (
+      {counts?.open > 0 && filter !== 'open' ? (
         <OrdersOpenStrip
           openCount={counts.open}
-          held={cash.data?.reservedForBuyOrders ?? null}
-          onPress={() => onChangeParams({ filter: 'open' })}
+          held={isRevealed ? (cash.data?.reservedForBuyOrders ?? null) : null}
+          onPress={() => onChangeParams({ filter: 'open', orderPage: 1 })}
         />
       ) : null}
       {data && orders.error ? (
@@ -110,7 +122,7 @@ export default function OrdersTab({ navigation, filter, page, onChangeParams, re
         ))}
       </View>
     );
-  } else if (data.total === 0) {
+  } else if (filter === 'all' || counts?.all === 0) {
     empty = (
       <EmptyState
         icon="receipt"
@@ -140,7 +152,7 @@ export default function OrdersTab({ navigation, filter, page, onChangeParams, re
       />
       {paperRunId != null ? (
         <View style={styles.note}>
-          <InfoNote text={texts.ordersNote(paperRunId)} />
+          <InfoNote text={texts.ordersNote(runNumber)} />
         </View>
       ) : null}
     </View>
@@ -174,7 +186,7 @@ export default function OrdersTab({ navigation, filter, page, onChangeParams, re
         <RefreshControl
           refreshing={pullTick > 0 && orders.isLoading}
           onRefresh={() => {
-            if (accountStatus !== 'ready') loadAccount();
+            loadAccount(); // run baru bisa dimulai dari web
             setPullTick((tick) => tick + 1);
           }}
           tintColor={colors.tealDark}

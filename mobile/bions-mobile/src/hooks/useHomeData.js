@@ -2,8 +2,11 @@ import * as accountService from '../services/accountService';
 import { getUnreadCount } from '../services/notificationService';
 import { listOrders } from '../services/orderService';
 import { getWatchlists } from '../services/watchlistService';
-import { pickOpenOrders } from '../utils/orders';
+import { ORDER_GROUPS } from '../utils/orders';
 import { useRequest } from './useRequest';
+
+/** Beranda menampilkan beberapa order terbuka terbaru; sisanya di tab Order. */
+const HOME_ORDER_COUNT = 5;
 
 /**
  * Saldo: kas (daya beli) + kinerja (ekuitas, nilai saham, laba bersih) dalam satu state,
@@ -42,8 +45,7 @@ export function useWatchlist(reloadKey) {
 }
 
 /**
- * Order terbuka di run aktif. Mengambil satu halaman order terbaru, lalu disaring di app
- * karena filter `status` API hanya menerima satu status.
+ * Order terbuka terbaru di run aktif (disaring server, jadi order lama yang masih terbuka ikut terambil).
  *
  * @param {number|null} accountId
  * @param {number|null} paperRunId
@@ -52,8 +54,8 @@ export function useWatchlist(reloadKey) {
 export function useOpenOrders(accountId, paperRunId, reloadKey) {
   return useRequest(
     async (signal) => {
-      const page = await listOrders({ accountId, paperRunId, pageSize: 50 }, signal);
-      return pickOpenOrders(page.data);
+      const query = { accountId, paperRunId, group: ORDER_GROUPS.open, pageSize: HOME_ORDER_COUNT };
+      return (await listOrders(query, signal)).data;
     },
     `openOrders:${accountId}:${paperRunId}`,
     { enabled: accountId != null && paperRunId != null, reloadKey },

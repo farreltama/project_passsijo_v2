@@ -5,6 +5,7 @@ const { useAuthStore } = await import('../src/store/useAuthStore.js');
 const orders = await import('../src/utils/orders.js');
 const dt = await import('../src/utils/datetime.js');
 const { submitCancel, confirmCancel } = await import('../src/services/orderCancel.js');
+const { listOrders } = await import('../src/services/orderService.js');
 const { errorMessage } = await import('../src/utils/errors.js');
 const { texts } = await import('../src/utils/texts.js');
 
@@ -49,21 +50,78 @@ test('canCancel: open statuses only, never UNKNOWN or finished', () => {
   assert.equal(orders.canCancel(null), false);
 });
 
-test('filterOrders: Semua / Terbuka / Selesai', () => {
-  const list = ['QUEUED', 'FILLED', 'PARTIALLY_FILLED', 'REJECTED', 'UNKNOWN'].map((status, orderId) => ({
-    orderId,
-    status,
-  }));
-  assert.equal(orders.filterOrders(list, 'all').length, 5);
+test('order list: the server filters and counts the whole run, not only the loaded page', async () => {
+  const counts = { all: 130, open: 4, finished: 126 };
+  fakeFetch(async () => respond(200, { data: [{ orderId: 1, status: 'QUEUED' }], page: 1, pageSize: 50, total: 4, counts }));
+  const page = await listOrders({ accountId: 1, paperRunId: 9, group: orders.ORDER_GROUPS.open, pageSize: 50 });
+  assert.match(calls[0].url, /\/orders\?accountId=1&page=1&pageSize=50&paperRunId=9&group=OPEN$/);
+  assert.equal(page.total, 4);
+  assert.deepEqual(orders.orderCounts(page.counts), { all: 130, open: 4, done: 126 });
+
+  await listOrders({ accountId: 1, paperRunId: 9, group: orders.ORDER_GROUPS.done });
+  assert.match(calls[1].url, /&group=FINISHED$/);
+  await listOrders({ accountId: 1, paperRunId: 9, group: orders.ORDER_GROUPS.all });
+  assert.ok(!calls[2].url.includes('group='), 'Semua sends no group');
+
+  fakeFetch(async () => respond(200, { data: [], page: 1, pageSize: 20, total: 0 }));
+  assert.equal(orders.orderCounts((await listOrders({ accountId: 1 })).counts), null, 'missing counts are not guessed');
+});
+
+test('fillTotals: average and fees come from fillSummary', () => {
+  const order = {
+    filledQuantity: 200,
+    fills: [{ quantity: 200, price: '5500.00' }],
+    fillSummary: { filledQuantity: 200, averagePrice: '5500.00', filledValue: '1100000.00', fees: '1650.00' },
+  };
+  assert.deepEqual(orders.fillTotals(order), { average: '5500.00', fees: '1650.00' });
+  assert.deepEqual(orders.fillTotals({ ...order, fillSummary: undefined }), { average: '5500.00', fees: null });
+  const none = { filledQuantity: 0, fills: [], fillSummary: { averagePrice: null, filledValue: '0.00', fees: '0.00' } };
+  assert.deepEqual(orders.fillTotals(none), { average: null, fees: null });
+});
+
+test('orderHold: a sell holds shares, a buy holds cash', () => {
+  const active = { status: 'ACTIVE', reservedCash: '0.00', reservedQuantity: 300 };
+  assert.deepEqual(orders.orderHold({ side: 'SELL', reservation: active }), {
+    kind: 'shares',
+    isReleased: false,
+    cash: null,
+    quantity: 300,
+  });
+  const cash = { status: 'ACTIVE', reservedCash: '4346510.00', reservedQuantity: 0 };
+  assert.deepEqual(orders.orderHold({ side: 'BUY', reservation: cash }), {
+    kind: 'cash',
+    isReleased: false,
+    cash: '4346510.00',
+    quantity: null,
+  });
+  assert.equal(orders.orderHold({ side: 'SELL', reservation: { ...active, status: 'RELEASED' } }).isReleased, true);
+  assert.equal(orders.orderHold({ side: 'BUY', reservation: null }), null);
+});
+
+test('orderTimeline: event names from the OpenAPI have their own line; PARTIAL_FILL is not doubled', () => {
+  const types = ['DISPATCHED', 'PARTIAL_FILL', 'CANCEL_CONFIRMED', 'STATUS_UNCERTAIN', 'STATUS_RECONCILED'];
+  const items = orders.orderTimeline({
+    events: types.map((eventType, index) => ({
+      sequenceNo: index + 1,
+      eventType,
+      occurredAt: `2026-12-10T07:0${index}:00Z`,
+      reasonCode: null,
+    })),
+    fills: [{ fillId: 1, quantity: 100, price: '5500.00', executedAt: '2026-12-10T07:01:00Z' }],
+  });
   assert.deepEqual(
-    orders.filterOrders(list, 'open').map((o) => o.status),
-    ['QUEUED', 'PARTIALLY_FILLED', 'UNKNOWN'],
+    items.map((item) => item.kind),
+    ['reconciled', 'unknown', 'canceled', 'fill', 'dispatched'],
   );
-  assert.deepEqual(
-    orders.filterOrders(list, 'done').map((o) => o.status),
-    ['FILLED', 'REJECTED'],
-  );
-  assert.deepEqual(orders.filterOrders(undefined, 'open'), []);
+  for (const item of items) assert.ok(texts.event[item.kind], `text for ${item.kind}`);
+});
+
+test('every reason the simulator rejects an order for has its own message and list label', () => {
+  const fallback = errorMessage({ code: 'SOMETHING_ELSE' }, { includeReference: false });
+  for (const code of ['NOT_ACKNOWLEDGED', 'INSTRUMENT_NOT_TRADABLE', 'PRICE_OUTSIDE_LIMIT']) {
+    assert.notEqual(errorMessage({ code }, { includeReference: false }), fallback, code);
+    assert.ok(texts.orderReason[code], code);
+  }
 });
 
 test('orderTimeline: fills replace FILL events, newest first, unknown types kept', () => {
@@ -163,14 +221,10 @@ test('confirmCancel: CANCEL_ORDER operation; COMPLETED / REJECTED / 404 pending'
   assert.equal((await confirmCancel({ orderId: 11, version: 0, idempotencyKey: 'k3' })).kind, 'pending');
 });
 
-test('orderValue, orderCounts, groupOrdersByDay', () => {
+test('orderValue, groupOrdersByDay', () => {
   assert.equal(orders.orderValue('6150.00', 100), '615000.00');
   assert.equal(orders.orderValue(null, 100), null);
-  assert.deepEqual(orders.orderCounts([{ status: 'QUEUED' }, { status: 'FILLED' }, { status: 'PARTIALLY_FILLED' }]), {
-    all: 3,
-    open: 2,
-    done: 1,
-  });
+
   const rows = orders.groupOrdersByDay([
     { orderId: 3, submittedAt: '2026-12-22T01:21:00Z' },
     { orderId: 2, submittedAt: '2026-12-21T13:31:00Z' },

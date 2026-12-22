@@ -42,6 +42,7 @@ export default function ReviewOrderScreen({ navigation, route }) {
   const isSell = side === 'SELL';
   const accountId = useAccountStore((s) => s.activeAccountId);
   const paperRunId = useAccountStore((s) => s.activePaperRunId);
+  const runNumber = useAccountStore((s) => s.activeRunNumber);
   const accountLabel = useAccountStore((s) => s.accountLabel);
   const reloadAccount = useAccountStore((s) => s.load);
   const reloadKey = useFocusReload();
@@ -119,7 +120,7 @@ export default function ReviewOrderScreen({ navigation, route }) {
   else if (!data) blockedReason = estimate.error ? null : texts.previewLoading;
 
   const lots = Math.floor(quantity / lotSize);
-  const accountLine = accountLabel && paperRunId != null ? texts.accountLine(accountLabel, paperRunId) : null;
+  const accountLine = accountLabel && paperRunId != null ? texts.accountLine(accountLabel, runNumber) : null;
   const expires = data?.expiresAt ? formatDateTimeWib(data.expiresAt) : '';
 
   const header = (

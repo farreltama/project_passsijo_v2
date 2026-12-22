@@ -12,10 +12,10 @@ import Screen from '../components/molecules/Screen';
 import Shortcuts from '../components/molecules/Shortcuts';
 import StaleNotice from '../components/molecules/StaleNotice';
 import WatchlistSection from '../components/molecules/WatchlistSection';
+import { useBalanceVisibility } from '../hooks/useBalanceVisibility';
 import { useFocusReload } from '../hooks/useFocusReload';
 import { useBalance, useOpenOrders, useUnreadCount, useWatchlist } from '../hooks/useHomeData';
 import { usePendingOrder } from '../hooks/useOrderData';
-import { usePrivacyGuard } from '../hooks/usePrivacyGuard';
 import { useLatestResearch } from '../hooks/useResearchData';
 import { useAccountStore } from '../store/useAccountStore';
 import { useAuthStore } from '../store/useAuthStore';
@@ -39,6 +39,7 @@ export default function HomeScreen({ navigation }) {
   const accountStatus = useAccountStore((s) => s.status);
   const accountId = useAccountStore((s) => s.activeAccountId);
   const paperRunId = useAccountStore((s) => s.activePaperRunId);
+  const runNumber = useAccountStore((s) => s.activeRunNumber);
   const accountLabel = useAccountStore((s) => s.accountLabel);
   const accountError = useAccountStore((s) => s.error);
   const loadAccount = useAccountStore((s) => s.load);
@@ -54,12 +55,8 @@ export default function HomeScreen({ navigation }) {
   const pendingOrder = usePendingOrder(userId, reloadKey);
   const latestResearch = useLatestResearch(reloadKey);
 
-  // Bawaan dari Pengaturan (GET /me/preferences); tombol mata hanya mengubah tampilan sampai layar dibuka lagi.
-  const prefersHidden = usePreferencesStore((s) => s.hideBalances);
   const loadPreferences = usePreferencesStore((s) => s.load);
-  const [hiddenOverride, setHiddenOverride] = useState(null);
-  const isBalanceHidden = hiddenOverride ?? prefersHidden;
-  const isAppInactive = usePrivacyGuard();
+  const visibility = useBalanceVisibility();
 
   useEffect(() => {
     if (accountStatus === 'idle') loadAccount();
@@ -67,13 +64,12 @@ export default function HomeScreen({ navigation }) {
 
   useEffect(() => {
     loadPreferences();
-    setHiddenOverride(null);
   }, [loadPreferences, focusTick]);
 
   const isRefreshing = pullTick > 0 && (balance.isLoading || watchlist.isLoading || openOrders.isLoading);
 
   function handleRefresh() {
-    if (accountStatus !== 'ready') loadAccount();
+    loadAccount(); // run baru bisa dimulai dari web
     setPullTick((tick) => tick + 1);
   }
 
@@ -112,7 +108,7 @@ export default function HomeScreen({ navigation }) {
   const header = (
     <HomeHeader
       name={username}
-      accountLine={accountStatus === 'ready' ? texts.accountLine(accountLabel, paperRunId) : null}
+      accountLine={accountStatus === 'ready' ? texts.accountLine(accountLabel, runNumber) : null}
       unreadCount={unread.data ?? 0}
       onPressNotifications={() => navigation.navigate('Notifications')}
       onPressProfile={() => navigation.navigate('Profile')}
@@ -149,8 +145,8 @@ export default function HomeScreen({ navigation }) {
             balance={balance.data}
             error={balance.error}
             isLoading={balance.isLoading || accountStatus !== 'ready'}
-            hidden={isBalanceHidden || isAppInactive}
-            onToggleHidden={() => setHiddenOverride(!isBalanceHidden)}
+            hidden={visibility.hidden}
+            onToggleHidden={visibility.toggle}
             onRetry={balance.refetch}
             onPress={() => goToInvest({ tab: 'portfolio' })}
           />

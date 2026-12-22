@@ -28,12 +28,13 @@ Daftar ini dipakai saat menguji app di HP lewat Expo Go sebelum demo. Centang se
 | --- | --- | --- | --- |
 | 1 | Login user demo | Perangkat baru meminta kode; kode ada di Mailpit | |
 | 2 | Masukkan kode | Masuk ke Beranda; label Simulasi terlihat | |
-| 3 | Beranda: kartu saldo, Pantauan, Riset terbaru, pintasan | Angka dari server; mata menyembunyikan saldo | |
+| 3 | Beranda: kartu saldo, Pantauan, Riset terbaru, pintasan | Saldo mulai tertutup; tombol mata membuka angka dari server, juga di Portofolio | |
+| 3a | Buka saldo, pindah ke app lain, lalu kembali | Saldo tertutup di Beranda dan Portofolio sampai tombol mata ditekan lagi | |
 | 4 | Investasi → Pasar → pilih saham | Detail saham, grafik, aturan | |
 | 5 | Beli → isi harga dan lot → Tinjau | Estimasi dari `GET /orders/estimate` | |
 | 6 | Kirim | Hasil "Order diterima" (atau QUEUED di luar jam bursa) | |
 | 7 | Buka Detail order → Batal sisa | Status berubah hanya setelah server mengonfirmasi | |
-| 8 | Investasi → Order | Order tadi muncul dengan status nyata | |
+| 8 | Investasi → Order | Order tadi muncul dengan status nyata; jumlah di Terbuka/Selesai untuk seluruh run | |
 | 9 | Investasi → Portofolio → Jual | Batas jumlah = saham yang bisa dijual | |
 | 10 | Profil → Dana virtual → Tambah dana → Tinjau → Kirim | Berhasil; kas di Beranda bertambah | |
 | 11 | Riset → buka satu riset → buka PDF | Lembar bagikan/buka HP muncul | |
@@ -45,12 +46,13 @@ Daftar ini dipakai saat menguji app di HP lewat Expo Go sebelum demo. Centang se
 | 17 | Profil → Dokumen | Daftar dokumen; filter jalan; dokumen Siap bisa dibuka | |
 | 18 | Dokumen → Minta laporan bulan lalu | Status Menunggu lalu Siap (atau pesan periode belum selesai) | |
 | 19 | Profil → Bantuan → Buat kasus → kirim pesan | Kasus baru terbuka; pesan muncul | |
-| 20 | Profil → Pengaturan → Sembunyikan saldo | Beranda langsung tersembunyi; tetap tersimpan setelah login ulang | |
+| 20 | Profil → Pengaturan → Sembunyikan saldo | Saldo Beranda dan Portofolio tertutup lagi setiap pindah layar; tetap tersimpan setelah login ulang | |
 | 21 | Pengaturan → saklar notifikasi | Saklar terkunci tidak bisa diubah; perubahan tersimpan | |
 | 22 | Pengaturan → Perangkat → cabut perangkat lain | Konfirmasi, lalu perangkat hilang dari daftar | |
 | 23 | Profil → Persetujuan → ubah persetujuan opsional | Tersimpan; syarat layanan tidak bisa dicabut dari app | |
 | 24 | Notifikasi → tap setiap jenis | Membuka layar yang sesuai (order, dokumen, postingan, kasus, perangkat) | |
-| 25 | Profil → Keluar | Konfirmasi, lalu kembali ke Login | |
+| 25 | Profil → Keluar | Konfirmasi, lalu langsung kembali ke Login | |
+| 25a | Matikan Wi-Fi HP, lalu Profil → Keluar | Langsung ke Login, dengan pesan bahwa server belum memastikan sesi lama berakhir | |
 
 ## 3. Pengguna baru (onboarding)
 

@@ -56,7 +56,7 @@ export default function OnboardingReadyScreen({ navigation, route }) {
       {cash ? <InfoRow label={texts.onboardingStartingCash} value={cash} /> : null}
       {riskBand ? <InfoRow label={texts.onboardingRiskBand} value={riskBandLabel(riskBand)} /> : null}
       {run ? (
-        <InfoRow label={texts.runLabel} value={texts.onboardingRunLine(run.paperRunId, formatDateWib(run.startedAt))} />
+        <InfoRow label={texts.runLabel} value={texts.onboardingRunLine(run.runNumber, formatDateWib(run.startedAt))} />
       ) : null}
       {!cash ? (
         <AppText variant="small" color={colors.textSubtle}>

@@ -267,7 +267,8 @@ FlatList untuk daftar, tidak ada hex di luar `theme/`. Endpoint di bawah sudah a
 `POST /me/devices/{id}/revoke`, `GET|POST /me/consents`.
 
 1. A8: daftar kasus (Menunggu, Dibalas, Ditutup), detail kasus + kirim pesan, buat kasus baru.
-2. A9: "Sembunyikan saldo di Beranda" (disimpan di server lewat `GET|PUT /me/preferences`, berlaku di semua perangkat),
+2. A9: "Sembunyikan saldo" (disimpan di server lewat `GET|PUT /me/preferences`, berlaku di semua perangkat; saldo
+   Beranda dan Portofolio selalu mulai tertutup dan tertutup lagi saat app tidak aktif, dibuka dengan tombol mata),
    saklar notifikasi per kategori, "Notifikasi push: belum tersedia", Perangkat tepercaya + cabut perangkat.
 3. Persetujuan dan privasi: daftar persetujuan + versi, opsi email ringkasan riset.
 4. Tautan notifikasi `/support/cases/{id}` dan `/settings/devices`.

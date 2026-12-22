@@ -83,7 +83,7 @@ test('accepted: key saved before sending, body has no accountId, pending cleared
   assert.deepEqual(JSON.parse(calls[0].body), { paperRunId: 2, direction: 'TOP_UP', amount: '1000000.00' });
   assert.equal(savedDuringSend.idempotencyKey, calls[0].key);
   assert.equal(await loadPendingTransfer(1), null);
-  assert.equal(await loadPendingOrder(), null);
+  assert.equal(await loadPendingOrder(1), null);
 });
 
 test('timeout keeps the key; the same intent reuses it; confirm uses operation=TOP_UP', async () => {

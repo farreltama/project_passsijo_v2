@@ -13,7 +13,9 @@ import { useAuthStore } from './useAuthStore';
 const initial = {
   status: 'idle',
   activeAccountId: null,
+  /** ID run untuk request. Yang ditampilkan ke pengguna adalah `activeRunNumber`. */
   activePaperRunId: null,
+  activeRunNumber: null,
   accountLabel: null,
   /** Waktu mulai run aktif (ISO), untuk "Run 2, sejak 1 Des 2026" di Profil. */
   runStartedAt: null,
@@ -25,12 +27,15 @@ let controller = null;
 export const useAccountStore = create((set) => ({
   ...initial,
 
-  /** Muat ulang konteks akun. Data lama tetap ada sampai jawaban baru datang. */
+  /**
+   * Muat ulang konteks akun, mis. saat layar ditarik (run baru bisa dimulai dari web). Bila akun sudah ada,
+   * status tetap 'ready' selama memuat dan saat gagal, supaya layar tidak berkedip atau kosong.
+   */
   load: async () => {
     controller?.abort();
     const current = new AbortController();
     controller = current;
-    set({ status: 'loading', error: null });
+    set((state) => ({ status: state.status === 'ready' ? 'ready' : 'loading', error: null }));
     try {
       const accounts = await accountService.getAccounts(current.signal);
       const account = accounts.find((item) => item.status === 'ACTIVE' && item.activeRun) ?? null;
@@ -43,13 +48,14 @@ export const useAccountStore = create((set) => ({
         status: 'ready',
         activeAccountId: account.accountId,
         activePaperRunId: account.activeRun.paperRunId,
+        activeRunNumber: account.activeRun.runNumber ?? null,
         accountLabel: account.label,
         runStartedAt: account.activeRun.startedAt ?? null,
         error: null,
       });
     } catch (failure) {
       if (failure.name === 'AbortError' || current !== controller) return;
-      set({ status: 'error', error: failure });
+      set((state) => ({ status: state.status === 'ready' ? 'ready' : 'error', error: failure }));
     }
   },
 

@@ -85,6 +85,10 @@ const MESSAGES = {
   RISK_PROFILE_EXPIRED: 'Profil risiko Anda sudah kedaluwarsa. Isi ulang dulu.',
   ACCOUNT_ALREADY_EXISTS: 'Akun simulasi Anda sudah ada.',
   TOO_MANY_REQUESTS: 'Terlalu banyak percobaan. Tunggu sebentar lalu coba lagi.',
+  NOT_ACKNOWLEDGED: 'Pasar simulasi tidak mengonfirmasi order ini sampai sesi berakhir, jadi order ditolak.',
+  INSTRUMENT_NOT_TRADABLE: 'Saham ini sedang tidak bisa diperdagangkan, jadi order ditolak.',
+  OUTCOME_UNCONFIRMED: 'Server belum bisa memastikan permintaan ini tersimpan. Periksa dulu sebelum mengirim lagi.',
+  INVALID_RESPONSE: 'Jawaban server tidak terbaca. Coba muat ulang.',
   TIMEOUT: 'Server terlalu lama menjawab. Coba lagi.',
   NETWORK_ERROR: 'Tidak bisa menghubungi server. Periksa koneksi Anda.',
   CONFIG_MISSING: 'Alamat server belum diatur (EXPO_PUBLIC_API_BASE_URL).',
@@ -275,6 +279,6 @@ export const plainError = (error) => ({
  * @returns {boolean}
  */
 export function isUncertainSend(error) {
-  if (error?.code === 'TIMEOUT' || error?.code === 'NETWORK_ERROR') return true;
+  if (['TIMEOUT', 'NETWORK_ERROR', 'INVALID_RESPONSE', 'OUTCOME_UNCONFIRMED'].includes(error?.code)) return true;
   return error?.status >= 500 && error?.status !== 503;
 }

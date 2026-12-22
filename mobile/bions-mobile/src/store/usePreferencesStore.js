@@ -4,8 +4,8 @@ import { useAuthStore } from './useAuthStore';
 
 /**
  * Preferensi tampilan dari server (GET/PUT /me/preferences). Untuk MVP hanya `hideBalances`:
- * "Sembunyikan saldo di Beranda" (frame A9). Disimpan di akun, jadi ikut ke perangkat lain.
- * Bila gagal dimuat, saldo tetap tampil (nilai bawaan server false) dan Pengaturan menampilkan error.
+ * "Sembunyikan saldo" (frame A9). Disimpan di akun, jadi ikut ke perangkat lain. Keadaan saldo di layar saat
+ * ini ada di usePrivacyStore; gagal memuat preferensi tidak pernah membuka saldo.
  *
  * status: 'idle' | 'loading' | 'ready' | 'error'
  */

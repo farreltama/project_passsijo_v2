@@ -8,6 +8,7 @@ import PortfolioSummary from '../components/molecules/PortfolioSummary';
 import PositionRow from '../components/molecules/PositionRow';
 import SectionHeader from '../components/molecules/SectionHeader';
 import StaleNotice from '../components/molecules/StaleNotice';
+import { useBalanceVisibility } from '../hooks/useBalanceVisibility';
 import { usePerformance, usePositions } from '../hooks/useInvestData';
 import { useCash } from '../hooks/useOrderData';
 import { useAccountStore } from '../store/useAccountStore';
@@ -24,6 +25,7 @@ function Gap() {
  * laba/rugi, nilai per saham), /positions (saham), /cash (kas dan daya beli). Satu sumber gagal tidak
  * mengosongkan bagian lain (guide §10.1). Imbal hasil (%) selalu "Belum tersedia" (§13.6).
  * Tampilan: ringkasan (PortfolioSummary), kartu saham (PositionRow), kas dan laba/rugi (PortfolioDetails).
+ * Semua nilai rupiah milik pengguna ikut tertutup bersama saldo Beranda; tombol matanya ada di ringkasan.
  *
  * @param {object} props
  * @param {any} props.navigation
@@ -34,7 +36,7 @@ function Gap() {
 export default function PortfolioTab({ navigation, onChangeParams, reloadKey }) {
   const accountStatus = useAccountStore((s) => s.status);
   const accountId = useAccountStore((s) => s.activeAccountId);
-  const paperRunId = useAccountStore((s) => s.activePaperRunId);
+  const runNumber = useAccountStore((s) => s.activeRunNumber);
   const accountLabel = useAccountStore((s) => s.accountLabel);
   const accountError = useAccountStore((s) => s.error);
   const loadAccount = useAccountStore((s) => s.load);
@@ -44,6 +46,7 @@ export default function PortfolioTab({ navigation, onChangeParams, reloadKey }) 
   const performance = usePerformance(accountId, key);
   const positions = usePositions(accountId, key);
   const cash = useCash(accountId, key);
+  const { hidden, toggle } = useBalanceVisibility();
 
   if (accountStatus === 'error') {
     return (
@@ -62,7 +65,7 @@ export default function PortfolioTab({ navigation, onChangeParams, reloadKey }) 
 
   const header = (
     <View>
-      <PortfolioSummary performance={performance} cash={cash.data} />
+      <PortfolioSummary performance={performance} cash={cash.data} hidden={hidden} onToggleHidden={toggle} />
       <SectionHeader title={texts.stocksTitle} meta={count > 0 ? texts.stocksCount(count) : undefined} />
       {positions.data && positions.error ? (
         <View style={styles.staleGap}>
@@ -102,13 +105,15 @@ export default function PortfolioTab({ navigation, onChangeParams, reloadKey }) 
     <PortfolioDetails
       cash={cash}
       perf={perf}
-      runLine={accountStatus === 'ready' ? texts.accountLine(accountLabel, paperRunId) : null}
+      hidden={hidden}
+      runLine={accountStatus === 'ready' ? texts.accountLine(accountLabel, runNumber) : null}
     />
   );
 
   return (
     <FlatList
       data={positions.data ?? []}
+      extraData={hidden}
       keyExtractor={(item) => String(item.positionId ?? item.instrumentId)}
       style={styles.list}
       renderItem={({ item }) => (
@@ -116,6 +121,7 @@ export default function PortfolioTab({ navigation, onChangeParams, reloadKey }) 
           <PositionRow
             position={item}
             holding={holdings.get(item.instrumentId) ?? null}
+            hidden={hidden}
             onViewStock={() =>
               navigation.navigate('StockDetail', { instrumentId: item.instrumentId, symbol: item.symbol })
             }
@@ -134,7 +140,7 @@ export default function PortfolioTab({ navigation, onChangeParams, reloadKey }) 
         <RefreshControl
           refreshing={pullTick > 0 && (performance.isLoading || positions.isLoading || cash.isLoading)}
           onRefresh={() => {
-            if (accountStatus !== 'ready') loadAccount();
+            loadAccount(); // run baru bisa dimulai dari web
             setPullTick((tick) => tick + 1);
           }}
           tintColor={colors.tealDark}

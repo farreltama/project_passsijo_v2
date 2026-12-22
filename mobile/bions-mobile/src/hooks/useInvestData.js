@@ -2,11 +2,12 @@ import * as accountService from '../services/accountService';
 import * as instrumentService from '../services/instrumentService';
 import * as orderService from '../services/orderService';
 import { jakartaDate } from '../utils/market';
+import { ORDER_GROUPS } from '../utils/orders';
 import { useRequest } from './useRequest';
 
 /** Ukuran halaman daftar saham (frame I1: tombol Sebelumnya/Berikutnya). */
 export const INSTRUMENT_PAGE_SIZE = 20;
-/** Ukuran halaman daftar order. Saringan Terbuka/Selesai bekerja di halaman yang dimuat. */
+/** Ukuran halaman daftar order. */
 export const ORDER_PAGE_SIZE = 50;
 
 /**
@@ -19,16 +20,22 @@ export function useOrderDetail(orderId, reloadKey) {
 }
 
 /**
- * Satu halaman order run aktif, terbaru dulu.
+ * Satu halaman order run aktif untuk satu saringan, terbaru dulu. `filter` dan `paperRunId` ikut di hasil,
+ * supaya layar tahu data yang masih tampil milik saringan atau run sebelumnya.
+ *
  * @param {number|null} accountId
  * @param {number|null} paperRunId
+ * @param {'all'|'open'|'done'} filter
  * @param {number} page
  * @param {number} reloadKey
  */
-export function useOrderList(accountId, paperRunId, page, reloadKey) {
+export function useOrderList(accountId, paperRunId, filter, page, reloadKey) {
   return useRequest(
-    (signal) => orderService.listOrders({ accountId, paperRunId, page, pageSize: ORDER_PAGE_SIZE }, signal),
-    `orders:${accountId}:${paperRunId}:${page}`,
+    async (signal) => {
+      const query = { accountId, paperRunId, group: ORDER_GROUPS[filter], page, pageSize: ORDER_PAGE_SIZE };
+      return { ...(await orderService.listOrders(query, signal)), filter, paperRunId };
+    },
+    `orders:${accountId}:${paperRunId}:${filter}:${page}`,
     { enabled: accountId != null && paperRunId != null, reloadKey },
   );
 }

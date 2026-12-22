@@ -7,8 +7,8 @@ import Icon from '../atoms/Icon';
 
 /**
  * Strip ringkasan di atas daftar order: "8 order terbuka · Dana ditahan Rp…". Ketuk → saringan Terbuka.
- * Jumlah dari halaman yang dimuat; dana ditahan dari GET /accounts/{id}/cash (tidak tampil bila nol
- * atau belum dimuat).
+ * Jumlah untuk seluruh run dari `counts` GET /orders; dana ditahan dari GET /accounts/{id}/cash (tidak tampil
+ * bila nol, belum dimuat, atau saldo sedang disembunyikan).
  *
  * @param {object} props
  * @param {number} props.openCount

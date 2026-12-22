@@ -29,7 +29,7 @@ export default function ProfileScreen({ navigation }) {
   const logout = useAuthStore((s) => s.logout);
   const accountStatus = useAccountStore((s) => s.status);
   const accountLabel = useAccountStore((s) => s.accountLabel);
-  const paperRunId = useAccountStore((s) => s.activePaperRunId);
+  const runNumber = useAccountStore((s) => s.activeRunNumber);
   const runStartedAt = useAccountStore((s) => s.runStartedAt);
   const accountError = useAccountStore((s) => s.error);
   const loadAccount = useAccountStore((s) => s.load);
@@ -58,7 +58,7 @@ export default function ProfileScreen({ navigation }) {
       <MenuRow
         icon="wallet"
         title={accountLabel ?? texts.simulationAccount}
-        subtitle={texts.runSince(paperRunId, since)}
+        subtitle={texts.runSince(runNumber, since)}
         accessibilityHint={texts.openPortfolioHint}
         onPress={() => navigation.navigate('Invest', { tab: 'portfolio' })}
       />

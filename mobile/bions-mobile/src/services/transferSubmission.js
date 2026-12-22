@@ -4,14 +4,18 @@
  * GET /requests/{key}?operation=TOP_UP|WITHDRAW, bukan dikirim ulang sebagai niat baru; tanpa retry otomatis.
  */
 import * as Crypto from 'expo-crypto';
-import * as SecureStore from 'expo-secure-store';
 import { ApiError } from './apiClient';
 import { getRequestOutcome } from './orderService';
-import { classifySendError, storedRejection } from './orderSubmission';
+import { classifySendError, readStoredOutcome, requireReply } from './orderSubmission';
+import { createPendingStorage } from './pendingIntentStorage';
 import { createTransfer } from './transferService';
 
-/** Terpisah dari niat order: keduanya boleh terbuka bersamaan. Isinya bukan rahasia. */
-const PENDING_TRANSFER = 'bions.pendingTransfer.v1';
+/** Terpisah dari niat order: keduanya boleh terbuka bersamaan. */
+const storage = createPendingStorage({
+  prefix: 'bions.pendingTransfer.v2',
+  legacyKey: 'bions.pendingTransfer.v1',
+  isValid: (value) => Boolean(value.transfer),
+});
 const TRANSFER_FIELDS = ['accountId', 'paperRunId', 'direction', 'amount'];
 
 /**
@@ -21,22 +25,14 @@ const TRANSFER_FIELDS = ['accountId', 'paperRunId', 'direction', 'amount'];
 
 /**
  * Niat transfer yang hasilnya belum pasti, milik pengguna ini saja.
- * @param {number|null} userId
- * @returns {Promise<PendingTransfer|null>}
+ * @type {(userId: number|null|undefined) => Promise<PendingTransfer|null>}
  */
-export async function loadPendingTransfer(userId) {
-  const text = await SecureStore.getItemAsync(PENDING_TRANSFER);
-  if (!text) return null;
-  try {
-    const value = JSON.parse(text);
-    return value?.idempotencyKey && value?.transfer && value.userId === userId ? value : null;
-  } catch {
-    return null;
-  }
-}
+export const loadPendingTransfer = storage.load;
 
-const savePending = (pending) => SecureStore.setItemAsync(PENDING_TRANSFER, JSON.stringify(pending));
-const clearPending = () => SecureStore.deleteItemAsync(PENDING_TRANSFER);
+/** Jawaban sukses yang benar-benar berisi transfer. */
+function isTransferReply(value) {
+  return Number.isInteger(value?.transferId) && typeof value.status === 'string';
+}
 
 /** Dua permintaan transfer sama persis (niat yang sama). */
 export function sameTransfer(a, b) {
@@ -53,9 +49,10 @@ export function sameTransfer(a, b) {
 export async function confirmTransfer(pending, signal) {
   try {
     const outcome = await getRequestOutcome(pending.idempotencyKey, pending.transfer.direction, signal);
-    await clearPending();
-    if (outcome.outcome === 'COMPLETED') return { kind: 'accepted', transfer: outcome.response };
-    return { kind: 'rejected', error: storedRejection(outcome) };
+    const stored = readStoredOutcome(outcome, isTransferReply);
+    if (!stored) return { kind: 'pending', error: new ApiError({ code: 'INVALID_RESPONSE' }) };
+    await storage.clear(pending);
+    return stored.kind === 'accepted' ? { kind: 'accepted', transfer: stored.response } : stored;
   } catch (error) {
     if (error instanceof ApiError && error.code === 'REQUEST_NOT_FOUND') return { kind: 'pending' };
     return { kind: 'pending', error };
@@ -87,16 +84,16 @@ export async function submitTransfer({ transfer, userId }) {
   pending = pending
     ? { ...pending, sentAt: now }
     : { idempotencyKey: Crypto.randomUUID(), userId, transfer, savedAt: now, sentAt: now };
-  await savePending(pending);
+  await storage.save(pending);
 
   try {
-    const done = await createTransfer(transfer, pending.idempotencyKey);
-    await clearPending();
+    const done = requireReply(await createTransfer(transfer, pending.idempotencyKey), isTransferReply);
+    await storage.clear(pending);
     return { kind: 'accepted', transfer: done };
   } catch (error) {
     const kind = classifySendError(error);
     if (kind === 'uncertain') return { kind, pending };
-    if (kind === 'rejected') await clearPending();
+    if (kind === 'rejected') await storage.clear(pending);
     return { kind, error };
   }
 }

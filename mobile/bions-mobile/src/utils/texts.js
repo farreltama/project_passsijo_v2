@@ -1,4 +1,5 @@
 /** Semua teks UI dan pesan error (guide §11.3). Tanpa library i18n. Teks fitur Fase 2 dipisah per file. */
+import { runInSentence, runName } from './runName';
 import { accountTexts } from './textsAccount';
 import { communityTexts } from './textsCommunity';
 
@@ -39,7 +40,7 @@ export const texts = {
   homeHeader: 'Beranda',
   investHeader: 'Investasi',
   homeGreeting: (name) => `Halo, ${name}`,
-  accountLine: (label, runId) => `${label}, Run ${runId}`,
+  accountLine: (label, runNumber) => `${label}, ${runName(runNumber)}`,
   notificationsLabel: (count) => (count > 0 ? `Notifikasi, ${count} belum dibaca` : 'Notifikasi'),
   // Notifikasi (frame H2).
   notificationsTitle: 'Notifikasi',
@@ -65,7 +66,7 @@ export const texts = {
   profileGroupAccount: 'Akun',
   profileGroupHelp: 'Bantuan',
   simulationAccount: 'Akun simulasi',
-  runSince: (runId, since) => (since ? `Run ${runId}, sejak ${since}` : `Run ${runId}`),
+  runSince: (runNumber, since) => (since ? `${runName(runNumber)}, sejak ${since}` : runName(runNumber)),
   accountLoading: 'Memuat akun simulasi',
   menuFunds: 'Dana virtual',
   menuFundsSub: 'Tambah atau tarik uang virtual',
@@ -350,6 +351,7 @@ export const texts = {
   averageFill: 'Rata-rata terisi',
   feesRecorded: 'Biaya tercatat',
   stillHeld: 'Dana masih ditahan',
+  sharesStillHeld: 'Saham masih ditahan',
   holdReleased: 'Sudah dilepas',
   settlementTitle: 'Settlement',
   fillLabel: (lots) => `Isian ${lots}`,
@@ -363,6 +365,7 @@ export const texts = {
     fill: (lots, price) => `Terisi ${lots} pada ${price}`,
     submitted: 'Dikirim dari aplikasi',
     queued: 'Masuk antrean, menunggu sesi dibuka',
+    dispatched: 'Dikirim ke pasar simulasi',
     ack: 'Diterima server, menunggu dicocokkan',
     cancelRequested: 'Permintaan batal diterima server',
     canceled: 'Sisa order dibatalkan',
@@ -370,6 +373,7 @@ export const texts = {
     expired: 'Kedaluwarsa saat pasar tutup',
     rejected: 'Ditolak server',
     unknown: 'Status sedang dipastikan',
+    reconciled: 'Status sudah dipastikan',
     other: 'Status diperbarui',
   },
   cancelRemaining: (lots) => `Batalkan sisa ${lots} lot`,
@@ -397,6 +401,8 @@ export const texts = {
     INSUFFICIENT_BUYING_POWER: 'Daya beli kurang',
     INSTRUMENT_SUSPENDED: 'Saham disuspensi',
     PRICE_OUTSIDE_LIMIT: 'Harga di luar batas',
+    NOT_ACKNOWLEDGED: 'Tidak dikonfirmasi pasar',
+    INSTRUMENT_NOT_TRADABLE: 'Saham tidak bisa diperdagangkan',
     PAPER_RUN_CLOSED: 'Run sudah ditutup',
   },
 
@@ -441,14 +447,15 @@ export const texts = {
   ordersErrorTitle: 'Daftar order tidak dapat dimuat',
   ordersEmptyTitle: 'Belum ada order pada simulasi ini',
   ordersEmptyBody: 'Order dibuat dari halaman saham.',
-  ordersFilterEmpty: (label) => `Tidak ada order ${label.toLowerCase()} di halaman ini.`,
+  ordersFilterEmpty: (label) => `Tidak ada order ${label.toLowerCase()} di run ini.`,
   ordersFilterEmptyTitle: (label) => `Belum ada order ${label.toLowerCase()}`,
   filterWithCount: (label, count) => `${label} ${count}`,
   ordersToday: 'Hari ini',
   ordersOpenSummary: (count) => `${count} order terbuka`,
   ordersOpenSummaryHint: 'Tampilkan order terbuka saja',
   orderLotsLine: (lots, price) => `${lots} · limit ${price}`,
-  ordersNote: (runId) => `Menampilkan order run ${runId}. Tarik ke bawah untuk memuat status terbaru.`,
+  ordersNote: (runNumber) =>
+    `Menampilkan order ${runInSentence(runNumber)}. Tarik ke bawah untuk memuat status terbaru.`,
   orderFilledPart: (lots) => `Terisi ${lots}`,
   todayAt: (time) => `Hari ini, ${time}`,
   portfolioErrorTitle: 'Ringkasan portofolio tidak dapat dimuat',
@@ -481,7 +488,7 @@ export const texts = {
   realizedPnl: 'Sudah terealisasi',
 
   sessionExpired: 'Sesi Anda berakhir, silakan masuk lagi.',
-  logoutUnconfirmed: 'Anda sudah keluar di perangkat ini, tetapi server belum bisa dihubungi.',
+  logoutUnconfirmed: 'Anda sudah keluar di perangkat ini, tetapi server belum memastikan sesi lama Anda berakhir.',
   requestId: (id) => `Kode rujukan: ${id}`,
 
   // Dana virtual (Tahap 15, frame I17, I17b, I17c).
@@ -512,10 +519,10 @@ export const texts = {
   transferPendingTitle: 'Ada transfer dana yang hasilnya belum pasti',
   transferPendingBody: 'Pastikan dulu hasilnya supaya dana tidak tercatat dua kali.',
   transferConfirmTitle: (direction, amount) => `${direction === 'TOP_UP' ? 'Tambah' : 'Tarik'} ${amount} virtual?`,
-  transferConfirmBody: (direction, runId) =>
+  transferConfirmBody: (direction, runNumber) =>
     direction === 'TOP_UP'
-      ? `Uang virtual masuk ke kas run ${runId}. Tidak memakai rekening bank dan tidak bisa dicairkan.`
-      : `Uang virtual keluar dari kas run ${runId}. Tidak ada uang sungguhan yang dikirim ke rekening mana pun.`,
+      ? `Uang virtual masuk ke kas ${runInSentence(runNumber)}. Tidak memakai rekening bank dan tidak bisa dicairkan.`
+      : `Uang virtual keluar dari kas ${runInSentence(runNumber)}. Tidak ada uang sungguhan yang dikirim ke rekening mana pun.`,
   amountRow: 'Jumlah',
   transferDetailSection: 'Rincian transfer',
   latestCashSection: 'Kas terbaru',
@@ -528,7 +535,7 @@ export const texts = {
   transferSendingNote: 'Tombol terkunci sampai server menjawab. Satu ketukan, satu transfer.',
   transferSendFailedTitle: 'Transfer belum terkirim',
   transferDoneTitle: (direction) => (direction === 'TOP_UP' ? 'Dana virtual ditambahkan' : 'Dana virtual ditarik'),
-  transferDoneBody: (runId) => `Kas run ${runId} sudah diperbarui oleh server.`,
+  transferDoneBody: (runNumber) => `Kas ${runInSentence(runNumber)} sudah diperbarui oleh server.`,
   transferKind: 'Jenis',
   timeLabel: 'Waktu',
   transferRejectedTitle: 'Transfer ditolak',

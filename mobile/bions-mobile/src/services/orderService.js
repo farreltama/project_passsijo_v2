@@ -7,26 +7,36 @@ import { request } from './apiClient';
  */
 
 /**
- * Daftar order satu run, terbaru dulu (berpaginasi).
+ * Daftar order satu run, terbaru dulu (berpaginasi). Saringan dikerjakan server, jadi `total` adalah jumlah
+ * order di saringan itu dan `counts` jumlah per saringan untuk seluruh run, bukan hanya halaman ini.
  *
- * @param {{ accountId: number, paperRunId?: number, page?: number, pageSize?: number }} params
+ * @param {{ accountId: number, paperRunId?: number, group?: 'OPEN'|'FINISHED'|null, page?: number, pageSize?: number }} params
+ *   group OPEN = semua yang belum selesai (termasuk UNKNOWN); tanpa group = semua order.
  * @param {AbortSignal} [signal]
- * @returns {Promise<{ data: OrderSummary[], total: number, page: number, pageSize: number }>}
+ * @returns {Promise<{ data: OrderSummary[], total: number, page: number, pageSize: number,
+ *   counts: { all: number, open: number, finished: number }|null }>}
  */
-export async function listOrders({ accountId, paperRunId, page = 1, pageSize = 20 }, signal) {
+export async function listOrders({ accountId, paperRunId, group = null, page = 1, pageSize = 20 }, signal) {
   const query = new URLSearchParams({ accountId: String(accountId), page: String(page), pageSize: String(pageSize) });
   if (paperRunId != null) query.set('paperRunId', String(paperRunId));
+  if (group) query.set('group', group);
   const body = await request(`/orders?${query.toString()}`, { signal });
-  return { data: body?.data ?? [], total: body?.total ?? 0, page: body?.page ?? page, pageSize: body?.pageSize ?? pageSize };
+  return {
+    data: body?.data ?? [],
+    total: body?.total ?? 0,
+    page: body?.page ?? page,
+    pageSize: body?.pageSize ?? pageSize,
+    counts: body?.counts ?? null,
+  };
 }
 
 /**
  * @typedef {{ fillId: number, quantity: number, price: string, executedAt: string, value?: string,
- *   charges?: Array<{ code: string, amount: string }>, feeTotal?: string,
+ *   fees?: string, charges?: Array<{ code: string, amount: string }>,
  *   settlement?: { status: 'PENDING'|'SETTLED'|'FAILED', dueAt: string, settledAt: string|null }|null }} OrderFill
  * @typedef {OrderSummary & { instrumentId: number, version: number, sessionDate: string, expiresAt: string,
  *   queuedAt: string|null, cancelRequestedAt: string|null, terminalReasonCode: string|null,
- *   filledValue?: string, feeTotal?: string,
+ *   fillSummary?: { filledQuantity: number, averagePrice: string|null, filledValue: string, fees: string, netAmount: string },
  *   reservation: { status: 'ACTIVE'|'RELEASED', reservedCash: string, reservedQuantity: number }|null,
  *   fills: OrderFill[], events: Array<{ sequenceNo: number, eventType: string, occurredAt: string, reasonCode: string|null }> }} OrderDetail
  */

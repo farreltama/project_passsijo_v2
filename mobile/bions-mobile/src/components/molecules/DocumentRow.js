@@ -12,14 +12,15 @@ import StatusPill from '../atoms/StatusPill';
  *
  * @param {object} props
  * @param {import('../../services/documentService').SimDocument} props.document
+ * @param {number|null} props.runNumber Nomor run akun untuk dokumen ini, atau null bila belum diketahui.
  * @param {boolean} props.isBusy Sedang mengunduh dokumen ini.
  * @param {() => void} props.onDownload
  * @returns {JSX.Element}
  */
-export default function DocumentRow({ document, isBusy, onDownload }) {
+export default function DocumentRow({ document, runNumber, isBusy, onDownload }) {
   const status = documentStatus(document);
   const title = documentTitle(document);
-  const subtitle = documentSubtitle(document);
+  const subtitle = documentSubtitle(document, runNumber);
   const disabled = !status.ready || isBusy;
   return (
     <Pressable

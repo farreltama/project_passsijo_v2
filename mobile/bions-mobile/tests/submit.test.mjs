@@ -41,7 +41,7 @@ function fakeFetch(handler) {
 test('accepted: key saved before sending, sent as header, cleared after', async () => {
   let savedDuringSend = null;
   fakeFetch(async () => {
-    savedDuringSend = await loadPendingOrder();
+    savedDuringSend = await loadPendingOrder(1);
     return respond(201, {
       orderId: 991,
       status: 'QUEUED',
@@ -55,7 +55,7 @@ test('accepted: key saved before sending, sent as header, cleared after', async 
   assert.equal(result.order.orderId, 991);
   assert.match(calls[0].key, /^[0-9a-f-]{36}$/);
   assert.equal(savedDuringSend.idempotencyKey, calls[0].key, 'stored before the request went out');
-  assert.equal(await loadPendingOrder(), null);
+  assert.equal(await loadPendingOrder(1), null);
 });
 
 test('timeout: uncertain, same key kept and reused for the same intent', async () => {
@@ -64,7 +64,7 @@ test('timeout: uncertain, same key kept and reused for the same intent', async (
   });
   const first = await submitOrder(intent);
   assert.equal(first.kind, 'uncertain');
-  const keep = (await loadPendingOrder()).idempotencyKey;
+  const keep = (await loadPendingOrder(1)).idempotencyKey;
   fakeFetch(async () => respond(201, { orderId: 5, status: 'PENDING_ACK' }));
   const second = await submitOrder(intent);
   assert.equal(second.kind, 'accepted');
@@ -77,7 +77,7 @@ test('business rejection (409 stored by server) releases the key; next try gets 
   );
   const first = await submitOrder(intent);
   assert.equal(first.kind, 'rejected');
-  assert.equal(await loadPendingOrder(), null);
+  assert.equal(await loadPendingOrder(1), null);
   const k1 = calls[0].key;
   await submitOrder(intent);
   assert.notEqual(calls[1].key, k1);
@@ -88,9 +88,11 @@ test('503 / SESSION_REFRESHED are retryable and keep the key; no auto-retry of P
   const r = await submitOrder(intent);
   assert.equal(r.kind, 'retryable');
   assert.equal(calls.length, 1);
-  assert.notEqual(await loadPendingOrder(), null);
+  assert.notEqual(await loadPendingOrder(1), null);
   assert.equal(classifySendError(new ApiError({ status: 401, code: 'SESSION_REFRESHED' })), 'retryable');
   assert.equal(classifySendError(new ApiError({ status: 500, code: 'INTERNAL' })), 'uncertain');
+  assert.equal(classifySendError(new ApiError({ status: 503, code: 'OUTCOME_UNCONFIRMED' })), 'uncertain');
+  assert.equal(classifySendError(new ApiError({ status: 201, code: 'INVALID_RESPONSE' })), 'uncertain');
   assert.equal(classifySendError(new ApiError({ status: 400, code: 'VALIDATION_FAILED' })), 'rejected');
 });
 

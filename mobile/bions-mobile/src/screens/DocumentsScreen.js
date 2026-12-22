@@ -14,12 +14,12 @@ import Pager from '../components/molecules/Pager';
 import Screen from '../components/molecules/Screen';
 import StaleNotice from '../components/molecules/StaleNotice';
 import Toast from '../components/molecules/Toast';
-import { DOCUMENT_PAGE_SIZE, useDocument, useDocuments } from '../hooks/useAccountData';
+import { DOCUMENT_PAGE_SIZE, useAccountRuns, useDocument, useDocuments } from '../hooks/useAccountData';
 import { useFocusReload } from '../hooks/useFocusReload';
 import { openDocumentPdf, requestStatement } from '../services/documentService';
 import { useAccountStore } from '../store/useAccountStore';
 import { colors, space } from '../theme';
-import { DOCUMENT_FILTERS, documentTitle, lastFinishedMonth, monthLabel } from '../utils/documents';
+import { DOCUMENT_FILTERS, documentTitle, lastFinishedMonth, monthLabel, runNumberOf } from '../utils/documents';
 import { errorMessage } from '../utils/errors';
 import { texts } from '../utils/texts';
 
@@ -39,6 +39,8 @@ export default function DocumentsScreen({ navigation, route }) {
   const page = route.params?.page ?? 1;
   const focusId = route.params?.documentId ?? null;
   const accountId = useAccountStore((s) => s.activeAccountId);
+  const activeRunId = useAccountStore((s) => s.activePaperRunId);
+  const activeRunNumber = useAccountStore((s) => s.activeRunNumber);
   const accountStatus = useAccountStore((s) => s.status);
   const accountError = useAccountStore((s) => s.error);
   const loadAccount = useAccountStore((s) => s.load);
@@ -48,6 +50,8 @@ export default function DocumentsScreen({ navigation, route }) {
   const type = DOCUMENT_FILTERS.find((item) => item.key === filterKey)?.type ?? null;
   const list = useDocuments(accountId, type, page, reloadKey);
   const focused = useDocument(focusId, reloadKey);
+  const accountRuns = useAccountRuns(accountId, focusTick);
+  const runs = [...(accountRuns.data ?? []), { paperRunId: activeRunId, runNumber: activeRunNumber }];
   const [busyId, setBusyId] = useState(null);
   const [toast, setToast] = useState(null);
   const [failure, setFailure] = useState(null);
@@ -118,7 +122,12 @@ export default function DocumentsScreen({ navigation, route }) {
 
   const data = list.data;
   const renderRow = (doc) => (
-    <DocumentRow document={doc} isBusy={busyId === doc.documentId} onDownload={() => download(doc)} />
+    <DocumentRow
+      document={doc}
+      runNumber={runNumberOf(runs, doc.paperRunId)}
+      isBusy={busyId === doc.documentId}
+      onDownload={() => download(doc)}
+    />
   );
   const listHeader = (
     <View style={styles.top}>

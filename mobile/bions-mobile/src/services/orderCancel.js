@@ -8,9 +8,8 @@
  * jadi niat batal tidak perlu bertahan setelah app ditutup: layar memuat ulang status order dari server.
  */
 import * as Crypto from 'expo-crypto';
-import { ApiError } from './apiClient';
 import { cancelOrder, getRequestOutcome } from './orderService';
-import { classifySendError, storedRejection } from './orderSubmission';
+import { classifySendError, isOrderReply, readStoredOutcome, requireReply } from './orderSubmission';
 
 /** @type {Map<string, string>} niat batal → Idempotency-Key */
 const keys = new Map();
@@ -28,8 +27,8 @@ function release(orderId, version) {
  * @param {{ orderId: number, version: number|null }} order Order sesuai yang dilihat pengguna.
  * @returns {Promise<
  *   | { kind: 'accepted', order: any }
- *   | { kind: 'rejected', error: ApiError }
- *   | { kind: 'retryable', error: ApiError }
+ *   | { kind: 'rejected', error: import('./apiClient').ApiError }
+ *   | { kind: 'retryable', error: import('./apiClient').ApiError }
  *   | { kind: 'uncertain', idempotencyKey: string }>}
  */
 export async function submitCancel({ orderId, version }) {
@@ -41,7 +40,7 @@ export async function submitCancel({ orderId, version }) {
   }
 
   try {
-    const order = await cancelOrder(orderId, version, key);
+    const order = requireReply(await cancelOrder(orderId, version, key), isOrderReply);
     release(orderId, version);
     return { kind: 'accepted', order };
   } catch (error) {
@@ -57,16 +56,16 @@ export async function submitCancel({ orderId, version }) {
  *
  * @param {{ orderId: number, version: number|null, idempotencyKey: string }} pending
  * @param {AbortSignal} [signal]
- * @returns {Promise<{ kind: 'accepted', order: any } | { kind: 'rejected', error: ApiError } | { kind: 'pending' }>}
+ * @returns {Promise<{ kind: 'accepted', order: any } | { kind: 'rejected', error: import('./apiClient').ApiError } | { kind: 'pending' }>}
  */
 export async function confirmCancel({ orderId, version, idempotencyKey }, signal) {
   try {
     const outcome = await getRequestOutcome(idempotencyKey, 'CANCEL_ORDER', signal);
+    const stored = readStoredOutcome(outcome, isOrderReply);
+    if (!stored) return { kind: 'pending' };
     release(orderId, version);
-    if (outcome.outcome === 'COMPLETED') return { kind: 'accepted', order: outcome.response };
-    return { kind: 'rejected', error: storedRejection(outcome) };
-  } catch (error) {
-    if (error instanceof ApiError && error.code === 'REQUEST_NOT_FOUND') return { kind: 'pending' };
-    return { kind: 'pending' };
+    return stored.kind === 'accepted' ? { kind: 'accepted', order: stored.response } : stored;
+  } catch {
+    return { kind: 'pending' }; // termasuk 404 REQUEST_NOT_FOUND: server belum punya hasil
   }
 }
