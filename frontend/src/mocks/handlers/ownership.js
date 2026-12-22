@@ -11,7 +11,7 @@ import { isIsolatedCaller, ownerOf } from './owner.js';
  *   GET /accounts                                        -> { data: [] }
  *   /accounts/{id} and everything under it (runs, cash, positions, performance, documents, statements, transfers)  -> 404 ACCOUNT_NOT_FOUND
  *   /orders, /orders/estimate, POST /orders              -> 404 ACCOUNT_NOT_FOUND;  /orders/{id} -> 404 ORDER_NOT_FOUND;  /requests/{key} -> 404 REQUEST_NOT_FOUND
- * After an application opened an account FOR THIS CUSTOMER (src/mocks/onboardingState.js), the customer OWNS it and only it: GET /accounts lists it, and its detail, cash, positions, performance, documents and orders answer a fresh run (only the
+ * After an application opened an account FOR THIS CUSTOMER (src/mocks/onboardingState.js), the customer OWNS it and only it: GET /accounts lists it, and its detail, cash, positions, performance, documents, transfers and orders answer a fresh run (only the
  * starting cash the mock "server" holds). Any other account id (the demo customer's, another customer's, an unknown one) stays 404. Orders, estimates and every other write on the new account are refused 403 MOCK_NEW_USER_UNSUPPORTED:
  * the mock does not simulate trading for a synthetic account.
  *   /documents/{id}...                                   -> 404 DOCUMENT_NOT_FOUND
@@ -52,6 +52,9 @@ export const ownershipHandlers = [
   http.get(apiPath('/accounts/:accountId/positions'), accountRead('positions')),
   http.get(apiPath('/accounts/:accountId/performance'), accountRead('performance')),
   http.get(apiPath('/accounts/:accountId/documents'), accountRead('documents')),
+  http.get(apiPath('/accounts/:accountId/transfers'), accountRead('transfers')),
+  // A top-up or withdrawal on the customer's own new account is refused like every other write on it: the mock moves no money for a synthetic account.
+  ...writes('/accounts/:accountId/transfers', ({ request, params }) => (listOwnAccounts(ownerOf(request)).some((account) => account.accountId === parseId(params.accountId)) ? unsupported() : noAccount()), ['post']),
   ...everyMethod('/accounts/:accountId', noAccount),
   ...everyMethod('/accounts/:accountId/*', noAccount),
 

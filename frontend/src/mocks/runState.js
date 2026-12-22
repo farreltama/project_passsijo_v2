@@ -1,4 +1,5 @@
 import { cashByRun, freshCash, freshPerformance, performanceByRun, positionsByRun, runs as seededRuns } from './data/index.js';
+import { shiftMoney, transferDeltaMinor } from './transferLedger.js';
 
 /**
  * The simulation runs of the demo account AS THEY ARE NOW in this page: the dataset's two runs, plus what "Mulai run baru" (POST /accounts/{accountId}/runs, src/mocks/runReset.js) changed. In memory only; loading the page again
@@ -50,13 +51,18 @@ export function replaceRun(previous, at) {
   return asNow(next);
 }
 
+// A completed top-up adds to the settled cash (and so to what can buy and be withdrawn), to the equity and to the money paid in; a withdrawal takes it away. Profit and loss do not change (openapi.yaml, performance).
+const CASH_FIELDS = ['settledCash', 'buyingPower', 'withdrawableCash'];
+const PERFORMANCE_FIELDS = ['settledCash', 'totalEquity', 'netContributions'];
+const withTransfers = (record, paperRunId, fields) => shiftMoney(record, fields, transferDeltaMinor(paperRunId));
+
 /** The cash of a run before any order placed in this page: the dataset's, or the starting cash of a run started here. */
 export function baseCashOf(paperRunId) {
-  if (isStartedHere(paperRunId)) return freshCash(paperRunId, findRunNow(paperRunId)?.status ?? 'ACTIVE');
+  if (isStartedHere(paperRunId)) return withTransfers(freshCash(paperRunId, findRunNow(paperRunId)?.status ?? 'ACTIVE'), paperRunId, CASH_FIELDS);
   const cash = cashByRun[paperRunId];
-  return cash && ended.has(paperRunId) ? { ...cash, runStatus: 'ARCHIVED' } : cash;
+  return withTransfers(cash && ended.has(paperRunId) ? { ...cash, runStatus: 'ARCHIVED' } : cash, paperRunId, CASH_FIELDS);
 }
 
 export const basePositionsOf = (paperRunId) => (isStartedHere(paperRunId) ? [] : positionsByRun[paperRunId] ?? []);
 
-export const basePerformanceOf = (paperRunId) => (isStartedHere(paperRunId) ? freshPerformance(paperRunId) : performanceByRun[paperRunId]);
+export const basePerformanceOf = (paperRunId) => withTransfers(isStartedHere(paperRunId) ? freshPerformance(paperRunId) : performanceByRun[paperRunId], paperRunId, PERFORMANCE_FIELDS);

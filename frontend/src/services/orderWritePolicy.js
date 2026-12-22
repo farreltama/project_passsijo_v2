@@ -25,8 +25,10 @@ export const ORDER_WRITE_PATH = '/orders';
 export const ORDER_SUBMISSION_DISABLED = 'ORDER_SUBMISSION_DISABLED';
 export const ORDER_CANCEL_DISABLED = 'ORDER_CANCEL_DISABLED';
 export const RUN_RESET_DISABLED = 'RUN_RESET_DISABLED';
+export const TRANSFERS_DISABLED = 'TRANSFERS_DISABLED';
 const CANCEL_PATH = /^\/orders\/[1-9]\d{0,15}\/cancel$/;
 const RUN_PATH = /^\/accounts\/[1-9]\d{0,15}\/runs$/;
+const TRANSFER_PATH = /^\/accounts\/[1-9]\d{0,15}\/transfers$/;
 
 const ALLOWED_OPTIONS = new Set(['auth', 'replay', 'headers', 'generation', 'signal']);
 const invalid = (message) => new AppError(message, { code: ERROR_CODES.INVALID_REQUEST });
@@ -65,4 +67,9 @@ export function guardCancelPost(post, { isEnabled }) {
 
 export function guardRunPost(post, { isEnabled }) {
   return guardWrite(post, { isEnabled, allows: (path) => RUN_PATH.test(path), disabled: RUN_RESET_DISABLED, what: 'new simulation run' });
+}
+
+/** A virtual top-up or withdrawal (POST /accounts/{id}/transfers), switched by VITE_ENABLE_TRANSFERS. */
+export function guardTransferPost(post, { isEnabled }) {
+  return guardWrite(post, { isEnabled, allows: (path) => TRANSFER_PATH.test(path), disabled: TRANSFERS_DISABLED, what: 'virtual transfer' });
 }
