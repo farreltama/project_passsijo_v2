@@ -1,8 +1,9 @@
-import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
 import { getRunCreationApi, getRunCreationRecoveryApi, isRunResetEnabled } from '../../services/orderTransport.js';
 import { getDashboardApi, getPortfolioApi } from '../../services/readTransport.js';
 import { useAuthStore } from '../../stores/useAuthStore.js';
 import { useWorkspaceStore } from '../../stores/useWorkspaceStore.js';
+import { runName } from '../../utils/runs.js';
 import { newRunContextOf } from './newRunContext.js';
 import { createNewRunController } from './newRunController.js';
 import { RETRYABLE_RUN_REJECTIONS, RUN_STATUS } from './newRunModel.js';
@@ -61,8 +62,11 @@ async function onScreen() {
   const now = useWorkspaceStore.getState();
   if (now.accountId !== before.accountId || now.runId !== before.runId) return null;
   const run = answer.runs.find((item) => item.paperRunId === now.runId) ?? null;
-  return run ? { account, run } : null;
+  return run ? { account, run, runs: answer.runs } : null;
 }
+
+/** The runs of an account, read (GET) for their numbers; null when the read fails. */
+const readRuns = (accountId) => getPortfolioApi().getAccountRuns({ accountId }).catch(() => null);
 
 export function useNewRun() {
   const enabled = isRunResetEnabled();
@@ -71,18 +75,34 @@ export function useNewRun() {
   const [refusal, setRefusal] = useState(null);
   const [checking, setChecking] = useState(false);
   const plan = useRef(null); // the promise of the sync plan of a CREATED run
+  const numbered = useRef(null); // the promise of the account's runs, read once the run was CREATED
   const closing = useRef(false);
 
+  // The dialogs call a run by the account's own number ("Run 2"), and the server's answer to the request has ids only: the numbers come from the account's runs, as the workspace and the last read here know them.
+  const storeRuns = useWorkspaceStore((workspace) => workspace.runs);
+  const [seenRuns, setSeenRuns] = useState([]);
+  const nameOf = useMemo(() => {
+    const numbers = new Map([...storeRuns, ...seenRuns].filter((run) => run.runNumber).map((run) => [run.paperRunId, run.runNumber]));
+    return (paperRunId) => runName({ runNumber: numbers.get(paperRunId) });
+  }, [storeRuns, seenRuns]);
+
   const created = state.status === RUN_STATUS.CREATED;
+  const observedRunId = state.outcome?.observation?.activeRunId ?? null;
+  const attemptAccountId = state.attempt?.accountId ?? null;
   useEffect(() => {
     if (created) plan.current = getController().syncPlan();
-  }, [created]);
+    if (attemptAccountId === null || (!created && observedRunId === null)) return;
+    const reading = readRuns(attemptAccountId);
+    if (created) numbered.current = reading;
+    reading.then((answer) => { if (answer) setSeenRuns(answer.runs); });
+  }, [created, observedRunId, attemptAccountId]);
 
   const start = useCallback(async ({ stale = false } = {}) => {
     if (!isRunResetEnabled() || checking) return;
     setChecking(true);
     const seen = await onScreen();
     setChecking(false);
+    if (seen) setSeenRuns(seen.runs);
     const result = seen ? getController().open(seen.account, seen.run, { stale }) : { opened: false };
     setRefusal(result.opened ? null : stale ? 'stale' : seen?.run.status === 'ARCHIVED' ? 'archived' : 'notNow');
   }, [checking]);
@@ -111,17 +131,14 @@ export function useNewRun() {
       getController().dismiss();
       setShown(false);
       if (applyRunSyncPlan(verdict, useWorkspaceStore.getState()).applied) {
-        // the plan carries ids, statuses and times only: the runs are read once more (GET) for their numbers ("Run 3"); setRuns ignores an answer for an account that is no longer selected
-        try {
-          const answer = await getPortfolioApi().getAccountRuns({ accountId: verdict.accountId });
-          useWorkspaceStore.getState().setRuns(answer.accountId, answer.runs);
-        } catch {
-          // the run is then named "Run" until a screen reads the runs again
-        }
+        // the plan carries ids, statuses and times only: the runs that were read for their numbers ("Run 3") follow it, read again if that failed. Without them the run is named "Run" until a screen reads the runs. setRuns ignores an account that is no longer selected
+        const answer = (await numbered.current) ?? (await readRuns(verdict.accountId));
+        if (answer) useWorkspaceStore.getState().setRuns(answer.accountId, answer.runs);
       }
     } finally {
       closing.current = false;
       plan.current = null;
+      numbered.current = null;
     }
   }, []);
 
@@ -132,6 +149,8 @@ export function useNewRun() {
     /** Whether "Mulai run baru" is switched on (VITE_ENABLE_RUN_RESET). */
     enabled,
     state,
+    /** What the dialogs call a run: "Run 2" by the account's own number, "Run" when it is not known. */
+    nameOf,
     /** An attempt whose outcome is not known yet: the page offers to see its status instead of a new request. */
     pending: UNRESOLVED.includes(state.status),
     /** Why the last request was not opened: 'stale', 'archived' (the run on screen was already replaced) or 'notNow'; null otherwise. */
