@@ -46,7 +46,7 @@ Tab aktif hanya **Beranda** dan **Investasi** (guide §6.1). Riset, Komunitas, d
 
 | Desain | Guide | Yang dibangun |
 | --- | --- | --- |
-| Persen harian di Beranda, Pasar, Pantauan (I1, I2, H1) | Hanya di Detail saham (§13.5) | Pasar (Semua saham dan Pantauan saya): persen harian tampil sejak 22 Des 2026 (disetujui pemilik), disembunyikan bila harga basi atau bar hari ini belum ada. Beranda tetap tanpa persen. |
+| Persen harian di Beranda, Pasar, Pantauan (I1, I2, H1) | Hanya di Detail saham (§13.5) | Pasar (Semua saham dan Pantauan saya): persen harian tampil sejak 22 Des 2026 (disetujui pemilik), dari hari bursa terakhir, jadi tetap ada saat libur atau sebelum harga pertama. Disembunyikan bila harga basi saat order sedang dicocokkan. Beranda tetap tanpa persen. |
 | Kartu indeks di Pasar (I1) | Indeks boleh tampil dengan tanda basi (§2.1) | **Tidak ditampilkan** (keputusan sebelumnya). |
 | Kartu Riset dan pintasan Dana/Dokumen di Beranda (H1b) | Riset dan Dana ditunda | Tidak ada kartu Riset. Pintasan Dana/Dokumen memberi pesan "segera hadir". |
 | Tombol Jual di Detail saham dan Portofolio (I3, I11) | Jual ditunda | Hanya tombol Beli. Di Portofolio pakai "Lihat saham". |
@@ -126,7 +126,7 @@ Kerjakan berurutan. **Satu tahap selesai penuh sebelum lanjut** (guide §17.1). 
 
 1. Buat sub-tab "Semua saham" dan "Pantauan saya".
 2. Daftar saham: kode, nama, harga terakhir, dan persen harian (disetujui pemilik 22 Des 2026, §4).
-3. Tambah kotak saring kode di halaman ini (filter di klien, dengan keterangan; tidak ada pencarian di backend).
+3. Kotak cari kode atau nama saham: "Semua saham" dicari di server (`GET /instruments?q=`), Pantauan disaring di app.
 4. Tambah navigasi "Sebelumnya / Berikutnya" bila `/instruments` berpaginasi.
 5. Pantauan saya: daftar dari `/watchlists`, bintang terisi.
 6. Cek alur simpan di Detail saham: desain memakai lembar "pilih daftar" (I4b), lalu konfirmasi "Ditambahkan ke Pantauan utama" setelah server menjawab (I4c). Sesuaikan bila implementasi sekarang langsung menyimpan.
@@ -138,7 +138,7 @@ Kerjakan berurutan. **Satu tahap selesai penuh sebelum lanjut** (guide §17.1). 
 **Frame:** I11 Portofolio.
 **Endpoint:** `GET /accounts/{id}/positions`, `/performance`, `/cash`.
 
-1. Kartu Total ekuitas + laba/rugi nominal run ini. Imbal hasil (%) = **"Belum tersedia"**, bukan 0% (§13.6).
+1. Kartu Total ekuitas + laba/rugi nominal run ini. Imbal hasil (%) dari `returnPercent` server; bila null → **"Belum tersedia"**, bukan 0% (§13.6).
 2. Keterangan rumus ekuitas: "Kas + nilai saham + piutang jual − utang beli belum settle".
 3. Daftar posisi: kode, "N lot, bisa dijual M lot", rata-rata harga, nilai, harga terakhir, tombol "Lihat saham". Tanpa tombol Jual.
 4. Catatan settle T+2, 08.00 WIB.
@@ -162,7 +162,7 @@ Bila tidak disetujui: lonceng tetap memberi pesan "segera hadir".
 
 **Frame:** H1, H1b, S1, S2, S11, R1, R3.
 
-1. Kartu saldo: Total ekuitas, laba bersih run, "Imbal hasil (%) belum tersedia", Daya beli dan Nilai saham terpisah, "Per <tanggal>, <jam> WIB" (12, tealSoft). Padding 16, gap 8.
+1. Kartu saldo: Total ekuitas, laba bersih run (imbal hasil % ada di Portofolio), Daya beli dan Nilai saham terpisah, "Per <tanggal>, <jam> WIB" (12, tealSoft). Padding 16, gap 8.
 2. Pantauan: baris tinggi 68, tanpa persen, catatan "Harga sintetis per <jam>. Bukan harga bursa."
 3. Bagian Order terbuka (baris → Detail order).
 4. S1 Memuat: kerangka + "Memuat saldo"; label Simulasi tetap tampil.
@@ -219,7 +219,7 @@ FlatList untuk daftar, tidak ada hex di luar `theme/`. Endpoint di bawah sudah a
      Akun, berlaku "Hanya sesi 23 Des" tanpa "(DAY)") dan kartu "Biaya dan dana" seperti struk: nilai order,
      biaya, total, lalu **Sisa daya beli** (daya beli − dana ditahan, BigInt) atau **Sisa bisa dijual** (lot).
      Pemberitahuan simulasi jadi catatan kecil. Tombol "Ubah" di header dihapus; tombol kembali sudah ke form.
-   - Hasil: latar canvas saja. Detail order: kepala kartu putih; baris "Dana ditahan" hanya untuk Beli;
+   - Hasil: latar canvas saja. Detail order: kepala kartu putih; "Dana ditahan" (Beli) atau "Saham ditahan" (Jual);
      "Nilai terisi"/"Nilai terjual"; catatan settle mengikuti sisi; riwayat tanpa kata "server" dan dengan teks
      untuk peristiwa DISPATCHED, STATUS_RECONCILED, dan CANCEL_CONFIRMED.
 
@@ -293,7 +293,8 @@ FlatList untuk daftar, tidak ada hex di luar `theme/`. Endpoint di bawah sudah a
 `POST /me/devices/{id}/revoke`, `GET|POST /me/consents`.
 
 1. A8: daftar kasus (Menunggu, Dibalas, Ditutup), detail kasus + kirim pesan, buat kasus baru.
-2. A9: "Sembunyikan saldo di Beranda" (disimpan di server lewat `GET|PUT /me/preferences`, berlaku di semua perangkat),
+2. A9: "Sembunyikan saldo" (disimpan di server lewat `GET|PUT /me/preferences`, berlaku di semua perangkat; saldo
+   Beranda dan Portofolio selalu mulai tertutup dan tertutup lagi saat app tidak aktif, dibuka dengan tombol mata),
    saklar notifikasi per kategori, "Notifikasi push: belum tersedia", Perangkat tepercaya + cabut perangkat.
 3. Persetujuan dan privasi: daftar persetujuan + versi, opsi email ringkasan riset.
 4. Tautan notifikasi `/support/cases/{id}` dan `/settings/devices`.
@@ -377,7 +378,7 @@ Daftar ini mencatat bagian desain atau guide yang tidak muncul di mobile, besert
 | No | Bagian | Keterbatasan | Yang dilakukan app |
 | --- | --- | --- | --- |
 | A1 | Riset L1, L2 | API tidak mengirim ringkasan maupun isi riset per bagian (frame L2 "Harga limit adalah batas…", kotak "Aturan di BIONS"). Isi hanya ada di lampiran PDF. | Baris daftar menampilkan jenis riset dan saham yang dibahas sebagai pengganti ringkasan; Detail menampilkan penulis, versi, jenis, periode, lisensi, lampiran, dan catatan "Isi lengkap riset ada di lampiran PDF". |
-| A2 | Riset, saham yang disebut | Backend tidak punya pencarian saham per kode. | Kode dicocokkan dengan satu halaman `GET /instruments` (maks. 100). Saham di luar 100 pertama tampil "tidak ditemukan di daftar pasar simulasi". |
+| A2 | Riset, saham yang disebut | Riset hanya mengirim kode saham, bukan `instrumentId`. | Kode dicocokkan dengan satu halaman `GET /instruments` (maks. 100). Saham di luar 100 pertama tampil "tidak ditemukan di daftar pasar simulasi". |
 | A3 | Dana virtual | Batas tambah dana per hari (Rp100.000.000 di SIM-RULES-1.2) tidak dikirim API, dan tidak ada endpoint preview transfer. | Batas hanya terlihat dari penolakan `TOP_UP_LIMIT_REACHED`; angka "Setelah tambah/tarik dana" dihitung di app (BigInt) dari kas server. |
 | A4 | Komunitas, tombol "Ikuti" di feed | Feed tidak mengirim apakah penulis sudah diikuti. | Endpoint follow ada; tombol "Ikuti" hanya di Detail postingan (status dari `GET /profiles/{handle}`), tidak di kartu feed. |
 | A8 | Komunitas, postingan yang ditinjau | Feed hanya berisi postingan PUBLISHED; tidak ada daftar "postingan saya". | Postingan sendiri yang HELD_FOR_REVIEW diingat di memori selama sesi dan disisipkan di halaman 1 "Terbaru"; hilang setelah app ditutup. |
@@ -386,7 +387,7 @@ Daftar ini mencatat bagian desain atau guide yang tidak muncul di mobile, besert
 | A11 | Persetujuan (A3), tautan "Baca dokumen" | `textUri` kebijakan berupa alamat simulasi (`sim://policy/...`) yang tidak bisa dibuka HP. | Hanya versi kebijakan yang ditampilkan; tautan tidak dibuat. |
 | A12 | Form order, pilihan cepat "Maks" (beli) | Tarif biaya tidak boleh di-hardcode (guide §13.4), jadi "Maks" dihitung dari daya beli ÷ (harga × lembar per lot) tanpa biaya. | Teks bantuan menyebut "belum termasuk biaya"; bila dana kurang setelah biaya, Tinjau (estimasi server) yang menolak. |
 | A5 | Notifikasi push | Push belum ada di backend/app. | Layar Notifikasi memuat ulang saat dibuka; catatan "push belum tersedia". |
-| A6 | Performa portofolio | `returnPercent` selalu null (guide §13.6). | Persen imbal hasil tidak ditampilkan. |
+| A6 | Performa portofolio | `returnPercent` adalah imbal hasil sederhana (laba bersih ÷ dana yang disetor), tanpa bobot waktu; null bila sebagian saham belum punya harga. | Ditampilkan di Portofolio dengan keterangan cara hitungnya; null → "Belum tersedia". |
 | A7 | Login | Tidak ada endpoint pemulihan akun / lupa kata sandi di OpenAPI. | Tidak ada tautan "Lupa kata sandi". |
 
 **B. Sengaja tidak dibuat (keputusan pemilik atau guide)**
@@ -437,7 +438,9 @@ Daftar ini mencatat bagian desain atau guide yang tidak muncul di mobile, besert
 | 1.3 | 18 Des 2026 | Tahap 17–21 selesai (kecuali commit). Endpoint follow ternyata ada (A4 diperbarui). Tes pindah ke repo dengan `node:test`; expo 58.1.4. Daftar uji Tahap 22 di `docs/UJI-ALUR.md`. |
 | 1.4 | 18 Des 2026 | Audit desain vs figcraft: lembar I7b "Setelah order dikirim" (3 langkah + ikon kalender dari file desain) dan kepala Pantauan I2 (nama daftar + jumlah saham). Perbaikan red box FlatList di Riset/Komunitas. |
 | 1.5 | 22 Des 2026 | Rapikan tampilan Beranda, Portofolio, Order, dan Pasar. Pasar: papan sesi bursa dan persen harian di daftar (disetujui pemilik); kartu indeks tetap tidak ditampilkan. |
-| 1.6 | 22 Des 2026 | Detail saham dirapikan: kepala harga dengan chip perubahan dan status sesi, kartu grafik, posisi, statistik, dan aturan di atas latar canvas. Perubahan penutupan tampil setelah sesi selesai (Detail saham dan Pasar). |
-| 1.7 | 22 Des 2026 | Riset dan Komunitas dirapikan (daftar saja): chip jenis riset dengan saring di server, kartu riset terbaru, kotak "Riset lainnya"; kartu postingan dan kepala composer di Komunitas. Detail riset, Detail postingan, dan Profil komunitas menyusul. |
-| 1.8 | 22 Des 2026 | Detail riset dan Detail postingan dirapikan: tombol PDF di kepala riset, kartu saham dan "Tentang riset"; postingan tanpa menu titik tiga, tombol Ikuti berbentuk kapsul, label Bersponsor, balasan dalam kotak putih. |
-| 1.9 | 23 Des 2026 | Alur order (form, Tinjau, Hasil, Detail order) dirapikan di atas latar canvas: daya beli di bawah Jumlah, struk biaya dengan sisa daya beli di Tinjau, Detail order sesuai sisi Beli/Jual. Lihat Tahap 14 butir 5. |
+| 1.6 | 22 Des 2026 | Menyamakan app dengan backend: istirahat siang di papan sesi, harga dan batas harga dari hari bursa terakhir/berikutnya, pencarian saham di server, imbal hasil run, Jual nonaktif bila 0 lot bisa dijual, dan nama pengguna tidak lagi terisi otomatis. |
+| 1.7 | 22 Des 2026 | Detail saham dirapikan: kepala harga dengan chip perubahan dan status sesi, kartu grafik, posisi, statistik, dan aturan di atas latar canvas. Perubahan penutupan tampil setelah sesi selesai (Detail saham dan Pasar). |
+| 1.8 | 22 Des 2026 | Riset dan Komunitas dirapikan (daftar saja): chip jenis riset dengan saring di server, kartu riset terbaru, kotak "Riset lainnya"; kartu postingan dan kepala composer di Komunitas. Detail riset, Detail postingan, dan Profil komunitas menyusul. |
+| 1.9 | 22 Des 2026 | Detail riset dan Detail postingan dirapikan: tombol PDF di kepala riset, kartu saham dan "Tentang riset"; postingan tanpa menu titik tiga, tombol Ikuti berbentuk kapsul, label Bersponsor, balasan dalam kotak putih. |
+| 1.10 | 23 Des 2026 | Alur order (form, Tinjau, Hasil, Detail order) dirapikan di atas latar canvas: daya beli di bawah Jumlah, struk biaya dengan sisa daya beli di Tinjau, Detail order sesuai sisi Beli/Jual. Lihat Tahap 14 butir 5. |
+| 1.11 | 23 Des 2026 | Revisi 1.7–1.10 digabung dengan main tim (revisi 1.6): perubahan harga Detail saham dan Pasar memakai hari bursa terakhir (`dayChange`), menggantikan aturan "penutupan" sendiri; Detail order Jual menampilkan "Saham ditahan" dari server. |

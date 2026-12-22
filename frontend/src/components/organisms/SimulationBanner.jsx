@@ -6,7 +6,7 @@ import { warnUnknownOption } from '../warn.js';
 const VARIANTS = ['app', 'public'];
 
 const ACTION_CLASS =
-  'focus-ring -my-3.5 inline-flex min-h-11 items-center rounded-sm font-bold text-on-bright underline';
+  'mo-ulink focus-ring -my-3.5 inline-flex min-h-11 items-center rounded-sm font-bold text-on-bright underline';
 
 /**
  * Permanent notice that everything in BIONS is a simulation with virtual money.

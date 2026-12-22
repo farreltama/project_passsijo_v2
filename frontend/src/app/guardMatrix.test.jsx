@@ -75,9 +75,9 @@ describe('route guard matrix', () => {
     OUTCOME[outcome]();
   });
 
-  it('every refusal keeps the simulation notice visible', () => {
+  it('every refusal draws no simulation strip', () => {
     renderApp('/staff', WHO.customer.options);
-    expect(screen.getByRole('note')).toHaveTextContent('uang virtual');
+    expect(screen.queryByRole('note')).not.toBeInTheDocument(); // the simulation strip is not drawn (2026-12-22)
   });
 
   it('a refusal says nothing about the page that was refused', () => {

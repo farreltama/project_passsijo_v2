@@ -4,7 +4,7 @@ import { useRequest } from './useRequest';
 
 /** Satu halaman daftar riset (frame L1). */
 export const RESEARCH_PAGE_SIZE = 20;
-/** Backend tidak punya pencarian saham: kode saham di riset dicocokkan dengan satu halaman besar /instruments. */
+/** Kode saham di riset dicocokkan dengan satu halaman besar /instruments, supaya tidak mencari per kode. */
 const INSTRUMENT_LOOKUP_SIZE = 100;
 
 /**

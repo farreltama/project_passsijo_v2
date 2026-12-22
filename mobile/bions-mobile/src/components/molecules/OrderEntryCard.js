@@ -1,6 +1,6 @@
 import { StyleSheet, View } from 'react-native';
 import { colors, radius, space } from '../../theme';
-import { formatTimeWib } from '../../utils/datetime';
+import { formatPriceTimeWib } from '../../utils/datetime';
 import { formatInteger, formatPrice, formatRupiah, priceChange } from '../../utils/money';
 import { texts } from '../../utils/texts';
 import StepperField from './StepperField';
@@ -31,7 +31,7 @@ const priceDisplay = (digits) => (digits ? formatPrice(`${digits}.00`, { cents: 
  * @param {boolean} [props.isShort=false] Dana atau saham belum cukup untuk 1 lot.
  * @param {string|null} props.maxLots Lot terbanyak untuk "Maks", atau null.
  * @param {string|null} props.tickText Kelipatan harga terformat, mis. "25".
- * @param {string|null} props.range Rentang harga hari ini terformat.
+ * @param {string|null} props.range Rentang harga yang berlaku, dari texts.priceRangeFor().
  * @param {string|null} props.priceError
  * @param {string|null} props.lotsError
  * @param {(text: string) => void} props.onChangePrice
@@ -80,7 +80,7 @@ export default function OrderEntryCard({
     lotsHelp = isSell ? texts.sellMaxHelp(shown) : texts.buyMaxHelp(money, shown);
   }
 
-  const time = observedAt ? formatTimeWib(observedAt) : null;
+  const time = observedAt ? formatPriceTimeWib(observedAt) : null;
   const priceHelp = [isQuoteOld && time ? texts.lastPriceOldHelp(time) : null, texts.priceRuleHelp(tickText, range)]
     .filter(Boolean)
     .join(' ');

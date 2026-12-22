@@ -67,10 +67,11 @@ async function send(path, { method, body, headers: extraHeaders, token, signal, 
     }
     const text = await response.text();
     let data = null;
+    let isUnreadable = false;
     try {
       data = text ? JSON.parse(text) : null;
     } catch {
-      data = null;
+      isUnreadable = true; // mis. halaman HTML dari proxy atau jawaban terpotong
     }
 
     if (!response.ok) {
@@ -83,6 +84,8 @@ async function send(path, { method, body, headers: extraHeaders, token, signal, 
         retryAfter: Number.parseInt(response.headers.get('Retry-After') ?? '', 10) || undefined,
       });
     }
+    // Sukses tetapi isinya bukan JSON: jangan disamakan dengan "berhasil tanpa isi" (204).
+    if (isUnreadable) throw new ApiError({ status: response.status, code: 'INVALID_RESPONSE' });
     return data;
   } catch (error) {
     if (error instanceof ApiError) throw error;
@@ -107,7 +110,8 @@ async function send(path, { method, body, headers: extraHeaders, token, signal, 
  * @param {number} [options.timeoutMs]
  * @param {string} [options.binary] Jenis isi yang diminta, mis. "application/pdf". Jawaban sukses dikembalikan
  *   sebagai `{ bytes: Uint8Array, headers: Headers }`; jawaban gagal tetap dibaca sebagai error JSON.
- * @returns {Promise<any>} Body JSON, atau null untuk 204.
+ * @returns {Promise<any>} Body JSON, atau null untuk jawaban tanpa isi (204).
+ * @throws {ApiError} `INVALID_RESPONSE` bila server menjawab sukses dengan isi yang tidak terbaca.
  */
 export async function request(
   path,

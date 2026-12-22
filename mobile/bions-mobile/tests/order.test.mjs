@@ -47,7 +47,7 @@ test('tick violation suggests nearest valid prices (frame S6)', () => {
 
 test('price outside today range, buying power, and max value', () => {
   const out = checkBuyOrder({ ...base, priceDigits: '6450', lotsDigits: '1' });
-  assert.equal(orderIssueMessage(out.priceIssue), 'Harga harus di rentang hari ini 4.280–6.420.');
+  assert.equal(orderIssueMessage(out.priceIssue), 'Harga harus di rentang 4.280–6.420.');
   const bp = checkBuyOrder({ ...base, priceDigits: '5500', lotsDigits: '10' });
   assert.equal(bp.lotsIssue.code, 'INSUFFICIENT_BUYING_POWER');
   assert.equal(orderIssueMessage(bp.lotsIssue), 'Nilai order Rp5.500.000,00 melebihi daya beli Rp4.992.500,00.');
@@ -86,23 +86,28 @@ test('input sanitising keeps strings of digits only', () => {
   assert.equal(onlyDigits('1234567890', 9), '123456789');
 });
 
-test('price limits only apply before today’s close on a trading day', () => {
-  const bar = { lowerLimit: '4280.00', upperLimit: '6420.00' };
-  const session = { isTradingDay: true, closesAt: '2026-12-16T09:00:00Z' };
-  assert.deepEqual(activePriceLimits(bar, session, Date.parse('2026-12-16T05:00:00Z')), {
+test('price limits only apply until the close of their own session', () => {
+  const bar = { sessionDate: '2026-12-16', lowerLimit: '4280.00', upperLimit: '6420.00' };
+  const closesAt = '2026-12-16T09:00:00Z';
+  assert.deepEqual(activePriceLimits(bar, closesAt, Date.parse('2026-12-16T05:00:00Z')), {
     lower: '4280.00',
     upper: '6420.00',
+    sessionDate: '2026-12-16',
   });
-  assert.equal(activePriceLimits(bar, session, Date.parse('2026-12-16T10:00:00Z')), null);
-  assert.equal(activePriceLimits(bar, { isTradingDay: false }, 0), null);
-  assert.equal(activePriceLimits(null, session, 0), null);
+  assert.equal(activePriceLimits(bar, closesAt, Date.parse('2026-12-16T10:00:00Z')), null);
+  assert.equal(activePriceLimits(bar, null, 0), null, 'a holiday has no close');
+  assert.equal(activePriceLimits(null, closesAt, 0), null);
+  // On a Saturday the estimate answers for Monday's session.
+  const estimate = { ...bar, sessionDate: '2026-12-21', expiresAt: '2026-12-21T09:00:00Z' };
+  const saturday = Date.parse('2026-12-19T05:00:00Z');
+  assert.equal(activePriceLimits(estimate, estimate.expiresAt, saturday).sessionDate, '2026-12-21');
 });
 
 test('server issue codes map to Indonesian messages', () => {
   assert.equal(orderIssueMessage({ code: 'INVALID_PRICE_STEP', priceStep: '25.00' }), 'Harga harus kelipatan 25.');
   assert.equal(
     orderIssueMessage({ code: 'PRICE_OUTSIDE_LIMIT', lowerLimit: '4280.00', upperLimit: '6420.00' }),
-    'Harga harus di rentang hari ini 4.280–6.420.',
+    'Harga harus di rentang 4.280–6.420.',
   );
   for (const code of [
     'INVALID_LOT_MULTIPLE',

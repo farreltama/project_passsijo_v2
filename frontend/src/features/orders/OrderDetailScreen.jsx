@@ -15,13 +15,13 @@ function Back() {
  * The order detail by the state of its read (Batch 11b): loading (a heading and a loading state: nothing of another order), failed (a safe sentence and a retry), not found (an order that does
  * not exist, or that belongs to another account or run: the same words, nothing of it shown), no account or run to read for, or the order. It draws what it is given and fetches nothing.
  *
- * @param {{ section: { status: 'loading' | 'error' | 'notFound' | 'unavailable' | 'ready', reason?: string, error?: any, retry?: () => void, retrying?: boolean, stale?: boolean, refresh?: () => void, data?: { order: object, funds?: object | null, fills?: object[] | null, events?: object[] | null } } }} props
+ * @param {{ cancelAction?: { onCancel: () => void, onStatus: () => void, pending: boolean, note: string | null } | null, section: { status: 'loading' | 'error' | 'notFound' | 'unavailable' | 'ready', reason?: string, error?: any, retry?: () => void, retrying?: boolean, stale?: boolean, refresh?: () => void, data?: { order: object, funds?: object | null, fills?: object[] | null, events?: object[] | null } } }} props
  */
-export function OrderDetailScreen({ section }) {
-  return <Reveal status={section.status}><ScreenBody section={section} /></Reveal>;
+export function OrderDetailScreen({ section, cancelAction = null }) {
+  return <Reveal status={section.status}><ScreenBody section={section} cancelAction={cancelAction} /></Reveal>;
 }
 
-function ScreenBody({ section }) {
+function ScreenBody({ section, cancelAction }) {
   const t = useT(ORDERS_MESSAGES);
   const language = useLanguage();
   if (section.status === 'ready') {
@@ -29,7 +29,7 @@ function ScreenBody({ section }) {
       <div className="flex flex-col gap-6">
         {/* The last update failed: the order below is the last one that was read (the same order, account and run), and it may be out of date. Nothing was changed by guessing. */}
         {section.stale ? <StaleNotice message={t('detail.stale')} onRefresh={section.refresh} /> : null}
-        <OrderDetailPage order={section.data.order} summary={null} funds={section.data.funds ?? null} fills={section.data.fills ?? null} events={section.data.events ?? null} />
+        <OrderDetailPage order={section.data.order} cancelAction={cancelAction} summary={null} funds={section.data.funds ?? null} fills={section.data.fills ?? null} events={section.data.events ?? null} />
       </div>
     );
   }

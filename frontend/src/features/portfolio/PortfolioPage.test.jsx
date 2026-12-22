@@ -182,10 +182,10 @@ describe('the allocation ring draws only a whole it can trust', () => {
 });
 
 describe('the actions of later batches are drawn, disabled, explained, and do nothing', () => {
-  it('"Tarik dana", "Mulai run baru" and "Lihat semua mutasi" are disabled and described; the only links are "Tambah dana virtual" (funding), the instrument of a holding (its Stock Detail) and its "Jual"', async () => {
+  it('"Mulai run baru" and "Lihat semua mutasi" are disabled and described; the only links are "Tambah dana virtual" and "Tarik dana" (funding), the instrument of a holding (its Stock Detail) and its "Jual"', async () => {
     const user = userEvent.setup();
     show();
-    for (const [name, reason] of [['Tarik dana', 'Tarik dana belum tersedia.'], ['Mulai run baru', 'Memulai run baru belum tersedia.'], ['Lihat semua mutasi', 'Daftar lengkap mutasi kas belum tersedia.']]) {
+    for (const [name, reason] of [['Mulai run baru', 'Memulai run baru belum tersedia.'], ['Lihat semua mutasi', 'Daftar lengkap mutasi kas belum tersedia.']]) {
       const button = screen.getByRole('button', { name });
       expect(button).toBeDisabled();
       expect(button).toHaveAccessibleDescription(reason);
@@ -193,7 +193,7 @@ describe('the actions of later batches are drawn, disabled, explained, and do no
     }
     expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
     const links = screen.queryAllByRole('link');
-    expect(links.map((l) => [l.textContent, l.getAttribute('href')])).toEqual([['Tambah dana virtual', '/app/funding'], ['DEMO-A, lihat detail saham', '/app/market/1'], ['Jual DEMO-A', '/app/market/1?side=sell']]);
+    expect(links.map((l) => [l.textContent, l.getAttribute('href')])).toEqual([['Tambah dana virtual', '/app/funding'], ['Tarik dana', '/app/funding?direction=WITHDRAW'], ['DEMO-A, lihat detail saham', '/app/market/1'], ['Jual DEMO-A', '/app/market/1?side=sell']]);
   });
 });
 
@@ -247,7 +247,7 @@ describe('quiet by construction', () => {
     expect(document.body.textContent).not.toMatch(/Bearer|token|cookie/i);
   });
 
-  it('keyboard: Tab reaches the funding link, the scroll region and the holding\'s two links, in that order; disabled controls are skipped', async () => {
+  it('keyboard: Tab reaches the two funding links, the scroll region and the holding\'s two links, in that order; disabled controls are skipped', async () => {
     const user = userEvent.setup();
     show();
     const stops = [];
@@ -256,7 +256,7 @@ describe('quiet by construction', () => {
       if (document.activeElement === document.body) break;
       stops.push(document.activeElement.getAttribute('aria-label') ?? document.activeElement.textContent.trim());
     }
-    expect(stops).toEqual(['Tambah dana virtual', 'Tabel posisi saham, dapat digeser ke samping', 'DEMO-A, lihat detail saham', 'Jual DEMO-A']);
+    expect(stops).toEqual(['Tambah dana virtual', 'Tarik dana', 'Tabel posisi saham, dapat digeser ke samping', 'DEMO-A, lihat detail saham', 'Jual DEMO-A']);
   });
 });
 

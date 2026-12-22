@@ -70,7 +70,7 @@ export function OrderListCard({ section, page, status = null, onPageChange, onSt
           {status === null ? (
             <span aria-current="true" className="inline-flex min-h-11 items-center rounded-pill bg-panel px-3 text-label font-bold text-ink shadow-card sm:px-4">{t('list.all')}</span>
           ) : (
-            <button type="button" onClick={() => onStatusChange(null)} className="focus-ring min-h-11 rounded-pill px-3 text-label text-ink sm:px-4">{t('list.all')}</button>
+            <button type="button" onClick={() => onStatusChange(null)} className="mo-tint focus-ring min-h-11 rounded-pill px-3 text-label text-ink hover:bg-panel/60 sm:px-4">{t('list.all')}</button>
           )}
           {['open', 'done'].map((name) => (
             <button key={name} type="button" disabled aria-describedby="kelompok-catatan" title={t('list.groupSoon')} className="focus-ring min-h-11 cursor-not-allowed rounded-pill px-3 text-label text-ink-3 sm:px-4">
@@ -132,7 +132,7 @@ export function OrderListCard({ section, page, status = null, onPageChange, onSt
                         <td className="whitespace-nowrap px-4 py-4 text-right text-ink-2">{formatFilledOf(row.filledQuantity, row.quantity, row.lotSize, language) ?? t('notAvailable')}</td>
                         <td className="px-4 py-4"><StatusBadge tone={state.tone} changeValue={row.status} className="whitespace-nowrap text-label">{state.label}</StatusBadge></td>
                         <td className="rounded-r-md px-4 py-3 text-right">
-                          <OrderLink to={`/app/orders/${row.id}`} className="focus-ring inline-flex min-h-11 items-center whitespace-nowrap rounded-sm px-1 text-label font-bold text-ink underline">
+                          <OrderLink to={`/app/orders/${row.id}`} className="mo-ulink focus-ring inline-flex min-h-11 items-center whitespace-nowrap rounded-sm px-1 text-label font-bold text-ink underline">
                             {t('list.detail')}{' '}<span className="sr-only">{t('list.orderNo', { number })}</span>
                           </OrderLink>
                         </td>

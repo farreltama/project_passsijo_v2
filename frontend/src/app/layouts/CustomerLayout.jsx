@@ -1,6 +1,6 @@
 import { useId, useMemo, useState } from 'react';
-import { Link, NavLink, Outlet, useNavigate } from 'react-router';
-import { Icon, MockDataBadge, ModeSwitch, SimulationBanner } from '../../components/index.js';
+import { Link, NavLink, Outlet } from 'react-router';
+import { Icon, MockDataBadge, ModeSwitch } from '../../components/index.js';
 import { getConfig } from '../../config.js';
 import { PantauanContext } from '../../features/market/pantauanContext.js';
 import { PantauanStrip } from '../../features/market/PantauanStrip.jsx';
@@ -10,6 +10,7 @@ import { NotificationFeedContext } from '../../features/notifications/notificati
 import { useNotificationFeed } from '../../features/notifications/useNotificationFeed.js';
 import { useT } from '../../i18n/index.js';
 import { CUSTOMER_NAV } from '../navigation.js';
+import { usePageEntrance } from '../usePageEntrance.js';
 import { useRouteFocus } from '../useRouteFocus.js';
 import { AccountMenu } from './AccountMenu.jsx';
 import { BrandLogo } from './BrandLogo.jsx';
@@ -24,18 +25,18 @@ const FRAME = 'mx-auto w-full max-w-[1440px] px-4 md:px-6 xl:px-20';
  *
  * Header: logo, main navigation, ModeSwitch, the notification bell (NotificationMenu: Batch 17c), account menu. From 1280px (xl) the navigation and the
  * ModeSwitch sit in the header row; below that they are in one panel opened by the "Menu" button, so nothing
- * overflows or stacks on a narrow screen. Under the header: the simulation strip (always visible), the "Pantauan"
+ * overflows or stacks on a narrow screen. Under the header: the "Pantauan"
  * strip (Batch 10d: ONE read of the customer's watchlists, drawn by PantauanStrip, and shared with Pasar and Detail saham through PantauanContext), the page, and the disclaimer.
  * The layout is only ever rendered for a signed-in customer (the route guard), so the read starts and stops with that session.
  *
- * SimulationBanner (a product notice) and MockDataBadge (where the data comes from) are different things and are
- * both kept: the badge appears only while the mock API is in use.
+ * The simulation strip (SimulationBanner) is not drawn (2026-12-22, at the owner's request); the header's ModeSwitch still says "Simulasi".
+ * MockDataBadge (where the data comes from) appears only while the mock API is in use.
  */
 export function CustomerLayout() {
   const [menuOpen, setMenuOpen] = useState(false);
   const panelId = useId();
-  const navigate = useNavigate();
   const mainRef = useRouteFocus();
+  const page = usePageEntrance();
   const isMock = useMemo(() => getConfig().isMock, []);
   const pantauan = usePantauan();
   const t = useT(SHELL_MESSAGES);
@@ -92,7 +93,6 @@ export function CustomerLayout() {
         </div>
       </header>
 
-      <SimulationBanner variant="app" actionLabel={t('simulationHelp')} onAction={() => navigate('/app/simulasi-dan-akun-asli')} />
 
       <MarketLinkContext.Provider value={renderLink}>
         <PantauanStrip section={pantauan} frameClass={FRAME} />
@@ -105,7 +105,9 @@ export function CustomerLayout() {
           </div>
         ) : null}
         <PantauanContext.Provider value={pantauan}>
-          <Outlet />
+          <div key={page.key} className={page.className}>
+            <Outlet />
+          </div>
         </PantauanContext.Provider>
       </main>
 

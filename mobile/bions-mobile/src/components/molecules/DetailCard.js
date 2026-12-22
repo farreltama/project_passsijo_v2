@@ -1,5 +1,6 @@
 import { StyleSheet, View } from 'react-native';
 import { colors, radius, space } from '../../theme';
+import { HIDDEN_MONEY } from '../../utils/money';
 import { texts } from '../../utils/texts';
 import AppText from '../atoms/AppText';
 import Skeleton from '../atoms/Skeleton';
@@ -37,15 +38,24 @@ export default function DetailCard({ title = null, children }) {
  * @param {boolean} [props.strong=false] Nilai tebal (mis. total).
  * @param {boolean} [props.pending=false] Nilai sedang dimuat (skeleton).
  * @param {boolean} [props.divided=false] Baris penutup, dipisah garis tipis dari baris di atasnya.
+ * @param {boolean} [props.hidden=false] Nilai uang disembunyikan, juga dari label pembaca layar.
  * @param {string} [props.color=colors.text]
  * @returns {JSX.Element}
  */
-export function DetailRow({ label, value, strong = false, pending = false, divided = false, color = colors.text }) {
+export function DetailRow({
+  label,
+  value,
+  strong = false,
+  pending = false,
+  divided = false,
+  hidden = false,
+  color = colors.text,
+}) {
   return (
     <View
       style={[styles.row, divided && styles.divided]}
       accessible
-      accessibilityLabel={`${label}: ${value ?? texts.notAvailable}`}
+      accessibilityLabel={`${label}: ${hidden ? texts.balanceHidden : (value ?? texts.notAvailable)}`}
     >
       <View style={styles.label}>
         <AppText color={colors.textSubtle}>{label}</AppText>
@@ -55,7 +65,7 @@ export function DetailRow({ label, value, strong = false, pending = false, divid
       ) : (
         <View style={styles.value}>
           <AppText variant={strong ? 'bodyStrong' : 'body'} align="right" color={value ? color : colors.textSubtle}>
-            {value ?? texts.notAvailable}
+            {hidden ? HIDDEN_MONEY : (value ?? texts.notAvailable)}
           </AppText>
         </View>
       )}

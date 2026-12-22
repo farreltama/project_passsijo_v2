@@ -1,4 +1,6 @@
 /** Teks Dokumen, Bantuan, Pengaturan, Persetujuan, dan Onboarding (Tahap 18–20). Digabung ke `texts`. */
+import { runName } from './runName';
+
 export const accountTexts = {
   loadingShort: 'Memuat...',
   next: 'Lanjut',
@@ -10,7 +12,7 @@ export const accountTexts = {
   docFilters: { all: 'Semua', trade: 'Konfirmasi', monthly: 'Bulanan' },
   docTradeTitle: (orderId) => `Konfirmasi order #${orderId}`,
   docMonthlyTitle: (month) => `Laporan bulanan ${month}`,
-  docSubtitle: (runId, date) => `Run ${runId}, ${date}`,
+  docSubtitle: (runNumber, date) => (runNumber ? `${runName(runNumber)}, ${date}` : date),
   docVersion: (line, n) => `${line}, versi ${n}`,
   docPending: 'Sedang dibuat',
   docReady: 'Siap',
@@ -76,8 +78,9 @@ export const accountTexts = {
 
   // Pengaturan (frame A9).
   settingsDisplay: 'Tampilan',
-  settingsHideBalance: 'Sembunyikan saldo di Beranda',
-  settingsHideBalanceHelp: 'Tersimpan di akun Anda dan berlaku di semua perangkat.',
+  settingsHideBalance: 'Sembunyikan saldo',
+  settingsHideBalanceHelp:
+    'Saldo di Beranda dan Portofolio tertutup lagi setiap kali Anda pindah layar. Tersimpan di akun Anda dan berlaku di semua perangkat.',
   settingsPrefsError: 'Pengaturan tampilan tidak dapat dimuat',
   settingsInApp: 'Notifikasi di aplikasi',
   settingsEmail: 'Email',
@@ -180,7 +183,7 @@ export const accountTexts = {
   onboardingReadyBody: 'Anda mendapat modal virtual untuk berlatih. Tidak ada uang nyata yang dipakai.',
   onboardingStartingCash: 'Modal awal virtual',
   onboardingRiskBand: 'Profil risiko',
-  onboardingRunLine: (n, date) => `Run ${n}, mulai ${date}`,
+  onboardingRunLine: (runNumber, date) => `${runName(runNumber)}, mulai ${date}`,
   onboardingExistingNote: 'Akun simulasi Anda sudah ada sebelumnya. Saldo terbaru tampil di Beranda.',
   onboardingStart: 'Mulai di Beranda',
   runLabel: 'Run',

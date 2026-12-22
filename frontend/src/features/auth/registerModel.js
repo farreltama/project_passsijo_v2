@@ -12,9 +12,11 @@ const LIMITS = { min: USERNAME_MIN, max: USERNAME_MAX };
  * written here, so a proxy page or an unexpected payload can not reach the screen.
  *
  * Two rules the wording follows:
- *  - D-02: the minimum length of a password is the SERVER's rule (it depends on its configuration), so no number is promised for it. The only length
- *    this screen states is the one it can verify: at most 72 bytes.
- *  - D-03 / D-04: registering records NO consent, and no legal text is shown or invented here. The notice below says so.
+ *  - D-02 (revised 2026-12-22, at the owner's request): the form shows a strong-password checklist (passwordRules.js) whose length is the server's
+ *    DEFAULT minimum, 15. A server set higher still refuses a shorter password, and that refusal is shown at the field.
+ *  - D-03 / D-04 (revised the same day): the form asks the customer to tick that they agree to the Terms of Service and the Privacy Policy before the
+ *    button works. The tick is NOT sent (the contract has no field for it) and records nothing: the acceptance that counts is the one recorded in the
+ *    set-up steps after signing in. No legal text is shown or invented here; the two links lead to pages that say the text is not published yet.
  */
 
 export function registerCopy(language = 'id') {
@@ -23,10 +25,7 @@ export function registerCopy(language = 'id') {
     title: say('title'),
     intro: say('intro'),
     usernameHint: say('usernameHint', LIMITS),
-    emailHint: say('emailHint'),
-    passwordHint: say('passwordHint'),
-    consentNote: say('consentNote'),
-    afterNote: say('afterNote'),
+    agree: say('agree'),
     uncertain: say('uncertain'),
   });
 }

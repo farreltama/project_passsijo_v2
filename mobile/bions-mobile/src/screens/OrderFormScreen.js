@@ -11,15 +11,16 @@ import OrderTypeField from '../components/molecules/OrderTypeField';
 import Screen from '../components/molecules/Screen';
 import SideSwitch from '../components/molecules/SideSwitch';
 import { useFocusReload } from '../hooks/useFocusReload';
-import { useCash, useTodayBar } from '../hooks/useOrderData';
+import { useCash, useSessionLimits, useTodayBar } from '../hooks/useOrderData';
 import { useInstrument, usePosition, useQuote, useTodaySession } from '../hooks/useStockData';
 import { useAccountStore } from '../store/useAccountStore';
 import { colors, space } from '../theme';
 import { orderIssueMessage } from '../utils/errors';
+import { formatShortDate } from '../utils/datetime';
+import { isPriceDelayed, jakartaDate } from '../utils/market';
 import { formatPrice, toCents } from '../utils/money';
 import { LOT_SIZE } from '../utils/orders';
 import {
-  activePriceLimits,
   checkOrder,
   LOTS_MAX_DIGITS,
   maxLots,
@@ -48,6 +49,7 @@ export default function OrderFormScreen({ navigation, route }) {
   const side = route.params.side === 'SELL' ? 'SELL' : 'BUY';
   const isSell = side === 'SELL';
   const accountId = useAccountStore((s) => s.activeAccountId);
+  const paperRunId = useAccountStore((s) => s.activePaperRunId);
 
   // Kembali dari layar lain (mis. Tinjau) memuat ulang harga, batas, dan daya beli.
   const reloadKey = useFocusReload();
@@ -74,7 +76,20 @@ export default function OrderFormScreen({ navigation, route }) {
   }, [lastPrice, touched.price, priceDigits]);
 
   const lotSize = stock?.lotSize ?? LOT_SIZE;
-  const limits = activePriceLimits(todayBar.data, session.data);
+  const limits = useSessionLimits(
+    {
+      accountId,
+      paperRunId,
+      instrumentId,
+      side,
+      lotSize: stock?.lotSize,
+      lastPrice,
+      todayBar: todayBar.data,
+      bars: todayBar,
+      session,
+    },
+    reloadKey,
+  );
   // Jual: tanpa posisi berarti 0 lembar bisa dijual; selama posisi belum dimuat, batas dicek server.
   const sellableQuantity = holding.updatedAt != null ? (holding.data?.position.sellableQuantity ?? 0) : null;
   const check = checkOrder({
@@ -92,7 +107,7 @@ export default function OrderFormScreen({ navigation, route }) {
   const showLotsIssue = check.lotsIssue && (check.lotsIssue.code !== 'LOTS_REQUIRED' || touched.lots);
   const isSuspended = stock?.status === 'SUSPENDED' || lastQuote?.tradingStatus === 'SUSPENDED';
   const isHalted = lastQuote?.tradingStatus === 'HALTED';
-  const isQuoteOld = Boolean(lastQuote?.isStale) || (Boolean(quote.error) && Boolean(lastQuote));
+  const isQuoteOld = isPriceDelayed(lastQuote, session.data) || (Boolean(quote.error) && Boolean(lastQuote));
 
   let blockedReason = null;
   if (!stock) blockedReason = texts.loadingRulesReason;
@@ -100,7 +115,10 @@ export default function OrderFormScreen({ navigation, route }) {
   else if (!check.isValid) blockedReason = texts.fillFieldsReason;
 
   const range = limits
-    ? `${formatPrice(limits.lower, { cents: false })}–${formatPrice(limits.upper, { cents: false })}`
+    ? texts.priceRangeFor(
+        limits.sessionDate === jakartaDate() ? null : formatShortDate(limits.sessionDate),
+        `${formatPrice(limits.lower, { cents: false })}–${formatPrice(limits.upper, { cents: false })}`,
+      )
     : null;
   const tickText = check.tick ? formatPrice(check.tick, { cents: false }) : null;
   const maxLotsDigits = maxLots({

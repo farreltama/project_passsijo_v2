@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { FlatList, RefreshControl, StyleSheet, View } from 'react-native';
 import Skeleton from '../components/atoms/Skeleton';
 import ChipGroup from '../components/molecules/ChipGroup';
@@ -13,12 +13,15 @@ import StaleNotice from '../components/molecules/StaleNotice';
 import StockRow from '../components/molecules/StockRow';
 import Toast from '../components/molecules/Toast';
 import { useWatchlist } from '../hooks/useHomeData';
-import { INSTRUMENT_PAGE_SIZE, useDailyPreviousClose, useInstrumentPage } from '../hooks/useInvestData';
+import { INSTRUMENT_PAGE_SIZE, useInstrumentPage, useLatestDays } from '../hooks/useInvestData';
 import { useTodaySession } from '../hooks/useStockData';
 import { useWatchlistEditor } from '../hooks/useWatchlistToggle';
 import { colors, space } from '../theme';
-import { sessionState, visibleDailyChange } from '../utils/market';
+import { cleanSearch, dayChange, isPriceDelayed, matchesSearch, quoteDate } from '../utils/market';
 import { texts } from '../utils/texts';
+
+/** Jeda setelah ketikan terakhir sebelum mencari di server. */
+const SEARCH_DELAY_MS = 350;
 
 const LISTS = [
   { key: 'all', label: texts.marketAll },
@@ -27,49 +30,57 @@ const LISTS = [
 
 /**
  * Bagian Pasar di tab Investasi (frame I1 Semua saham, I2 Pantauan saya, S3 gagal, S10 kosong).
- * Data: GET /instruments per halaman + /quote per baris, GET /watchlists, GET /market/sessions/today,
- * dan bar hari ini per baris untuk persen harian (keputusan pemilik 22 Des 2026; sebelumnya hanya di
- * Detail saham). Tanpa kartu indeks. Saringan kode hanya di halaman yang dimuat.
+ * Data: GET /instruments per halaman + /quote per baris, GET /watchlists, GET /market/sessions/today.
+ * Persen harian (keputusan pemilik 22 Des 2026) dari hari bursa terakhir. Tanpa kartu indeks.
+ * "Semua saham" dicari di server; Pantauan sudah dimuat seluruhnya, jadi disaring di app.
  * Tampilan: papan sesi, chip dengan jumlah, baris saham dalam satu wadah putih, catatan berikon.
  *
  * @param {object} props
  * @param {any} props.navigation
  * @param {'all'|'watchlist'} props.list
  * @param {number} props.page
+ * @param {string} props.search Kata cari yang sudah dikirim ke server.
  * @param {(params: object) => void} props.onChangeParams
  * @param {number} props.reloadKey
  * @returns {JSX.Element}
  */
-export default function MarketTab({ navigation, list, page, onChangeParams, reloadKey }) {
+export default function MarketTab({ navigation, list, page, search, onChangeParams, reloadKey }) {
   const [pullTick, setPullTick] = useState(0);
-  const [filter, setFilter] = useState('');
+  const [filter, setFilter] = useState(search);
   const isWatchlist = list === 'watchlist';
+  const term = filter.trim();
+  /** Kata cari yang menghasilkan baris sekarang; di "Semua saham" itu yang sudah dijawab server. */
+  const shownTerm = isWatchlist ? term : search;
 
-  const instruments = useInstrumentPage(page, reloadKey + pullTick, !isWatchlist);
+  useEffect(() => {
+    if (term === search) return undefined;
+    const timer = setTimeout(() => onChangeParams({ search: term, marketPage: 1 }), term ? SEARCH_DELAY_MS : 0);
+    return () => clearTimeout(timer);
+  }, [term, search, onChangeParams]);
+
+  const instruments = useInstrumentPage(page, search, reloadKey + pullTick, !isWatchlist);
   const watchlist = useWatchlist(reloadKey + pullTick);
   const editor = useWatchlistEditor(watchlist);
   const session = useTodaySession();
 
   const query = isWatchlist ? watchlist : instruments;
   const source = isWatchlist ? (watchlist.data?.items ?? []) : (instruments.data?.items ?? []);
-  const needle = filter.trim().toUpperCase();
-  const rows = needle ? source.filter((item) => item.symbol.toUpperCase().includes(needle)) : source;
+  const rows = isWatchlist && term ? source.filter((item) => matchesSearch(item, term)) : source;
   // Pantauan boleh null (pengguna belum punya daftar), jadi "sudah dimuat" dilihat dari updatedAt.
-  const hasData = query.updatedAt != null;
-  const previous = useDailyPreviousClose(
-    source.map((item) => item.instrumentId),
+  // Hasil pencarian sebelumnya tidak ditampilkan sebagai hasil kata yang baru.
+  const hasData = isWatchlist ? watchlist.updatedAt != null : instruments.data?.search === search;
+  // Bar hanya untuk saham yang `latestDay`-nya bukan hari harga terakhir: semua di Pantauan, dan di daftar
+  // hanya sebelum harga pertama hari ini.
+  const hasLatestDay = (item) => Boolean(item.latestDay) && item.latestDay.sessionDate === quoteDate(item.quote);
+  const latestDays = useLatestDays(
+    source.filter((item) => item.quote && !hasLatestDay(item)).map((item) => item.instrumentId),
     reloadKey + pullTick,
   );
-  const sessionKind = sessionState(session.data).kind;
   const changeOf = (item) =>
-    visibleDailyChange({
-      lastPrice: item.quote?.lastPrice,
-      isStale: item.quote?.isStale,
-      previousClose: previous.data?.[item.instrumentId],
-      sessionKind,
-    });
+    dayChange(item.quote, hasLatestDay(item) ? item.latestDay : latestDays.data?.[item.instrumentId], session.data);
   const chips = [
-    { key: 'all', label: LISTS[0].label, count: instruments.data?.total },
+    // Dengan kata cari, `total` hanya jumlah yang cocok.
+    { key: 'all', label: LISTS[0].label, count: instruments.data?.search === '' ? instruments.data.total : null },
     { key: 'watchlist', label: LISTS[1].label, count: watchlist.data?.items.length },
   ].map((item) => ({
     key: item.key,
@@ -91,7 +102,7 @@ export default function MarketTab({ navigation, list, page, onChangeParams, relo
       />
       <FilterField
         value={filter}
-        onChangeText={setFilter}
+        onChangeText={(text) => setFilter(cleanSearch(text))}
         placeholder={texts.filterPlaceholder}
         label={texts.filterLabel}
       />
@@ -136,11 +147,11 @@ export default function MarketTab({ navigation, list, page, onChangeParams, relo
         ))}
       </View>
     );
-  } else if (needle) {
+  } else if (shownTerm && (!isWatchlist || source.length > 0)) {
     empty = (
       <EmptyState
         icon="magnifying-glass"
-        title={texts.filterEmptyTitle(filter.trim())}
+        title={isWatchlist ? texts.filterEmptyWatchlist(shownTerm) : texts.filterEmptyTitle(shownTerm)}
         body={texts.filterEmptyBody}
         actionLabel={texts.clearFilter}
         onAction={() => setFilter('')}
@@ -163,7 +174,7 @@ export default function MarketTab({ navigation, list, page, onChangeParams, relo
   const footer = (
     <View>
       {showBox ? <ListBoxBottom /> : null}
-      {!isWatchlist && instruments.data ? (
+      {!isWatchlist && hasData ? (
         <Pager
           page={instruments.data.page}
           pageSize={instruments.data.pageSize ?? INSTRUMENT_PAGE_SIZE}
@@ -172,7 +183,7 @@ export default function MarketTab({ navigation, list, page, onChangeParams, relo
         />
       ) : null}
       <View style={styles.note}>
-        <InfoNote text={isWatchlist ? texts.syntheticNote : `${texts.syntheticNote} ${texts.filterNote}`} />
+        <InfoNote text={`${texts.syntheticNote} ${texts.marketChangeNote}`} />
       </View>
     </View>
   );
@@ -187,6 +198,7 @@ export default function MarketTab({ navigation, list, page, onChangeParams, relo
             item={item}
             market
             change={changeOf(item)}
+            isDelayed={isPriceDelayed(item.quote, session.data)}
             onPress={openStock}
             watch={{
               isSaved: editor.isSaved(item.instrumentId),

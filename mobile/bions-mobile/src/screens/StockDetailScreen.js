@@ -27,7 +27,8 @@ import { texts } from '../utils/texts';
  * Detail saham (frame I3/I3b, I3c, S4, S5). Data lewat useStockDetail: GET /instruments/{id}, /quote,
  * /bars, /market/sessions/today, posisi dari /positions + /performance; ditambah pantauan.
  * Tampilan: kepala harga putih (StockSummary), lalu kartu di atas latar canvas: grafik, posisi,
- * statistik hari ini, aturan perdagangan, dan catatan harga sintetis. Jual hanya bila punya posisi.
+ * statistik hari bursa terakhir, aturan perdagangan, dan catatan harga sintetis. Jual hanya bila punya posisi;
+ * tombolnya nonaktif bila belum ada saham yang bisa dijual. Perubahan harga memakai hari bursa terakhir.
  *
  * @returns {JSX.Element}
  */
@@ -103,10 +104,16 @@ export default function StockDetailScreen({ navigation, route }) {
           />
         }
         footer={
-          <BottomActionBar reason={stock ? null : texts.loadingRulesReason}>
+          <BottomActionBar reason={!stock ? texts.loadingRulesReason : detail.canSell ? null : texts.nothingToSell}>
             {/* Frame I3: Jual (kiri) hanya bila punya posisi; Beli (kanan) selalu ada. */}
             {holding.data ? (
-              <Button flex variant="sell" title={texts.sell} disabled={!stock} onPress={() => openOrder('SELL')} />
+              <Button
+                flex
+                variant="sell"
+                title={texts.sell}
+                disabled={!stock || !detail.canSell}
+                onPress={() => openOrder('SELL')}
+              />
             ) : null}
             <Button flex variant="buy" title={texts.buy} disabled={!stock} onPress={() => openOrder('BUY')} />
           </BottomActionBar>
@@ -121,6 +128,7 @@ export default function StockDetailScreen({ navigation, route }) {
             name={stock?.name ?? ''}
             lastPrice={lastQuote?.lastPrice ?? null}
             change={detail.change}
+            changeDay={detail.dayLabel ?? texts.today}
             observedAt={lastQuote?.observedAt ?? null}
             isOld={detail.isQuoteOld}
             session={detail.marketSession}
@@ -146,7 +154,8 @@ export default function StockDetailScreen({ navigation, route }) {
           {holding.data ? <PositionSummary position={holding.data.position} holding={holding.data.holding} /> : null}
 
           <TodayStats
-            todayBar={detail.todayBar}
+            dayBar={detail.dayBar}
+            dayLabel={detail.dayLabel}
             bars={bars.data}
             periodLabel={periodLabel}
             tradingStatus={lastQuote?.tradingStatus}

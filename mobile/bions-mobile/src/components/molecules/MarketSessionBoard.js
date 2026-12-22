@@ -8,10 +8,16 @@ import AppText from '../atoms/AppText';
 import Skeleton from '../atoms/Skeleton';
 
 /** Warna titik per keadaan sesi. Keadaan selalu juga tertulis. */
-const DOT = { open: colors.gain, before: colors.amber, after: colors.textSubtle, holiday: colors.textSubtle };
+const DOT = {
+  open: colors.gain,
+  before: colors.amber,
+  break: colors.amber,
+  after: colors.textSubtle,
+  holiday: colors.textSubtle,
+};
 
 /**
- * Papan sesi bursa di atas daftar Pasar: keadaan pasar sekarang (buka/belum buka/selesai/libur) dan,
+ * Papan sesi bursa di atas daftar Pasar: keadaan pasar sekarang (buka/istirahat/belum buka/selesai/libur) dan,
  * pada hari bursa, garis waktu sesi dari jam buka ke jam tutup dengan penanda "sekarang".
  * Jam dari GET /market/sessions/today; papan menghitung ulang tiap 30 detik tanpa request baru.
  *
@@ -38,7 +44,7 @@ export default function MarketSessionBoard({ session }) {
   const state = sessionState(session.data, now);
   const opens = state.opensAt ? formatTimeWib(state.opensAt) : '';
   const closes = state.closesAt ? formatTimeWib(state.closesAt) : '';
-  const hasDay = state.kind === 'before' || state.kind === 'open' || state.kind === 'after';
+  const hasDay = ['before', 'open', 'break', 'after'].includes(state.kind);
 
   let title = texts.sessionUnknown;
   let side = null;
@@ -47,6 +53,10 @@ export default function MarketSessionBoard({ session }) {
     title = texts.sessionOpen;
     side = texts.sessionClosesAt(closes);
     caption = texts.sessionTimeLeft(formatDuration(state.minutesLeft));
+  } else if (state.kind === 'break') {
+    title = texts.sessionBreak;
+    side = texts.sessionResumesAt(formatTimeWib(state.resumesAt));
+    caption = texts.sessionResumesIn(formatDuration(state.minutesLeft));
   } else if (state.kind === 'before') {
     title = texts.sessionBefore;
     side = texts.sessionOpensAt(opens);

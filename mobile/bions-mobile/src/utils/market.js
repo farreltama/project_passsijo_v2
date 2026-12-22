@@ -1,6 +1,7 @@
 /**
  * Aturan pasar untuk tampilan Detail saham (guide §13.1, §13.5). Fungsi murni.
  */
+import { formatShortDate } from './datetime';
 import { formatPrice, priceChange, toCents } from './money';
 
 /** Periode grafik (frame I3: 1 bln, 3 bln, 6 bln, 1 thn). API membatasi 366 hari per request. */
@@ -42,6 +43,62 @@ export function periodRange(periodKey, now = Date.now()) {
 /** Bar milik tanggal tertentu, atau null. */
 export function barForDate(bars, date) {
   return (bars ?? []).find((bar) => bar.sessionDate === date) ?? null;
+}
+
+/**
+ * Bar hari bursa terakhir yang sudah punya harga, atau null. Pada hari libur atau sebelum harga pertama
+ * hari ini, itu bar hari bursa sebelumnya.
+ */
+export function latestPricedBar(bars) {
+  let latest = null;
+  for (const bar of bars ?? []) {
+    if (bar.close != null && (!latest || bar.sessionDate > latest.sessionDate)) latest = bar;
+  }
+  return latest;
+}
+
+/** Tanggal Jakarta (YYYY-MM-DD) saat harga terakhir tercatat, atau null. */
+export function quoteDate(quote) {
+  const observed = Date.parse(quote?.observedAt ?? '');
+  return Number.isNaN(observed) ? null : jakartaDate(observed);
+}
+
+/**
+ * Harga terlambat: ditandai basi oleh server padahal order sedang dicocokkan. Di luar itu (istirahat,
+ * tutup, libur) harga memang tidak bergerak, jadi `isStale` saja bukan tanda masalah.
+ */
+export function isPriceDelayed(quote, session, now = Date.now()) {
+  return Boolean(quote?.isStale) && isMatchingNow(session, now);
+}
+
+/**
+ * Perubahan harga pada hari bursa terakhir, dibanding penutupan sebelumnya. Null bila harga terlambat
+ * (keputusan 6C), atau bila quote dan `day` bukan dari hari bursa yang sama.
+ *
+ * @param {{ lastPrice: string|null, observedAt: string|null, isStale: boolean } | null} quote
+ * @param {{ sessionDate: string, previousClose: string|null } | null | undefined} day
+ * @param {any} session Dari GET /market/sessions/today.
+ * @param {number} [now]
+ * @returns {{ sign: 1|-1|0, absolute: string, percent: string } | null}
+ */
+export function dayChange(quote, day, session, now = Date.now()) {
+  if (!quote || !day || isPriceDelayed(quote, session, now)) return null;
+  if (quoteDate(quote) !== day.sessionDate) return null;
+  return priceChange(quote.lastPrice, day.previousClose);
+}
+
+/** Panjang kata cari yang diterima server (GET /instruments?q=). */
+export const SEARCH_MAX_LENGTH = 50;
+
+/** Buang karakter yang ditolak server (400): hanya huruf, angka, spasi, dan . & - ( ) yang boleh. */
+export function cleanSearch(text) {
+  return text.replace(/[^A-Za-z0-9 .&\-()]/g, '').slice(0, SEARCH_MAX_LENGTH);
+}
+
+/** Aturan cocok yang sama dengan server: kode berawalan kata cari, atau nama memuatnya. Untuk Pantauan. */
+export function matchesSearch(item, term) {
+  const needle = term.toUpperCase();
+  return item.symbol.toUpperCase().startsWith(needle) || (item.name ?? '').toUpperCase().includes(needle);
 }
 
 /**
@@ -95,10 +152,11 @@ export function tickForPrice(rules, price) {
  * Baris "Aturan perdagangan" (frame I3c). Semua dari server; biaya tidak ditampilkan di sini
  * karena tarif tidak boleh di-hardcode (guide §13.4) dan baru ada saat Tinjau.
  *
- * @param {{ instrument: any, lastPrice: string|null, todayBar: any, session: any, texts: any, formatTime: (iso: string) => string }} input
+ * @param {{ instrument: any, lastPrice: string|null, limits: { lower: string, upper: string, sessionDate: string }|null,
+ *   session: any, texts: any, formatTime: (iso: string) => string, now?: number }} input `limits` dari activePriceLimits().
  * @returns {Array<{ label: string, value: string|null }>}
  */
-export function tradingRulesRows({ instrument, lastPrice, todayBar, session, texts, formatTime }) {
+export function tradingRulesRows({ instrument, lastPrice, limits, session, texts, formatTime, now = Date.now() }) {
   const tick = tickForPrice(instrument?.priceStepRules, lastPrice);
   let hours = null;
   if (session) {
@@ -112,25 +170,47 @@ export function tradingRulesRows({ instrument, lastPrice, todayBar, session, tex
     { label: texts.ruleLot, value: instrument?.lotSize ? texts.ruleLotValue(instrument.lotSize) : null },
     { label: texts.ruleTick, value: tick == null ? null : String(tick) },
     {
-      label: texts.rulePriceLimit,
-      value:
-        todayBar?.lowerLimit && todayBar?.upperLimit
-          ? `${formatPrice(todayBar.lowerLimit, { cents: false })}–${formatPrice(todayBar.upperLimit, { cents: false })}`
-          : null,
+      label:
+        limits && limits.sessionDate !== jakartaDate(now)
+          ? texts.rulePriceLimitOn(formatShortDate(limits.sessionDate))
+          : texts.rulePriceLimit,
+      value: limits
+        ? `${formatPrice(limits.lower, { cents: false })}–${formatPrice(limits.upper, { cents: false })}`
+        : null,
     },
     { label: texts.ruleOrderType, value: texts.ruleOrderTypeValue },
     { label: texts.ruleMarketHours, value: hours },
   ];
 }
 
+/** Fase bursa yang sedang berjalan menurut `phases` server, atau null. */
+function currentPhase(session, now) {
+  return (
+    (session?.phases ?? []).find((phase) => Date.parse(phase.startsAt) <= now && now < Date.parse(phase.endsAt)) ?? null
+  );
+}
+
 /**
- * Keadaan sesi bursa hari ini untuk papan sesi di Pasar. Jam dari GET /market/sessions/today (UTC),
- * tidak di-hardcode (guide §13.5). `progress` per seribu dari jam buka sampai tutup.
+ * Apakah order sedang dicocokkan (harga bergerak). Tanpa data sesi dianggap ya, supaya harga basi tidak
+ * dianggap wajar hanya karena jam bursa gagal dimuat.
+ */
+export function isMatchingNow(session, now = Date.now()) {
+  if (!session) return true;
+  if (!session.isTradingDay) return false;
+  if (session.phases?.length) return Boolean(currentPhase(session, now)?.allowsMatching);
+  return Date.parse(session.opensAt) <= now && now < Date.parse(session.closesAt);
+}
+
+/**
+ * Keadaan sesi bursa hari ini untuk papan sesi di Pasar. Jam dan fase dari GET /market/sessions/today (UTC),
+ * tidak di-hardcode (guide §13.5). `progress` per seribu dari jam buka sampai tutup. Saat istirahat,
+ * `resumesAt` = akhir istirahat dan `minutesLeft` dihitung sampai saat itu.
  *
- * @param {{ isTradingDay: boolean, opensAt: string|null, closesAt: string|null }|null} session
+ * @param {{ isTradingDay: boolean, opensAt: string|null, closesAt: string|null,
+ *   phases?: import('../services/instrumentService').MarketPhase[] }|null} session
  * @param {number} [now=Date.now()]
- * @returns {{ kind: 'unknown'|'holiday'|'before'|'open'|'after', opensAt: string|null, closesAt: string|null,
- *   progress: number, minutesLeft: number }}
+ * @returns {{ kind: 'unknown'|'holiday'|'before'|'open'|'break'|'after', opensAt: string|null,
+ *   closesAt: string|null, resumesAt?: string, progress: number, minutesLeft: number }}
  */
 export function sessionState(session, now = Date.now()) {
   const base = { opensAt: session?.opensAt ?? null, closesAt: session?.closesAt ?? null, progress: 0, minutesLeft: 0 };
@@ -141,12 +221,13 @@ export function sessionState(session, now = Date.now()) {
   if (Number.isNaN(opens) || Number.isNaN(closes) || closes <= opens) return { kind: 'unknown', ...base };
   if (now < opens) return { kind: 'before', ...base, minutesLeft: Math.ceil((opens - now) / 60000) };
   if (now >= closes) return { kind: 'after', ...base, progress: 1000 };
-  return {
-    kind: 'open',
-    ...base,
-    progress: Math.floor(((now - opens) * 1000) / (closes - opens)),
-    minutesLeft: Math.ceil((closes - now) / 60000),
-  };
+  const progress = Math.floor(((now - opens) * 1000) / (closes - opens));
+  const phase = currentPhase(session, now);
+  if (phase?.phaseCode === 'BREAK') {
+    const minutesLeft = Math.ceil((Date.parse(phase.endsAt) - now) / 60000);
+    return { kind: 'break', ...base, resumesAt: phase.endsAt, progress, minutesLeft };
+  }
+  return { kind: 'open', ...base, progress, minutesLeft: Math.ceil((closes - now) / 60000) };
 }
 
 /**
@@ -160,27 +241,4 @@ export function formatDuration(minutes) {
   const rest = total % 60;
   if (hours === 0) return `${rest} menit`;
   return rest === 0 ? `${hours} jam` : `${hours} jam ${rest} menit`;
-}
-
-/**
- * Perubahan harian yang boleh tampil (Detail saham dan daftar Pasar).
- * - Sesi berjalan: hanya bila harga tidak basi dan tidak offline.
- * - Setelah sesi hari ini selesai (kind 'after'): harga terakhir dianggap penutupan, jadi tetap tampil
- *   walau ditandai basi (keputusan pemilik 22 Des 2026). Offline tetap disembunyikan.
- * - Tanpa penutupan kemarin dari bar hari ini (sebelum buka, hari libur): null.
- *
- * @param {object} input
- * @param {string|null|undefined} input.lastPrice
- * @param {boolean} [input.isStale=false]
- * @param {string|null|undefined} input.previousClose
- * @param {string} input.sessionKind Hasil sessionState(...).kind.
- * @param {boolean} [input.isOffline=false]
- * @returns {({ sign: 1|-1|0, absolute: string, percent: string, isClosing: boolean })|null}
- */
-export function visibleDailyChange({ lastPrice, isStale = false, previousClose, sessionKind, isOffline = false }) {
-  if (isOffline || lastPrice == null) return null;
-  const isClosing = sessionKind === 'after';
-  if (isStale && !isClosing) return null;
-  const change = priceChange(lastPrice, previousClose ?? null);
-  return change ? { ...change, isClosing } : null;
 }

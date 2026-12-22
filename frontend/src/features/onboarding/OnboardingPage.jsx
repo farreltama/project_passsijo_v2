@@ -16,7 +16,7 @@ import { describeSteps, describeTerms } from './onboardingModel.js';
  *
  * @param {object} props
  * @param {ReturnType<typeof import('./useOnboardingState.js').useOnboardingState>} props.onboarding
- * @param {{ title: string, text: string } | null} props.content authoritative terms text or null
+ * @param {{ title: string, text: string } | null} props.content the terms text or null
  * @param {object} props.consent @param {object} props.risk @param {object} props.application the results of useConsentAcceptance, useRiskAssessment and useApplicationSubmission
  * @param {{ status: string, cash: object | null, refresh: () => void }} props.cash the cash of the confirmed account (useActivationCash)
  * @param {() => void} props.onOpenDashboard

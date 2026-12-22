@@ -6,6 +6,7 @@ import { formatRupiah, moneySign, shareOf } from '../../utils/money';
 import { texts } from '../../utils/texts';
 import AppText from '../atoms/AppText';
 import Icon from '../atoms/Icon';
+import MoneyText from '../atoms/MoneyText';
 import Skeleton from '../atoms/Skeleton';
 import InlineError from './InlineError';
 import StaleNotice from './StaleNotice';
@@ -19,9 +20,11 @@ import StaleNotice from './StaleNotice';
  * @param {object} props
  * @param {{ data: import('../../services/accountService').Performance|null, error: any, updatedAt: number|null, refetch: () => void }} props.performance
  * @param {import('../../services/accountService').Cash|null} props.cash
+ * @param {boolean} props.hidden Nilai rupiah disembunyikan; porsi (%) komposisi tetap tampil.
+ * @param {() => void} props.onToggleHidden
  * @returns {JSX.Element}
  */
-export default function PortfolioSummary({ performance, cash }) {
+export default function PortfolioSummary({ performance, cash, hidden, onToggleHidden }) {
   const [showFormula, setShowFormula] = useState(false);
   const perf = performance.data;
 
@@ -71,11 +74,19 @@ export default function PortfolioSummary({ performance, cash }) {
             >
               <Icon name="info" size={18} color={colors.tealSoft} />
             </Pressable>
+            <View style={styles.spacer} />
+            <Pressable
+              onPress={onToggleHidden}
+              hitSlop={(minTouchSize - 20) / 2}
+              accessibilityRole="button"
+              accessibilityLabel={hidden ? texts.showBalance : texts.hideBalance}
+              style={({ pressed }) => pressed && styles.pressed}
+            >
+              <Icon name={hidden ? 'eye-slash' : 'eye'} size={20} color={colors.tealSoft} />
+            </Pressable>
           </View>
           {perf.totalEquity ? (
-            <AppText variant="figure" color={colors.onPrimary} numberOfLines={1} fit>
-              {formatRupiah(perf.totalEquity)}
-            </AppText>
+            <MoneyText value={perf.totalEquity} variant="figure" color={colors.onPrimary} hidden={hidden} />
           ) : (
             <AppText color={colors.tealSoft}>{texts.valuationIncomplete}</AppText>
           )}
@@ -93,9 +104,7 @@ export default function PortfolioSummary({ performance, cash }) {
                 <AppText variant="small" color={colors.tealSoft}>
                   {texts.profitChipLabel(sign)}
                 </AppText>
-                <AppText variant="small" color={profitColor}>
-                  {formatRupiah(perf.netProfitLoss, { signed: true })}
-                </AppText>
+                <MoneyText value={perf.netProfitLoss} variant="small" color={profitColor} signed hidden={hidden} />
               </View>
             ) : null}
             {perf.asOf ? (
@@ -127,19 +136,23 @@ export default function PortfolioSummary({ performance, cash }) {
               )}
             </View>
             <View style={styles.legend}>
-              {parts.map((part, index) => (
-                <View
-                  key={part.key}
-                  style={styles.legendItem}
-                  accessible
-                  accessibilityLabel={`${part.label}: ${formatRupiah(part.value) ?? texts.notAvailable}`}
-                >
-                  <View style={[styles.dot, { backgroundColor: part.color }]} />
-                  <AppText variant="caption" color={colors.textMuted}>
-                    {texts.compositionLegend(part.label, `${Math.round(shares[index] / 10)}%`)}
-                  </AppText>
-                </View>
-              ))}
+              {parts.map((part, index) => {
+                const legend = texts.compositionLegend(part.label, `${Math.round(shares[index] / 10)}%`);
+                const amount = formatRupiah(part.value) ?? texts.notAvailable;
+                return (
+                  <View
+                    key={part.key}
+                    style={styles.legendItem}
+                    accessible
+                    accessibilityLabel={hidden ? legend : `${part.label}: ${amount}`}
+                  >
+                    <View style={[styles.dot, { backgroundColor: part.color }]} />
+                    <AppText variant="caption" color={colors.textMuted}>
+                      {legend}
+                    </AppText>
+                  </View>
+                );
+              })}
             </View>
           </View>
         ) : null}
@@ -179,6 +192,10 @@ const styles = StyleSheet.create({
   },
   pressed: {
     opacity: 0.6,
+  },
+  /** Mendorong tombol mata ke tepi kanan, sejajar dengan kartu saldo Beranda. */
+  spacer: {
+    flex: 1,
   },
   footer: {
     flexDirection: 'row',

@@ -473,9 +473,9 @@ describe('scenarios, logs and boundaries', () => {
     expect(localStorage.length + sessionStorage.length).toBe(0);
   });
 
-  it('GET /me now needs a Bearer token (authMe.test.js), and a business POST other than placing an order is not mocked', async () => {
+  it('GET /me now needs a Bearer token (authMe.test.js), and a business POST other than placing, cancelling an order or starting a new run is not mocked', async () => {
     expect((await settle(client.get('/me'))).code).toBe('AUTH_REQUIRED');
-    expect((await settle(client.post('/orders/8/cancel', {}))).code).toBe(ERROR_CODES.NETWORK_ERROR);
+    expect((await settle(client.post('/orders/8/replace', {}))).code).toBe(ERROR_CODES.NETWORK_ERROR);
     expect((await settle(client.put('/auth/refresh', {}))).code).toBe(ERROR_CODES.NETWORK_ERROR);
   });
 

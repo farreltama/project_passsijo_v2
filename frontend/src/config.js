@@ -18,8 +18,10 @@
  * @property {boolean} isReal
  * @property {string} apiBaseUrl API base without a trailing slash, e.g. "/api/v1"
  * @property {AppEnvironment} appEnv
- * @property {{ ai: boolean, push: boolean, orderSubmission: boolean }} features feature flags. `ai` and `push` only hide or show UI. `orderSubmission` (VITE_ENABLE_ORDER_SUBMISSION) also gates the
- *   customer's order SUBMISSION itself (Batch 17b-PM): the review, the send and the service that posts; a missing value means OFF, in every mode, and it is turned on only by saying so
+ * @property {{ ai: boolean, push: boolean, orderSubmission: boolean, orderCancel: boolean, runReset: boolean, transfers: boolean }} features feature flags. `ai` and `push` only hide or show UI. `orderSubmission` (VITE_ENABLE_ORDER_SUBMISSION) also gates the
+ *   customer's order SUBMISSION itself (Batch 17b-PM): the review, the send and the service that posts; a missing value means OFF, in every mode, and it is turned on only by saying so.
+ *   `orderCancel` (VITE_ENABLE_ORDER_CANCEL) and `runReset` (VITE_ENABLE_RUN_RESET) gate, the same way, the customer's "Batalkan order" and "Mulai run baru": the button, the dialog and the service that posts
+ *   `transfers` (VITE_ENABLE_TRANSFERS) gates "Tambah dana" and "Tarik dana" on the Dana virtual page the same way.
  */
 
 export const API_MODES = Object.freeze(['mock', 'real']);
@@ -162,11 +164,14 @@ export function parseConfig(env) {
   }
 
   // Feature flags (UI only)
-  const features = { ai: false, push: false, orderSubmission: false };
+  const features = { ai: false, push: false, orderSubmission: false, orderCancel: false, runReset: false, transfers: false };
   for (const [key, name] of [
     ['ai', 'VITE_ENABLE_AI'],
     ['push', 'VITE_ENABLE_PUSH'],
     ['orderSubmission', 'VITE_ENABLE_ORDER_SUBMISSION'],
+    ['orderCancel', 'VITE_ENABLE_ORDER_CANCEL'],
+    ['runReset', 'VITE_ENABLE_RUN_RESET'],
+    ['transfers', 'VITE_ENABLE_TRANSFERS'],
   ]) {
     try {
       features[key] = parseBoolean(source[name]) ?? false;

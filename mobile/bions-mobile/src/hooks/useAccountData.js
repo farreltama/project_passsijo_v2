@@ -1,3 +1,4 @@
+import * as accountService from '../services/accountService';
 import * as documentService from '../services/documentService';
 import * as meService from '../services/meService';
 import * as supportService from '../services/supportService';
@@ -19,6 +20,14 @@ export function useDocuments(accountId, documentType, page, reloadKey) {
     `documents:${accountId}:${documentType ?? 'all'}:${page}`,
     { enabled: Boolean(accountId), reloadKey },
   );
+}
+
+/** Semua run akun ini, untuk nomor run di daftar dokumen. */
+export function useAccountRuns(accountId, reloadKey) {
+  return useRequest((signal) => accountService.getRuns(accountId, signal), `runs:${accountId}`, {
+    enabled: Boolean(accountId),
+    reloadKey,
+  });
 }
 
 /** Satu dokumen (dari tautan notifikasi /documents/{id}). */

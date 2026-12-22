@@ -40,7 +40,7 @@ export function PositionCard({ section, lotSize, onSell = null }) {
     <Card labelledBy="posisi-anda-title">
       <div className="flex min-h-11 items-center justify-between gap-3">
         <h2 id="posisi-anda-title" className="text-section text-ink">{t('position.title')}</h2>
-        {canSell ? <button type="button" onClick={onSell} className="focus-ring min-h-11 min-w-11 cursor-pointer rounded-sm px-1 text-label font-bold text-ink underline">{t('position.sell')}</button> : null}
+        {canSell ? <button type="button" onClick={onSell} className="mo-ulink focus-ring min-h-11 min-w-11 cursor-pointer rounded-sm px-1 text-label font-bold text-ink underline">{t('position.sell')}</button> : null}
       </div>
       <Reveal status={section.status}>
         {section.status === 'loading' ? <LoadingState embedded label={t('position.loading')} shape="facts" rows={4} className="mt-3 min-h-24" /> : null}

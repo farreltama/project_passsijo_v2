@@ -20,6 +20,7 @@ import { positionHandlers } from './positions.js';
 import { researchHandlers } from './research.js';
 import { settingsHandlers } from './settings.js';
 import { supportHandlers } from './support.js';
+import { transferHandlers } from './transfers.js';
 import { userHandlers } from './user.js';
 import { watchlistHandlers } from './watchlists.js';
 
@@ -40,8 +41,9 @@ import { watchlistHandlers } from './watchlists.js';
  *   GET /me/devices, POST /me/devices/{id}/revoke, GET /me/notification-preferences   (Batch 17d: Settings; non-trading, devices in memory; handlers/settings.js)
  *   GET and POST /me/consents   (Batch 18c: per user, in memory; handlers/consents.js)
  *   GET /risk-questionnaire, GET and POST /risk-assessments, GET and POST /applications, GET /applications/{id}   (Batch 18d: per user, in memory; handlers/onboarding.js)
+ *   GET and POST /accounts/{id}/transfers   (virtual top-ups and withdrawals, in memory; handlers/transfers.js)
  *   GET /support/cases, GET /support/cases/{id}   (Batch 19b: the customer's own cases, per user, fail-closed, read only; handlers/support.js)
- *   ownership gate (handlers/ownership.js, Batch 18c): a customer who registered owns none of the demo data
+ *   ownership gate (handlers/ownership.js, Batch 18c): a customer who registered owns none of the demo data; they trade on their own account (handlers/tradingScope.js)
  */
 export const handlers = [
   ...authHandlers,
@@ -54,6 +56,7 @@ export const handlers = [
   ...orderHandlers,
   ...positionHandlers,
   ...cashHandlers,
+  ...transferHandlers,
   ...performanceHandlers,
   ...researchHandlers,
   ...communityHandlers,

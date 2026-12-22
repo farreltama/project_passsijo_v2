@@ -77,6 +77,20 @@ function jakartaDay(isoUtc) {
 }
 
 /**
+ * Waktu harga: "14.05 WIB" untuk hari ini, selain itu dengan tanggal: "10 Des, 14.05 WIB".
+ *
+ * @param {string} isoUtc
+ * @param {number} [now=Date.now()]
+ * @returns {string} Kosong bila waktunya tidak terbaca.
+ */
+export function formatPriceTimeWib(isoUtc, now = Date.now()) {
+  const day = jakartaDay(isoUtc);
+  const time = formatTimeWib(isoUtc);
+  if (!day || day === jakartaDay(new Date(now).toISOString())) return time;
+  return `${formatShortDate(day)}, ${time}`;
+}
+
+/**
  * Tanggal WIB lengkap, mis. "3 Des 2026" (tanggal settle, frame I14).
  *
  * @param {string} isoUtc

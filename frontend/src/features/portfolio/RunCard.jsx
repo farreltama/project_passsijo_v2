@@ -1,4 +1,4 @@
-import { MoneyText, Reveal } from '../../components/index.js';
+import { Button, MoneyText, Reveal } from '../../components/index.js';
 import { CardState } from './CardState.jsx';
 import { DeferredAction } from './DeferredAction.jsx';
 import { PortfolioCard } from './PortfolioCard.jsx';
@@ -28,12 +28,18 @@ function Missing() {
  *
  * @param {{ section: { status: string, data: null | { active: string | null, capitalLabel?: string, netContributions: string | null, previous?: string | null } } }} props
  */
-export function RunCard({ section }) {
+/**
+ * @param {object} props
+ * @param {object} props.section
+ * @param {{ onStart: () => void, onStatus: () => void, pending: boolean, checking: boolean, note: string | null } | null} [props.runAction] "Mulai run baru", given by the page when it is switched on (VITE_ENABLE_RUN_RESET);
+ *   without it the button stays disabled with its reason
+ */
+export function RunCard({ section, runAction = null }) {
   const t = useT(PORTFOLIO_MESSAGES);
   const run = section.data;
   return (
     <PortfolioCard labelledBy="run-title" className="flex flex-col">
-      <h2 id="run-title" className="text-section text-ink">{t('run.title')}</h2>
+      <h2 id="run-title" tabIndex={-1} className="text-section text-ink outline-none">{t('run.title')}</h2>
       <Reveal status={section.status}>
         {section.status !== 'ready' ? (
           <CardState section={section} loadingLabel={t('run.loading')} skeleton={{ shape: 'facts', rows: 3 }} unavailableText={t('run.unavailable')} title={t('run.error')} />
@@ -45,8 +51,23 @@ export function RunCard({ section }) {
           </dl>
         )}
       </Reveal>
-      <div className="mt-auto pt-8">
-        <DeferredAction reason={t('run.newReason')} className="w-full">{t('run.new')}</DeferredAction>
+      <div className="mt-auto flex flex-col gap-2 pt-8">
+        {runAction ? (
+          <>
+            <Button
+              variant="secondary"
+              fullWidth
+              onClick={runAction.pending ? runAction.onStatus : runAction.onStart}
+              aria-busy={runAction.checking ? 'true' : undefined}
+              aria-describedby={runAction.note ? 'run-catatan' : undefined}
+            >
+              {runAction.pending ? t('run.status') : runAction.checking ? t('run.checking') : t('run.new')}
+            </Button>
+            {runAction.note ? <p id="run-catatan" role="status" className="text-label text-ink-2">{runAction.note}</p> : null}
+          </>
+        ) : (
+          <DeferredAction reason={t('run.newReason')} className="w-full">{t('run.new')}</DeferredAction>
+        )}
       </div>
     </PortfolioCard>
   );

@@ -21,13 +21,14 @@ import { setupMockServer } from '../../test/mockServer.js';
  * Batch 18e: the whole journey of a synthetic customer through the REAL screens, routes, services, transports and the per-user mock, in two distinct journeys, and the integration cases around it (session isolation, expiry,
  * reload, back and forward). It proves behaviour against the MOCK, not the real backend.
  *
- *   Journey A, the normal customer: Registration -> Login -> Device verification -> Onboarding. It ends at the unavailable legal-content state (D-04). It does NOT complete onboarding.
- *   Journey B, an explicit synthetic FIXTURE: the test records the terms for ONE synthetic user on the (mock) server before the page opens. It is test coverage of the later steps, NOT a journey a new customer can take:
+ *   Journey A, the normal customer: Registration -> Login -> Device verification -> Onboarding. In the demo it goes on to an active account, with a marked draft of the terms; with a real backend it ends at the unavailable
+ *   legal-content state (D-04) and does NOT complete onboarding.
+ *   Journey B, an explicit synthetic FIXTURE: the test records the terms for ONE synthetic user on the (mock) server before the page opens. It is test coverage of the later steps, not the journey of a customer:
  *   the fixture is not reachable from any control, query parameter or exposed hook of the application.
  */
 setupMockServer();
 const FIRST_RENDER_WAIT = { timeout: 5000 }; // F-26: one local wait on the first assertion of a test
-const PASSWORD = 'synthetic-test-password-one';
+const PASSWORD = 'Synthetic-test-password-1'; // meets the registration form's strong-password checklist
 const ANSWERS = { q1: 'B', q2: 'B', q3: 'B', q4: 'B', q5: 'B' };
 const risk = '*/api/v1/risk-assessments';
 const applications = '*/api/v1/applications';
@@ -98,13 +99,15 @@ function mountSignedIn(path, { profile, token }) {
   return mount(path);
 }
 
-/** Registration through the real form. */
-async function register(user, { name = 'budi.sim_01', mail = 'budi.sim@example.test' } = {}) {
+/** Registration through the real form: the three fields, the agreement tick, "Buat akun", then (when the account is made) "Lanjut ke halaman masuk" in the window that says so. */
+async function register(user, { name = 'budi.sim_01', mail = 'budi.sim@example.test', created = true } = {}) {
   await screen.findByRole('heading', { level: 1, name: 'Buat akun' }, FIRST_RENDER_WAIT);
   await user.type(screen.getByLabelText(/^Nama pengguna/), name);
   await user.type(screen.getByLabelText(/^Email/), mail);
   await user.type(screen.getByLabelText(/^Sandi/), PASSWORD);
+  await user.click(screen.getByRole('checkbox', { name: /Saya menyetujui/ }));
   await user.click(screen.getByRole('button', { name: /^(Buat akun|Coba buat akun lagi)$/ }));
+  if (created) await user.click(within(await screen.findByRole('dialog', { name: 'Akun Anda sudah siap' })).getByRole('button', { name: 'Lanjut ke halaman masuk' }));
 }
 async function signInOnLoginPage(user) {
   await user.type(await screen.findByLabelText(/^Sandi/), PASSWORD);
@@ -130,7 +133,29 @@ const applicationHeading = (options) => screen.findByRole('heading', { name: 'Aj
 const activeHeading = () => screen.findByRole('heading', { name: 'Akun simulasi Anda aktif' });
 
 describe('Journey A: the normal customer UI (Registration -> Login -> Device verification -> Onboarding)', () => {
-  it('registers without a session, signs in through the 202 code, and reaches the UNAVAILABLE legal-content state: onboarding is NOT completed', async () => {
+  it('in the demo: registers, signs in, agrees to the draft terms, answers the questions, applies, and lands on Beranda with an account of their own', async () => {
+    const user = userEvent.setup();
+    resetAuthStoreForTests();
+    store().markAnonymous();
+    mount('/register');
+    await register(user);
+    await signInOnLoginPage(user);
+    await enterCode(user);
+    await screen.findByRole('heading', { name: 'Baca dan setujui ketentuan' }, FIRST_RENDER_WAIT);
+    await user.click(screen.getByRole('checkbox', { name: /Ketentuan Layanan \(draf\)/ }));
+    await user.click(screen.getByRole('button', { name: 'Setujui dan lanjutkan' }));
+    await answerAll(user);
+    await applicationHeading();
+    await user.click(applyButton());
+    await activeHeading();
+    await user.click(screen.getByRole('button', { name: 'Buka Beranda' }));
+    await waitFor(() => expect(location()).toBe('/app'));
+    for (const path of ['/auth/register', '/me/consents', '/risk-assessments', '/applications']) expect(posts(path), path).toHaveLength(1);
+  }, 15_000); // the whole journey, typed and clicked: near the 5 s limit on a busy machine
+
+  it('with a real backend: registers without a session, signs in through the 202 code, and reaches the UNAVAILABLE legal-content state: onboarding is NOT completed', async () => {
+    vi.stubEnv('VITE_API_MODE', 'real');
+    vi.stubEnv('VITE_API_BASE_URL', '/api/v1');
     const user = userEvent.setup();
     resetAuthStoreForTests();
     store().markAnonymous();
@@ -199,7 +224,7 @@ describe('Journey A: the normal customer UI (Registration -> Login -> Device ver
     store().markAnonymous();
     mockAuth.setRegistrationResponseLost(true);
     mount('/register');
-    await register(user);
+    await register(user, { created: false });
     expect(await screen.findByText(/Status pendaftaran belum dapat dipastikan\./)).toBeInTheDocument();
     expect(posts('/auth/register')).toHaveLength(1);
     expect(screen.getByLabelText(/^Sandi/)).toHaveValue('');
@@ -218,7 +243,7 @@ describe('Journey A: the normal customer UI (Registration -> Login -> Device ver
     store().markAnonymous();
     server.use(http.post('*/api/v1/auth/register', () => HttpResponse.json({ error: { code: 'INTERNAL_ERROR', message: 'raw', details: [], requestId: 'r' } }, { status: 500 })));
     mount('/register');
-    await register(user);
+    await register(user, { created: false });
     expect(await screen.findByText(/Status pendaftaran belum dapat dipastikan\./)).toBeInTheDocument();
     expect(posts('/auth/register')).toHaveLength(1);
     expect(screen.queryByText(/gagal/i)).not.toBeInTheDocument();
@@ -230,7 +255,7 @@ describe('Journey A: the normal customer UI (Registration -> Login -> Device ver
     store().markAnonymous();
     server.use(http.post('*/api/v1/auth/register', () => HttpResponse.json({ ok: true }, { status: 201 }), { once: true }));
     mount('/register');
-    await register(user);
+    await register(user, { created: false });
     expect(await screen.findByText(/Status pendaftaran belum dapat dipastikan\./)).toBeInTheDocument();
     server.use(http.post('*/api/v1/auth/register', () => HttpResponse.json({ error: { code: 'TOO_MANY_REQUESTS', message: 'raw', details: [], requestId: 'r' } }, { status: 429, headers: { 'Retry-After': '120' } }), { once: true }));
     await user.type(screen.getByLabelText(/^Sandi/), PASSWORD);
@@ -532,7 +557,11 @@ describe('the edges of the activation', () => {
   });
 });
 
-describe('the legal-content blocker cannot be switched on (D-04), whatever the address or the page', () => {
+describe('with a real backend the legal-content blocker cannot be switched on (D-04), whatever the address or the page', () => {
+  beforeEach(() => {
+    vi.stubEnv('VITE_API_MODE', 'real');
+    vi.stubEnv('VITE_API_BASE_URL', '/api/v1');
+  });
   it.each([
     '/onboarding?konten=tersedia&terms=1&accept=1&bypass=1&fixture=1&debug=1#accept',
     '/onboarding?content=%7B%22title%22%3A%22x%22%2C%22text%22%3A%22y%22%7D',

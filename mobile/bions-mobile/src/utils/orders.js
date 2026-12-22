@@ -45,16 +45,6 @@ export function formatLots(quantity) {
   return quantity % LOT_SIZE === 0 ? `${quantity / LOT_SIZE} lot` : `${quantity} lembar`;
 }
 
-/**
- * Ambil order terbuka dari satu halaman daftar order (terbaru dulu).
- *
- * @param {Array<{ status: string }>} orders
- * @returns {Array<any>}
- */
-export function pickOpenOrders(orders) {
-  return (orders ?? []).filter((order) => OPEN_STATUSES.includes(order.status));
-}
-
 /** Status yang boleh dibatalkan (guide §13.2). UNKNOWN tidak: hasilnya belum pasti. */
 export const CANCELABLE_STATUSES = ['QUEUED', 'PENDING_ACK', 'WORKING', 'PARTIALLY_FILLED'];
 
@@ -66,20 +56,8 @@ export function canCancel(order) {
   return CANCELABLE_STATUSES.includes(order?.status);
 }
 
-/** Saringan daftar order (frame I14): Semua · Terbuka · Selesai. */
-export const ORDER_FILTERS = ['all', 'open', 'done'];
-
-/**
- * @param {Array<{ status: string }>} orders
- * @param {'all'|'open'|'done'} filter
- * @returns {Array<any>}
- */
-export function filterOrders(orders, filter) {
-  const list = orders ?? [];
-  if (filter === 'open') return list.filter((order) => OPEN_STATUSES.includes(order.status));
-  if (filter === 'done') return list.filter((order) => !OPEN_STATUSES.includes(order.status));
-  return list;
-}
+/** Saringan daftar order (frame I14: Semua · Terbuka · Selesai) → `group` di GET /orders. */
+export const ORDER_GROUPS = { all: null, open: 'OPEN', done: 'FINISHED' };
 
 /**
  * Progres isian dalam lot (frame I13: "2 dari 8 lot terisi", 25%). Jumlah saham bukan uang.
@@ -116,8 +94,46 @@ export function averageFillPrice(filledValue, filledQuantity) {
 }
 
 /**
- * Nilai isian dari daftar fill (jumlah lembar x harga per fill), dalam BigInt sen. Dipakai bila server tidak
- * mengirim `filledValue` (repo utama hanya memberi fill dengan `quantity` dan `price`). Null bila ada fill rusak.
+ * Rata-rata harga dan biaya isian untuk Detail order, dari `fillSummary` server. Null bila belum ada isian.
+ * Rata-rata dihitung dari fill hanya bila server tidak mengirimnya; biaya tidak pernah ditebak.
+ *
+ * @param {{ filledQuantity: number, fills?: Array<any>,
+ *   fillSummary?: { averagePrice: string|null, filledValue: string, fees: string }|null }} order
+ * @returns {{ average: string|null, fees: string|null }}
+ */
+export function fillTotals(order) {
+  if (!(order?.filledQuantity > 0)) return { average: null, fees: null };
+  const summary = order.fillSummary;
+  const value = summary?.filledValue ?? fillsValue(order.fills);
+  return {
+    average: summary?.averagePrice ?? averageFillPrice(value, order.filledQuantity),
+    fees: summary?.fees ?? null,
+  };
+}
+
+/**
+ * Yang ditahan server untuk order ini: dana untuk Beli, saham untuk Jual (`reservedCash` Jual selalu 0.00).
+ *
+ * @param {{ side: 'BUY'|'SELL', reservation?: { status: 'ACTIVE'|'RELEASED', reservedCash: string,
+ *   reservedQuantity: number }|null }} order
+ * @returns {{ kind: 'cash'|'shares', isReleased: boolean, cash: string|null, quantity: number|null }|null}
+ *   Null bila server tidak mengirim penahanan.
+ */
+export function orderHold(order) {
+  const hold = order?.reservation;
+  if (hold?.status !== 'ACTIVE' && hold?.status !== 'RELEASED') return null;
+  const isSell = order.side === 'SELL';
+  return {
+    kind: isSell ? 'shares' : 'cash',
+    isReleased: hold.status === 'RELEASED',
+    cash: isSell ? null : (hold.reservedCash ?? null),
+    quantity: isSell ? (hold.reservedQuantity ?? null) : null,
+  };
+}
+
+/**
+ * Nilai isian dari daftar fill (jumlah lembar x harga per fill), dalam BigInt sen. Cadangan bila server tidak
+ * mengirim `fillSummary`. Null bila ada fill rusak.
  *
  * @param {Array<{ quantity: number, price: string }>} fills
  * @returns {string|null}
@@ -133,24 +149,26 @@ export function fillsValue(fills) {
   return fromCents(total);
 }
 
-/** Ikon dan teks per jenis peristiwa order. Jenis lain tampil sebagai "Status diperbarui". */
+/** Peristiwa isian: diganti baris dari `fills`, yang membawa jumlah dan harga. */
+const FILL_EVENTS = ['FILL', 'PARTIAL_FILL'];
+
+/** Ikon dan teks per jenis peristiwa order (OpenAPI Order.events). Jenis lain tampil sebagai "Status diperbarui". */
 const EVENT_INFO = {
   SUBMITTED: { icon: 'receipt', key: 'submitted' },
   QUEUED: { icon: 'clock', key: 'queued' },
-  ACK: { icon: 'clock', key: 'ack' },
   DISPATCHED: { icon: 'paper-plane-right', key: 'dispatched' },
-  STATUS_RECONCILED: { icon: 'arrows-clockwise', key: 'reconciled' },
+  ACK: { icon: 'clock', key: 'ack' },
   CANCEL_REQUESTED: { icon: 'hourglass-medium', key: 'cancelRequested' },
-  CANCELED: { icon: 'minus-circle', key: 'canceled' },
   CANCEL_CONFIRMED: { icon: 'minus-circle', key: 'canceled' },
   CANCEL_REJECTED: { icon: 'x-circle', key: 'cancelRejected' },
   EXPIRED: { icon: 'minus-circle', key: 'expired' },
   REJECTED: { icon: 'x-circle', key: 'rejected' },
-  UNKNOWN: { icon: 'hourglass-medium', key: 'unknown' },
+  STATUS_UNCERTAIN: { icon: 'hourglass-medium', key: 'unknown' },
+  STATUS_RECONCILED: { icon: 'check-circle', key: 'reconciled' },
 };
 
 /**
- * Riwayat order (frame I13 "Riwayat"), terbaru dulu. Peristiwa FILL diganti baris dari `fills`,
+ * Riwayat order (frame I13 "Riwayat"), terbaru dulu. Peristiwa isian diganti baris dari `fills`,
  * karena hanya fill yang membawa jumlah dan harga.
  *
  * @param {{ events?: Array<{ sequenceNo: number, eventType: string, occurredAt: string, reasonCode: string|null }>,
@@ -170,7 +188,7 @@ export function orderTimeline(detail) {
     });
   }
   for (const event of detail?.events ?? []) {
-    if (event.eventType === 'FILL') continue;
+    if (FILL_EVENTS.includes(event.eventType)) continue;
     const info = EVENT_INFO[event.eventType] ?? { icon: 'clock', key: 'other' };
     items.push({
       key: `event-${event.sequenceNo}`,
@@ -244,15 +262,13 @@ export function remainingAfterOrder({
 }
 
 /**
- * Jumlah order per saringan (Semua / Terbuka / Selesai) dari halaman yang dimuat.
+ * Jumlah order per saringan (Semua / Terbuka / Selesai) untuk seluruh run, dari `counts` GET /orders.
  *
- * @param {Array<{ status: string }>|null|undefined} orders
- * @returns {{ all: number, open: number, done: number }}
+ * @param {{ all: number, open: number, finished: number }|null|undefined} counts
+ * @returns {{ all: number, open: number, done: number }|null} Null bila server tidak mengirimnya (tidak ditebak).
  */
-export function orderCounts(orders) {
-  const list = orders ?? [];
-  const open = list.filter((order) => OPEN_STATUSES.includes(order.status)).length;
-  return { all: list.length, open, done: list.length - open };
+export function orderCounts(counts) {
+  return counts ? { all: counts.all, open: counts.open, done: counts.finished } : null;
 }
 
 /**

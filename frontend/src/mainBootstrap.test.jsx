@@ -6,9 +6,8 @@ const render = vi.fn();
 const bootstrapSession = vi.fn().mockResolvedValue({ kind: 'recoveryPermitted' });
 vi.mock('./services/authRefreshSetup.js', () => ({ bootstrapSession }));
 vi.mock('./mocks/browser.js', () => ({ startMockWorker }));
-const showDemoBanner = vi.fn();
 const showDemoUnavailable = vi.fn();
-vi.mock('./mocks/demoBanner.js', () => ({ showDemoBanner, showDemoUnavailable }));
+vi.mock('./mocks/demoBanner.js', () => ({ showDemoUnavailable }));
 vi.mock('./app/App.jsx', () => ({ default: () => null }));
 vi.mock('./styles/index.css', () => ({}));
 vi.mock('react-dom/client', () => ({ createRoot: () => ({ render }) }));
@@ -29,7 +28,6 @@ beforeEach(() => {
   startMockWorker.mockClear();
   render.mockClear();
   bootstrapSession.mockClear();
-  showDemoBanner.mockClear();
 });
 afterEach(() => vi.unstubAllEnvs());
 
@@ -60,11 +58,11 @@ describe('main.jsx decides whether the mock API starts', () => {
     expect(render).toHaveBeenCalledTimes(1);
   });
 
-  it('demo build + mock: the worker starts, then the banner and the app', async () => {
+  it('demo build + mock: the worker starts, then the app (no demo notice)', async () => {
     vi.stubEnv('VITE_APP_ENV', 'staging');
     await boot({ dev: false, mode: 'mock', viteMode: 'demo' });
     expect(startMockWorker).toHaveBeenCalledTimes(1);
-    expect(showDemoBanner).toHaveBeenCalledTimes(1);
+    expect(document.querySelector('aside')).toBeNull();
     expect(render).toHaveBeenCalledTimes(1);
     expect(startMockWorker.mock.invocationCallOrder[0]).toBeLessThan(bootstrapSession.mock.invocationCallOrder[0]);
   });
@@ -78,11 +76,6 @@ describe('main.jsx decides whether the mock API starts', () => {
     expect(render).not.toHaveBeenCalled();
     expect(bootstrapSession).not.toHaveBeenCalled();
     log.mockRestore();
-  });
-
-  it('development + mock shows no demo banner', async () => {
-    await boot({ dev: true, mode: 'mock' });
-    expect(showDemoBanner).not.toHaveBeenCalled();
   });
 
   it('production + mock: refused, the worker does not start and the app does not render', async () => {

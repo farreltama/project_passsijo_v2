@@ -829,3 +829,22 @@ Baseline 191 file / 5.600 test → **194 file / 5.640 test** (+3 berkas, +40 tes
 ## 68. Keterbatasan dan penghalang aktivasi
 
 Tidak ada transaksi pelanggan. Penghalang aktivasi Batch 14–15: SUB-14 (transport tulis produksi, kebijakan POST 401), SUB-02/03/04/12/18, TKT-01/02, CAN-01/02/03/05/06, RUN-02/03/10/11, RUN-14 (pemasangan sinkronisasi dan tuan rumah layar), CAN-14, rekonsiliasi belum dipasang ke layar order (CAN-08), backend nyata belum diuji, pembaca layar nyata, dan temuan waktu F-17/F-25/F-26.
+
+## 69. Pemasangan ke layar (setelah Batch 15, 2026-12-22)
+
+"Batalkan order" dan "Mulai run baru" kini dipasang ke layar pelanggan, masing-masing di balik saklarnya sendiri: `VITE_ENABLE_ORDER_CANCEL` dan `VITE_ENABLE_RUN_RESET` (`src/config.js`). Keduanya MATI kecuali build menulis `true`. Keduanya hanya hidup di `.env.demo`, yang tidak punya backend.
+
+- **Pembatalan.** `features/cancellation/useOrderCancel.js` adalah satu-satunya pemilik controller. Konteks layarnya adalah order yang sedang tampil. `OrderCancelDialogs.jsx` menampilkan konfirmasi, lalu hasilnya di `ModalFrame`. Halaman order (`app/pages/OrderDetailRoute.jsx`) hanya memberi `cancelAction` biasa ke `OrderHeaderCard`, sehingga fitur orders tidak mengenal fitur cancellation.
+  - **CAN-08** kini terpasang di halaman detail: `useOrderDetail` menerima `reconcile`, dan bacaan yang lebih lama dari pembatalan yang sudah dikonfirmasi tidak ditampilkan.
+  - **CAN-03** tetap terbuka. `VERSION_CONFLICT` ditampilkan sebagai "order berubah". Pelanggan harus membaca order lagi dan mengonfirmasi ulang, yang menjadi kunci baru. Tidak ada percobaan ulang otomatis.
+- **Run baru.** `features/runCreation/useNewRun.js` membaca run akun lebih dulu (GET), karena `activeRun` di workspace tidak membawa status. Setelah itu baru konfirmasi dibuka.
+  - **RUN-14** kini terpasang: rencana yang terverifikasi diterapkan saat pelanggan MENUTUP hasil "dikonfirmasi". Jika diterapkan lebih awal, konteks berubah dan hasilnya hilang dari layar. Run akun dibaca sekali lagi (GET) begitu run baru dikonfirmasi, agar nomornya ikut ("Run 3"): konfirmasi dan hasil menyebut run dengan nomornya, tidak pernah dengan id.
+  - **RUN-11** tetap terbuka: rincian pemblokir tidak ditampilkan.
+- **Transport.** `services/orderTransport.js` membangun kedua layanan. `services/orderWritePolicy.js` menjaga masing-masing pada SATU jalur (`/orders/{id}/cancel`, `/accounts/{id}/runs`), opsi yang sama dengan order, dan kode "dimatikan" sendiri: `ORDER_CANCEL_DISABLED` dan `RUN_RESET_DISABLED`.
+- **Mock demo.** `src/mocks/orderCancellation.js`, `src/mocks/runReset.js`, `src/mocks/runState.js`, `src/mocks/cancelledOrders.js` dan `src/mocks/tradingWrites.js` (reset). Sumbernya sama dengan mock uji terisolasi (`src/test/cancelMock.js`, `src/test/newRunMock.js`).
+  - ASUMSI demo: hanya OPEN_ORDERS yang dihitung sebagai pemblokir, dan order UNKNOWN tidak dihitung.
+  - ASUMSI demo: cadangan kas order seed tidak berubah saat order seed dibatalkan.
+  - Memuat ulang halaman mengembalikan semuanya ke dataset.
+- **Uji.** `src/mocks/tradingWrites.test.js`, `features/cancellation/orderCancelWiring.integration.test.jsx`, `features/runCreation/newRunWiring.integration.test.jsx`, penjaga jalur di `services/orderWritePolicy.test.js`, dan saklar di `config.test.js`. Uji arsitektur Batch 15b/15c kini mengunci TEMPAT keduanya dijangkau, bukan lagi bahwa keduanya tidak terjangkau.
+
+Penghalang aktivasi §68 untuk backend NYATA tetap berlaku. Saklar ini tidak boleh dinyalakan di build yang memakai backend nyata sebelum penghalang tersebut ditutup, terutama SUB-14, CAN-01/02/03/05/06, RUN-02/03/10/11, dan uji terhadap backend nyata.

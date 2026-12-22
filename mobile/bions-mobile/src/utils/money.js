@@ -110,6 +110,20 @@ export function priceChange(lastPrice, previousClose) {
 }
 
 /**
+ * Persen yang sudah dihitung server (string 2 desimal) untuk tampilan, mis. "-3.10" → "−3,10%".
+ *
+ * @param {string|null|undefined} value
+ * @returns {{ sign: 1|-1|0, text: string } | null}
+ */
+export function signedPercent(value) {
+  const hundredths = toCents(value);
+  if (hundredths === null) return null;
+  const sign = hundredths > 0n ? 1 : hundredths < 0n ? -1 : 0;
+  const mark = sign === 1 ? '+' : sign === -1 ? '−' : '';
+  return { sign, text: `${mark}${formatPrice(fromCents(sign === -1 ? -hundredths : hundredths))}%` };
+}
+
+/**
  * Persen bagian terhadap dasar, mis. laba/rugi belum terealisasi ÷ biaya perolehan × 100.
  * Dihitung dengan BigInt; dibulatkan 2 desimal (setengah ke atas) hanya untuk tampilan.
  *

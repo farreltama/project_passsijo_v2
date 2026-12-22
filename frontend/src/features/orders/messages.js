@@ -141,6 +141,10 @@ export const ORDERS_MESSAGES = defineMessages({
     'summary.average': 'Harga rata-rata terisi',
     'summary.fees': 'Biaya terpakai',
     'summary.version': 'Versi order',
+    'header.cancelStatus': 'Lihat status pembatalan',
+    'header.cancelStale': 'Data order ini belum yang terbaru. Muat ulang, lalu coba lagi.',
+    'header.cancelNotNow': 'Order ini tidak bisa dibatalkan saat ini.',
+    'header.cancelPending': 'Hasil pembatalan order ini belum pasti. Periksa statusnya sebelum mencoba lagi.',
   },
   en: {
     'status.PARTIALLY_FILLED': 'Partly filled',
@@ -281,5 +285,9 @@ export const ORDERS_MESSAGES = defineMessages({
     'summary.average': 'Average fill price',
     'summary.fees': 'Fees paid',
     'summary.version': 'Order version',
+    'header.cancelStatus': 'See the cancellation status',
+    'header.cancelStale': 'This order is not up to date. Reload it, then try again.',
+    'header.cancelNotNow': 'This order can not be cancelled right now.',
+    'header.cancelPending': 'The outcome of cancelling this order is not certain yet. Check its status before trying again.',
   },
 });

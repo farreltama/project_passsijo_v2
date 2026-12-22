@@ -32,9 +32,22 @@ export function refresh(refreshToken) {
   return request('/auth/refresh', { method: 'POST', auth: false, body: { refreshToken } });
 }
 
-/** 204. Perangkat tetap tepercaya. */
-export function logout() {
-  return request('/auth/logout', { method: 'POST' });
+/** Batas tunggu saat mengakhiri sesi lama di server. HP sudah keluar lebih dulu, jadi tidak perlu lama. */
+const REVOKE_TIMEOUT_MS = 8000;
+
+/**
+ * Akhiri satu sesi di server (204). Perangkat tetap tepercaya. Memakai token yang diberikan, bukan token di
+ * store: saat ini dipanggil, HP sudah keluar dan mungkin sudah dipakai orang lain.
+ *
+ * @param {string} accessToken Token milik sesi yang diakhiri.
+ */
+export function logout(accessToken) {
+  return request('/auth/logout', {
+    method: 'POST',
+    auth: false,
+    token: accessToken,
+    timeoutMs: REVOKE_TIMEOUT_MS,
+  });
 }
 
 /**

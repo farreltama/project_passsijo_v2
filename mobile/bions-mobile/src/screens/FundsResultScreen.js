@@ -42,7 +42,7 @@ export default function FundsResultScreen({ navigation, route }) {
   const [isBusy, setBusy] = useState(false);
   const isChecking = useRef(false);
   const accountId = useAccountStore((s) => s.activeAccountId);
-  const paperRunId = useAccountStore((s) => s.activePaperRunId);
+  const runNumber = useAccountStore((s) => s.activeRunNumber);
   const accountLabel = useAccountStore((s) => s.accountLabel);
   const reloadAccount = useAccountStore((s) => s.load);
 
@@ -98,7 +98,7 @@ export default function FundsResultScreen({ navigation, route }) {
   const doneAt = state.transfer?.completedAt ?? state.transfer?.createdAt ?? null;
   const isTopUp = direction === 'TOP_UP';
   const amountText = formatRupiah(amount);
-  const accountLine = accountLabel && paperRunId != null ? texts.accountLine(accountLabel, paperRunId) : null;
+  const accountLine = accountLabel ? texts.accountLine(accountLabel, runNumber) : null;
   const backToFunds = () => navigation.popTo('Funds', { direction });
   const toPortfolio = () => navigation.popTo('Main', { screen: 'Invest', params: { tab: 'portfolio' } });
 
@@ -111,7 +111,7 @@ export default function FundsResultScreen({ navigation, route }) {
         centered
         figure={amountText ? `${isTopUp ? '+' : '−'}${amountText}` : null}
         title={texts.transferDoneTitle(direction)}
-        body={texts.transferDoneBody(paperRunId ?? '')}
+        body={texts.transferDoneBody(runNumber)}
       />
     );
     actions = (

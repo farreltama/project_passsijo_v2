@@ -113,11 +113,12 @@ describe('success: every figure is the contract field it is mapped to (docs/batc
     expect(requests.filter((r) => r.method !== 'GET' && !/^\/auth\//.test(r.path))).toEqual([]);
   });
 
-  it('the actions of later batches stay disabled and explained; "Tambah dana virtual" is a router link to the funding route', async () => {
+  it('the actions of later batches stay disabled and explained; "Tambah dana virtual" and "Tarik dana" are router links to the funding route', async () => {
     const user = userEvent.setup();
     renderApp('/app/portfolio', { user: CUSTOMER });
     await within(await screen.findByRole('region', { name: 'Posisi saham' })).findByRole('table');
-    for (const name of ['Tarik dana', 'Mulai run baru', 'Lihat semua mutasi']) expect(screen.getByRole('button', { name })).toBeDisabled();
+    for (const name of ['Mulai run baru', 'Lihat semua mutasi']) expect(screen.getByRole('button', { name })).toBeDisabled();
+    expect(screen.getByRole('link', { name: 'Tarik dana' })).toHaveAttribute('href', '/app/funding?direction=WITHDRAW');
     await user.click(screen.getByRole('link', { name: 'Tambah dana virtual' }));
     expect(currentLocation()).toBe('/app/funding');
   });

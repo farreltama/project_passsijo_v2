@@ -1,9 +1,24 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { percentOf, shareOf, priceChange, toCents, fromCents, formatPrice, formatInteger } from '../src/utils/money.js';
+import {
+  percentOf,
+  shareOf,
+  signedPercent,
+  priceChange,
+  toCents,
+  fromCents,
+  formatPrice,
+  formatInteger,
+} from '../src/utils/money.js';
 import {
   sessionState,
-  visibleDailyChange,
+  isMatchingNow,
+  isPriceDelayed,
+  dayChange,
+  latestPricedBar,
+  cleanSearch,
+  matchesSearch,
+  tradingRulesRows,
   formatDuration,
   periodRange,
   jakartaDate,
@@ -12,7 +27,8 @@ import {
   priceRange,
   tickForPrice,
 } from '../src/utils/market.js';
-import { formatShortDate } from '../src/utils/datetime.js';
+import { formatPriceTimeWib, formatShortDate, formatTimeWib } from '../src/utils/datetime.js';
+import { texts } from '../src/utils/texts.js';
 
 test('priceChange follows (last − prevClose) ÷ prevClose × 100 with BigInt', () => {
   assert.deepEqual(priceChange('5500.00', '5350.00'), { sign: 1, absolute: '+150,00', percent: '+2,80%' });
@@ -75,6 +91,114 @@ test('chart skips days without prices; range and today bar from real-shaped bars
   assert.equal(formatShortDate('2026-12-08'), '8 Des');
 });
 
+/** Tuesday 22 Dec 2026 with the seeded phases (WIB = UTC+7). */
+const phase = (phaseCode, from, to, allowsMatching) => ({
+  phaseCode,
+  startsAt: `2026-12-22T${from}:00Z`,
+  endsAt: `2026-12-22T${to}:00Z`,
+  acceptsOrders: phaseCode !== 'POST_TRADING',
+  allowsMatching,
+});
+const tradingDay = {
+  sessionDate: '2026-12-22',
+  isTradingDay: true,
+  opensAt: '2026-12-22T02:00:00Z',
+  closesAt: '2026-12-22T09:00:00Z',
+  phases: [
+    phase('PRE_OPENING', '01:45', '02:00', false),
+    phase('SESSION_1', '02:00', '05:00', true),
+    phase('BREAK', '05:00', '06:30', false),
+    phase('SESSION_2', '06:30', '08:50', true),
+    phase('PRE_CLOSING', '08:50', '09:00', false),
+    phase('POST_TRADING', '09:00', '09:15', false),
+  ],
+};
+const holiday = { sessionDate: '2026-12-19', isTradingDay: false, opensAt: null, closesAt: null, phases: [] };
+const at = (time) => Date.parse(`2026-12-22T${time}:00Z`);
+
+test('sessionState shows the lunch break from the server phases, then the second session', () => {
+  assert.equal(sessionState(tradingDay, at('04:59')).kind, 'open');
+  const lunch = sessionState(tradingDay, at('05:00'));
+  assert.deepEqual([lunch.kind, lunch.resumesAt, lunch.minutesLeft], ['break', '2026-12-22T06:30:00Z', 90]);
+  const second = sessionState(tradingDay, at('06:30'));
+  assert.deepEqual([second.kind, second.minutesLeft], ['open', 150]);
+  assert.equal(sessionState(tradingDay, at('09:05')).kind, 'after');
+});
+
+test('orders match only in the two sessions; without session data prices count as moving', () => {
+  const times = ['01:50', '03:00', '05:30', '07:00', '08:55', '09:05'];
+  assert.deepEqual(
+    times.map((time) => isMatchingNow(tradingDay, at(time))),
+    [false, true, false, true, false, false],
+  );
+  assert.equal(isMatchingNow(holiday, at('03:00')), false);
+  assert.equal(isMatchingNow(null, at('03:00')), true);
+});
+
+test('dayChange: the latest trading day, on a holiday too; never across two days or from a late price', () => {
+  const day = { sessionDate: '2026-12-18', previousClose: '5000.00' };
+  const friday = { lastPrice: '5100.00', observedAt: '2026-12-18T08:49:00Z', isStale: true };
+  assert.equal(dayChange(friday, day, holiday, Date.parse('2026-12-19T03:00:00Z')).percent, '+2,00%');
+
+  const today = { sessionDate: '2026-12-22', previousClose: '5100.00' };
+  const live = { lastPrice: '5049.00', observedAt: '2026-12-22T04:59:00Z', isStale: false };
+  assert.equal(dayChange(live, today, tradingDay, at('05:00')).percent, '−1,00%');
+  assert.equal(dayChange(friday, today, tradingDay, at('01:50')), null, 'yesterday’s price, today’s bar');
+
+  const late = { ...live, isStale: true };
+  assert.equal(isPriceDelayed(late, tradingDay, at('05:30')), false, 'lunch break');
+  assert.equal(dayChange(late, today, tradingDay, at('05:30')).percent, '−1,00%');
+  assert.equal(isPriceDelayed(late, tradingDay, at('07:00')), true);
+  assert.equal(dayChange(late, today, tradingDay, at('07:00')), null);
+  assert.equal(dayChange(null, today, tradingDay, at('07:00')), null);
+  assert.equal(dayChange(live, null, tradingDay, at('07:00')), null);
+});
+
+test('latestPricedBar skips a day without a price yet', () => {
+  const opened = { sessionDate: '2026-12-17', close: null, previousClose: '5425.00' };
+  assert.equal(latestPricedBar([...bars, opened]).sessionDate, '2026-12-16');
+  assert.equal(latestPricedBar([opened]), null);
+  assert.equal(latestPricedBar(undefined), null);
+});
+
+test('price time names the day when it is not today', () => {
+  assert.equal(formatPriceTimeWib('2026-12-22T04:59:00Z', at('05:30')), '11.59 WIB');
+  assert.equal(formatPriceTimeWib('2026-12-18T08:49:00Z', at('05:30')), '18 Des, 15.49 WIB');
+  assert.equal(formatPriceTimeWib('', at('05:30')), '');
+});
+
+test('trading rules name the day of the price limits', () => {
+  const rows = (sessionDate) =>
+    tradingRulesRows({
+      instrument: { lotSize: 100 },
+      lastPrice: '5000.00',
+      limits: { lower: '4000.00', upper: '6000.00', sessionDate },
+      session: tradingDay,
+      texts,
+      formatTime: formatTimeWib,
+      now: at('05:30'),
+    });
+  assert.ok(rows('2026-12-22').some((row) => row.label === 'Batas harga hari ini' && row.value === '4.000–6.000'));
+  assert.ok(rows('2026-12-23').some((row) => row.label === 'Batas harga 23 Des'));
+});
+
+test('stock search keeps only what the server accepts and matches like the server', () => {
+  assert.equal(cleanSearch('bank/% (persero) & co.'), 'bank (persero) & co.');
+  assert.equal(cleanSearch('a'.repeat(60)).length, 50);
+  const item = { symbol: 'SBNI', name: 'Simulasi Bank Nusantara' };
+  assert.equal(matchesSearch(item, 'sb'), true);
+  assert.equal(matchesSearch(item, 'bank'), true);
+  assert.equal(matchesSearch(item, 'BNI'), false, 'a code matches from its start');
+});
+
+test('signedPercent formats the server’s return percentage', () => {
+  assert.deepEqual(signedPercent('5.23'), { sign: 1, text: '+5,23%' });
+  assert.deepEqual(signedPercent('-3.10'), { sign: -1, text: '−3,10%' });
+  assert.deepEqual(signedPercent('0.00'), { sign: 0, text: '0,00%' });
+  assert.equal(signedPercent(null), null);
+  assert.equal(signedPercent(undefined), null);
+});
+
 test('tick comes from server bands, compared in cents', () => {
   const rules = {
     bands: [
@@ -118,28 +242,4 @@ test('sessionState: holiday, before, open with progress, after; formatDuration',
   assert.equal(formatDuration(130), '2 jam 10 menit');
   assert.equal(formatDuration(45), '45 menit');
   assert.equal(formatDuration(120), '2 jam');
-});
-
-test('visibleDailyChange: sesi berjalan butuh harga segar', () => {
-  const fresh = visibleDailyChange({ lastPrice: '6175', isStale: false, previousClose: '6150', sessionKind: 'open' });
-  assert.equal(fresh.percent, '+0,41%');
-  assert.equal(fresh.isClosing, false);
-  assert.equal(
-    visibleDailyChange({ lastPrice: '6175', isStale: true, previousClose: '6150', sessionKind: 'open' }),
-    null,
-  );
-});
-
-test('visibleDailyChange: setelah sesi selesai, harga basi tampil sebagai penutupan', () => {
-  const closing = visibleDailyChange({ lastPrice: '6175', isStale: true, previousClose: '6150', sessionKind: 'after' });
-  assert.equal(closing.absolute, '+25,00');
-  assert.equal(closing.isClosing, true);
-});
-
-test('visibleDailyChange: offline, tanpa penutupan kemarin, atau tanpa harga → null', () => {
-  const base = { lastPrice: '6175', previousClose: '6150', sessionKind: 'after' };
-  assert.equal(visibleDailyChange({ ...base, isOffline: true }), null);
-  assert.equal(visibleDailyChange({ ...base, previousClose: null }), null);
-  assert.equal(visibleDailyChange({ ...base, lastPrice: null }), null);
-  assert.equal(visibleDailyChange({ ...base, sessionKind: 'before', isStale: true }), null);
 });

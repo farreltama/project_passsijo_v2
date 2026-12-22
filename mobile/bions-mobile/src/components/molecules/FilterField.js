@@ -1,10 +1,10 @@
 import { StyleSheet, TextInput, View } from 'react-native';
 import { colors, fontFamily, radius, space, typeScale } from '../../theme';
+import { SEARCH_MAX_LENGTH } from '../../utils/market';
 import Icon from '../atoms/Icon';
 
 /**
- * Kotak saring kode (frame I1 "Saring kode di halaman ini"): latar kanvas, tinggi 44, ikon kaca pembesar.
- * Hanya menyaring daftar yang sudah dimuat; pencarian di server belum ada (guide §2.1).
+ * Kotak cari saham menurut kode atau nama: latar kanvas, tinggi 48, ikon kaca pembesar.
  *
  * @param {object} props
  * @param {string} props.value
@@ -26,7 +26,7 @@ export default function FilterField({ value, onChangeText, placeholder, label })
         autoCapitalize="characters"
         autoCorrect={false}
         returnKeyType="search"
-        maxLength={12}
+        maxLength={SEARCH_MAX_LENGTH}
         style={styles.input}
       />
     </View>

@@ -3,24 +3,30 @@ import { request } from './apiClient';
 
 /**
  * @typedef {{ instrumentId: number, symbol: string, name: string, status: string, assetType: string,
- *   lotSize: number, priceStepRules?: { bands: Array<{ below?: number, tick: number }> } }} Instrument
+ *   lotSize: number, priceStepRules?: { bands: Array<{ below?: number, tick: number }> }, latestDay?: LatestDay|null }} Instrument
+ * @typedef {{ sessionDate: string, lastPrice: string|null, previousClose: string|null }} LatestDay Hari bursa terakhir
+ *   saham itu; hanya di daftar (GET /instruments).
  * @typedef {{ lastPrice: string|null, bidPrice: string|null, askPrice: string|null, observedAt: string|null,
  *   tradingStatus: 'TRADING'|'HALTED'|'SUSPENDED'|'CLOSED', isStale: boolean, maxQuoteAgeSeconds: number }} Quote
  * @typedef {{ sessionDate: string, open: string|null, high: string|null, low: string|null, close: string|null,
  *   previousClose: string|null, lowerLimit: string|null, upperLimit: string|null, volume: number, isFinal: boolean }} Bar
- * @typedef {{ sessionDate: string, isTradingDay: boolean, opensAt: string|null, closesAt: string|null }} MarketSession
+ * @typedef {{ phaseCode: 'PRE_OPENING'|'SESSION_1'|'BREAK'|'SESSION_2'|'PRE_CLOSING'|'POST_TRADING', startsAt: string,
+ *   endsAt: string, acceptsOrders: boolean, allowsMatching: boolean }} MarketPhase
+ * @typedef {{ sessionDate: string, isTradingDay: boolean, opensAt: string|null, closesAt: string|null,
+ *   phases: MarketPhase[] }} MarketSession
  */
 
 /**
- * Daftar saham sintetis per halaman (GET /instruments). Tanpa harga dan tanpa pencarian di backend
- * (guide §2.1): harga diambil per baris lewat /quote, saringan dilakukan di app.
+ * Daftar saham sintetis per halaman (GET /instruments), dengan `latestDay` per saham. Umur harga dan status
+ * perdagangan hanya ada di /quote.
  *
- * @param {{ page?: number, pageSize?: number }} params
+ * @param {{ page?: number, pageSize?: number, q?: string }} params `q`: kode berawalan, atau nama memuat kata ini.
  * @param {AbortSignal} [signal]
  * @returns {Promise<{ data: Instrument[], page: number, pageSize: number, total: number }>}
  */
-export async function listInstruments({ page = 1, pageSize = 20 } = {}, signal) {
+export async function listInstruments({ page = 1, pageSize = 20, q = '' } = {}, signal) {
   const query = new URLSearchParams({ page: String(page), pageSize: String(pageSize) });
+  if (q) query.set('q', q);
   const body = await request(`/instruments?${query.toString()}`, { signal });
   return { data: body?.data ?? [], page: body?.page ?? page, pageSize: body?.pageSize ?? pageSize, total: body?.total ?? 0 };
 }

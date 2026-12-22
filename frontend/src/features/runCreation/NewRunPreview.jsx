@@ -13,7 +13,7 @@ export default function NewRunPreview({ variant, onClose }) {
   const [current, setCurrent] = useState(variant);
   const props = newRunPreviewOf(current);
   if (!props) return null;
-  if (props.dialog) return <NewRunDialog draft={props.dialog.draft} busy={props.dialog.busy === true} onConfirm={onClose} onBack={onClose} />;
+  if (props.dialog) return <NewRunDialog draft={props.dialog.draft} nameOf={props.nameOf} busy={props.dialog.busy === true} onConfirm={onClose} onBack={onClose} />;
   return (
     <div className="fixed inset-0 z-50 overflow-y-auto bg-scrim/50 p-4">
       <div className="pointer-events-none grid min-h-full place-items-center">

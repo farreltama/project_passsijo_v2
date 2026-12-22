@@ -1,7 +1,7 @@
 import { Pressable, StyleSheet, View } from 'react-native';
 import { colors, radius, space } from '../../theme';
 import { formatDateWib } from '../../utils/datetime';
-import { formatPrice, formatRupiah, moneySign, percentOf } from '../../utils/money';
+import { formatPrice, formatRupiah, HIDDEN_MONEY, moneySign, percentOf } from '../../utils/money';
 import { formatLots } from '../../utils/orders';
 import { texts } from '../../utils/texts';
 import AppText from '../atoms/AppText';
@@ -16,11 +16,12 @@ import Icon from '../atoms/Icon';
  * @param {object} props
  * @param {import('../../services/accountService').Position} props.position
  * @param {import('../../services/accountService').Holding|null} props.holding Nilai dari /performance.
+ * @param {boolean} props.hidden Nilai pasar dan laba/rugi disembunyikan, juga dari label pembaca layar.
  * @param {() => void} props.onViewStock
  * @param {() => void} props.onSell Ke form Jual (frame I11 tombol "Jual").
  * @returns {JSX.Element}
  */
-export default function PositionRow({ position, holding, onViewStock, onSell }) {
+export default function PositionRow({ position, holding, hidden, onViewStock, onSell }) {
   const pnl = holding?.unrealizedProfitLoss ?? null;
   const sign = moneySign(pnl);
   const pnlColor = sign === 1 ? colors.gain : sign === -1 ? colors.loss : colors.textMuted;
@@ -33,6 +34,7 @@ export default function PositionRow({ position, holding, onViewStock, onSell }) 
   const sellable = texts.sellableLine(formatLots(position.sellableQuantity));
   const pendingBuys = (position.pendingSettlements ?? []).filter((item) => item.side === 'BUY');
   const pnlText = sign !== null ? `${formatRupiah(pnl, { signed: true })}${percent ? ` (${percent.text})` : ''}` : null;
+  const spokenValue = hidden ? texts.balanceHidden : [marketValue, pnlText].filter(Boolean).join(', ');
 
   // Bagian atas yang bisa diketuk dan tombol Jual dipisah, supaya tidak ada tombol di dalam tombol.
   return (
@@ -40,7 +42,7 @@ export default function PositionRow({ position, holding, onViewStock, onSell }) 
       <Pressable
         onPress={onViewStock}
         accessibilityRole="button"
-        accessibilityLabel={[position.symbol, position.name, lots, marketValue, pnlText].filter(Boolean).join(', ')}
+        accessibilityLabel={[position.symbol, position.name, lots, spokenValue].filter(Boolean).join(', ')}
         accessibilityHint={texts.positionHint}
         style={({ pressed }) => [styles.main, pressed && styles.pressed]}
       >
@@ -55,7 +57,7 @@ export default function PositionRow({ position, holding, onViewStock, onSell }) 
           </View>
           <View style={styles.right}>
             <AppText variant="bodyStrong" align="right">
-              {marketValue}
+              {hidden ? HIDDEN_MONEY : marketValue}
             </AppText>
             {price ? (
               <AppText variant="caption" color={colors.textSubtle} align="right">
@@ -79,7 +81,7 @@ export default function PositionRow({ position, holding, onViewStock, onSell }) 
                 <Icon name={sign === 1 ? 'caret-up-fill' : 'caret-down-fill'} size={12} color={pnlColor} />
               ) : null}
               <AppText variant="caption" color={pnlColor}>
-                {pnlText}
+                {hidden ? HIDDEN_MONEY : pnlText}
               </AppText>
             </View>
           ) : null}
@@ -102,6 +104,7 @@ export default function PositionRow({ position, holding, onViewStock, onSell }) 
           variant="danger"
           title={texts.sell}
           accessibilityLabel={`${texts.sell} ${position.symbol}`}
+          disabled={position.sellableQuantity === 0}
           onPress={onSell}
         />
       </View>

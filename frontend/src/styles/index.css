@@ -176,6 +176,12 @@
     background-color: var(--color-bg);
   }
 
+  /* Edge draws its own eye button in a password box; the forms have their own "Tampilkan / Show" button, so one is enough. */
+  input[type='password']::-ms-reveal,
+  input[type='password']::-ms-clear {
+    display: none;
+  }
+
   button,
   input,
   select,

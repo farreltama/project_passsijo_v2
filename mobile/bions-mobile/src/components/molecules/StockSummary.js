@@ -1,6 +1,6 @@
 import { StyleSheet, View } from 'react-native';
 import { colors, radius, space } from '../../theme';
-import { formatTimeWib } from '../../utils/datetime';
+import { formatPriceTimeWib, formatTimeWib } from '../../utils/datetime';
 import { formatDuration } from '../../utils/market';
 import { formatPrice } from '../../utils/money';
 import { texts } from '../../utils/texts';
@@ -18,23 +18,33 @@ const UNKNOWN_SESSION = { kind: 'unknown' };
 const SESSION_DOT = { open: colors.gain, before: colors.amber, after: colors.textSubtle, holiday: colors.textSubtle };
 
 /**
- * Kepala Detail saham (frame I3): nama, harga terakhir, chip perubahan hari ini, lalu baris status
- * sesi dan jam data. Setelah sesi selesai, perubahan diberi label "penutupan hari ini" dan jam data
- * tidak diberi warna peringatan (harga memang berhenti bergerak). Selama sesi, harga basi tetap kuning.
+ * Kepala Detail saham (frame I3): nama, harga terakhir, chip perubahan di hari bursa terakhir, lalu baris
+ * status sesi dan jam data. Setelah sesi hari ini selesai, perubahan diberi label "penutupan hari ini".
+ * Jam data amber hanya bila harga terlambat (isPriceDelayed) atau muat ulang gagal (frame S4).
  *
  * @param {object} props
  * @param {string} props.name
  * @param {string|null} props.lastPrice
- * @param {ReturnType<typeof import('../../utils/market').visibleDailyChange>} props.change
+ * @param {{ sign: 1|-1|0, absolute: string, percent: string } | null} props.change Dari dayChange().
+ * @param {string} props.changeDay "hari ini", atau tanggal hari bursa terakhir.
  * @param {string|null} props.observedAt
- * @param {boolean} props.isOld Harga basi atau offline.
+ * @param {boolean} props.isOld Harga terlambat atau offline.
  * @param {ReturnType<typeof import('../../utils/market').sessionState>} props.session
  * @returns {JSX.Element}
  */
-export default function StockSummary({ name, lastPrice, change, observedAt, isOld, session = UNKNOWN_SESSION }) {
+export default function StockSummary({
+  name,
+  lastPrice,
+  change,
+  changeDay,
+  observedAt,
+  isOld,
+  session = UNKNOWN_SESSION,
+}) {
   const style = change ? CHANGE_STYLE[change.sign] : null;
-  const time = observedAt ? formatTimeWib(observedAt) : '';
-  const warnTime = isOld && session.kind !== 'after';
+  const time = observedAt ? formatPriceTimeWib(observedAt) : '';
+  const warnTime = isOld;
+  const changeLabel = session.kind === 'after' && changeDay === texts.today ? texts.closingChange : changeDay;
   const sessionText = sessionLine(session);
 
   return (
@@ -55,7 +65,7 @@ export default function StockSummary({ name, lastPrice, change, observedAt, isOl
             </AppText>
           </View>
           <AppText variant="small" color={colors.textSubtle}>
-            {change.isClosing ? texts.closingChange : texts.today}
+            {changeLabel}
           </AppText>
         </View>
       ) : (

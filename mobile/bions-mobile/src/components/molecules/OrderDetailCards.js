@@ -19,9 +19,9 @@ function settlementText(fill) {
 
 /**
  * Isi Detail order di bawah kartu ringkasan (frame I13), dalam kartu yang sama dengan Tinjau order:
- * 1) "Rincian order" (harga limit, jumlah, rata-rata terisi, nilai terisi/terjual, biaya, dana ditahan);
+ * 1) "Rincian order" (harga limit, jumlah, rata-rata terisi, nilai terisi/terjual, biaya, yang ditahan);
  * 2) "Jadwal settle" per isian, hanya bila server mengirim statusnya; 3) "Riwayat".
- * Baris dana ditahan hanya untuk Beli: order Jual menahan saham, bukan dana. Catatan settle mengikuti sisi:
+ * Yang ditahan mengikuti sisi: dana untuk Beli, saham untuk Jual (orderHold). Catatan settle juga:
  * Beli = saham baru bisa dijual, Jual = dana hasil jual baru bisa dipakai.
  *
  * @param {object} props
@@ -29,11 +29,13 @@ function settlementText(fill) {
  * @param {number} props.lotSize
  * @param {string|null} props.average Harga rata-rata terisi, atau null.
  * @param {string|null} props.filled Nilai terisi (string uang server), atau null bila belum ada isian.
- * @param {string|null} props.held Beli: dana ditahan (sudah diformat) atau "Sudah dilepas".
+ * @param {string|null} props.fees Total biaya isian dari server, atau null.
+ * @param {{ label: string, value: string|null }|null} props.held Dana (Beli) atau saham (Jual) yang ditahan,
+ *   sudah diformat, atau "Sudah dilepas".
  * @param {Array<{ key: string, icon: string, text: string, time: string }>} props.timeline
  * @returns {JSX.Element}
  */
-export default function OrderDetailCards({ order, lotSize, average, filled, held, timeline }) {
+export default function OrderDetailCards({ order, lotSize, average, filled, fees, held, timeline }) {
   const isSell = order.side === 'SELL';
   const fills = order.fills ?? [];
   // Status settle per fill hanya ada bila server mengirimnya; repo utama belum, jadi bagiannya disembunyikan.
@@ -52,11 +54,9 @@ export default function OrderDetailCards({ order, lotSize, average, filled, held
         {order.filledQuantity > 0 && filled ? (
           <DetailRow label={isSell ? texts.filledValueSell : texts.filledValueBuy} value={formatRupiah(filled)} />
         ) : null}
-        {order.filledQuantity > 0 && order.feeTotal != null ? (
-          <DetailRow label={texts.feesRecorded} value={formatRupiah(order.feeTotal)} />
-        ) : null}
-        {held && !isSell ? (
-          <DetailRow label={texts.stillHeld} value={held} strong={held !== texts.holdReleased} divided />
+        {fees ? <DetailRow label={texts.feesRecorded} value={formatRupiah(fees)} /> : null}
+        {held ? (
+          <DetailRow label={held.label} value={held.value} strong={held.value !== texts.holdReleased} divided />
         ) : null}
       </DetailCard>
 

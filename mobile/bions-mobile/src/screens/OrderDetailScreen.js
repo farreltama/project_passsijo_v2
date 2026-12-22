@@ -22,12 +22,13 @@ import { formatDateTimeWib, formatWhenWib } from '../utils/datetime';
 import { errorMessage, orderErrorMessage, plainError } from '../utils/errors';
 import { formatPrice, formatRupiah } from '../utils/money';
 import {
-  averageFillPrice,
   canCancel,
   fillProgress,
   fillsValue,
+  fillTotals,
   formatLots,
   LOT_SIZE,
+  orderHold,
   orderTimeline,
 } from '../utils/orders';
 import { texts } from '../utils/texts';
@@ -150,8 +151,8 @@ export default function OrderDetailScreen({ navigation, route }) {
   const isOpen = canCancel(order);
   const isProcessing = isOpen && (cancel.phase === 'processing' || order.cancelRequestedAt != null);
   const sentIso = order.submittedAt ?? order.queuedAt ?? null;
-  const filled = order.filledValue ?? fillsValue(order.fills ?? []);
-  const average = averageFillPrice(filled, order.filledQuantity);
+  const { average, fees } = fillTotals(order);
+  const filled = order.filledQuantity > 0 ? (order.fillSummary?.filledValue ?? fillsValue(order.fills ?? [])) : null;
 
   let note = null;
   if (order.status === 'UNKNOWN') note = texts.unknownOrderBody;
@@ -164,9 +165,15 @@ export default function OrderDetailScreen({ navigation, route }) {
   else if (order.status === 'REJECTED' && order.terminalReasonCode)
     note = errorMessage({ code: order.terminalReasonCode }, { includeReference: false });
 
+  const hold = orderHold(order);
   let held = null;
-  if (order.reservation?.status === 'ACTIVE') held = formatRupiah(order.reservation.reservedCash);
-  else if (order.reservation?.status === 'RELEASED') held = texts.holdReleased;
+  if (hold) {
+    const amount = hold.kind === 'shares' ? formatLots(hold.quantity) : formatRupiah(hold.cash);
+    held = {
+      label: hold.kind === 'shares' ? texts.sharesStillHeld : texts.stillHeld,
+      value: hold.isReleased ? texts.holdReleased : amount || null,
+    };
+  }
 
   const timeline = orderTimeline(order).map((item) => ({
     key: item.key,
@@ -251,6 +258,7 @@ export default function OrderDetailScreen({ navigation, route }) {
         lotSize={lotSize}
         average={average}
         filled={filled}
+        fees={fees}
         held={held}
         timeline={timeline}
       />

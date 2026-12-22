@@ -24,7 +24,7 @@ export function LearnDiscussCard({ items }) {
             {items.map((item) => (
               <li key={item.to} className="border-b border-line py-3 first:pt-0 last:border-b-0">
                 <span className={cx('inline-flex items-center rounded-pill px-3 py-1 text-label text-ink', PILLARS[item.pillar] ?? PILLARS.invest)}>{item.label}</span>
-                <MarketLink to={item.to} className="focus-ring mt-2 flex min-h-11 items-center rounded-sm text-body text-ink underline">{item.titleKey ? t(item.titleKey) : item.title}</MarketLink>
+                <MarketLink to={item.to} className="mo-ulink focus-ring mt-2 flex min-h-11 items-center rounded-sm text-body text-ink underline">{item.titleKey ? t(item.titleKey) : item.title}</MarketLink>
               </li>
             ))}
           </ul>

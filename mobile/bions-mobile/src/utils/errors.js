@@ -19,7 +19,7 @@ const MESSAGES = {
   QUOTE_NOT_FOUND: 'Harga saham ini belum tersedia.',
   INVALID_LOT_MULTIPLE: 'Jumlah harus kelipatan 1 lot (100 lembar).',
   INVALID_PRICE_STEP: 'Harga limit tidak sesuai fraksi harga.',
-  PRICE_OUTSIDE_LIMIT: 'Harga limit di luar batas harga hari ini.',
+  PRICE_OUTSIDE_LIMIT: 'Harga limit di luar batas harga sesi ini.',
   ORDER_VALUE_TOO_LARGE: 'Nilai order melebihi batas Rp1.000.000.000,00 per order.',
   INSUFFICIENT_BUYING_POWER: 'Daya beli tidak cukup untuk order ini, termasuk biaya.',
   INSUFFICIENT_SHARES: 'Jumlah saham yang bisa dijual tidak cukup.',
@@ -85,6 +85,10 @@ const MESSAGES = {
   RISK_PROFILE_EXPIRED: 'Profil risiko Anda sudah kedaluwarsa. Isi ulang dulu.',
   ACCOUNT_ALREADY_EXISTS: 'Akun simulasi Anda sudah ada.',
   TOO_MANY_REQUESTS: 'Terlalu banyak percobaan. Tunggu sebentar lalu coba lagi.',
+  NOT_ACKNOWLEDGED: 'Pasar simulasi tidak mengonfirmasi order ini sampai sesi berakhir, jadi order ditolak.',
+  INSTRUMENT_NOT_TRADABLE: 'Saham ini sedang tidak bisa diperdagangkan, jadi order ditolak.',
+  OUTCOME_UNCONFIRMED: 'Server belum bisa memastikan permintaan ini tersimpan. Periksa dulu sebelum mengirim lagi.',
+  INVALID_RESPONSE: 'Jawaban server tidak terbaca. Coba muat ulang.',
   TIMEOUT: 'Server terlalu lama menjawab. Coba lagi.',
   NETWORK_ERROR: 'Tidak bisa menghubungi server. Periksa koneksi Anda.',
   CONFIG_MISSING: 'Alamat server belum diatur (EXPO_PUBLIC_API_BASE_URL).',
@@ -158,7 +162,7 @@ export function orderIssueMessage(issue) {
       const lower = issue.lower ?? issue.lowerLimit;
       const upper = issue.upper ?? issue.upperLimit;
       if (!lower || !upper) return MESSAGES.PRICE_OUTSIDE_LIMIT;
-      return `Harga harus di rentang hari ini ${price(lower)}–${price(upper)}.`;
+      return `Harga harus di rentang ${price(lower)}–${price(upper)}.`;
     }
     case 'ORDER_VALUE_TOO_LARGE':
       if (issue.value && issue.max) {
@@ -275,6 +279,6 @@ export const plainError = (error) => ({
  * @returns {boolean}
  */
 export function isUncertainSend(error) {
-  if (error?.code === 'TIMEOUT' || error?.code === 'NETWORK_ERROR') return true;
+  if (['TIMEOUT', 'NETWORK_ERROR', 'INVALID_RESPONSE', 'OUTCOME_UNCONFIRMED'].includes(error?.code)) return true;
   return error?.status >= 500 && error?.status !== 503;
 }

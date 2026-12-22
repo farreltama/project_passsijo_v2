@@ -2,7 +2,7 @@
 import { request } from './apiClient';
 
 /**
- * @typedef {{ paperRunId: number, startedAt: string }} ActiveRun
+ * @typedef {{ paperRunId: number, runNumber: number, startedAt: string }} ActiveRun
  * @typedef {{ accountId: number, label: string, mode: string, status: string, activeRun: ActiveRun | null }} Account
  * @typedef {{ settledCash: string, buyingPower: string, reservedForBuyOrders: string, asOf: string }} Cash
  * @typedef {{ instrumentId: number, symbol: string, totalQuantity: number, settledQuantity: number,
@@ -20,12 +20,24 @@ export async function getAccounts(signal) {
   return body?.data ?? [];
 }
 
+/**
+ * Semua run milik satu akun (GET /accounts/{id}), untuk menampilkan nomor run lama di Dokumen.
+ * @returns {Promise<Array<{ paperRunId: number, runNumber: number }>>}
+ */
+export async function getRuns(accountId, signal) {
+  const body = await request(`/accounts/${accountId}`, { signal });
+  return body?.runs ?? [];
+}
+
 /** @returns {Promise<Cash>} */
 export function getCash(accountId, signal) {
   return request(`/accounts/${accountId}/cash`, { signal });
 }
 
-/** @returns {Promise<Performance>} `returnPercent` selalu null (guide §13.6). */
+/**
+ * @returns {Promise<Performance>} `returnPercent` = laba bersih ÷ dana yang disetor × 100, tanpa bobot waktu;
+ *   null bila sebagian saham belum punya harga atau belum ada dana.
+ */
 export function getPerformance(accountId, signal) {
   return request(`/accounts/${accountId}/performance`, { signal });
 }

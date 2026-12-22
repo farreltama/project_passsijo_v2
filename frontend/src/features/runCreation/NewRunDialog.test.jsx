@@ -7,9 +7,9 @@ import { NewRunDialog } from './NewRunDialog.jsx';
 
 afterEach(() => { document.body.style.overflow = ''; }); // a test that mounts two dialogs would otherwise leave the scroll lock of the first behind
 const show = (variant, extra = {}) => {
-  const { dialog } = newRunPreviewOf(variant);
+  const { dialog, nameOf } = newRunPreviewOf(variant);
   const handlers = { onConfirm: vi.fn(), onBack: vi.fn() };
-  const view = render(<NewRunDialog draft={dialog.draft} busy={dialog.busy === true} {...handlers} {...extra} />);
+  const view = render(<NewRunDialog draft={dialog.draft} nameOf={nameOf} busy={dialog.busy === true} {...handlers} {...extra} />);
   return { ...view, ...handlers };
 };
 // nothing about deleting, nothing invented about money, orders or positions, no fee
@@ -50,6 +50,12 @@ describe('NewRunDialog (FigCraft s42), Batch 15c: what it says', () => {
     show('confirm-undated');
     expect(screen.getByText('Run yang ditutup').nextSibling).toHaveTextContent(/^Run 2$/);
     expect(document.body.textContent).not.toMatch(/sejak/);
+  });
+
+  it('a run whose number is not known is called just "Run", never by its internal id', () => {
+    show('confirm', { nameOf: undefined });
+    expect(screen.getByRole('dialog')).toHaveAccessibleDescription('Run ditutup dan run baru dibuka untuk akun ini.');
+    expect(document.body.textContent).not.toMatch(/402/);
   });
 
   it('the buttons: "Batal" goes back; "Mulai run baru" confirms', () => {
@@ -151,5 +157,17 @@ describe('NewRunDialog: every variant avoids the forbidden words', () => {
   it.each(['confirm', 'confirm-undated', 'confirming-busy'])('%s', (variant) => {
     show(variant);
     expect(document.body.textContent).not.toMatch(FORBIDDEN);
+  });
+});
+
+describe('NewRunDialog: motion (guide L05)', () => {
+  it('the backdrop and the dialog come in together on opening; when it replaces the result panel it has no entrance', () => {
+    const { unmount } = show('confirm');
+    expect(screen.getByRole('dialog')).toHaveClass('mo-sheet');
+    expect(screen.getByRole('dialog').closest('.mo-backdrop')).not.toBeNull();
+    unmount();
+    show('confirm', { entrance: false });
+    expect(screen.getByRole('dialog')).not.toHaveClass('mo-sheet');
+    expect(document.querySelector('.mo-backdrop')).toBeNull();
   });
 });

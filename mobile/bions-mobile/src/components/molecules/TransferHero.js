@@ -12,10 +12,10 @@ import Icon from '../atoms/Icon';
  * @param {object} props
  * @param {'TOP_UP'|'WITHDRAW'} props.direction
  * @param {string} props.amount String uang server, mis. "1000000.00".
- * @param {number|string} props.runId
+ * @param {number|null} props.runNumber Nomor run milik akun, bukan ID run.
  * @returns {JSX.Element}
  */
-export default function TransferHero({ direction, amount, runId }) {
+export default function TransferHero({ direction, amount, runNumber }) {
   const isTopUp = direction === 'TOP_UP';
   const amountText = formatRupiah(amount);
 
@@ -39,7 +39,7 @@ export default function TransferHero({ direction, amount, runId }) {
       </AppText>
       <View style={styles.rule} />
       <AppText variant="small" color={colors.textMuted}>
-        {texts.transferConfirmBody(direction, runId)}
+        {texts.transferConfirmBody(direction, runNumber)}
       </AppText>
     </View>
   );

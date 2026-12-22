@@ -2,7 +2,8 @@ import * as accountService from '../services/accountService';
 import * as instrumentService from '../services/instrumentService';
 import * as orderService from '../services/orderService';
 import { loadPendingOrder } from '../services/pendingOrderStorage';
-import { jakartaDate } from '../utils/market';
+import { barForDate, jakartaDate } from '../utils/market';
+import { activePriceLimits } from '../utils/orderValidation';
 import { useRequest } from './useRequest';
 
 /**
@@ -25,13 +26,39 @@ export function useCash(accountId, reloadKey) {
 export function useTodayBar(instrumentId, reloadKey) {
   const today = jakartaDate();
   return useRequest(
-    async (signal) => {
-      const bars = await instrumentService.getBars(instrumentId, { from: today, to: today }, signal);
-      return bars.find((bar) => bar.sessionDate === today) ?? null;
-    },
+    async (signal) => barForDate(await instrumentService.getBars(instrumentId, { from: today, to: today }, signal), today),
     `todayBar:${instrumentId}:${today}`,
     { reloadKey },
   );
+}
+
+/**
+ * Batas harga sesi yang akan menerima order sekarang. Selama bursa belum tutup itu ada di bar hari ini; di luar
+ * itu (libur, setelah tutup) order masuk ke hari bursa berikutnya, yang batasnya hanya dikirim server di
+ * GET /orders/estimate. App tidak menghitungnya sendiri: estimasi diminta untuk 1 lot di harga terakhir, dan
+ * bila server menolaknya (mis. daya beli kurang) hasilnya null dan batas tetap dicek server saat Tinjau.
+ *
+ * @param {{ accountId: number|null, paperRunId: number|null, instrumentId: number, side: 'BUY'|'SELL',
+ *   lotSize: number|undefined, lastPrice: string|null, todayBar: any, bars: ReturnType<typeof useRequest>,
+ *   session: ReturnType<typeof useRequest> }} input `bars`: request asal `todayBar`.
+ * @param {number} reloadKey
+ * @returns {{ lower: string, upper: string, sessionDate: string } | null}
+ */
+export function useSessionLimits(input, reloadKey) {
+  const { accountId, paperRunId, instrumentId, side, lotSize, lastPrice, todayBar, bars, session } = input;
+  const today = activePriceLimits(todayBar, session.data?.closesAt);
+  const isAnswered = [bars, session].every((request) => request.updatedAt != null || request.error);
+  const isReady = isAnswered && accountId != null && paperRunId != null && Boolean(lotSize) && lastPrice != null;
+  const estimate = useRequest(
+    (signal) =>
+      orderService.estimateOrder(
+        { accountId, paperRunId, instrumentId, side, quantity: lotSize, limitPrice: lastPrice },
+        signal,
+      ),
+    `limits:${accountId}:${paperRunId}:${instrumentId}:${side}`,
+    { enabled: !today && isReady, reloadKey },
+  );
+  return today ?? activePriceLimits(estimate.data, estimate.data?.expiresAt);
 }
 
 /**
@@ -52,12 +79,8 @@ export function useOrderEstimate(order, reloadKey) {
  * @param {number} reloadKey
  */
 export function usePendingOrder(userId, reloadKey) {
-  return useRequest(
-    async () => {
-      const pending = await loadPendingOrder();
-      return pending && pending.userId === userId ? pending : null;
-    },
-    `pendingOrder:${userId}`,
-    { enabled: userId != null, reloadKey },
-  );
+  return useRequest(() => loadPendingOrder(userId), `pendingOrder:${userId}`, {
+    enabled: userId != null,
+    reloadKey,
+  });
 }

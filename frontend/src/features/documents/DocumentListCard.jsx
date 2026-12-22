@@ -42,7 +42,7 @@ export function DocumentListCard({ section, page, type, busyId, onPageChange, on
           {DOCUMENT_TABS.map((tab) => (tab.type === type ? (
             <span key={tab.key} aria-current="true" className="inline-flex min-h-11 items-center rounded-pill bg-panel px-3 text-label font-bold text-ink shadow-card sm:px-4">{t(tab.key)}</span>
           ) : (
-            <button key={tab.key} type="button" onClick={() => onTypeChange(tab.type)} className="focus-ring min-h-11 rounded-pill px-3 text-label text-ink sm:px-4">{t(tab.key)}</button>
+            <button key={tab.key} type="button" onClick={() => onTypeChange(tab.type)} className="mo-tint focus-ring min-h-11 rounded-pill px-3 text-label text-ink hover:bg-panel/60 sm:px-4">{t(tab.key)}</button>
           )))}
         </div>
         <p className="text-label text-ink-2">{t('list.marked')}</p>

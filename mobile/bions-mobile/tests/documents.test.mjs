@@ -63,8 +63,11 @@ const monthly = {
 test('titles, subtitles and status follow frame A7', () => {
   assert.equal(d.documentTitle(trade), 'Konfirmasi order #991');
   assert.equal(d.documentTitle(monthly), 'Laporan bulanan November 2026');
-  assert.equal(d.documentSubtitle(trade), 'Run 2, 10 Des 2026');
-  assert.equal(d.documentSubtitle(monthly), 'Run 2, 1 Des 2026, versi 2');
+  // paperRunId 2 adalah ID bersama semua akun; yang tampil nomor run milik akun ini.
+  const runs = [{ paperRunId: 2, runNumber: 1 }];
+  assert.equal(d.documentSubtitle(trade, d.runNumberOf(runs, trade.paperRunId)), 'Run 1, 10 Des 2026');
+  assert.equal(d.documentSubtitle(monthly, d.runNumberOf(runs, 2)), 'Run 1, 1 Des 2026, versi 2');
+  assert.equal(d.documentSubtitle(trade, d.runNumberOf([], 2)), '10 Des 2026', 'the id is never shown instead');
   assert.deepEqual(d.documentStatus(trade), { label: 'Siap', tone: 'done', icon: 'check-circle', ready: true });
   assert.equal(d.documentStatus(monthly).ready, false);
   assert.equal(d.documentStatus({ status: 'FAILED' }).label, 'Gagal dibuat');

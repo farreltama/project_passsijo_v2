@@ -40,6 +40,27 @@ test('no usable account → empty, server error → error (not fake data)', asyn
   assert.equal(useAccountStore.getState().activeAccountId, null);
 });
 
+test('a new run started on the web replaces the old one; the label uses runNumber, requests the id', async () => {
+  useAuthStore.setState({ status: 'signedIn', accessToken: 'tok' });
+  const account = (activeRun) => respond(200, { data: [{ accountId: 1, label: 'A', status: 'ACTIVE', activeRun }] });
+  globalThis.fetch = async () => account({ paperRunId: 41, runNumber: 1 });
+  await useAccountStore.getState().load();
+  assert.deepEqual([useAccountStore.getState().activePaperRunId, useAccountStore.getState().activeRunNumber], [41, 1]);
+
+  let release;
+  globalThis.fetch = () => new Promise((resolve) => (release = () => resolve(account({ paperRunId: 57, runNumber: 2 }))));
+  const reload = useAccountStore.getState().load();
+  assert.equal(useAccountStore.getState().status, 'ready', 'screens stay up while reloading');
+  release();
+  await reload;
+  assert.deepEqual([useAccountStore.getState().activePaperRunId, useAccountStore.getState().activeRunNumber], [57, 2]);
+
+  globalThis.fetch = async () => respond(500, { error: { code: 'INTERNAL' } });
+  await useAccountStore.getState().load();
+  assert.equal(useAccountStore.getState().status, 'ready', 'a failed reload keeps the known account');
+  assert.equal(useAccountStore.getState().activePaperRunId, 57);
+});
+
 test('signing out clears the account context', async () => {
   useAuthStore.setState({ status: 'signedIn', accessToken: 'tok' });
   useAccountStore.setState({ status: 'ready', activeAccountId: 1, activePaperRunId: 1 });

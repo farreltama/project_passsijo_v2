@@ -324,6 +324,78 @@ describe('failures are the failing read\'s own, and retry asks for that read onl
   });
 });
 
+describe('"Maks. dana" and "Maks. dimiliki": the most whole lots the side\'s own figure covers', () => {
+  const most = (p, name) => within(p).getByRole('button', { name });
+
+  it('Beli: waits for a limit price, then writes the lots the buying power covers (Rp3.427.155,50 at Rp5.500 × 100 = 6 lots, fees left to the review); it asks the server nothing', async () => {
+    const user = userEvent.setup();
+    const p = await open();
+    await within(p).findByText('Rp3.427.155,50');
+    expect(most(p, 'Maks. dana')).toBeDisabled();
+    expect(most(p, 'Maks. dana')).toHaveAccessibleDescription('Isi harga limit dulu untuk menghitung lot terbanyak.');
+    await user.type(price(p), '5.500');
+    expect(most(p, 'Maks. dana')).toHaveAccessibleDescription('Daya beli cukup untuk 6 lot di harga ini, belum termasuk biaya.');
+    await user.click(most(p, 'Maks. dana'));
+    expect(lots(p)).toHaveValue('6');
+    expect(p).toHaveTextContent('6 lot = 600 lembar.');
+    expect(within(p).getByRole('button', { name: 'Tinjau order beli' })).toBeEnabled();
+    expect(reads(/estimate/)).toBe(0);
+    expect(writes()).toEqual([]);
+  });
+
+  it('Beli: a price off its step or a buying power below one lot leaves the button off, with the reason beside it', async () => {
+    const user = userEvent.setup();
+    const p = await open();
+    await within(p).findByText('Rp3.427.155,50');
+    await user.type(price(p), '5.510');
+    expect(most(p, 'Maks. dana')).toBeDisabled();
+    expect(most(p, 'Maks. dana')).toHaveAccessibleDescription('Isi harga limit dulu untuk menghitung lot terbanyak.');
+    await user.clear(price(p));
+    await user.type(price(p), '50.000');
+    expect(most(p, 'Maks. dana')).toBeDisabled();
+    expect(most(p, 'Maks. dana')).toHaveAccessibleDescription('Daya beli belum cukup untuk 1 lot di harga ini.');
+    expect(lots(p)).toHaveValue('');
+  });
+
+  it('Jual: writes the lots the sellable shares make (700 shares = 7 lots), without a price', async () => {
+    const user = userEvent.setup();
+    const p = await open();
+    await user.click(within(p).getByRole('radio', { name: 'Jual' }));
+    await within(p).findByText('700 lembar');
+    expect(within(p).queryByRole('button', { name: 'Maks. dana' })).not.toBeInTheDocument();
+    expect(most(p, 'Maks. dimiliki')).toHaveAccessibleDescription('Saham yang bisa dijual cukup untuk 7 lot.');
+    await user.click(most(p, 'Maks. dimiliki'));
+    expect(lots(p)).toHaveValue('7');
+    expect(within(p).queryByRole('alert')).not.toBeInTheDocument(); // not over the sellable quantity
+    expect(writes()).toEqual([]);
+  });
+
+  it('Jual with no position: the button is off and says there is no whole lot to sell', async () => {
+    const user = userEvent.setup();
+    server.use(http.get('*/api/v1/accounts/:id/positions', ({ params, request }) => HttpResponse.json({ accountId: Number(params.id), paperRunId: Number(new URL(request.url).searchParams.get('paperRunId')), data: [] })));
+    const p = await open();
+    await user.click(within(p).getByRole('radio', { name: 'Jual' }));
+    await within(p).findByText('0 lembar (tidak ada posisi)');
+    expect(most(p, 'Maks. dimiliki')).toBeDisabled();
+    expect(most(p, 'Maks. dimiliki')).toHaveAccessibleDescription('Belum ada 1 lot utuh saham ini yang bisa dijual.');
+  });
+
+  it('a press after a review ends that review, like typing: what is reviewed is always what the fields hold', async () => {
+    const user = userEvent.setup();
+    const p = await open();
+    await within(p).findByText('Rp3.427.155,50');
+    await user.type(price(p), '5.500');
+    await user.type(lots(p), '2');
+    await user.click(within(p).getByRole('button', { name: 'Tinjau order beli' }));
+    const dialog = await screen.findByRole('dialog');
+    await user.click(within(dialog).getByRole('button', { name: 'Tutup peninjauan order' }));
+    await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
+    await user.click(most(p, 'Maks. dana'));
+    expect(lots(p)).toHaveValue('6');
+    expect(within(p).getByText('Perkiraan nilai order').nextSibling).toHaveTextContent('Dihitung saat ditinjau');
+  });
+});
+
 describe('account, run and session isolation: a form belongs to ONE context', () => {
   const twoAccounts = () => server.use(
     http.get('*/api/v1/accounts', () => HttpResponse.json({ data: ACCOUNTS })),

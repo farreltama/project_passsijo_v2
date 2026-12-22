@@ -1,0 +1,61 @@
+/** Words of the public front page (/), in Indonesian and English. */
+export const HOME_MESSAGES = {
+  id: {
+    eyebrow: 'Simulasi dengan uang virtual',
+    title: 'Belajar investasi saham tanpa mempertaruhkan uang sungguhan.',
+    lead: 'BIONS adalah tempat latihan: beli dan jual saham simulasi dengan dana virtual, baca riset, lalu diskusikan hasilnya bersama komunitas.',
+    start: 'Buat akun',
+    signIn: 'Masuk',
+    openApp: 'Buka BIONS',
+    signedIn: 'Anda sudah masuk.',
+    heroAlt: 'Ilustrasi grafik harga saham dan seseorang yang sedang belajar.',
+
+    'features.title': 'Yang bisa Anda lakukan',
+    'features.latih.title': 'Latih order',
+    'features.latih.text': 'Pasang order beli dan jual dengan harga batas, lalu ikuti perjalanannya sampai selesai.',
+    'features.pelajari.title': 'Pelajari dari riset',
+    'features.pelajari.text': 'Baca riset dan ringkasan pasar sebelum mengambil keputusan.',
+    'features.evaluasi.title': 'Evaluasi hasil',
+    'features.evaluasi.text': 'Pantau portofolio, laba dan rugi, lalu mulai run baru kapan saja.',
+
+    'steps.title': 'Cara mulai',
+    'steps.1.title': 'Buat akun',
+    'steps.1.text': 'Cukup nama pengguna, email, dan kata sandi.',
+    'steps.2.title': 'Lengkapi beberapa langkah',
+    'steps.2.text': 'Setujui ketentuan dan jawab pertanyaan profil risiko singkat.',
+    'steps.3.title': 'Mulai berlatih',
+    'steps.3.text': 'Akun simulasi Anda dibuka dengan dana virtual untuk berlatih.',
+
+    'cta.title': 'Siap mulai berlatih?',
+    'cta.text': 'Semua saldo, harga, dan order di BIONS adalah simulasi. Tidak ada uang sungguhan yang berpindah.',
+  },
+  en: {
+    eyebrow: 'A simulation with virtual money',
+    title: 'Learn stock investing without risking real money.',
+    lead: 'BIONS is a practice place: buy and sell simulated stocks with virtual funds, read research, then discuss the results with the community.',
+    start: 'Create an account',
+    signIn: 'Sign in',
+    openApp: 'Open BIONS',
+    signedIn: 'You are signed in.',
+    heroAlt: 'Illustration of a stock price chart and a person learning.',
+
+    'features.title': 'What you can do',
+    'features.latih.title': 'Practise orders',
+    'features.latih.text': 'Place limit buy and sell orders, then follow each one until it is done.',
+    'features.pelajari.title': 'Learn from research',
+    'features.pelajari.text': 'Read research and market summaries before you decide.',
+    'features.evaluasi.title': 'Review your results',
+    'features.evaluasi.text': 'Follow your portfolio, profit and loss, and start a new run at any time.',
+
+    'steps.title': 'How to start',
+    'steps.1.title': 'Create an account',
+    'steps.1.text': 'A user name, an email address and a password are all it takes.',
+    'steps.2.title': 'Finish a few steps',
+    'steps.2.text': 'Accept the terms and answer a short risk-profile questionnaire.',
+    'steps.3.title': 'Start practising',
+    'steps.3.text': 'Your simulation account opens with virtual funds to practise with.',
+
+    'cta.title': 'Ready to start practising?',
+    'cta.text': 'Every balance, price and order on BIONS is simulated. No real money moves.',
+  },
+};

@@ -49,6 +49,7 @@ export function ProfileCard({ section, user, onNavigate }) {
           ) : null}
           {section.status === 'ready' ? (
             <>
+              {section.stale ? <p role="status" className="rounded-md bg-warning-soft px-3 py-2 text-label text-warning">{t('card.stale')}</p> : null}
               <ProfileIdentity profile={profile} size="card" />
               <ProfileStats stats={profile.stats} size="card" />
               <div className="flex gap-3">

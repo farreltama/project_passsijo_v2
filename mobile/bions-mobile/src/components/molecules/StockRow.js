@@ -8,26 +8,25 @@ import Icon from '../atoms/Icon';
 
 /**
  * Baris saham (komponen "Pantau=Tanpa/Ya", tinggi 68). Dipakai di Pantauan Beranda dan Pasar.
- * Tanpa persen harian: keputusan 6C, persen hanya di Detail saham (guide §13.5).
  * Ditekan membuka Detail saham. Bila `watch` diisi, ada tombol bintang 44 di kanan (frame I1).
  * Mode Pasar (`market`): harga berangka tabular, persen harian di bawah harga (keputusan pemilik
- * 22 Des 2026), label kuning untuk saham disuspensi/dihentikan, dan ikon jam bila harga basi.
+ * 22 Des 2026), label kuning untuk saham disuspensi/dihentikan, dan ikon jam bila harga terlambat.
  *
  * @param {object} props
  * @param {{ instrumentId: number, symbol: string, name: string, quote: { lastPrice: string|null }|null }} props.item
  * @param {(item: any) => void} props.onPress
  * @param {{ isSaved: boolean, isBusy: boolean, onToggle: () => void }} [props.watch]
  * @param {boolean} [props.market=false]
- * @param {{ sign: 1|-1|0, percent: string }|null} [props.change] Dari priceChange(); null = tidak tampil.
+ * @param {{ sign: 1|-1|0, percent: string }|null} [props.change] Dari dayChange(); null = tidak tampil.
+ * @param {boolean} [props.isDelayed=false] Dari isPriceDelayed().
  * @returns {JSX.Element}
  */
-export default function StockRow({ item, onPress, watch, market = false, change = null }) {
+export default function StockRow({ item, onPress, watch, market = false, change = null, isDelayed = false }) {
   const price = formatPrice(item.quote?.lastPrice);
   const tradingStatus = item.quote?.tradingStatus;
   const isPaused =
     market && (item.status === 'SUSPENDED' || tradingStatus === 'SUSPENDED' || tradingStatus === 'HALTED');
   const pausedLabel = isPaused ? TRADING_STATUS_LABEL[tradingStatus === 'HALTED' ? 'HALTED' : 'SUSPENDED'] : null;
-  const isStale = market && Boolean(item.quote?.isStale);
   const changeColor = change?.sign === 1 ? colors.gain : change?.sign === -1 ? colors.loss : colors.textSubtle;
   const label = [
     item.symbol,
@@ -35,7 +34,7 @@ export default function StockRow({ item, onPress, watch, market = false, change 
     price ?? texts.priceNotAvailable,
     change?.percent,
     pausedLabel,
-    isStale ? texts.marketPriceStale : null,
+    isDelayed ? texts.marketPriceStale : null,
   ]
     .filter(Boolean)
     .join(', ');
@@ -67,7 +66,7 @@ export default function StockRow({ item, onPress, watch, market = false, change 
         <View style={styles.priceCol}>
           {price ? (
             <View style={styles.priceRow}>
-              {isStale ? <Icon name="clock-counter-clockwise" size={14} color={colors.amber} /> : null}
+              {isDelayed ? <Icon name="clock-counter-clockwise" size={14} color={colors.amber} /> : null}
               <AppText align="right" tabular={market} color={isPaused ? colors.textSubtle : colors.text}>
                 {price}
               </AppText>

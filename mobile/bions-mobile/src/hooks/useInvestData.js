@@ -1,12 +1,13 @@
 import * as accountService from '../services/accountService';
 import * as instrumentService from '../services/instrumentService';
 import * as orderService from '../services/orderService';
-import { jakartaDate } from '../utils/market';
+import { latestPricedBar, periodRange } from '../utils/market';
+import { ORDER_GROUPS } from '../utils/orders';
 import { useRequest } from './useRequest';
 
 /** Ukuran halaman daftar saham (frame I1: tombol Sebelumnya/Berikutnya). */
 export const INSTRUMENT_PAGE_SIZE = 20;
-/** Ukuran halaman daftar order. Saringan Terbuka/Selesai bekerja di halaman yang dimuat. */
+/** Ukuran halaman daftar order. */
 export const ORDER_PAGE_SIZE = 50;
 
 /**
@@ -19,32 +20,43 @@ export function useOrderDetail(orderId, reloadKey) {
 }
 
 /**
- * Satu halaman order run aktif, terbaru dulu.
+ * Satu halaman order run aktif untuk satu saringan, terbaru dulu. `filter` dan `paperRunId` ikut di hasil,
+ * supaya layar tahu data yang masih tampil milik saringan atau run sebelumnya.
+ *
  * @param {number|null} accountId
  * @param {number|null} paperRunId
+ * @param {'all'|'open'|'done'} filter
  * @param {number} page
  * @param {number} reloadKey
  */
-export function useOrderList(accountId, paperRunId, page, reloadKey) {
+export function useOrderList(accountId, paperRunId, filter, page, reloadKey) {
   return useRequest(
-    (signal) => orderService.listOrders({ accountId, paperRunId, page, pageSize: ORDER_PAGE_SIZE }, signal),
-    `orders:${accountId}:${paperRunId}:${page}`,
+    async (signal) => {
+      const query = { accountId, paperRunId, group: ORDER_GROUPS[filter], page, pageSize: ORDER_PAGE_SIZE };
+      return { ...(await orderService.listOrders(query, signal)), filter, paperRunId };
+    },
+    `orders:${accountId}:${paperRunId}:${filter}:${page}`,
     { enabled: accountId != null && paperRunId != null, reloadKey },
   );
 }
 
 /**
- * Satu halaman saham beserta quote per baris (guide §2.1: /instruments tanpa harga).
+ * Satu halaman saham beserta quote per baris (umur harga dan status perdagangan hanya ada di /quote).
  * Quote yang gagal dimuat tidak menggagalkan daftar; barisnya menampilkan "Harga belum tersedia".
+ * `search` ikut di hasil, supaya layar tahu data yang masih tampil milik pencarian sebelumnya.
  *
  * @param {number} page
+ * @param {string} search Kata cari untuk server; kosong = semua saham.
  * @param {number} reloadKey
  * @param {boolean} [enabled=true] false saat daftar lain yang tampil (tidak memuat quote tanpa perlu).
  */
-export function useInstrumentPage(page, reloadKey, enabled = true) {
+export function useInstrumentPage(page, search, reloadKey, enabled = true) {
   return useRequest(
     async (signal) => {
-      const result = await instrumentService.listInstruments({ page, pageSize: INSTRUMENT_PAGE_SIZE }, signal);
+      const result = await instrumentService.listInstruments(
+        { page, pageSize: INSTRUMENT_PAGE_SIZE, q: search },
+        signal,
+      );
       const quotes = await Promise.allSettled(
         result.data.map((item) => instrumentService.getQuote(item.instrumentId, signal)),
       );
@@ -53,11 +65,12 @@ export function useInstrumentPage(page, reloadKey, enabled = true) {
         symbol: item.symbol,
         name: item.name,
         status: item.status,
+        latestDay: item.latestDay ?? null,
         quote: quotes[index].status === 'fulfilled' ? quotes[index].value : null,
       }));
-      return { items, page: result.page, pageSize: result.pageSize, total: result.total };
+      return { items, search, page: result.page, pageSize: result.pageSize, total: result.total };
     },
-    `instruments:${page}`,
+    `instruments:${page}:${search}`,
     { reloadKey, enabled },
   );
 }
@@ -87,29 +100,26 @@ export function usePerformance(accountId, reloadKey) {
 }
 
 /**
- * Tutup kemarin per saham dari bar hari ini (GET /bars from=to=hari ini), untuk persen harian di Pasar.
- * Sama dengan Detail saham: tanpa bar hari ini (pasar belum buka, libur) persen tidak ditampilkan.
+ * Bar hari bursa terakhir per saham, untuk persen harian saham tanpa `latestDay` (GET /watchlists tidak
+ * mengirimnya). Memuat sebulan bar, supaya libur panjang pun terlewati.
  *
  * @param {number[]} instrumentIds
  * @param {number} reloadKey
- * @returns {{ data: Record<number, string|null>|null }}
+ * @returns {{ data: Record<number, import('../services/instrumentService').Bar|null>|null }}
  */
-export function useDailyPreviousClose(instrumentIds, reloadKey) {
-  const today = jakartaDate();
+export function useLatestDays(instrumentIds, reloadKey) {
+  const range = periodRange('1M');
   const ids = instrumentIds.join(',');
   return useRequest(
     async (signal) => {
       const results = await Promise.allSettled(
-        instrumentIds.map((id) => instrumentService.getBars(id, { from: today, to: today }, signal)),
+        instrumentIds.map((id) => instrumentService.getBars(id, range, signal)),
       );
-      const map = {};
-      instrumentIds.forEach((id, index) => {
-        const bars = results[index].status === 'fulfilled' ? results[index].value : [];
-        map[id] = bars.find((bar) => bar.sessionDate === today)?.previousClose ?? null;
-      });
-      return map;
+      return Object.fromEntries(
+        instrumentIds.map((id, index) => [id, latestPricedBar(results[index].value)]),
+      );
     },
-    `dailyPrevClose:${ids}:${today}`,
+    `latestDays:${ids}:${range.to}`,
     { reloadKey, enabled: instrumentIds.length > 0 },
   );
 }

@@ -7,7 +7,7 @@ export function DocumentRow({ document }) {
   return (
     <li className="flex min-w-0 flex-col gap-2 rounded-card bg-panel p-5 shadow-card">
       <div className="flex flex-wrap items-center justify-between gap-2">
-        <StaffLink to={`/staff/riset/${document.documentId}`} className="focus-ring inline-flex min-h-11 min-w-0 items-center rounded-sm px-1 text-label font-bold text-ink underline break-words">{document.title}</StaffLink>
+        <StaffLink to={`/staff/riset/${document.documentId}`} className="mo-ulink focus-ring inline-flex min-h-11 min-w-0 items-center rounded-sm px-1 text-label font-bold text-ink underline break-words">{document.title}</StaffLink>
         <StatusBadge tone={DOCUMENT_STATUS_TONES[document.status] ?? 'netral'}>{docStatusWord(document.status)}</StatusBadge>
       </div>
       <p className="min-w-0 break-words text-caption text-ink-2">{typeWord(document.documentType)} · {accessWord(document.accessClass)} · penerbit {document.publisher}</p>
