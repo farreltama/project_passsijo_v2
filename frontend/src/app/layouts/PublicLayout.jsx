@@ -11,7 +11,7 @@ import { SHELL_MESSAGES } from './messages.js';
 import { useExit } from './useExit.js';
 
 /** The sign-in pages: a plain, finished look, with neither the practice strip nor (in the demo build) the demo notice above the header. */
-const AUTH_SCREENS = new Set(['/login', '/register', '/verify-device', '/terms', '/privacy']);
+const AUTH_SCREENS = new Set(['/login', '/register', '/verify-device', '/forgot-password', '/terms', '/privacy']);
 
 const PILL = 'mo-tint focus-ring inline-flex min-h-11 items-center rounded-pill border border-ink px-5 font-bold text-ink hover:bg-bg';
 

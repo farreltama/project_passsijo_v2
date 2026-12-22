@@ -7,6 +7,9 @@ export const LINK_CLASS = 'focus-ring inline-flex min-h-11 items-center rounded-
 /** Primary pill that is a link (same look as Button variant "primary"). Its words go in a `mo-face`, which answers a press. */
 export const PILL_LINK_CLASS = 'mo-control mo-tint focus-ring inline-flex min-h-11 w-full items-center justify-center rounded-pill bg-action px-5 text-body font-bold text-on-bright hover:bg-action-hover';
 
+/** Secondary pill that is a link (same look as Button variant "secondary"). */
+export const SECONDARY_PILL_LINK_CLASS = 'mo-control mo-tint focus-ring inline-flex min-h-11 w-full items-center justify-center rounded-pill border border-ink-3 bg-panel px-5 text-body font-bold text-ink hover:bg-bg';
+
 /** @param {{ to: string, className?: string, children: React.ReactNode }} props */
 export function PortfolioLink({ to, className = LINK_CLASS, children, ...rest }) {
   const renderLink = useContext(PortfolioLinkContext);

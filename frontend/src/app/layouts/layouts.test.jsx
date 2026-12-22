@@ -20,7 +20,7 @@ describe('PublicLayout', () => {
     expect(screen.getByRole('note')).toHaveTextContent('BIONS adalah tempat latihan: semua saldo, harga, dan order memakai uang virtual.');
     expect(document.documentElement.dataset.screen).toBeUndefined();
     cleanup();
-    for (const path of ['/login', '/register', '/verify-device', '/terms', '/privacy']) {
+    for (const path of ['/login', '/register', '/verify-device', '/forgot-password', '/terms', '/privacy']) {
       renderApp(path);
       expect(screen.queryByRole('note'), path).not.toBeInTheDocument();
       expect(document.documentElement.dataset.screen, path).toBe('sign-in');

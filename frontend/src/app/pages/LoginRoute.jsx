@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
-import { useLocation, useNavigate } from 'react-router';
+import { Link, useLocation, useNavigate } from 'react-router';
 import { LoginPage } from '../../features/auth/LoginPage.jsx';
 import { submitCredentials } from '../../features/auth/authActions.js';
 import { readRegistrationHandoff } from '../../features/auth/registrationHandoff.js';
@@ -12,6 +12,8 @@ import { useExitNotice } from './useExitNotice.js';
  * Route element of /login (Batch 8e-3): the screen with the service behind it. After a verified session the store becomes
  * `authenticated` and SignedInRedirect moves the user; after "a code was e-mailed" (the store holds the challenge) this goes to the code screen.
  */
+const ForgotLink = ({ to, className, children }) => <Link to={to} className={className}>{children}</Link>;
+
 export function LoginRoute() {
   const navigate = useNavigate();
   const { pathname, search, state } = useLocation();
@@ -33,7 +35,7 @@ export function LoginRoute() {
 
   return (
     <SignedInRedirect>
-      <LoginPage onSubmit={onSubmit} notice={notice} initialUsername={handoff?.username ?? ''} />
+      <LoginPage onSubmit={onSubmit} notice={notice} initialUsername={handoff?.username ?? ''} ForgotLink={ForgotLink} />
     </SignedInRedirect>
   );
 }

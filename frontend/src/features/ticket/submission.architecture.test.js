@@ -22,6 +22,8 @@ const SUBMISSION_FILES = ['src/services/orderSubmissionApi.js', 'src/services/or
 const CANCELLATION_KEY_USERS = ['src/services/orderCancelApi.js', 'src/services/orderCancelRecoveryApi.js', 'src/features/cancellation/cancelModel.js', 'src/features/cancellation/cancelController.js'];
 // Batch 15c: the same shared key generator is used, by name, by the isolated RUN CREATION files (checked in src/features/runCreation/runCreation.architecture.test.js).
 const RUN_CREATION_KEY_USERS = ['src/services/runCreationApi.js', 'src/services/runCreationRecoveryApi.js', 'src/features/runCreation/newRunModel.js', 'src/features/runCreation/newRunController.js'];
+// The virtual funds ("Tambah dana" / "Tarik dana"): its service, its hook that makes the key of its intent, and its contract check.
+const TRANSFER_KEY_USERS = ['src/services/transferApi.js', 'src/features/funding/useTransfer.js'];
 const SUBMISSION_SERVICES = ['src/services/orderSubmissionApi.js', 'src/services/orderRecoveryApi.js'];
 const resolve = (from, spec) => (spec.startsWith('.') ? rel(join(root, from, '..', spec)) : spec);
 const importersOf = (file) => app.filter((p) => importsOf(p).some((spec) => resolve(p, spec).replace(/\.jsx?$/, '') === file.replace(/\.jsx?$/, '')));
@@ -30,20 +32,20 @@ describe('one way to send an order', () => {
   it('the services are reached through orderTransport.js only; the controller, the context and the transport through the hook only; the hook through the ticket hook only', () => {
     for (const file of SUBMISSION_SERVICES) expect(importersOf(file), file).toEqual(['src/services/orderTransport.js']);
     for (const file of ['src/services/unresolvedOrderStore.js', 'src/features/ticket/submissionController.js', 'src/features/ticket/submissionContext.js']) expect(importersOf(file), file).toEqual(['src/features/ticket/useOrderSubmission.js']);
-    // the transport also builds the two other customer trading writes; each is reached through its own hook (cancel.architecture.test.js, runCreation.architecture.test.js)
-    expect(importersOf('src/services/orderTransport.js').sort()).toEqual(['src/features/cancellation/useOrderCancel.js', 'src/features/runCreation/useNewRun.js', 'src/features/ticket/useOrderSubmission.js']);
+    // the transport also builds the three other customer money writes; each is reached through its own hook (cancel.architecture.test.js, runCreation.architecture.test.js, and the funding hook)
+    expect(importersOf('src/services/orderTransport.js').sort()).toEqual(['src/features/cancellation/useOrderCancel.js', 'src/features/funding/useTransfer.js', 'src/features/runCreation/useNewRun.js', 'src/features/ticket/useOrderSubmission.js']);
     expect(importersOf('src/features/ticket/useOrderSubmission.js')).toEqual(['src/features/ticket/useOrderTicket.js']);
     expect(importersOf('src/features/ticket/submissionModel.js').sort()).toEqual(['src/features/ticket/submissionController.js', 'src/features/ticket/useOrderSubmission.js']);
   });
   it('the key of an order is made by its controller only; the request is built by the ticket hook', () => {
     // The controllers of cancelling and of a new run make the key of their own request; each is reached through its own hook (cancel.architecture.test.js, runCreation.architecture.test.js).
     const makers = app.filter((p) => p !== 'src/utils/idempotencyKey.js' && /newIdempotencyKey/.test(strip(read(p))));
-    expect(makers.sort()).toEqual(['src/features/cancellation/cancelController.js', 'src/features/runCreation/newRunController.js', 'src/features/ticket/submissionController.js']);
+    expect(makers.sort()).toEqual(['src/features/cancellation/cancelController.js', 'src/features/funding/useTransfer.js', 'src/features/runCreation/newRunController.js', 'src/features/ticket/submissionController.js']);
     expect(app.filter((p) => p !== 'src/utils/placeOrderContract.js' && /buildPlaceOrderRequest/.test(strip(read(p))))).toEqual(['src/features/ticket/useOrderTicket.js']);
   });
   it('the key utility is used by the files that send, recover or remember a request with a key, and by nothing else', () => {
     const submission = ['src/services/orderSubmissionApi.js', 'src/services/orderWritePolicy.js', 'src/services/orderRecoveryApi.js', 'src/services/unresolvedOrderStore.js', 'src/features/ticket/submissionController.js', 'src/features/ticket/submissionModel.js'];
-    expect(importersOf('src/utils/idempotencyKey.js').sort()).toEqual([...submission, ...CANCELLATION_KEY_USERS, ...RUN_CREATION_KEY_USERS].sort());
+    expect(importersOf('src/utils/idempotencyKey.js').sort()).toEqual([...submission, ...CANCELLATION_KEY_USERS, ...RUN_CREATION_KEY_USERS, ...TRANSFER_KEY_USERS].sort());
   });
   it('orderTransport.js hands out a POST for the submission service and reads for the recovery, and nothing more', () => {
     const text = strip(read('src/services/orderTransport.js'));
