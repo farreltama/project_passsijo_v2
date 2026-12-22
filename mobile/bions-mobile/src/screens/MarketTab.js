@@ -17,7 +17,7 @@ import { INSTRUMENT_PAGE_SIZE, useDailyPreviousClose, useInstrumentPage } from '
 import { useTodaySession } from '../hooks/useStockData';
 import { useWatchlistEditor } from '../hooks/useWatchlistToggle';
 import { colors, space } from '../theme';
-import { priceChange } from '../utils/money';
+import { sessionState, visibleDailyChange } from '../utils/market';
 import { texts } from '../utils/texts';
 
 const LISTS = [
@@ -60,10 +60,14 @@ export default function MarketTab({ navigation, list, page, onChangeParams, relo
     source.map((item) => item.instrumentId),
     reloadKey + pullTick,
   );
+  const sessionKind = sessionState(session.data).kind;
   const changeOf = (item) =>
-    item.quote && !item.quote.isStale
-      ? priceChange(item.quote.lastPrice, previous.data?.[item.instrumentId] ?? null)
-      : null;
+    visibleDailyChange({
+      lastPrice: item.quote?.lastPrice,
+      isStale: item.quote?.isStale,
+      previousClose: previous.data?.[item.instrumentId],
+      sessionKind,
+    });
   const chips = [
     { key: 'all', label: LISTS[0].label, count: instruments.data?.total },
     { key: 'watchlist', label: LISTS[1].label, count: watchlist.data?.items.length },

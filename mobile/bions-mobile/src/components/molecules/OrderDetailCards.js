@@ -19,18 +19,22 @@ function settlementText(fill) {
 
 /**
  * Isi Detail order di bawah kartu ringkasan (frame I13), dalam kartu yang sama dengan Tinjau order:
- * 1) "Rincian order" (harga limit, jumlah, rata-rata terisi, biaya, dana yang masih ditahan);
- * 2) "Settlement" per isian, hanya bila server mengirim statusnya; 3) "Riwayat".
+ * 1) "Rincian order" (harga limit, jumlah, rata-rata terisi, nilai terisi/terjual, biaya, dana ditahan);
+ * 2) "Jadwal settle" per isian, hanya bila server mengirim statusnya; 3) "Riwayat".
+ * Baris dana ditahan hanya untuk Beli: order Jual menahan saham, bukan dana. Catatan settle mengikuti sisi:
+ * Beli = saham baru bisa dijual, Jual = dana hasil jual baru bisa dipakai.
  *
  * @param {object} props
  * @param {object} props.order Order dari GET /orders/{orderId}.
  * @param {number} props.lotSize
  * @param {string|null} props.average Harga rata-rata terisi, atau null.
- * @param {string|null} props.held Dana masih ditahan (sudah diformat) atau "Sudah dilepas".
+ * @param {string|null} props.filled Nilai terisi (string uang server), atau null bila belum ada isian.
+ * @param {string|null} props.held Beli: dana ditahan (sudah diformat) atau "Sudah dilepas".
  * @param {Array<{ key: string, icon: string, text: string, time: string }>} props.timeline
  * @returns {JSX.Element}
  */
-export default function OrderDetailCards({ order, lotSize, average, held, timeline }) {
+export default function OrderDetailCards({ order, lotSize, average, filled, held, timeline }) {
+  const isSell = order.side === 'SELL';
   const fills = order.fills ?? [];
   // Status settle per fill hanya ada bila server mengirimnya; repo utama belum, jadi bagiannya disembunyikan.
   const hasSettlement = fills.some((fill) => fillSettlementState(fill) !== 'unknown');
@@ -45,26 +49,27 @@ export default function OrderDetailCards({ order, lotSize, average, held, timeli
           value={texts.quantityValue(formatInteger(lots), formatInteger(order.quantity))}
         />
         {average ? <DetailRow label={texts.averageFill} value={formatPrice(average)} /> : null}
+        {order.filledQuantity > 0 && filled ? (
+          <DetailRow label={isSell ? texts.filledValueSell : texts.filledValueBuy} value={formatRupiah(filled)} />
+        ) : null}
         {order.filledQuantity > 0 && order.feeTotal != null ? (
           <DetailRow label={texts.feesRecorded} value={formatRupiah(order.feeTotal)} />
         ) : null}
-        {held ? <DetailRow label={texts.stillHeld} value={held} strong divided /> : null}
+        {held && !isSell ? (
+          <DetailRow label={texts.stillHeld} value={held} strong={held !== texts.holdReleased} divided />
+        ) : null}
       </DetailCard>
 
       {hasSettlement ? (
         <View style={styles.section}>
           <DetailCard title={texts.settlementTitle}>
             {fills.map((fill) => (
-              <DetailRow
-                key={fill.fillId}
-                label={texts.fillLabel(formatLots(fill.quantity))}
-                value={settlementText(fill)}
-              />
+              <DetailRow key={fill.fillId} label={formatLots(fill.quantity)} value={settlementText(fill)} />
             ))}
           </DetailCard>
           <View style={styles.note}>
             <AppText variant="caption" color={colors.textSubtle}>
-              {texts.settlementNote}
+              {isSell ? texts.settlementSellNote : texts.settlementNote}
             </AppText>
           </View>
         </View>
@@ -79,10 +84,10 @@ export default function OrderDetailCards({ order, lotSize, average, held, timeli
 
 const styles = StyleSheet.create({
   wrapper: {
-    paddingTop: space.s20,
+    paddingTop: space.s16,
     paddingBottom: space.s24,
     paddingHorizontal: space.s20,
-    gap: space.s20,
+    gap: space.s16,
   },
   section: {
     gap: space.s8,

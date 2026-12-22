@@ -1,62 +1,89 @@
 import { StyleSheet, View } from 'react-native';
-import { colors, space } from '../../theme';
+import { colors, radius, space } from '../../theme';
 import { formatTimeWib } from '../../utils/datetime';
+import { formatDuration } from '../../utils/market';
 import { formatPrice } from '../../utils/money';
 import { texts } from '../../utils/texts';
 import AppText from '../atoms/AppText';
 import Icon from '../atoms/Icon';
 
 const CHANGE_STYLE = {
-  1: { color: colors.gain, icon: 'caret-up-fill' },
-  [-1]: { color: colors.loss, icon: 'caret-down-fill' },
-  0: { color: colors.textMuted, icon: null },
+  1: { color: colors.gain, tint: colors.gainTint, icon: 'caret-up-fill' },
+  [-1]: { color: colors.loss, tint: colors.lossTint, icon: 'caret-down-fill' },
+  0: { color: colors.textMuted, tint: colors.sunken, icon: null },
 };
 
+const UNKNOWN_SESSION = { kind: 'unknown' };
+
+const SESSION_DOT = { open: colors.gain, before: colors.amber, after: colors.textSubtle, holiday: colors.textSubtle };
+
 /**
- * Ringkasan harga (frame I3): nama, harga terakhir 28, perubahan hari ini, jam data.
- * Perubahan hanya tampil bila quote segar dan bar hari ini punya previousClose (keputusan 6C).
- * Saat data lama (offline/basi), jam ditulis "Data 14.05 WIB" dengan warna amber (frame S4).
+ * Kepala Detail saham (frame I3): nama, harga terakhir, chip perubahan hari ini, lalu baris status
+ * sesi dan jam data. Setelah sesi selesai, perubahan diberi label "penutupan hari ini" dan jam data
+ * tidak diberi warna peringatan (harga memang berhenti bergerak). Selama sesi, harga basi tetap kuning.
  *
  * @param {object} props
  * @param {string} props.name
  * @param {string|null} props.lastPrice
- * @param {{ sign: 1|-1|0, absolute: string, percent: string } | null} props.change
+ * @param {ReturnType<typeof import('../../utils/market').visibleDailyChange>} props.change
  * @param {string|null} props.observedAt
- * @param {boolean} props.isOld Data lama: quote basi menurut server atau muat ulang gagal.
+ * @param {boolean} props.isOld Harga basi atau offline.
+ * @param {ReturnType<typeof import('../../utils/market').sessionState>} props.session
  * @returns {JSX.Element}
  */
-export default function StockSummary({ name, lastPrice, change, observedAt, isOld }) {
-  const time = observedAt ? formatTimeWib(observedAt) : '';
+export default function StockSummary({ name, lastPrice, change, observedAt, isOld, session = UNKNOWN_SESSION }) {
   const style = change ? CHANGE_STYLE[change.sign] : null;
+  const time = observedAt ? formatTimeWib(observedAt) : '';
+  const warnTime = isOld && session.kind !== 'after';
+  const sessionText = sessionLine(session);
+
   return (
     <View style={styles.wrapper}>
       <AppText variant="small" color={colors.textSubtle} numberOfLines={1}>
         {name}
       </AppText>
-      <AppText variant="figure">{formatPrice(lastPrice) ?? texts.notAvailable}</AppText>
-      <View style={styles.changeRow}>
-        {change ? (
-          <View style={styles.change}>
+      <AppText variant="figure" tabular>
+        {formatPrice(lastPrice) ?? texts.notAvailable}
+      </AppText>
+
+      {change ? (
+        <View style={styles.changeRow}>
+          <View style={[styles.chip, { backgroundColor: style.tint }]}>
             {style.icon ? <Icon name={style.icon} size={14} color={style.color} /> : null}
-            <AppText variant="small" color={style.color}>
+            <AppText variant="label" color={style.color} tabular>
               {`${change.absolute} (${change.percent})`}
             </AppText>
-            <AppText variant="small" color={colors.textSubtle}>
-              {texts.today}
+          </View>
+          <AppText variant="small" color={colors.textSubtle}>
+            {change.isClosing ? texts.closingChange : texts.today}
+          </AppText>
+        </View>
+      ) : (
+        <AppText variant="small" color={colors.textSubtle}>
+          {texts.changeNotAvailable}
+        </AppText>
+      )}
+
+      <View style={styles.metaRow}>
+        {sessionText ? (
+          <View style={styles.session}>
+            <View style={[styles.dot, { backgroundColor: SESSION_DOT[session.kind] ?? colors.lineStrong }]} />
+            <AppText variant="caption" color={colors.textMuted} numberOfLines={1}>
+              {sessionText}
             </AppText>
           </View>
         ) : (
-          <View style={styles.change}>
-            <AppText variant="small" color={colors.textSubtle}>
-              {texts.changeNotAvailable}
-            </AppText>
-          </View>
+          <View style={styles.session} />
         )}
         {time ? (
-          <View style={styles.time}>
-            <Icon name="clock" size={12} color={isOld ? colors.amber : colors.textSubtle} />
-            <AppText variant="caption" color={isOld ? colors.amber : colors.textSubtle}>
-              {isOld ? texts.dataAt(time) : time}
+          <View style={[styles.time, warnTime && styles.timeWarn]}>
+            <Icon
+              name={warnTime ? 'clock-counter-clockwise' : 'clock'}
+              size={12}
+              color={warnTime ? colors.amber : colors.textSubtle}
+            />
+            <AppText variant="caption" color={warnTime ? colors.amber : colors.textSubtle}>
+              {texts.dataAt(time)}
             </AppText>
           </View>
         ) : null}
@@ -65,12 +92,27 @@ export default function StockSummary({ name, lastPrice, change, observedAt, isOl
   );
 }
 
+/**
+ * @param {ReturnType<typeof import('../../utils/market').sessionState>} session
+ * @returns {string|null}
+ */
+function sessionLine(session) {
+  if (session.kind === 'open') return texts.sessionLineOpen(formatDuration(session.minutesLeft));
+  if (session.kind === 'before') return texts.sessionLineBefore(formatTimeWib(session.opensAt));
+  if (session.kind === 'after') return texts.sessionAfter;
+  if (session.kind === 'holiday') return texts.sessionHoliday;
+  return null;
+}
+
 const styles = StyleSheet.create({
   wrapper: {
-    gap: space.s4,
+    gap: space.s8,
     paddingTop: space.s16,
-    paddingBottom: space.s8,
+    paddingBottom: space.s20,
     paddingHorizontal: space.s20,
+    backgroundColor: colors.surface,
+    borderBottomWidth: 1,
+    borderBottomColor: colors.line,
   },
   changeRow: {
     flexDirection: 'row',
@@ -78,16 +120,41 @@ const styles = StyleSheet.create({
     flexWrap: 'wrap',
     gap: space.s8,
   },
-  change: {
+  chip: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: space.s4,
+    paddingVertical: space.s4,
+    paddingHorizontal: space.s8,
+    borderRadius: radius.pill,
+  },
+  metaRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: space.s8,
+    paddingTop: space.s4,
+  },
+  session: {
     flex: 1,
     flexDirection: 'row',
     alignItems: 'center',
-    flexWrap: 'wrap',
-    gap: space.s4,
+    gap: space.s8,
+  },
+  dot: {
+    width: 8,
+    height: 8,
+    borderRadius: radius.pill,
   },
   time: {
     flexDirection: 'row',
     alignItems: 'center',
     gap: space.s4,
+    paddingVertical: space.s4,
+    paddingHorizontal: space.s8,
+    borderRadius: radius.pill,
+    backgroundColor: colors.canvas,
+  },
+  timeWarn: {
+    backgroundColor: colors.amberTint,
   },
 });

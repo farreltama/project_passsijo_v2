@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import { percentOf, shareOf, priceChange, toCents, fromCents, formatPrice, formatInteger } from '../src/utils/money.js';
 import {
   sessionState,
+  visibleDailyChange,
   formatDuration,
   periodRange,
   jakartaDate,
@@ -117,4 +118,28 @@ test('sessionState: holiday, before, open with progress, after; formatDuration',
   assert.equal(formatDuration(130), '2 jam 10 menit');
   assert.equal(formatDuration(45), '45 menit');
   assert.equal(formatDuration(120), '2 jam');
+});
+
+test('visibleDailyChange: sesi berjalan butuh harga segar', () => {
+  const fresh = visibleDailyChange({ lastPrice: '6175', isStale: false, previousClose: '6150', sessionKind: 'open' });
+  assert.equal(fresh.percent, '+0,41%');
+  assert.equal(fresh.isClosing, false);
+  assert.equal(
+    visibleDailyChange({ lastPrice: '6175', isStale: true, previousClose: '6150', sessionKind: 'open' }),
+    null,
+  );
+});
+
+test('visibleDailyChange: setelah sesi selesai, harga basi tampil sebagai penutupan', () => {
+  const closing = visibleDailyChange({ lastPrice: '6175', isStale: true, previousClose: '6150', sessionKind: 'after' });
+  assert.equal(closing.absolute, '+25,00');
+  assert.equal(closing.isClosing, true);
+});
+
+test('visibleDailyChange: offline, tanpa penutupan kemarin, atau tanpa harga → null', () => {
+  const base = { lastPrice: '6175', previousClose: '6150', sessionKind: 'after' };
+  assert.equal(visibleDailyChange({ ...base, isOffline: true }), null);
+  assert.equal(visibleDailyChange({ ...base, previousClose: null }), null);
+  assert.equal(visibleDailyChange({ ...base, lastPrice: null }), null);
+  assert.equal(visibleDailyChange({ ...base, sessionKind: 'before', isStale: true }), null);
 });

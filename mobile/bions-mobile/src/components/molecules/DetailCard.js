@@ -96,6 +96,6 @@ const styles = StyleSheet.create({
   /** Nilai panjang (mis. nama akun) membungkus ke baris baru, tidak mendesak label. */
   value: {
     flexShrink: 1,
-    maxWidth: '62%',
+    maxWidth: '70%',
   },
 });

@@ -150,7 +150,8 @@ export default function OrderDetailScreen({ navigation, route }) {
   const isOpen = canCancel(order);
   const isProcessing = isOpen && (cancel.phase === 'processing' || order.cancelRequestedAt != null);
   const sentIso = order.submittedAt ?? order.queuedAt ?? null;
-  const average = averageFillPrice(order.filledValue ?? fillsValue(order.fills ?? []), order.filledQuantity);
+  const filled = order.filledValue ?? fillsValue(order.fills ?? []);
+  const average = averageFillPrice(filled, order.filledQuantity);
 
   let note = null;
   if (order.status === 'UNKNOWN') note = texts.unknownOrderBody;
@@ -211,6 +212,7 @@ export default function OrderDetailScreen({ navigation, route }) {
       header={header}
       fullWidth
       noBottomInset
+      background={colors.canvas}
       footer={footer}
       refreshControl={<RefreshControl refreshing={false} onRefresh={reload} tintColor={colors.tealDark} />}
     >
@@ -244,7 +246,14 @@ export default function OrderDetailScreen({ navigation, route }) {
         </View>
       ) : null}
 
-      <OrderDetailCards order={order} lotSize={lotSize} average={average} held={held} timeline={timeline} />
+      <OrderDetailCards
+        order={order}
+        lotSize={lotSize}
+        average={average}
+        filled={filled}
+        held={held}
+        timeline={timeline}
+      />
 
       <BottomSheet
         visible={isSheetOpen}
@@ -274,7 +283,7 @@ const styles = StyleSheet.create({
     padding: space.s20,
   },
   hero: {
-    paddingTop: space.s16,
+    paddingTop: space.s12,
     paddingHorizontal: space.s20,
   },
   notices: {

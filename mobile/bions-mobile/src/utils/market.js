@@ -1,7 +1,7 @@
 /**
  * Aturan pasar untuk tampilan Detail saham (guide §13.1, §13.5). Fungsi murni.
  */
-import { formatPrice, toCents } from './money';
+import { formatPrice, priceChange, toCents } from './money';
 
 /** Periode grafik (frame I3: 1 bln, 3 bln, 6 bln, 1 thn). API membatasi 366 hari per request. */
 export const CHART_PERIODS = [
@@ -160,4 +160,27 @@ export function formatDuration(minutes) {
   const rest = total % 60;
   if (hours === 0) return `${rest} menit`;
   return rest === 0 ? `${hours} jam` : `${hours} jam ${rest} menit`;
+}
+
+/**
+ * Perubahan harian yang boleh tampil (Detail saham dan daftar Pasar).
+ * - Sesi berjalan: hanya bila harga tidak basi dan tidak offline.
+ * - Setelah sesi hari ini selesai (kind 'after'): harga terakhir dianggap penutupan, jadi tetap tampil
+ *   walau ditandai basi (keputusan pemilik 22 Des 2026). Offline tetap disembunyikan.
+ * - Tanpa penutupan kemarin dari bar hari ini (sebelum buka, hari libur): null.
+ *
+ * @param {object} input
+ * @param {string|null|undefined} input.lastPrice
+ * @param {boolean} [input.isStale=false]
+ * @param {string|null|undefined} input.previousClose
+ * @param {string} input.sessionKind Hasil sessionState(...).kind.
+ * @param {boolean} [input.isOffline=false]
+ * @returns {({ sign: 1|-1|0, absolute: string, percent: string, isClosing: boolean })|null}
+ */
+export function visibleDailyChange({ lastPrice, isStale = false, previousClose, sessionKind, isOffline = false }) {
+  if (isOffline || lastPrice == null) return null;
+  const isClosing = sessionKind === 'after';
+  if (isStale && !isClosing) return null;
+  const change = priceChange(lastPrice, previousClose ?? null);
+  return change ? { ...change, isClosing } : null;
 }

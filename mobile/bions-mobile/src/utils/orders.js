@@ -138,8 +138,11 @@ const EVENT_INFO = {
   SUBMITTED: { icon: 'receipt', key: 'submitted' },
   QUEUED: { icon: 'clock', key: 'queued' },
   ACK: { icon: 'clock', key: 'ack' },
+  DISPATCHED: { icon: 'paper-plane-right', key: 'dispatched' },
+  STATUS_RECONCILED: { icon: 'arrows-clockwise', key: 'reconciled' },
   CANCEL_REQUESTED: { icon: 'hourglass-medium', key: 'cancelRequested' },
   CANCELED: { icon: 'minus-circle', key: 'canceled' },
+  CANCEL_CONFIRMED: { icon: 'minus-circle', key: 'canceled' },
   CANCEL_REJECTED: { icon: 'x-circle', key: 'cancelRejected' },
   EXPIRED: { icon: 'minus-circle', key: 'expired' },
   REJECTED: { icon: 'x-circle', key: 'rejected' },
@@ -205,6 +208,39 @@ export function orderValue(limitPrice, quantity) {
   const cents = toCents(limitPrice);
   if (cents === null || !Number.isInteger(quantity)) return null;
   return fromCents(cents * BigInt(quantity));
+}
+
+/**
+ * Sisa dana setelah order diterima, untuk baris "Sisa daya beli" / "Sisa bisa dijual" di Tinjau.
+ * Beli: daya beli − dana yang akan ditahan (BigInt sen). Jual: lot yang bisa dijual − lot order ini.
+ * Null bila data belum ada atau hasilnya negatif (server akan menolak order itu; angka minus tidak berguna).
+ *
+ * @param {object} input
+ * @param {'BUY'|'SELL'} input.side
+ * @param {string|null} [input.buyingPower] Beli: daya beli sekarang.
+ * @param {string|null} [input.reserved] Beli: `estimatedTotal` dari estimasi.
+ * @param {number|null} [input.sellableQuantity] Jual: lembar yang bisa dijual sekarang.
+ * @param {number} input.quantity Lembar order ini.
+ * @param {number} [input.lotSize=LOT_SIZE]
+ * @returns {{ money: string }|{ lots: number }|null}
+ */
+export function remainingAfterOrder({
+  side,
+  buyingPower = null,
+  reserved = null,
+  sellableQuantity = null,
+  quantity,
+  lotSize = LOT_SIZE,
+}) {
+  if (side === 'SELL') {
+    if (sellableQuantity == null || !Number.isInteger(quantity)) return null;
+    const rest = sellableQuantity - quantity;
+    return rest >= 0 ? { lots: Math.floor(rest / lotSize) } : null;
+  }
+  const power = toCents(buyingPower);
+  const held = toCents(reserved);
+  if (power === null || held === null || power - held < 0n) return null;
+  return { money: fromCents(power - held) };
 }
 
 /**

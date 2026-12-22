@@ -4,7 +4,6 @@ import Button from '../components/atoms/Button';
 import AppHeader from '../components/molecules/AppHeader';
 import BottomActionBar from '../components/molecules/BottomActionBar';
 import InlineError from '../components/molecules/InlineError';
-import LastPriceBox from '../components/molecules/LastPriceBox';
 import Notice from '../components/molecules/Notice';
 import OrderEntryCard from '../components/molecules/OrderEntryCard';
 import OrderSummary from '../components/molecules/OrderSummary';
@@ -15,9 +14,9 @@ import { useFocusReload } from '../hooks/useFocusReload';
 import { useCash, useTodayBar } from '../hooks/useOrderData';
 import { useInstrument, usePosition, useQuote, useTodaySession } from '../hooks/useStockData';
 import { useAccountStore } from '../store/useAccountStore';
-import { space } from '../theme';
+import { colors, space } from '../theme';
 import { orderIssueMessage } from '../utils/errors';
-import { formatInteger, formatPrice, toCents } from '../utils/money';
+import { formatPrice, toCents } from '../utils/money';
 import { LOT_SIZE } from '../utils/orders';
 import {
   activePriceLimits,
@@ -121,8 +120,11 @@ export default function OrderFormScreen({ navigation, route }) {
     setLotsDigits(onlyDigits(text, LOTS_MAX_DIGITS));
   };
 
-  const sellableText =
-    sellableQuantity === null ? null : texts.sellableValue(formatInteger(Math.floor(sellableQuantity / lotSize)));
+  // Belum cukup untuk 1 lot: daya beli diketahui dan harga terisi (Beli), atau posisi sudah dimuat (Jual).
+  const hasPrice = Boolean(priceDigits) && Number(priceDigits) > 0;
+  const isShort = isSell
+    ? sellableQuantity !== null && maxLotsDigits === null
+    : hasPrice && cash.data?.buyingPower != null && maxLotsDigits === null;
 
   const header = (
     <AppHeader
@@ -146,6 +148,7 @@ export default function OrderFormScreen({ navigation, route }) {
       header={header}
       noBottomInset
       contentTop={space.s12}
+      background={colors.canvas}
       footer={
         <BottomActionBar reason={blockedReason}>
           <Button
@@ -173,8 +176,6 @@ export default function OrderFormScreen({ navigation, route }) {
         {isSuspended ? <Notice kind="warning" title={texts.suspendedTitle} body={texts.suspendedBody} /> : null}
         {!isSuspended && isHalted ? <Notice kind="warning" title={texts.haltedTitle} body={texts.haltedBody} /> : null}
 
-        <LastPriceBox lastPrice={lastPrice} observedAt={lastQuote?.observedAt ?? null} isOld={isQuoteOld} />
-
         <OrderTypeField />
 
         <OrderEntryCard
@@ -183,6 +184,10 @@ export default function OrderFormScreen({ navigation, route }) {
           lotsDigits={lotsDigits}
           lotSize={lotSize}
           lastPrice={lastPrice}
+          observedAt={lastQuote?.observedAt ?? null}
+          isQuoteOld={isQuoteOld}
+          buyingPower={cash.data?.buyingPower ?? null}
+          isShort={isShort}
           maxLots={maxLotsDigits}
           tickText={tickText}
           range={range}
@@ -203,8 +208,6 @@ export default function OrderFormScreen({ navigation, route }) {
 
         <OrderSummary
           side={side}
-          sellableText={sellableText}
-          buyingPower={cash.data?.buyingPower ?? null}
           value={check.value}
           isOverLimit={Boolean(check.lotsIssue && VALUE_ISSUES.includes(check.lotsIssue.code))}
         />
