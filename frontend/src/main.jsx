@@ -36,8 +36,7 @@ async function start() {
   if ((import.meta.env.DEV || import.meta.env.MODE === 'demo') && (import.meta.env.VITE_API_MODE === 'mock' || !import.meta.env.VITE_API_MODE)) {
     const { startMockWorker } = await import('./mocks/browser.js')
     if (import.meta.env.MODE === 'demo') {
-      const { showDemoBanner, showDemoUnavailable } = await import('./mocks/demoBanner.js')
-      showDemoBanner(rootElement)
+      const { showDemoUnavailable } = await import('./mocks/demoBanner.js')
       try {
         await startMockWorker()
       } catch (error) {

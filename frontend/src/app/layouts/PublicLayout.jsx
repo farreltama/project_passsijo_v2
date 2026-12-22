@@ -1,6 +1,5 @@
-import { useEffect } from 'react';
 import { Link, Outlet, useLocation } from 'react-router';
-import { ChoiceGroup, SimulationBanner } from '../../components/index.js';
+import { ChoiceGroup } from '../../components/index.js';
 import { leaveVerification } from '../../features/auth/authActions.js';
 import { LANGUAGES, useT } from '../../i18n/index.js';
 import { useAuthStore } from '../../stores/useAuthStore.js';
@@ -10,14 +9,11 @@ import { BrandLogo } from './BrandLogo.jsx';
 import { SHELL_MESSAGES } from './messages.js';
 import { useExit } from './useExit.js';
 
-/** The sign-in pages: a plain, finished look, with neither the practice strip nor (in the demo build) the demo notice above the header. */
-const AUTH_SCREENS = new Set(['/login', '/register', '/verify-device', '/terms', '/privacy']);
-
 const PILL = 'mo-tint focus-ring inline-flex min-h-11 items-center rounded-pill border border-ink px-5 font-bold text-ink hover:bg-bg';
 
 /**
  * Layout of the pages a visitor sees before signing in (landing, sign in, register, verify device).
- * Prototype "Masuk": logo, "Belum punya akun? Daftar", the simulation strip (variant "public"), content, disclaimer.
+ * Prototype "Masuk": logo, "Belum punya akun? Daftar", content, disclaimer. The simulation strip is not drawn (2026-12-22, at the owner's request).
  * The landing page offers both ways in: "Masuk" and "Daftar".
  * Indonesian only: there is no language switch.
  */
@@ -34,14 +30,6 @@ export function PublicLayout() {
   const onOnboarding = pathname === '/onboarding';
   const who = useAuthStore((state) => (onOnboarding && state.status === 'authenticated' ? state.user?.email ?? state.user?.username ?? null : null));
   const exit = useExit();
-  const authScreen = AUTH_SCREENS.has(pathname);
-
-  // A plain mark on <html> for code outside React: the demo notice (mocks/demoBanner.js) hides itself on these pages. Nothing here knows of the demo.
-  useEffect(() => {
-    if (!authScreen) return undefined;
-    document.documentElement.dataset.screen = 'sign-in';
-    return () => { delete document.documentElement.dataset.screen; };
-  }, [authScreen]);
 
   return (
     <div className="flex min-h-screen flex-col bg-bg">
@@ -106,7 +94,6 @@ export function PublicLayout() {
         </div>
       </header>
       {exit.message ? <p role="alert" className="mx-auto w-full max-w-[1440px] px-4 pt-3 text-label text-loss md:px-6 xl:px-20">{exit.message}</p> : null}
-      {authScreen ? null : <SimulationBanner variant="public" />}
       <main id="konten-utama" ref={mainRef} tabIndex={-1} className="mx-auto w-full max-w-[1440px] flex-1 px-4 py-8 focus:outline-none md:px-6 xl:px-20">
         <Outlet />
       </main>

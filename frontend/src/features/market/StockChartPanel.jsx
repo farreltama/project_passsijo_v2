@@ -38,6 +38,74 @@ function RangeSwitch({ range }) {
   );
 }
 
+const KINDS = ['candle', 'line'];
+
+/** Small pictures of the two kinds, beside their words (decorative). */
+function KindIcon({ kind }) {
+  return (
+    <svg viewBox="0 0 16 16" width="16" height="16" aria-hidden="true" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round">
+      {kind === 'candle' ? (
+        <>
+          <path d="M4 1.5v13M12 1.5v13" />
+          <rect x="2.25" y="4" width="3.5" height="6" rx="0.5" />
+          <rect x="10.25" y="6" width="3.5" height="5" rx="0.5" fill="currentColor" />
+        </>
+      ) : (
+        <path d="M1.5 12.5l4-5 3 3 6-7.5" />
+      )}
+    </svg>
+  );
+}
+
+/**
+ * Chart type switch: candles or a line of the closing prices. Two buttons on a track; a thumb slides under the chosen one (mo-thumb: no slide when the visitor asks for
+ * reduced motion). The choice is said in words (aria-pressed) and by weight, not by the thumb alone.
+ */
+function KindSwitch({ kind, onPick }) {
+  const t = useT(MARKET_MESSAGES);
+  return (
+    <div role="group" aria-label={t('chart.kind')} className="relative inline-grid grid-cols-2 rounded-pill bg-disabled">
+      <span
+        aria-hidden="true"
+        className="mo-thumb pointer-events-none absolute inset-y-0 left-0 w-1/2 rounded-pill bg-panel shadow-card"
+        style={{ transform: kind === 'line' ? 'translateX(100%)' : 'translateX(0)' }}
+      />
+      {KINDS.map((option) => {
+        const active = option === kind;
+        return (
+          <button
+            key={option}
+            type="button"
+            aria-pressed={active}
+            onClick={() => onPick(option)}
+            className={cx('focus-ring relative inline-flex min-h-11 items-center justify-center gap-2 whitespace-nowrap rounded-pill px-3 text-label sm:px-4', active ? 'font-bold text-ink' : 'text-ink-2 hover:text-ink')}
+          >
+            <KindIcon kind={option} />
+            {t(`chart.kind.${option}`)}
+          </button>
+        );
+      })}
+    </div>
+  );
+}
+
+/** The closing prices as one line, with a soft area under it. The segment into a session that is still running is dashed. */
+function CloseLine({ candles, up }) {
+  const color = up ? 'var(--color-gain)' : 'var(--color-loss)';
+  const at = (candle) => `${candle.x} ${candle.close}`;
+  const running = candles.length > 1 && candles.at(-1).inProgress;
+  const solid = running ? candles.slice(0, -1) : candles;
+  const line = solid.map((candle, index) => `${index === 0 ? 'M' : 'L'}${at(candle)}`).join(' ');
+  const area = `${candles.map((candle, index) => `${index === 0 ? 'M' : 'L'}${at(candle)}`).join(' ')} L${candles.at(-1).x} 100 L${candles[0].x} 100 Z`;
+  return (
+    <g>
+      <path d={area} fill={up ? 'var(--color-gain-soft)' : 'var(--color-loss-soft)'} opacity="0.7" />
+      {solid.length > 1 ? <path d={line} fill="none" stroke={color} strokeWidth="2" strokeLinejoin="round" strokeLinecap="round" vectorEffect="non-scaling-stroke" /> : null}
+      {running ? <path d={`M${at(candles.at(-2))} L${at(candles.at(-1))}`} fill="none" stroke={color} strokeWidth="2" strokeDasharray="4 3" vectorEffect="non-scaling-stroke" /> : null}
+    </g>
+  );
+}
+
 /** The same bars as a table: a real table, in a scroll region that can be reached with the keyboard. A day without a price says so; nothing is filled in. */
 function BarsTable({ symbol, bars, id }) {
   const t = useT(MARKET_MESSAGES);
@@ -81,7 +149,7 @@ function BarsTable({ symbol, bars, id }) {
  * by keyboard (the plot takes focus; Left and Right move between sessions, Home and End go to the first and the last, Escape clears). Drawn with SVG on a stretched viewBox
  * (so it resizes with its card) and HTML labels (so text never scales). The figures are all in text too (the summary, the readout, and the table under the toggle).
  */
-function Plot({ symbol, chart, range }) {
+function Plot({ symbol, chart, range, kind }) {
   const t = useT(MARKET_MESSAGES);
   const language = useLanguage();
   const long = t(`range.long.${range.id}`);
@@ -128,7 +196,7 @@ function Plot({ symbol, chart, range }) {
             ))}
             {chart.lastY !== null ? <line x1="0" x2="100" y1={chart.lastY} y2={chart.lastY} stroke="var(--color-gain)" strokeWidth="1" strokeDasharray="4 3" vectorEffect="non-scaling-stroke" /> : null}
             {active.index !== null ? <line x1={chart.candles[active.index].x} x2={chart.candles[active.index].x} y1="0" y2="100" stroke="var(--color-ink-3)" strokeWidth="1" vectorEffect="non-scaling-stroke" /> : null}
-            {chart.candles.map((candle) => {
+            {kind === 'line' ? <CloseLine candles={chart.candles} up={chart.lineUp} /> : chart.candles.map((candle) => {
               const color = candle.up ? 'var(--color-gain)' : 'var(--color-loss)';
               const top = Math.min(candle.open, candle.close);
               const height = Math.max(Math.abs(candle.open - candle.close), 0.6);
@@ -140,6 +208,13 @@ function Plot({ symbol, chart, range }) {
               );
             })}
           </svg>
+          {kind === 'line' && active.index !== null ? (
+            <span
+              aria-hidden="true"
+              className={cx('pointer-events-none absolute size-3 -translate-x-1/2 -translate-y-1/2 rounded-full border-2 border-panel', chart.lineUp ? 'bg-gain' : 'bg-loss')}
+              style={{ left: `${chart.candles[active.index].x}%`, top: `${chart.candles[active.index].close}%` }}
+            />
+          ) : null}
         </div>
         <div aria-hidden="true" className="relative h-[260px] w-16 text-label text-ink-2">
           {chart.axis.ticks.map((tick) => (
@@ -191,7 +266,7 @@ function Plot({ symbol, chart, range }) {
 }
 
 /**
- * "Grafik harga harian" card (FigCraft "Detail saham"): the range switch, a candlestick chart over a volume strip, the price axis on the right, the dates below, and four
+ * "Grafik harga harian" card (FigCraft "Detail saham"): the chart type switch (candles or a line of closing prices, top left) and the range switch on one row, a candlestick chart over a volume strip, the price axis on the right, the dates below, and four
  * figures. A candle is hollow and green when the price rose in the session and filled and red when it fell (the legend says so in words); a candle of a session that is still
  * running has a dashed outline. The dashed line across is the last price of the QUOTE (its own time is on the price card), not a price of any bar. The volume strip
  * has no unit: the contract does not say which. Drawn with SVG, no library (Recharts is not in the project: a decision recorded in docs/backend-dependencies.md MKT-18).
@@ -210,6 +285,7 @@ export function StockChartPanel({ symbol, section, lastPrice, range }) {
   const language = useLanguage();
   const long = t(`range.long.${range.id}`);
   const [tableShown, setTableShown] = useState(false);
+  const [kind, setKind] = useState('candle');
   const tableId = useId();
   const bars = section.status === 'ready' ? section.data : null;
   const chart = useMemo(() => (bars ? buildChart(bars, { lastPrice, language }) : null), [bars, lastPrice, language]);
@@ -217,15 +293,16 @@ export function StockChartPanel({ symbol, section, lastPrice, range }) {
 
   return (
     <Card labelledBy="grafik-title" className="flex flex-col">
-      <div className="flex flex-wrap items-start justify-between gap-x-4 gap-y-3">
-        <div className="min-w-0">
-          <h2 id="grafik-title" className="text-section text-ink">{t('chart.title')}</h2>
-          <p className="mt-1 text-label text-ink-2">
-            {t('chart.legend')}
-            {lastPrice !== null && chart ? t('chart.legendLast') : ''}
-            {chart?.summary.inProgress ? t('chart.legendRunning') : ''}
-          </p>
-        </div>
+      <div className="min-w-0">
+        <h2 id="grafik-title" className="text-section text-ink">{t('chart.title')}</h2>
+        <p className="mt-1 text-label text-ink-2">
+          {t(kind === 'line' ? 'chart.legendLine' : 'chart.legend')}
+          {lastPrice !== null && chart ? t('chart.legendLast') : ''}
+          {chart?.summary.inProgress ? t(kind === 'line' ? 'chart.legendRunningLine' : 'chart.legendRunning') : ''}
+        </p>
+      </div>
+      <div className="mt-4 flex flex-wrap items-center justify-between gap-3">
+        <KindSwitch kind={kind} onPick={setKind} />
         <RangeSwitch range={range} />
       </div>
 
@@ -242,7 +319,7 @@ export function StockChartPanel({ symbol, section, lastPrice, range }) {
 
       {chart ? (
         <>
-          <Plot key={`${range.id}:${chart.summary.from}:${chart.summary.to}`} symbol={symbol} chart={chart} range={range} />
+          <Plot key={`${range.id}:${chart.summary.from}:${chart.summary.to}`} symbol={symbol} chart={chart} range={range} kind={kind} />
           <button
             type="button"
             aria-expanded={tableShown}

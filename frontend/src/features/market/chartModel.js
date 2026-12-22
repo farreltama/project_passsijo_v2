@@ -47,7 +47,7 @@ export function describeBar(bar, language = 'id') {
  * @param {{ sessionDate: string, open: string | null, high: string | null, low: string | null, close: string | null, volume: number, isFinal: boolean }[]} bars oldest first, as the service gives them
  *   (a bar without prices is left out of the drawing: a day with no price is not a flat candle)
  * @param {{ lastPrice?: string | null }} options the last price of the quote (a line on the chart); it is NOT a price of any bar
- * @returns {null | { axis, candles, volumes, xLabels, lastY, lastPrice, rows, summary, text }}
+ * @returns {null | { axis, candles, volumes, xLabels, lastY, lastPrice, rows, summary, text, lineUp }}
  */
 export function buildChart(bars, { lastPrice = null, language = 'id' } = {}) {
   const priced = Array.isArray(bars) ? bars.filter((bar) => bar.close !== null) : [];
@@ -96,5 +96,7 @@ export function buildChart(bars, { lastPrice = null, language = 'id' } = {}) {
     close: money(last.close), running: last.isFinal ? '' : say('chart.textRunning'), high: money(highest), low: money(lowest),
   }) + (lastPrice === null ? '' : say('chart.textLast', { price: money(lastPrice) }));
 
-  return { axis, candles, volumes, xLabels, lastY: lastPrice === null ? null : y(toNumber(lastPrice)), lastPrice, rows: priced, summary, text };
+  // The colour of the line view: up when the last close is at or above the first open of the period (the same change as the summary).
+  const lineUp = moneyToMinor(last.close) >= moneyToMinor(first.open);
+  return { axis, candles, volumes, xLabels, lastY: lastPrice === null ? null : y(toNumber(lastPrice)), lastPrice, rows: priced, summary, text, lineUp };
 }
