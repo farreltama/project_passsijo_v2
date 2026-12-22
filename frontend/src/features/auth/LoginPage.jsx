@@ -4,9 +4,9 @@ import { useLanguage, useT } from '../../i18n/index.js';
 import { translate } from '../../i18n/translate.js';
 import { describeAuthError } from '../../services/authErrors.js';
 import { formatTime } from '../../utils/dates.js';
+import { AuthBadge, AuthIllustration } from './AuthArt.jsx';
 import { AUTH_MESSAGES } from './messages.js';
 
-const BASE = import.meta.env.BASE_URL;
 const FIELD_MAX = 200; // the same limit as services/authApi.js
 
 const NOTICE_STYLES = {
@@ -135,14 +135,10 @@ export function LoginPage({ onSubmit, notice = null, initialUsername = '' }) {
 
   return (
     <div className="grid grid-cols-[minmax(0,1fr)] items-stretch gap-8 lg:grid-cols-[minmax(0,736fr)_minmax(0,478fr)] lg:gap-16">
-      <div className="hidden lg:block lg:min-h-0">
-        <img src={`${BASE}assets/illustrations/masuk-panel.webp`} width={1200} height={1161} alt={t('login.heroAlt')} loading="lazy" className="block h-full w-full rounded-[40px] object-cover" />
-      </div>
+      <AuthIllustration />
 
       <section aria-labelledby="judul-masuk" className="mo-enter mx-auto w-full max-w-[478px] rounded-[40px] border border-line bg-panel p-6 sm:p-10 lg:mx-0 lg:flex lg:flex-col lg:justify-center">
-        <span className="flex size-[52px] items-center justify-center rounded-md bg-pillar-invest">
-          <img src={`${BASE}assets/illustrations/candlestick-kecil.webp`} width={160} height={114} alt="" className="h-auto w-8" />
-        </span>
+        <AuthBadge />
         <h1 id="judul-masuk" className="mt-6 text-section text-ink">{t('login.title')}</h1>
         <p className="mt-1 text-body text-ink-2">{t('login.intro')}</p>
 

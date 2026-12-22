@@ -39,6 +39,7 @@ const page = (name, text) => <PlaceholderPage titleKey={`placeholder.${name}`} d
  * A page drawn by `page(...)` is a placeholder: its screen is built in a later batch.
  *
  *   PublicLayout    /  /login  /register  /verify-device         anyone
+ *   PublicLayout    /terms  /privacy                             anyone (no legal text yet, D-04)
  *   PublicLayout    /onboarding                                  signed-in customer (guard)
  *   CustomerLayout  /app/...                                     signed-in customer (guard)
  *   StaffLayout     /staff/...                                   signed-in staff (guard)
@@ -56,6 +57,9 @@ export function AppRoutes() {
         <Route path="login" element={<LoginRoute />} />
         <Route path="register" element={<RegisterRoute />} />
         <Route path="verify-device" element={<VerifyDeviceRoute />} />
+        {/* linked from the registration card; they hold no legal text until an approved one exists (D-04) */}
+        <Route path="terms" element={page('terms', 'legalPending')} />
+        <Route path="privacy" element={page('privacy', 'legalPending')} />
 
         <Route path="*" element={<NotFoundPage />} />
       </Route>

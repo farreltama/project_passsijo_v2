@@ -11,6 +11,7 @@ const NOTICE_TONE = { uncertain: 'uncertain', fields: 'error', rateLimited: 'err
 /**
  * The registration form (organism, Batch 18b; prototype s8 "Buat akun", as far as the contract supports it): username, email and password.
  * Not here, on purpose: a display name (the contract has none, D-01) and any consent checkbox or legal text (D-03, D-04: registering records no consent).
+ * The note that says so, with the links to the terms and privacy pages, is at the foot of the card (RegisterPage).
  *
  * What it does: checks the three fields on submit (utils/registerContract.js; nothing is trimmed, lower-cased or changed), asks `onSubmit` to send ONE
  * request (useRegister), shows the server's refusals next to the field they are about, and on success clears the password and calls `onRegistered`.
@@ -125,8 +126,6 @@ export function RegisterForm({ onSubmit, onRegistered, onGoToLogin }) {
       </FormField>
 
       <PasswordField label={t('register.password')} value={password} onChange={edit(setPassword, 'password')} error={fieldErrors.password} hint={copy.passwordHint} inputRef={passwordRef} />
-
-      <p className="rounded-md bg-bg px-4 py-3 text-label text-ink-2">{copy.consentNote}</p>
 
       <Button type="submit" fullWidth variant={uncertain ? 'secondary' : 'primary'} loading={submitting} loadingLabel={t('register.making')} disabled={status === 'created'}>
         {t(uncertain ? 'register.retry' : 'register.submit')}

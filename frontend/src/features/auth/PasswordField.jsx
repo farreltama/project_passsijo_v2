@@ -1,8 +1,10 @@
 import { useState } from 'react';
 import { FormField, TextInput } from '../../components/index.js';
+import { useT } from '../../i18n/index.js';
+import { AUTH_MESSAGES } from './messages.js';
 
 /**
- * A password input with its label, its message and the "Tampilkan / Sembunyikan" button (molecule of the registration form: FormField + TextInput).
+ * A password input with its label, its message and the "Tampilkan / Sembunyikan" (Show / Hide) button (molecule of the registration form: FormField + TextInput).
  * The visibility is local to the field and starts hidden. Nothing here reads, keeps or logs the value: it belongs to the parent.
  *
  * @param {object} props
@@ -18,6 +20,7 @@ import { FormField, TextInput } from '../../components/index.js';
  */
 export function PasswordField({ label, value, onChange, error, hint, autoComplete = 'new-password', name = 'password', disabled = false, inputRef }) {
   const [visible, setVisible] = useState(false);
+  const t = useT(AUTH_MESSAGES);
   return (
     <FormField label={label} required error={error} hint={hint}>
       {(control) => (
@@ -37,11 +40,11 @@ export function PasswordField({ label, value, onChange, error, hint, autoComplet
             <button
               type="button"
               aria-pressed={visible}
-              aria-label={visible ? 'Sembunyikan sandi' : 'Tampilkan sandi'}
+              aria-label={t(visible ? 'login.hidePassword' : 'login.showPassword')}
               onClick={() => setVisible((current) => !current)}
               className="focus-ring min-h-11 rounded-sm px-1 text-body text-primary-ink"
             >
-              {visible ? 'Sembunyikan' : 'Tampilkan'}
+              {t(visible ? 'login.hide' : 'login.show')}
             </button>
           )}
         />

@@ -80,8 +80,30 @@ describe('the screen', () => {
     expect(password()).toHaveAttribute('autocomplete', 'new-password');
     expect(screen.queryByLabelText(/Nama tampilan/i)).not.toBeInTheDocument();
     expect(screen.queryByRole('checkbox')).not.toBeInTheDocument();
-    expect(screen.queryByRole('link', { name: /syarat|kebijakan/i })).not.toBeInTheDocument();
     expect(screen.getByText(/belum mencatat persetujuan apa pun/)).toBeInTheDocument();
+  });
+
+  it('shows the sign-in illustration, and links the terms and privacy pages for reading only, in a new tab', async () => {
+    await openRegister();
+    const hero = screen.getByRole('img', { name: /^Latihan investasi saham dengan uang virtual/ });
+    expect(hero).toHaveAttribute('src', expect.stringContaining('assets/illustrations/masuk-panel.webp'));
+    const terms = screen.getByRole('link', { name: /^Ketentuan Layanan/ });
+    const privacy = screen.getByRole('link', { name: /^Kebijakan Privasi/ });
+    expect(terms).toHaveAttribute('href', '/terms');
+    expect(privacy).toHaveAttribute('href', '/privacy');
+    for (const link of [terms, privacy]) {
+      expect(link).toHaveAttribute('target', '_blank');
+      expect(link).toHaveAttribute('rel', 'noopener noreferrer');
+      expect(link).toHaveAccessibleName(/membuka tab baru/);
+    }
+    expect(screen.queryByText(/Berlatih order|Practise orders/)).not.toBeInTheDocument();
+  });
+
+  it.each([['/terms', 'Ketentuan Layanan'], ['/privacy', 'Kebijakan Privasi']])('%s is a public page that holds no legal text yet (D-04)', async (path, title) => {
+    renderApp(path, { status: 'anonymous' });
+    expect(await screen.findByRole('heading', { level: 1, name: title }, FIRST_RENDER_WAIT)).toBeInTheDocument();
+    expect(screen.getByText(/belum diterbitkan/)).toBeInTheDocument();
+    expect(screen.queryByRole('checkbox')).not.toBeInTheDocument();
   });
 
   it('shows and hides the password with a button that says its state', async () => {
