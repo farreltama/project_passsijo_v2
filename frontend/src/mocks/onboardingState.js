@@ -148,6 +148,11 @@ export function ownAccountRead(userId, accountId, part, { paperRunId = null, sea
     return { body: { data: [], page: Number.isInteger(page) && page > 0 ? page : 1, pageSize: Number.isInteger(pageSize) && pageSize > 0 ? pageSize : 20, total: 0 } };
   }
   if (part === 'orders') return { body: { data: [], page: 1, pageSize: 20, total: 0, paperRunId: account.paperRunId } };
+  if (part === 'transfers') {
+    const page = Number(search?.get('page') ?? 1);
+    const pageSize = Number(search?.get('pageSize') ?? 20);
+    return { body: { data: [], page: Number.isInteger(page) && page > 0 ? page : 1, pageSize: Number.isInteger(pageSize) && pageSize > 0 ? pageSize : 20, total: 0, paperRunId: account.paperRunId } };
+  }
   return null;
 }
 

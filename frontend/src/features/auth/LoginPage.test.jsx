@@ -25,7 +25,7 @@ const deferred = () => {
 };
 
 describe('rendering (prototype "Masuk")', () => {
-  it('shows the heading, the two fields, the submit button (off until both are filled) and a one-line forgot-password help', () => {
+  it('shows the heading, the two fields, the submit button (off until both are filled) and a link to the forgot-password page', () => {
     show();
     expect(screen.getByRole('heading', { level: 1, name: 'Masuk' })).toBeInTheDocument();
     expect(screen.getByText('Pakai nama pengguna yang terdaftar di BIONS.')).toBeInTheDocument();
@@ -34,7 +34,8 @@ describe('rendering (prototype "Masuk")', () => {
     expect(passwordBox()).toHaveAttribute('autocomplete', 'current-password');
     expect(submit()).toBeDisabled();
     expect(screen.queryByText(/perangkat baru/)).not.toBeInTheDocument();
-    expect(screen.getByText('Lupa sandi?').closest('p')).toHaveTextContent('Lupa sandi? Hubungi Bantuan untuk memulihkan akun Anda.');
+    expect(screen.getByRole('link', { name: 'Lupa sandi?' })).toHaveAttribute('href', '/forgot-password');
+    expect(screen.queryByText(/Hubungi Bantuan/)).not.toBeInTheDocument();
   });
 
   it('shows the hero illustration with its text as the accessible name, and no badge above the card', () => {

@@ -46,6 +46,11 @@ function presentFailure(error, now, language) {
   };
 }
 
+/** A plain link, for when no router link is given (tests, the page drawn on its own). */
+function PlainLink({ to, className, children }) {
+  return <a href={to} className={className}>{children}</a>;
+}
+
 /**
  * Sign-in screen (prototype "Masuk"; Batch 8e-1: the screen and its local form behaviour).
  *
@@ -58,8 +63,9 @@ function presentFailure(error, now, language) {
  * @param {string} [props.initialUsername] a user name to start with (Batch 18b: the one just registered; never a password)
  * @param {(credentials: { username: string, password: string, signal: AbortSignal }) => Promise<unknown>} [props.onSubmit]
  *   rejects with the AppError of the failed attempt; resolves when the parent took over (for example by navigating away)
+ * @param {(props: { to: string, className?: string, children: React.ReactNode }) => React.ReactNode} [props.ForgotLink] the router's link to "Lupa kata sandi?", from the route (a plain link without it)
  */
-export function LoginPage({ onSubmit, notice = null, initialUsername = '' }) {
+export function LoginPage({ onSubmit, notice = null, initialUsername = '', ForgotLink = PlainLink }) {
   const t = useT(AUTH_MESSAGES);
   const language = useLanguage();
   const [username, setUsername] = useState(initialUsername);
@@ -204,8 +210,8 @@ export function LoginPage({ onSubmit, notice = null, initialUsername = '' }) {
           <p aria-live="polite" className="-mt-3 text-label text-ink-2 empty:hidden">{status}</p>
         </form>
 
-        <p className="mt-6 text-center text-label text-ink-2">
-          <span className="font-bold text-ink">{t('login.forgot')}</span> {t('login.forgotText')}
+        <p className="mt-6 text-center">
+          <ForgotLink to="/forgot-password" className="focus-ring inline-flex min-h-11 items-center rounded-sm px-1 text-label font-bold text-ink underline">{t('login.forgot')}</ForgotLink>
         </p>
       </section>
     </div>

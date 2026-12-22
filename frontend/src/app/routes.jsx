@@ -19,6 +19,9 @@ import { SettingsRoute } from './pages/SettingsRoute.jsx';
 import { PublicProfileRoute } from './pages/PublicProfileRoute.jsx';
 import { StockDetailRoute } from './pages/StockDetailRoute.jsx';
 import { DocumentsRoute } from './pages/DocumentsRoute.jsx';
+import { FundingRoute } from './pages/FundingRoute.jsx';
+import { HomeRoute } from './pages/HomeRoute.jsx';
+import { ForgotPasswordRoute } from './pages/ForgotPasswordRoute.jsx';
 import { NotificationsRoute } from './pages/NotificationsRoute.jsx';
 import { WatchlistsRoute } from './pages/WatchlistsRoute.jsx';
 import { LoginRoute } from './pages/LoginRoute.jsx';
@@ -38,7 +41,7 @@ const page = (name, text) => <PlaceholderPage titleKey={`placeholder.${name}`} d
  * The route tree (FE guide §6). Layouts are parents that render their page through <Outlet />.
  * A page drawn by `page(...)` is a placeholder: its screen is built in a later batch.
  *
- *   PublicLayout    /  /login  /register  /verify-device         anyone
+ *   PublicLayout    /  /login  /register  /verify-device  /forgot-password   anyone
  *   PublicLayout    /terms  /privacy                             anyone (no legal text yet, D-04)
  *   PublicLayout    /onboarding                                  signed-in customer (guard)
  *   CustomerLayout  /app/...                                     signed-in customer (guard)
@@ -53,10 +56,11 @@ export function AppRoutes() {
   return (
     <Routes>
       <Route element={<PublicLayout />}>
-        <Route index element={page('home', 'homeText')} />
+        <Route index element={<HomeRoute />} />
         <Route path="login" element={<LoginRoute />} />
         <Route path="register" element={<RegisterRoute />} />
         <Route path="verify-device" element={<VerifyDeviceRoute />} />
+        <Route path="forgot-password" element={<ForgotPasswordRoute />} />
         {/* linked from the registration card; they hold no legal text until an approved one exists (D-04) */}
         <Route path="terms" element={page('terms', 'legalPending')} />
         <Route path="privacy" element={page('privacy', 'legalPending')} />
@@ -80,7 +84,7 @@ export function AppRoutes() {
           <Route path="orders" element={<OrdersRoute />} />
           <Route path="orders/:orderId" element={<OrderDetailRoute />} />
           <Route path="portfolio" element={<PortfolioRoute />} />
-          <Route path="funding" element={page('funding')} />
+          <Route path="funding" element={<FundingRoute />} />
           <Route path="documents" element={<DocumentsRoute />} />
           <Route path="research" element={<ResearchRoute />} />
           <Route path="research/:researchId" element={<ResearchDetailRoute />} />

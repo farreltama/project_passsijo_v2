@@ -40,7 +40,7 @@ describe('Batch 12b: the files of the Portofolio', () => {
     const routes = read('src/app/routes.jsx');
     expect(routes).toContain('<Route path="portfolio" element={<PortfolioRoute />} />');
     expect(routes).not.toMatch(/path="portfolio[^"]*\/|portfolio\/:/);
-    for (const kept of ['<Route index element={<DashboardRoute />} />', '<Route path="orders" element={<OrdersRoute />} />', '<Route path="market" element={<MarketRoute />} />', "<Route path=\"funding\" element={page('funding')} />"]) expect(routes).toContain(kept);
+    for (const kept of ['<Route index element={<DashboardRoute />} />', '<Route path="orders" element={<OrdersRoute />} />', '<Route path="market" element={<MarketRoute />} />', '<Route path="funding" element={<FundingRoute />} />']) expect(routes).toContain(kept);
   });
 });
 

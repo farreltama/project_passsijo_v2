@@ -16,7 +16,7 @@ afterEach(() => {
 
 describe('PublicLayout', () => {
   it('no public page draws the simulation strip (2026-12-22, at the owner\'s request)', () => {
-    for (const path of ['/', '/login', '/register', '/verify-device', '/terms', '/privacy']) {
+    for (const path of ['/', '/login', '/register', '/verify-device', '/forgot-password', '/terms', '/privacy']) {
       renderApp(path);
       expect(screen.queryByRole('note'), path).not.toBeInTheDocument();
       expect(document.body.textContent, path).not.toMatch(/tempat latihan: semua saldo/);
