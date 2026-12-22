@@ -11,8 +11,8 @@ import FilterField from './FilterField';
 import InlineError from './InlineError';
 
 /**
- * Lembar "Tautkan saham" (frame C4): cari dari daftar pasar simulasi (maks. 100, backend tidak punya
- * pencarian), centang sampai `max` saham.
+ * Lembar "Tautkan saham" (frame C4): saring daftar pasar simulasi yang sudah dimuat (maks. 100), centang
+ * sampai `max` saham.
  *
  * @param {object} props
  * @param {boolean} props.visible

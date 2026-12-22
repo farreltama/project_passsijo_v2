@@ -11,8 +11,6 @@ import { texts } from '../utils/texts';
 
 const logoFull = require('../../assets/bions-logo-full.png');
 
-/** Akun demo MVP (guide §1.3). Password tidak pernah ditulis di app. */
-const DEMO_USERNAME = 'sim.budi';
 
 /**
  * Frame A1. Backend memakai nama pengguna, bukan email seperti di desain.
@@ -23,7 +21,7 @@ export default function LoginScreen({ navigation, route }) {
   const needsNewCode = route.params?.reason === 'newCode';
   const login = useAuthStore((s) => s.login);
   const notice = useAuthStore((s) => s.notice);
-  const [username, setUsername] = useState(DEMO_USERNAME);
+  const [username, setUsername] = useState('');
   const [password, setPassword] = useState('');
   const [isSubmitting, setSubmitting] = useState(false);
   const [error, setError] = useState(null);

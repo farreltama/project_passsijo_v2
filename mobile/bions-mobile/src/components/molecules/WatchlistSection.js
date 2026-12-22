@@ -1,7 +1,7 @@
 import { Fragment } from 'react';
 import { StyleSheet, View } from 'react-native';
 import { colors, radius, space } from '../../theme';
-import { formatTimeWib } from '../../utils/datetime';
+import { formatPriceTimeWib } from '../../utils/datetime';
 import { texts } from '../../utils/texts';
 import AppText from '../atoms/AppText';
 import Icon from '../atoms/Icon';
@@ -90,7 +90,7 @@ function PriceNote({ items }) {
   const quotes = items.map((item) => item.quote).filter((quote) => quote?.observedAt);
   if (quotes.length === 0) return null;
   const newest = quotes.reduce((latest, quote) => (quote.observedAt > latest.observedAt ? quote : latest));
-  const time = formatTimeWib(newest.observedAt);
+  const time = formatPriceTimeWib(newest.observedAt);
   const isStale = quotes.some((quote) => quote.isStale);
   // Kotak keterangan terpisah dari daftar (latar + ikon), kuning bila harga belum diperbarui.
   return (

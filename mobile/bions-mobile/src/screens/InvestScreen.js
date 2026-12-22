@@ -48,6 +48,7 @@ export default function InvestScreen({ navigation, route }) {
           navigation={navigation}
           list={params.list === 'watchlist' ? 'watchlist' : 'all'}
           page={params.marketPage ?? 1}
+          search={params.search ?? ''}
           onChangeParams={setParams}
           reloadKey={reloadKey}
         />

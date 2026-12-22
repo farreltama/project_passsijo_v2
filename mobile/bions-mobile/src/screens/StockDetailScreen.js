@@ -19,25 +19,35 @@ import TodayStats from '../components/molecules/TodayStats';
 import Toast from '../components/molecules/Toast';
 import { useFocusReload } from '../hooks/useFocusReload';
 import { useWatchlist } from '../hooks/useHomeData';
+import { useSessionLimits } from '../hooks/useOrderData';
 import { useBars, useInstrument, usePosition, useQuote, useTodaySession } from '../hooks/useStockData';
 import { useWatchlistToggle } from '../hooks/useWatchlistToggle';
 import { useAccountStore } from '../store/useAccountStore';
 import { colors, space } from '../theme';
-import { formatTimeWib } from '../utils/datetime';
-import { barForDate, CHART_PERIODS, chartPoints, jakartaDate, tradingRulesRows } from '../utils/market';
-import { priceChange } from '../utils/money';
+import { formatShortDate, formatTimeWib } from '../utils/datetime';
+import {
+  barForDate,
+  CHART_PERIODS,
+  chartPoints,
+  dayChange,
+  isPriceDelayed,
+  jakartaDate,
+  latestPricedBar,
+  tradingRulesRows,
+} from '../utils/market';
 import { texts } from '../utils/texts';
 
 /**
  * Detail saham (frame I3/I3b, I3c, S4, S5). Data: GET /instruments/{id}, /quote, /bars,
  * /market/sessions/today, posisi dari /positions + /performance, dan pantauan.
- * Hanya tombol Beli: Jual ditunda di MVP (guide §1.1).
+ * Perubahan harga dan statistik memakai hari bursa terakhir, jadi tetap ada saat libur atau sebelum buka.
  *
  * @returns {JSX.Element}
  */
 export default function StockDetailScreen({ navigation, route }) {
   const { instrumentId, symbol } = route.params;
   const accountId = useAccountStore((s) => s.activeAccountId);
+  const paperRunId = useAccountStore((s) => s.activePaperRunId);
 
   const focusTick = useFocusReload();
   const [pullTick, setPullTick] = useState(0);
@@ -55,10 +65,27 @@ export default function StockDetailScreen({ navigation, route }) {
 
   const stock = instrument.data;
   const lastQuote = quote.data;
-  const todayBar = barForDate(bars.data, jakartaDate());
+  const today = jakartaDate();
+  const dayBar = latestPricedBar(bars.data);
+  const dayLabel = dayBar && dayBar.sessionDate !== today ? formatShortDate(dayBar.sessionDate) : null;
   const isOffline = Boolean(quote.error) && Boolean(lastQuote);
-  const isQuoteOld = isOffline || Boolean(lastQuote?.isStale);
-  const change = lastQuote && !isQuoteOld ? priceChange(lastQuote.lastPrice, todayBar?.previousClose ?? null) : null;
+  const isQuoteOld = isOffline || isPriceDelayed(lastQuote, session.data);
+  const change = isOffline ? null : dayChange(lastQuote, dayBar, session.data);
+  const limits = useSessionLimits(
+    {
+      accountId,
+      paperRunId,
+      instrumentId,
+      side: 'BUY',
+      lotSize: stock?.lotSize,
+      lastPrice: lastQuote?.lastPrice ?? null,
+      todayBar: barForDate(bars.data, today),
+      bars,
+      session,
+    },
+    reloadKey,
+  );
+  const canSell = holding.data?.position.sellableQuantity !== 0;
   const isSuspended = stock?.status === 'SUSPENDED' || lastQuote?.tradingStatus === 'SUSPENDED';
   const isHalted = lastQuote?.tradingStatus === 'HALTED';
   const periodLabel = CHART_PERIODS.find((item) => item.key === period)?.label ?? '';
@@ -107,7 +134,7 @@ export default function StockDetailScreen({ navigation, route }) {
   const rulesRows = tradingRulesRows({
     instrument: stock,
     lastPrice: lastQuote?.lastPrice ?? null,
-    todayBar,
+    limits,
     session: session.data,
     texts,
     formatTime: formatTimeWib,
@@ -127,10 +154,16 @@ export default function StockDetailScreen({ navigation, route }) {
           />
         }
         footer={
-          <BottomActionBar reason={stock ? null : texts.loadingRulesReason}>
+          <BottomActionBar reason={!stock ? texts.loadingRulesReason : canSell ? null : texts.nothingToSell}>
             {/* Frame I3: Jual (kiri) hanya bila punya posisi; Beli (kanan) selalu ada. */}
             {holding.data ? (
-              <Button flex variant="sell" title={texts.sell} disabled={!stock} onPress={() => openOrder('SELL')} />
+              <Button
+                flex
+                variant="sell"
+                title={texts.sell}
+                disabled={!stock || !canSell}
+                onPress={() => openOrder('SELL')}
+              />
             ) : null}
             <Button flex variant="buy" title={texts.buy} disabled={!stock} onPress={() => openOrder('BUY')} />
           </BottomActionBar>
@@ -161,6 +194,7 @@ export default function StockDetailScreen({ navigation, route }) {
             name={stock?.name ?? ''}
             lastPrice={lastQuote?.lastPrice ?? null}
             change={change}
+            changeDay={dayLabel ?? texts.today}
             observedAt={lastQuote?.observedAt ?? null}
             isOld={isQuoteOld}
           />
@@ -191,7 +225,8 @@ export default function StockDetailScreen({ navigation, route }) {
 
         <Divider kind="section" />
         <TodayStats
-          todayBar={todayBar}
+          dayBar={dayBar}
+          dayLabel={dayLabel}
           bars={bars.data}
           periodLabel={periodLabel}
           tradingStatus={lastQuote?.tradingStatus}

@@ -6,6 +6,7 @@ const orders = await import('../src/utils/orders.js');
 const dt = await import('../src/utils/datetime.js');
 const { submitCancel, confirmCancel } = await import('../src/services/orderCancel.js');
 const { listOrders } = await import('../src/services/orderService.js');
+const { listInstruments } = await import('../src/services/instrumentService.js');
 const { errorMessage } = await import('../src/utils/errors.js');
 const { texts } = await import('../src/utils/texts.js');
 
@@ -25,6 +26,14 @@ function fakeFetch(handler) {
     return handler(String(url), init, calls.length);
   };
 }
+
+test('stock list: a search goes to the server, and no empty search does', async () => {
+  fakeFetch(async () => respond(200, { data: [], page: 1, pageSize: 20, total: 0 }));
+  await listInstruments({ page: 1, pageSize: 20, q: 'bank & co' });
+  await listInstruments({ page: 2, pageSize: 20 });
+  assert.match(calls[0].url, /\/instruments\?page=1&pageSize=20&q=bank\+%26\+co$/);
+  assert.match(calls[1].url, /\/instruments\?page=2&pageSize=20$/);
+});
 
 test('fillProgress: lots, remaining, percent (frame I13: 2 dari 8, 25%)', () => {
   assert.deepEqual(orders.fillProgress(800, 200, 100), { filledLots: 2, totalLots: 8, remainingLots: 6, percent: 25 });

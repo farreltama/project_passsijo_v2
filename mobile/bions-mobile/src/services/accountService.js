@@ -34,7 +34,10 @@ export function getCash(accountId, signal) {
   return request(`/accounts/${accountId}/cash`, { signal });
 }
 
-/** @returns {Promise<Performance>} `returnPercent` selalu null (guide §13.6). */
+/**
+ * @returns {Promise<Performance>} `returnPercent` = laba bersih ÷ dana yang disetor × 100, tanpa bobot waktu;
+ *   null bila sebagian saham belum punya harga atau belum ada dana.
+ */
 export function getPerformance(accountId, signal) {
   return request(`/accounts/${accountId}/performance`, { signal });
 }

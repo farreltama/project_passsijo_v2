@@ -12,30 +12,32 @@ const STATUS_DOT = { TRADING: colors.gain, HALTED: colors.amber, SUSPENDED: colo
 
 /**
  * "Statistik hari ini" (frame I3b) dalam satu kartu: rentang harian (terendah–tertinggi) dengan penanda
- * harga terakhir, lalu kisi dua kolom: pembukaan, tutup kemarin, volume, status, dan rentang periode grafik.
+ * harga terakhir, lalu kisi dua kolom: pembukaan, tutup sebelumnya, volume, status, dan rentang periode grafik.
+ * Tanpa harga hari ini, isinya hari bursa terakhir dan judulnya menyebut tanggalnya.
  * Nilai yang belum ada → "Belum tersedia".
  *
  * @param {object} props
- * @param {import('../../services/instrumentService').Bar|null} props.todayBar
+ * @param {import('../../services/instrumentService').Bar|null} props.dayBar Dari latestPricedBar().
+ * @param {string|null} props.dayLabel Tanggal `dayBar` bila bukan hari ini, mis. "10 Des".
  * @param {import('../../services/instrumentService').Bar[]|null} props.bars Bar periode grafik.
  * @param {string} props.periodLabel
  * @param {string|undefined} props.tradingStatus
  * @param {string|null} [props.lastPrice] Untuk penanda di bilah rentang harian.
  * @returns {JSX.Element}
  */
-export default function TodayStats({ todayBar, bars, periodLabel, tradingStatus, lastPrice = null }) {
+export default function TodayStats({ dayBar, dayLabel, bars, periodLabel, tradingStatus, lastPrice = null }) {
   const statusLabel = TRADING_STATUS_LABEL[tradingStatus] ?? null;
   return (
     <View>
-      <SectionHeader title={texts.statsTitle} />
+      <SectionHeader title={dayLabel ? texts.statsTitleOn(dayLabel) : texts.statsTitle} />
       <View style={styles.outer}>
         <View style={styles.card}>
-          <DayRange low={todayBar?.low ?? null} high={todayBar?.high ?? null} last={lastPrice ?? todayBar?.close} />
+          <DayRange low={dayBar?.low ?? null} high={dayBar?.high ?? null} last={lastPrice ?? dayBar?.close} />
           <View style={styles.rule} />
           <View style={styles.grid}>
-            <Cell label={texts.statOpen} value={formatPrice(todayBar?.open)} />
-            <Cell label={texts.statPrevClose} value={formatPrice(todayBar?.previousClose)} />
-            <Cell label={texts.statVolume} value={todayBar ? formatLots(todayBar.volume) : null} />
+            <Cell label={texts.statOpen} value={formatPrice(dayBar?.open)} />
+            <Cell label={texts.statPrevClose} value={formatPrice(dayBar?.previousClose)} />
+            <Cell label={texts.statVolume} value={dayBar ? formatLots(dayBar.volume) : null} />
             <Cell label={texts.statTradingStatus} value={statusLabel} dot={STATUS_DOT[tradingStatus]} />
             <Cell label={texts.statRange(periodLabel)} value={priceRange(bars)} wide />
           </View>
@@ -45,7 +47,7 @@ export default function TodayStats({ todayBar, bars, periodLabel, tradingStatus,
   );
 }
 
-/** Bilah terendah–tertinggi hari ini; penanda harga terakhir bila ketiganya terbaca dan rentangnya > 0. */
+/** Bilah terendah–tertinggi hari itu; penanda harga terakhir bila ketiganya terbaca dan rentangnya > 0. */
 function DayRange({ low, high, last }) {
   const lowCents = toCents(low);
   const highCents = toCents(high);

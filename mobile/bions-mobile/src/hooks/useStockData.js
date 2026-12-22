@@ -1,6 +1,6 @@
 import * as accountService from '../services/accountService';
 import * as instrumentService from '../services/instrumentService';
-import { periodRange } from '../utils/market';
+import { jakartaDate, periodRange } from '../utils/market';
 import { useRequest } from './useRequest';
 
 /** @param {number} instrumentId */
@@ -33,9 +33,9 @@ export function useBars(instrumentId, periodKey, reloadKey) {
   );
 }
 
-/** Jam bursa hari ini. */
+/** Jam dan fase bursa hari ini. Dimuat ulang saat tanggal Jakarta berganti. */
 export function useTodaySession() {
-  return useRequest((signal) => instrumentService.getTodaySession(signal), 'session:today');
+  return useRequest((signal) => instrumentService.getTodaySession(signal), `session:${jakartaDate()}`);
 }
 
 /**

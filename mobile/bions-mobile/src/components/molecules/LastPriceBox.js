@@ -1,6 +1,6 @@
 import { StyleSheet, View } from 'react-native';
 import { colors, radius, space } from '../../theme';
-import { formatTimeWib } from '../../utils/datetime';
+import { formatPriceTimeWib } from '../../utils/datetime';
 import { formatPrice } from '../../utils/money';
 import { texts } from '../../utils/texts';
 import AppText from '../atoms/AppText';
@@ -12,11 +12,11 @@ import AppText from '../atoms/AppText';
  * @param {object} props
  * @param {string|null} props.lastPrice
  * @param {string|null} props.observedAt
- * @param {boolean} props.isOld Quote basi menurut server atau muat ulang gagal.
+ * @param {boolean} props.isOld Harga terlambat (isPriceDelayed) atau muat ulang gagal.
  * @returns {JSX.Element}
  */
 export default function LastPriceBox({ lastPrice, observedAt, isOld }) {
-  const time = observedAt ? formatTimeWib(observedAt) : null;
+  const time = observedAt ? formatPriceTimeWib(observedAt) : null;
   return (
     <View style={styles.box}>
       <View style={styles.left}>

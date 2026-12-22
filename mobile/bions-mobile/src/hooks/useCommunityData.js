@@ -5,7 +5,7 @@ import { useRequest } from './useRequest';
 
 /** Satu halaman feed (frame C1). */
 export const COMMUNITY_PAGE_SIZE = 20;
-/** Backend tidak punya pencarian saham: pemilih saham dan chip saham memakai satu halaman besar /instruments. */
+/** Pemilih saham dan chip saham memakai satu halaman besar /instruments, supaya tidak mencari per kode. */
 const INSTRUMENT_DIRECTORY_SIZE = 100;
 
 /**

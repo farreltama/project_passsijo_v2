@@ -184,20 +184,20 @@ export function checkOrder({
 }
 
 /**
- * Batas harga hari ini yang dipakai untuk cek klien. Hanya bila hari ini hari bursa dan bursa belum
- * tutup, karena order di luar jam bursa masuk ke sesi berikutnya yang batasnya belum diketahui app.
+ * Batas harga sesi yang akan menerima order, untuk cek klien. Berlaku sampai sesi itu tutup, karena order
+ * setelahnya masuk ke sesi berikutnya yang batasnya berbeda.
  *
- * @param {{ lowerLimit?: string|null, upperLimit?: string|null } | null} todayBar
- * @param {{ isTradingDay?: boolean, closesAt?: string|null } | null} session
+ * @param {{ lowerLimit?: string|null, upperLimit?: string|null, sessionDate?: string } | null | undefined} source
+ *   Bar hari ini, atau jawaban GET /orders/estimate.
+ * @param {string|null|undefined} validUntil Jam tutup sesi itu (UTC).
  * @param {number} [now]
- * @returns {{ lower: string, upper: string } | null}
+ * @returns {{ lower: string, upper: string, sessionDate: string } | null}
  */
-export function activePriceLimits(todayBar, session, now = Date.now()) {
-  if (!todayBar?.lowerLimit || !todayBar?.upperLimit) return null;
-  if (!session?.isTradingDay || !session.closesAt) return null;
-  const closes = Date.parse(session.closesAt);
-  if (Number.isNaN(closes) || now >= closes) return null;
-  return { lower: todayBar.lowerLimit, upper: todayBar.upperLimit };
+export function activePriceLimits(source, validUntil, now = Date.now()) {
+  if (!source?.lowerLimit || !source?.upperLimit) return null;
+  const ends = Date.parse(validUntil ?? '');
+  if (Number.isNaN(ends) || now >= ends) return null;
+  return { lower: source.lowerLimit, upper: source.upperLimit, sessionDate: source.sessionDate };
 }
 
 /**
