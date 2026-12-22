@@ -7,14 +7,15 @@ import { ONBOARDING_MESSAGES } from './messages.js';
  * Step 1 of the onboarding: "Baca dan setujui ketentuan" (organism; prototype s9/s10, as far as the contract and the legal-content rule allow).
  *
  * It shows what the SERVER lists for the terms (version, publication time, the customer's standing) and nothing else about them: no legal wording is written here (D-04).
- *   - `content` is the authoritative terms text (termsContent.js) or null. While it is null the step says so, has NO acceptance checkbox and a DISABLED button with the reason written next to it. There is no other control that records a decision.
+ *   - `content` is the terms text the route supplies (features/legal/legalContent.js) or null. While it is null the step says so, has NO acceptance checkbox and a DISABLED button with the reason written next to it. There is no other control that records a decision.
  *   - With `content`, the customer reads it, ticks "Saya sudah membaca dan menyetujui…" (about THAT title and version) and presses "Setujui dan lanjutkan": the only moment a decision is sent.
+ *   - A draft (`content.draft`, the demo only) is announced as one above the text; its title says it too, so the tick is about a draft.
  * The checkbox belongs to one version: when the server lists another version the box is a new one (key), so a decision is never sent for a version that was not read.
  * Not here: the privacy policy (no purpose code in the contract) and the weekly research e-mail (D-11): neither is a decision this step can record.
  *
  * @param {object} props
  * @param {ReturnType<typeof import('./onboardingModel.js').describeTerms>} props.terms
- * @param {{ title: string, text: string } | null} props.content authoritative text, or null (unavailable)
+ * @param {{ title: string, text: string, draft?: boolean } | null} props.content the terms text, or null (unavailable)
  * @param {boolean} props.busy a request is on the wire
  * @param {{ tone: 'success' | 'uncertain' | 'error', recheck: boolean, text: string } | null} props.notice
  * @param {() => void} props.onAccept
@@ -96,6 +97,7 @@ function AcceptForm({ terms, content, busy, onAccept, reasonId }) {
         if (canSubmit) onAccept();
       }}
     >
+      {content.draft ? <InlineNotice tone="info">{t('terms.draft')}</InlineNotice> : null}
       <div>
         <h3 id={textId} className="text-sub text-ink">{content.title}</h3>
         <div tabIndex={0} role="region" aria-labelledby={textId} className="focus-ring mt-2 max-h-64 overflow-y-auto whitespace-pre-line rounded-md border border-line px-4 py-3 text-body text-ink">{content.text}</div>

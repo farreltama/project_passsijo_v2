@@ -23,17 +23,19 @@ const FOCUSABLE = 'button:not([disabled]), [href], input:not([disabled]), select
  *
  * @param {object} props
  * @param {{ run: { paperRunId: number, startedAt: string | null } }} props.draft the draft of the controller
+ * @param {(paperRunId: number) => string} [props.nameOf] the run's name ("Run 2", the account's own number); without it a run is just "Run", never its id
  * @param {boolean} [props.busy] the request is being sent
  * @param {boolean} [props.entrance=true] the backdrop and the dialog come in together, once (motion guide L05); false when it replaces the result panel that was open. Closing is immediate
  * @param {() => void} props.onConfirm
  * @param {() => void} props.onBack
  */
-export function NewRunDialog({ draft, busy = false, onConfirm, onBack, entrance = true }) {
+export function NewRunDialog({ draft, nameOf = () => 'Run', busy = false, onConfirm, onBack, entrance = true }) {
   const t = useT(NEW_RUN_MESSAGES);
   const id = useId();
   const root = useRef(null);
   const heading = useRef(null);
   const { run } = draft;
+  const name = nameOf(run.paperRunId);
 
   useLayoutEffect(() => {
     const opener = document.activeElement;
@@ -83,11 +85,11 @@ export function NewRunDialog({ draft, busy = false, onConfirm, onBack, entrance 
         <section role="dialog" aria-modal="true" aria-labelledby={`${id}-title`} aria-describedby={`${id}-description`} className={`${entrance ? 'mo-sheet ' : ''}pointer-events-auto flex w-full max-w-col-minor min-w-0 flex-col gap-5 rounded-lg bg-panel p-5 shadow-overlay sm:p-8`}>
           <div className="min-w-0">
             <h2 ref={heading} id={`${id}-title`} tabIndex={-1} className="text-section text-ink outline-none">{t('dialog.title')}</h2>
-            <p id={`${id}-description`} className="mt-1 text-body text-ink-2">{t('dialog.description', { id: run.paperRunId })}</p>
+            <p id={`${id}-description`} className="mt-1 text-body text-ink-2">{t('dialog.description', { run: name })}</p>
           </div>
 
           <dl className="flex flex-col gap-3 rounded-md bg-bg px-4 py-3 text-body">
-            <DetailRow label={t('dialog.closed')}>{t('run', { id: run.paperRunId })}{run.startedAt ? <>{t('dialog.since')} <Timestamp value={run.startedAt} kind="datetime" /></> : null}</DetailRow>
+            <DetailRow label={t('dialog.closed')}>{name}{run.startedAt ? <>{t('dialog.since')} <Timestamp value={run.startedAt} kind="datetime" /></> : null}</DetailRow>
             <DetailRow label={t('dialog.history')}>{t('dialog.kept')}</DetailRow>
             <DetailRow label={t('dialog.capital')}>{t('dialog.byServer')}</DetailRow>
           </dl>

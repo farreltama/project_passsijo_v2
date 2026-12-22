@@ -1,6 +1,8 @@
 import { findMockUserById, isRegisteredUser } from './auth/index.js';
 import { isTermsPermitted } from './consentState.js';
 import { ACCOUNT_ID, USER_ID } from './data/anchor.js';
+import { withHeldCash } from './orderPlacement.js';
+import { cashWithTransfers, performanceWithTransfers } from './runState.js';
 import { DISCLAIMER, QUESTIONNAIRE_VERSION, QUESTIONS, SCORING_VERSION, VALIDITY_MONTHS } from './data/risk.js';
 
 /**
@@ -12,7 +14,7 @@ import { DISCLAIMER, QUESTIONNAIRE_VERSION, QUESTIONS, SCORING_VERSION, VALIDITY
  * and the demo account (served by the older handlers) and can open no other: POST /applications answers 409 ACCOUNT_ALREADY_EXISTS. Memory only; reset after every test and by `bionsMock.resetSettings()`.
  *
  * ASUMSI (A43): the starting cash is the mock's own fixture (the OpenAPI says it comes from the active simulator rules); ids are counters; the mock approves at once (as the backend does) unless a test asks for a review (setApplicationReview).
- * The scoring and validity follow the backend's rules. A synthetic account is NOT a trading account: orders, runs and funding are not simulated for it.
+ * The scoring and validity follow the backend's rules. Orders, virtual transfers and new runs on a synthetic account are simulated like the demo customer's (handlers/tradingScope.js); its runs are kept here.
  */
 export const STARTING_CASH_FIXTURE = '100000000.00';
 const MAX_POINTS = QUESTIONS.reduce((sum, question) => sum + Math.max(...question.options.map((option) => option.points)), 0);
@@ -117,10 +119,11 @@ export function expireAssessmentsFor(userId) {
 
 // ---------------------------------------------------------------------------------------------- accounts
 
-const runOf = (account) => ({ paperRunId: account.paperRunId, runNumber: 1, status: 'ACTIVE', startedAt: account.createdAt, endedAt: null, rulesVersion: 'SIM-RULES-1.2', engineVersion: 'SIM-ENGINE-1.0', cashAvailabilityPolicy: 'SETTLED_ONLY' });
+const activeRunOf = (account) => account.runs.at(-1); // a new run archives the one before it
+const runView = (run) => ({ ...run, rulesVersion: 'SIM-RULES-1.2', engineVersion: 'SIM-ENGINE-1.0', cashAvailabilityPolicy: 'SETTLED_ONLY' });
 const accountView = (account) => ({
   accountId: account.accountId, label: account.label, mode: 'PAPER', currency: 'IDR', status: 'ACTIVE', createdAt: account.createdAt,
-  activeRun: { paperRunId: account.paperRunId, runNumber: 1, startedAt: account.createdAt, rulesVersion: 'SIM-RULES-1.2', cashAvailabilityPolicy: 'SETTLED_ONLY' },
+  activeRun: { paperRunId: activeRunOf(account).paperRunId, runNumber: activeRunOf(account).runNumber, startedAt: activeRunOf(account).startedAt, rulesVersion: 'SIM-RULES-1.2', cashAvailabilityPolicy: 'SETTLED_ONLY' },
 });
 
 /** The accounts a customer who registered OWNS (an approved application opened them). */
@@ -128,30 +131,42 @@ export const listOwnAccounts = (userId) => stateOf(userId).accounts.map(accountV
 const ownAccount = (userId, accountId) => stateOf(userId).accounts.find((account) => account.accountId === accountId) ?? null;
 export const ownsAccount = (userId, accountId) => ownAccount(userId, accountId) !== null;
 
-/** What the account-scoped reads answer for an account this user OWNS (a fresh run: only its starting cash). `null` when the user does not own it; `{ runMissing: true }` for another run. */
+/** A run of an account this user owns; the active one when `paperRunId` is null. Null when there is none. */
+export function ownRun(userId, accountId, paperRunId) {
+  const account = ownAccount(userId, accountId);
+  const run = account && (paperRunId === null ? activeRunOf(account) : account.runs.find((item) => item.paperRunId === paperRunId));
+  return run ? runView(run) : null;
+}
+
+/** "Mulai run baru" on an account this user owns: the active run is archived at `at` and a new, empty one is active. @returns {object} the new run */
+export function startOwnRun(userId, accountId, at) {
+  const account = ownAccount(userId, accountId);
+  const previous = activeRunOf(account);
+  Object.assign(previous, { status: 'ARCHIVED', endedAt: at });
+  counters.run += 1;
+  account.runs.push({ paperRunId: counters.run, runNumber: previous.runNumber + 1, status: 'ACTIVE', startedAt: at, endedAt: null });
+  return runView(activeRunOf(account));
+}
+
+/** What the account-scoped reads answer for an account this user OWNS (a run has its starting cash, what the virtual transfers moved and what open BUY orders hold; nothing is ever filled, so no positions). The active run when `paperRunId` is null. `null` when the user does not own it; `{ runMissing: true }` for a run that is not of this account. */
 export function ownAccountRead(userId, accountId, part, { paperRunId = null, search = null } = {}) {
   const account = ownAccount(userId, accountId);
   if (account === null) return null;
-  if (paperRunId !== null && paperRunId !== account.paperRunId) return { runMissing: true };
+  const run = ownRun(userId, accountId, paperRunId);
+  if (run === null) return { runMissing: true };
   const cash = account.startingCash;
-  if (part === 'detail') return { body: { ...accountView(account), runs: [runOf(account)] } };
+  if (part === 'detail') return { body: { ...accountView(account), runs: account.runs.map(runView) } };
   if (part === 'cash') {
-    return { body: { accountId, paperRunId: account.paperRunId, runStatus: 'ACTIVE', currency: 'IDR', settledCash: cash, reservedForBuyOrders: '0.00', unsettledBuyPayables: '0.00', unsettledSellReceivables: '0.00', pendingWithdrawals: '0.00', buyingPower: cash, withdrawableCash: cash, asOf: nowIso() } };
+    return { body: withHeldCash(cashWithTransfers({ accountId, paperRunId: run.paperRunId, runStatus: run.status, currency: 'IDR', settledCash: cash, reservedForBuyOrders: '0.00', unsettledBuyPayables: '0.00', unsettledSellReceivables: '0.00', pendingWithdrawals: '0.00', buyingPower: cash, withdrawableCash: cash, asOf: nowIso() }, run.paperRunId), run.paperRunId) };
   }
-  if (part === 'positions') return { body: { accountId, paperRunId: account.paperRunId, data: [] } };
+  if (part === 'positions') return { body: { accountId, paperRunId: run.paperRunId, data: [] } };
   if (part === 'performance') {
-    return { body: { accountId, paperRunId: account.paperRunId, currency: 'IDR', asOf: nowIso(), method: 'VAL-1.0', valuationComplete: true, valuationStale: false, missingPriceInstrumentIds: [], settledCash: cash, unsettledSellReceivables: '0.00', unsettledBuyPayables: '0.00', marketValue: '0.00', totalEquity: cash, netContributions: cash, netProfitLoss: '0.00', realizedProfitLoss: '0.00', unrealizedProfitLoss: '0.00', carryingCost: '0.00', returnPercent: null, holdings: [] } };
+    return { body: performanceWithTransfers({ accountId, paperRunId: run.paperRunId, currency: 'IDR', asOf: nowIso(), method: 'VAL-1.0', valuationComplete: true, valuationStale: false, missingPriceInstrumentIds: [], settledCash: cash, unsettledSellReceivables: '0.00', unsettledBuyPayables: '0.00', marketValue: '0.00', totalEquity: cash, netContributions: cash, netProfitLoss: '0.00', realizedProfitLoss: '0.00', unrealizedProfitLoss: '0.00', carryingCost: '0.00', returnPercent: null, holdings: [] }, run.paperRunId) };
   }
   if (part === 'documents') {
     const page = Number(search?.get('page') ?? 1);
     const pageSize = Number(search?.get('pageSize') ?? 20);
     return { body: { data: [], page: Number.isInteger(page) && page > 0 ? page : 1, pageSize: Number.isInteger(pageSize) && pageSize > 0 ? pageSize : 20, total: 0 } };
-  }
-  if (part === 'orders') return { body: { data: [], page: 1, pageSize: 20, total: 0, paperRunId: account.paperRunId } };
-  if (part === 'transfers') {
-    const page = Number(search?.get('page') ?? 1);
-    const pageSize = Number(search?.get('pageSize') ?? 20);
-    return { body: { data: [], page: Number.isInteger(page) && page > 0 ? page : 1, pageSize: Number.isInteger(pageSize) && pageSize > 0 ? pageSize : 20, total: 0, paperRunId: account.paperRunId } };
   }
   return null;
 }
@@ -192,7 +207,7 @@ function openAccount(userId, record, state) {
   counters.account += 1;
   counters.run += 1;
   const createdAt = nowIso();
-  state.accounts.push({ accountId: counters.account, paperRunId: counters.run, label: record.accountLabel, createdAt, startingCash: STARTING_CASH_FIXTURE });
+  state.accounts.push({ accountId: counters.account, label: record.accountLabel, createdAt, startingCash: STARTING_CASH_FIXTURE, runs: [{ paperRunId: counters.run, runNumber: 1, status: 'ACTIVE', startedAt: createdAt, endedAt: null }] });
   record.status = 'APPROVED';
   record.accountId = counters.account;
   record.decisionAt = createdAt;

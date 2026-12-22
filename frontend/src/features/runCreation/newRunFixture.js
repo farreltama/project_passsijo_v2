@@ -10,13 +10,15 @@ export const NEW_RUN_PREVIEW_VARIANTS = Object.freeze([
   'rejected-blocked', 'rejected-closed', 'rejected-unavailable', 'auth', 'unavailable',
 ]);
 
-const request = { accountId: 1, currentPaperRunId: 2 };
-const attempt = { key: '33333333-3333-4333-8333-333333333333', request, fingerprint: 'illustrative', contextKey: '1:1:2', authGeneration: 1, accountId: 1, runId: 2 };
+const NAMES = { 402: 'Run 2', 403: 'Run 3' }; // a run's id is not its number: the words must show the number
+const nameOf = (paperRunId) => NAMES[paperRunId];
+const request = { accountId: 1, currentPaperRunId: 402 };
+const attempt = { key: '33333333-3333-4333-8333-333333333333', request, fingerprint: 'illustrative', contextKey: '1:1:402', authGeneration: 1, accountId: 1, runId: 402 };
 const state = (status, outcome, recoveries = 0) => ({ status, draft: null, attempt, outcome, recoveries });
-const created = (runExtra = {}, extra = {}) => state('CREATED', { kind: 'CREATED', run: { accountId: 1, previousPaperRunId: 2, paperRunId: 3, startedAt: '2026-12-17T04:00:00Z', rulesVersion: 'SIM-RULES-1.2', startingCash: '1234567.00', ...runExtra }, replayed: false, ...extra });
+const created = (runExtra = {}, extra = {}) => state('CREATED', { kind: 'CREATED', run: { accountId: 1, previousPaperRunId: 402, paperRunId: 403, startedAt: '2026-12-17T04:00:00Z', rulesVersion: 'SIM-RULES-1.2', startingCash: '1234567.00', ...runExtra }, replayed: false, ...extra });
 const uncertain = (reason, extra = {}, recoveries = 0) => state('OUTCOME_UNCERTAIN', { kind: 'OUTCOME_UNCERTAIN', reason, code: null, status: null, requestId: null, retryAfterSeconds: null, ...extra }, recoveries);
 const rejected = (category, code, status) => state('REJECTED', { kind: 'REJECTED', category, code, status, requestId: null, retryAfterSeconds: null });
-const draft = (startedAt = '2026-12-01T01:30:00Z') => ({ request, run: { paperRunId: 2, startedAt }, assessment: { verdict: 'ELIGIBLE', reason: 'ACTIVE_RUN_ON_SCREEN', advisory: true, accountId: 1, currentPaperRunId: 2 } });
+const draft = (startedAt = '2026-12-01T01:30:00Z') => ({ request, run: { paperRunId: 402, startedAt }, assessment: { verdict: 'ELIGIBLE', reason: 'ACTIVE_RUN_ON_SCREEN', advisory: true, accountId: 1, currentPaperRunId: 402 } });
 
 const VARIANTS = {
   confirm: { dialog: { draft: draft() } },
@@ -28,7 +30,7 @@ const VARIANTS = {
   'created-recovered': { runState: created({}, { recovered: true, source: 'RECEIPT_AND_ACCOUNT', lookup: 'CONFIRMED' }) },
   uncertain: { runState: uncertain('NETWORK') },
   'uncertain-notfound': { runState: uncertain('RECEIPT_NOT_FOUND', { recoveryAttempts: 2 }, 2) },
-  'uncertain-observed': { runState: uncertain('RECEIPT_NOT_FOUND', { recoveryAttempts: 1, observation: { activeRunId: 3, replacedRunStatus: 'ARCHIVED', runCount: 3 } }, 1) },
+  'uncertain-observed': { runState: uncertain('RECEIPT_NOT_FOUND', { recoveryAttempts: 1, observation: { activeRunId: 403, replacedRunStatus: 'ARCHIVED', runCount: 3 } }, 1) },
   recovering: { runState: state('RECOVERING', { kind: 'RECOVERING', previous: null }, 1) },
   'rejected-blocked': { runState: rejected('BLOCKED', 'RUN_RESET_BLOCKED', 409) },
   'rejected-closed': { runState: rejected('RUN_CLOSED', 'PAPER_RUN_CLOSED', 409) },
@@ -37,7 +39,7 @@ const VARIANTS = {
   unavailable: { runState: null, unavailable: true },
 };
 
-/** @returns {{ dialog?: object, runState?: object | null, unavailable?: boolean, canRetry?: boolean } | null} the props for a variant, or null for an unknown one */
+/** @returns {{ dialog?: object, runState?: object | null, nameOf: (paperRunId: number) => string, unavailable?: boolean, canRetry?: boolean } | null} the props for a variant, or null for an unknown one */
 export function newRunPreviewOf(variant) {
-  return Object.hasOwn(VARIANTS, variant) ? { ...VARIANTS[variant] } : null;
+  return Object.hasOwn(VARIANTS, variant) ? { ...VARIANTS[variant], nameOf } : null;
 }

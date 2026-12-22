@@ -32,6 +32,17 @@ describe('NewRunResultPanel (FigCraft s42 blocked state, and the states the desi
     expect(screen.getByText('Run baru').nextSibling).toHaveTextContent('Run 3');
   });
 
+  it('no state shows an internal run id: a run is called by its number, or just "Run" when the number is not known', () => {
+    for (const variant of RESULT_VARIANTS) {
+      const { unmount } = show(variant);
+      expect(document.body.textContent, variant).not.toMatch(/40[23]/);
+      unmount();
+    }
+    show('created', { nameOf: undefined });
+    expect(screen.getByText('Run baru').nextSibling).toHaveTextContent(/^Run$/);
+    expect(document.body.textContent).not.toMatch(/40[23]/);
+  });
+
   it('CREATED by a recheck says it was confirmed by a recheck; a replayed answer says it is the stored answer: no third run', () => {
     show('created-recovered');
     expect(screen.getByRole('status')).toHaveTextContent('Status ini dipastikan lewat pemeriksaan ulang.');

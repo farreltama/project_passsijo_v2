@@ -264,10 +264,12 @@ describe('ownership', () => {
     const again = (await client.post('/auth/login', { username: user.username, password: PASSWORD, clientType: 'WEB' })).data.accessToken; // the device is trusted now: no code
     expect((await client.get('/accounts', as(again))).data.data[0].accountId).toBe(created.accountId);
   });
-  it('trading on the synthetic account is refused as a MOCK limit (403), never simulated, and never against the demo data', async () => {
+  it('the synthetic account takes orders of its own customer (the rest is in newAccountTrading.test.js)', async () => {
     const { token } = await readyUser();
-    const created = (await apply(token)).data;
-    expect((await fail(client.post('/orders', { accountId: created.accountId }, as(token, { 'Idempotency-Key': KEY_2 })))).code).toBe('MOCK_NEW_USER_UNSUPPORTED');
+    const { accountId, account } = (await apply(token)).data;
+    const order = { accountId, paperRunId: account.activeRun.paperRunId, instrumentId: 1, side: 'BUY', orderType: 'LIMIT', quantity: 100, limitPrice: '5500.00', timeInForce: 'DAY' };
+    expect((await client.post('/orders', order, as(token, { 'Idempotency-Key': KEY_2 }))).status).toBe(201);
+    expect((await client.get('/orders', { ...as(token), query: { accountId } })).data.total).toBe(1);
   });
 });
 

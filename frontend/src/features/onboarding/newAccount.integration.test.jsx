@@ -1,5 +1,6 @@
 // @vitest-environment jsdom
-import { render, screen, waitFor } from '@testing-library/react';
+import { render, screen, waitFor, within } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
 import { MemoryRouter } from 'react-router';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { AppProviders } from '../../app/providers.jsx';
@@ -13,11 +14,12 @@ import { resetWorkspaceStoreForTests } from '../../stores/useWorkspaceStore.js';
 import { sessionOf } from '../../test/authFixtures.js';
 import { LocationProbe } from '../../test/LocationProbe.jsx';
 import { setupMockServer } from '../../test/mockServer.js';
+import { resetNewRunForTests } from '../runCreation/useNewRun.js';
 
 /**
  * Batch 18e: an account that an APPLICATION opened for a synthetic customer (Batch 18d) is read correctly by the customer features that were built on the demo account: Beranda, Portofolio, Order, Dokumen and the position card of Detail saham.
  * Every read must be about the customer's OWN account and run (their ids, their run number, the cash the mock "server" holds), the empty lists are legitimate empty states, and nothing of the demo customer is shown.
- * Trading on a synthetic account is NOT supported by the mock (MOCK NEW-ACCOUNT TRADING: NOT SUPPORTED): it is refused, never redirected to the demo fixtures.
+ * An order on a synthetic account is simulated on that account (src/mocks/newAccountTrading.test.js has the rules); it never reaches the demo fixtures.
  */
 setupMockServer();
 const FIRST_RENDER_WAIT = { timeout: 5000 }; // F-26: one local wait on the first assertion of a test
@@ -150,14 +152,43 @@ describe('a customer with an account the application opened', () => {
     }
   });
 
-  it('MOCK NEW-ACCOUNT TRADING IS NOT SUPPORTED: an order on the new account is refused (403, a mock limit), is never redirected to the demo data, and the demo customer\'s orders are unchanged', async () => {
+  it('an order placed on the new account is shown by the order list, and the demo customer\'s orders are unchanged', async () => {
     const made = customerWithAccount();
     const demo = await (await fetch('http://localhost/api/v1/orders?accountId=1')).json();
-    const response = await fetch('http://localhost/api/v1/orders', { method: 'POST', headers: { Authorization: `Bearer ${made.token}`, 'Content-Type': 'application/json', 'Idempotency-Key': '0d1b6f0c-3a52-4c0e-8d27-0f9e2f7d4a55' }, body: JSON.stringify({ accountId: made.account.accountId }) });
-    expect(response.status).toBe(403);
-    expect((await response.json()).error.code).toBe('MOCK_NEW_USER_UNSUPPORTED');
+    const order = { accountId: made.account.accountId, paperRunId: made.account.activeRun.paperRunId, instrumentId: 1, side: 'BUY', orderType: 'LIMIT', quantity: 100, limitPrice: '5500.00', timeInForce: 'DAY' };
+    const response = await fetch('http://localhost/api/v1/orders', { method: 'POST', headers: { Authorization: `Bearer ${made.token}`, 'Content-Type': 'application/json', 'Idempotency-Key': '0d1b6f0c-3a52-4c0e-8d27-0f9e2f7d4a55' }, body: JSON.stringify(order) });
+    expect(response.status).toBe(201);
+    const { symbol } = await response.json();
+    requests = []; // from here on only what the page itself asks
+    open('/app/orders', made);
+    await waitFor(() => expect(screen.getByRole('main')).toHaveTextContent(symbol), FIRST_RENDER_WAIT);
+    expect(screen.queryByText('Belum ada order pada run ini.')).toBeNull();
+    expect(ownIdsOnly(made.account.accountId)).toBe(true);
     const demoAfter = await (await fetch('http://localhost/api/v1/orders?accountId=1')).json();
     expect(demoAfter.total).toBe(demo.total);
+  });
+
+  it('a new run on the new account: the confirmation, the result and the Portofolio all count Run 1 and Run 2, never the internal run ids', async () => {
+    vi.stubEnv('VITE_ENABLE_RUN_RESET', 'true');
+    resetNewRunForTests();
+    const user = userEvent.setup();
+    const made = customerWithAccount();
+    const oldId = made.account.activeRun.paperRunId;
+    open('/app/portfolio', made);
+    await user.click(await screen.findByRole('button', { name: 'Mulai run baru' }, FIRST_RENDER_WAIT));
+    const dialog = await screen.findByRole('dialog', { name: 'Mulai run baru?' });
+    expect(dialog).toHaveAccessibleDescription('Run 1 ditutup dan run baru dibuka untuk akun ini.');
+    await user.click(within(dialog).getByRole('button', { name: 'Mulai run baru' }));
+    const result = await screen.findByRole('dialog', { name: 'Run baru dikonfirmasi server.' });
+    await waitFor(() => expect(within(result).getByRole('status')).toHaveTextContent('Run 1 sudah ditutup dan riwayatnya tetap tersimpan. Run 2 dimulai.'));
+    expect(result).not.toHaveTextContent(new RegExp(`Run (${oldId}|${oldId + 1})`));
+    await user.click(within(result).getByRole('button', { name: 'Kembali' }));
+    await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
+    const main = screen.getByRole('main');
+    await waitFor(() => expect(main).toHaveTextContent(/Run 2, sejak/));
+    await waitFor(() => expect(main).toHaveTextContent(/Run 1, ditutup/));
+    expect(ownIdsOnly(made.account.accountId)).toBe(true);
+    resetNewRunForTests();
   });
 
   it('two customers each with an account see only their own: A\'s pages never read B\'s account', async () => {

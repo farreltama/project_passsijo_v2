@@ -4,10 +4,13 @@ import { apiPath, clone, fieldIssue, jsonResponse, notFound, parseId, validation
 import { newRunAnswer } from '../runReset.js';
 import { accountNow, runsNow } from '../runState.js';
 import { withScenario } from '../scenarios.js';
+import { tradingScopeOf } from './tradingScope.js';
 
 /**
  * GET /api/v1/accounts        -> { data: [Account] }  (the contract has no page fields here)
  * GET /api/v1/accounts/{id}   -> Account + runs
+ * Both are the demo customer's: handlers/ownership.js answers them for a customer who registered.
+ * POST /api/v1/accounts/{id}/runs   -> 201, on an account the caller owns (handlers/tradingScope.js)
  */
 export const accountHandlers = [
   http.get(
@@ -34,7 +37,7 @@ export const accountHandlers = [
     withScenario('accounts', async ({ request, params }) => {
       const accountId = parseId(params.accountId);
       if (accountId === null) return validationError([fieldIssue('params', 'accountId', 'INVALID_ID', 'accountId must be a positive whole number.')]);
-      return newRunAnswer(request.headers.get('idempotency-key'), accountId, await request.json().catch(() => null));
+      return newRunAnswer(request.headers.get('idempotency-key'), accountId, await request.json().catch(() => null), tradingScopeOf(request));
     }),
   ),
 ];

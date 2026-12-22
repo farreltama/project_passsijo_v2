@@ -55,14 +55,16 @@ export function replaceRun(previous, at) {
 const CASH_FIELDS = ['settledCash', 'buyingPower', 'withdrawableCash'];
 const PERFORMANCE_FIELDS = ['settledCash', 'totalEquity', 'netContributions'];
 const withTransfers = (record, paperRunId, fields) => shiftMoney(record, fields, transferDeltaMinor(paperRunId));
+export const cashWithTransfers = (cash, paperRunId) => withTransfers(cash, paperRunId, CASH_FIELDS);
+export const performanceWithTransfers = (performance, paperRunId) => withTransfers(performance, paperRunId, PERFORMANCE_FIELDS);
 
 /** The cash of a run before any order placed in this page: the dataset's, or the starting cash of a run started here. */
 export function baseCashOf(paperRunId) {
-  if (isStartedHere(paperRunId)) return withTransfers(freshCash(paperRunId, findRunNow(paperRunId)?.status ?? 'ACTIVE'), paperRunId, CASH_FIELDS);
+  if (isStartedHere(paperRunId)) return cashWithTransfers(freshCash(paperRunId, findRunNow(paperRunId)?.status ?? 'ACTIVE'), paperRunId);
   const cash = cashByRun[paperRunId];
-  return withTransfers(cash && ended.has(paperRunId) ? { ...cash, runStatus: 'ARCHIVED' } : cash, paperRunId, CASH_FIELDS);
+  return cashWithTransfers(cash && ended.has(paperRunId) ? { ...cash, runStatus: 'ARCHIVED' } : cash, paperRunId);
 }
 
 export const basePositionsOf = (paperRunId) => (isStartedHere(paperRunId) ? [] : positionsByRun[paperRunId] ?? []);
 
-export const basePerformanceOf = (paperRunId) => withTransfers(isStartedHere(paperRunId) ? freshPerformance(paperRunId) : performanceByRun[paperRunId], paperRunId, PERFORMANCE_FIELDS);
+export const basePerformanceOf = (paperRunId) => performanceWithTransfers(isStartedHere(paperRunId) ? freshPerformance(paperRunId) : performanceByRun[paperRunId], paperRunId);

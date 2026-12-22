@@ -1,9 +1,5 @@
 import { isCanonicalMoney, minorToMoney, moneyToMinor } from '../utils/money.js';
-import { ACCOUNT_ID, MOCK_NOW } from './data/anchor.js';
 import { errorResponse, jsonResponse, notFound, validationError, fieldIssue } from './http.js';
-import { cashWithPlaced } from './orderPlacement.js';
-import { elapsedMs } from './orderSimulation.js';
-import { findRunNow } from './runState.js';
 import { nextTransferId, recordTransfer, topUpsMinor } from './transferLedger.js';
 
 /**
@@ -11,12 +7,12 @@ import { nextTransferId, recordTransfer, topUpsMinor } from './transferLedger.js
  *
  * WHERE EACH BEHAVIOUR COMES FROM: openapi.yaml (tag Transfers) and the backend's transfers.service.js (read, never run): the strict body, 201 with the Transfer, 409 TOP_UP_LIMIT_REACHED with { dailyLimit, usedToday, requested },
  * 409 INSUFFICIENT_FUNDS with { requested, available } (the withdrawable cash), a refused transfer kept in the list as FAILED, 409 PAPER_RUN_CLOSED for a run that is not active, 409 IDEMPOTENCY_KEY_REUSED for the same key with another
- * request, and the stored answer replayed with `Idempotency-Replayed: true`. ASUMSI: the daily limit is the seeded SIM-RULES-1.2 value (Rp100.000.000) and the mock has one business day.
+ * request, and the stored answer replayed with `Idempotency-Replayed: true`. ASUMSI: the daily limit is the seeded SIM-RULES-1.2 value (Rp100.000.000) and the mock has one business day. `trading` says whose accounts, runs and money a transfer is about (handlers/tradingScope.js).
  */
 const DAILY_TOP_UP_LIMIT = 10_000_000_000n; // Rp100.000.000,00 in sen
 const BANK_LABEL = 'Dompet demo (SIM)';
 
-let outcomes = new Map(); // Idempotency-Key -> { fingerprint, status, body }
+let outcomes = new Map(); // the customer's Idempotency-Key (trading.slot) -> { fingerprint, status, body }
 
 /** Forgets every stored transfer outcome (tests and the developer controls). */
 export function resetTransferWrites() {
@@ -24,7 +20,6 @@ export function resetTransferWrites() {
 }
 
 const isPlain = (value) => value !== null && typeof value === 'object' && !Array.isArray(value);
-const nowText = () => new Date(Date.parse(MOCK_NOW) + elapsedMs()).toISOString();
 
 function checkBody(body) {
   if (!isPlain(body)) return [fieldIssue('body', 'body', 'INVALID_TYPE', 'The body must be an object.')];
@@ -38,26 +33,27 @@ function checkBody(body) {
 }
 
 /** POST /accounts/{accountId}/transfers */
-export function transferAnswer(key, accountId, body) {
+export function transferAnswer(key, accountId, body, trading) {
   if (!key) return errorResponse({ status: 400, code: 'IDEMPOTENCY_KEY_REQUIRED', message: 'Send an Idempotency-Key header (a UUID) with this request.' });
   const issues = checkBody(body);
   if (issues.length > 0) return validationError(issues);
   const fingerprint = JSON.stringify(['TRANSFER', accountId, body.paperRunId, body.direction, body.amount]);
-  const earlier = outcomes.get(key);
+  const slot = trading.slot(key);
+  const earlier = outcomes.get(slot);
   if (earlier) {
     if (earlier.fingerprint !== fingerprint) return errorResponse({ status: 409, code: 'IDEMPOTENCY_KEY_REUSED', message: 'This Idempotency-Key was already used for a different request.' });
     return jsonResponse(earlier.body, { status: earlier.status, headers: { 'Idempotency-Replayed': 'true' } });
   }
-  if (accountId !== ACCOUNT_ID) return notFound('ACCOUNT_NOT_FOUND', 'The account was not found.');
-  const run = findRunNow(body.paperRunId);
+  if (!trading.ownsAccount(accountId)) return notFound('ACCOUNT_NOT_FOUND', 'The account was not found.');
+  const run = trading.run(accountId, body.paperRunId);
   if (!run) return notFound('PAPER_RUN_NOT_FOUND', 'The simulation run was not found.');
 
-  const at = nowText();
+  const at = trading.now();
   const amountMinor = moneyToMinor(body.amount);
   const row = (status, extra = {}) => ({ transferId: nextTransferId(), direction: body.direction, amount: body.amount, status, simulatedBankLabel: BANK_LABEL, failureCode: null, failureMessage: null, completedAt: null, failedAt: null, createdAt: at, ...extra });
   const refuse = (code, message, details, record) => {
     if (record) recordTransfer(run.paperRunId, row('FAILED', { failureCode: code, failureMessage: message, failedAt: at }));
-    outcomes.set(key, { fingerprint, status: 409, body: { error: { code, message, details, requestId: 'mock-stored' } } });
+    outcomes.set(slot, { fingerprint, status: 409, body: { error: { code, message, details, requestId: 'mock-stored' } } });
     return errorResponse({ status: 409, code, message, details });
   };
 
@@ -68,7 +64,7 @@ export function transferAnswer(key, accountId, body) {
       return refuse('TOP_UP_LIMIT_REACHED', 'This top-up is above the daily limit for virtual money.', { dailyLimit: minorToMoney(DAILY_TOP_UP_LIMIT), usedToday: minorToMoney(used), requested: body.amount }, true);
     }
   } else {
-    const available = moneyToMinor(cashWithPlaced(run.paperRunId).withdrawableCash);
+    const available = moneyToMinor(trading.cash(accountId, run.paperRunId).withdrawableCash);
     if (amountMinor > available) {
       return refuse('INSUFFICIENT_FUNDS', 'The withdrawable virtual cash is not enough for this withdrawal.', { requested: body.amount, available: minorToMoney(available < 0n ? 0n : available) }, true);
     }
@@ -77,6 +73,6 @@ export function transferAnswer(key, accountId, body) {
   const done = row('COMPLETED', { completedAt: at });
   recordTransfer(run.paperRunId, done);
   const answer = { ...done, accountId, paperRunId: run.paperRunId };
-  outcomes.set(key, { fingerprint, status: 201, body: answer });
+  outcomes.set(slot, { fingerprint, status: 201, body: answer });
   return jsonResponse(answer, { status: 201 });
 }
