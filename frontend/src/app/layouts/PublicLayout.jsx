@@ -4,6 +4,7 @@ import { leaveVerification } from '../../features/auth/authActions.js';
 import { LANGUAGES, useT } from '../../i18n/index.js';
 import { useAuthStore } from '../../stores/useAuthStore.js';
 import { usePreferencesStore } from '../../stores/usePreferencesStore.js';
+import { usePageEntrance } from '../usePageEntrance.js';
 import { useRouteFocus } from '../useRouteFocus.js';
 import { BrandLogo } from './BrandLogo.jsx';
 import { SHELL_MESSAGES } from './messages.js';
@@ -23,6 +24,7 @@ export function PublicLayout() {
   const language = usePreferencesStore((state) => state.language);
   const setPreferences = usePreferencesStore((state) => state.setPreferences);
   const mainRef = useRouteFocus();
+  const page = usePageEntrance();
   const onLanding = pathname === '/';
   const onRegister = pathname === '/register';
   const onVerify = pathname === '/verify-device';
@@ -95,7 +97,9 @@ export function PublicLayout() {
       </header>
       {exit.message ? <p role="alert" className="mx-auto w-full max-w-[1440px] px-4 pt-3 text-label text-loss md:px-6 xl:px-20">{exit.message}</p> : null}
       <main id="konten-utama" ref={mainRef} tabIndex={-1} className="mx-auto w-full max-w-[1440px] flex-1 px-4 py-8 focus:outline-none md:px-6 xl:px-20">
-        <Outlet />
+        <div key={page.key} className={page.className}>
+          <Outlet />
+        </div>
       </main>
       <footer className="border-t border-line">
         <p className="mx-auto w-full max-w-[1440px] px-4 py-6 text-label text-ink-2 md:px-6 xl:px-20">{t('public.disclaimer')}</p>

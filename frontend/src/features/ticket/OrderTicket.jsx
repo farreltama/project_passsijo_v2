@@ -133,7 +133,7 @@ export function OrderTicket({ symbol, lotSize = null, figures = null, ticket = n
       {ticket?.expiredNote ? (
         <p role="status" className="mt-6 rounded-md bg-warning-soft px-4 py-3 text-label text-warning">
           {ticket.expiredNote.message}{' '}
-          <button type="button" onClick={ticket.expiredNote.onDismiss} className="focus-ring inline-flex min-h-11 items-center rounded-sm font-bold underline">{t('expired.ok')}</button>
+          <button type="button" onClick={ticket.expiredNote.onDismiss} className="mo-ulink focus-ring inline-flex min-h-11 items-center rounded-sm font-bold underline">{t('expired.ok')}</button>
         </p>
       ) : null}
       {ticket?.pending ? <p id={pendingId} role="status" className="mt-6 rounded-md bg-warning-soft px-4 py-3 text-label text-warning">{ticket.pending.message}</p> : null}

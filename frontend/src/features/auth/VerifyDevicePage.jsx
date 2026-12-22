@@ -233,7 +233,7 @@ export function VerifyDevicePage({ challenge: challengeProp, onSubmit, LoginLink
   if (pending) status = t('verify.pending');
 
   return (
-    <section aria-labelledby="judul-verifikasi" className={`mo-enter ${CARD}`}>
+    <section aria-labelledby="judul-verifikasi" className={CARD}>
       <h1 id="judul-verifikasi" className="text-section text-ink">{t('verify.title')}</h1>
       <p className="mt-1 break-words text-body text-ink-2">
         {PURPOSES.includes(challenge.purpose) ? t(`verify.${challenge.purpose}`) : ''}
@@ -282,7 +282,7 @@ export function VerifyDevicePage({ challenge: challengeProp, onSubmit, LoginLink
       </form>
 
       <p className="mt-2 text-body text-ink-2">
-        {t('verify.noCode')} <LoginLink to="/login" className="focus-ring rounded-sm font-bold text-primary-ink underline">{t('verify.again')}</LoginLink> {t('verify.newCode')}
+        {t('verify.noCode')} <LoginLink to="/login" className="mo-ulink focus-ring rounded-sm font-bold text-primary-ink underline">{t('verify.again')}</LoginLink> {t('verify.newCode')}
       </p>
 
       <div className="mt-6 border-t border-line pt-6">

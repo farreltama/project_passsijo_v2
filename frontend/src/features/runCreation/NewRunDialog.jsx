@@ -24,10 +24,11 @@ const FOCUSABLE = 'button:not([disabled]), [href], input:not([disabled]), select
  * @param {object} props
  * @param {{ run: { paperRunId: number, startedAt: string | null } }} props.draft the draft of the controller
  * @param {boolean} [props.busy] the request is being sent
+ * @param {boolean} [props.entrance=true] the backdrop and the dialog come in together, once (motion guide L05); false when it replaces the result panel that was open. Closing is immediate
  * @param {() => void} props.onConfirm
  * @param {() => void} props.onBack
  */
-export function NewRunDialog({ draft, busy = false, onConfirm, onBack }) {
+export function NewRunDialog({ draft, busy = false, onConfirm, onBack, entrance = true }) {
   const t = useT(NEW_RUN_MESSAGES);
   const id = useId();
   const root = useRef(null);
@@ -77,9 +78,9 @@ export function NewRunDialog({ draft, busy = false, onConfirm, onBack }) {
   };
 
   return createPortal(
-    <div ref={root} className="fixed inset-0 z-50 overflow-y-auto bg-scrim/50 p-4" onKeyDown={handleKey} onMouseDown={keepFocus}>
+    <div ref={root} className={`${entrance ? 'mo-backdrop ' : ''}fixed inset-0 z-50 overflow-y-auto bg-scrim/50 p-4`} onKeyDown={handleKey} onMouseDown={keepFocus}>
       <div className="pointer-events-none grid min-h-full place-items-center">
-        <section role="dialog" aria-modal="true" aria-labelledby={`${id}-title`} aria-describedby={`${id}-description`} className="pointer-events-auto flex w-full max-w-col-minor min-w-0 flex-col gap-5 rounded-lg bg-panel p-5 shadow-overlay sm:p-8">
+        <section role="dialog" aria-modal="true" aria-labelledby={`${id}-title`} aria-describedby={`${id}-description`} className={`${entrance ? 'mo-sheet ' : ''}pointer-events-auto flex w-full max-w-col-minor min-w-0 flex-col gap-5 rounded-lg bg-panel p-5 shadow-overlay sm:p-8`}>
           <div className="min-w-0">
             <h2 ref={heading} id={`${id}-title`} tabIndex={-1} className="text-section text-ink outline-none">{t('dialog.title')}</h2>
             <p id={`${id}-description`} className="mt-1 text-body text-ink-2">{t('dialog.description', { id: run.paperRunId })}</p>

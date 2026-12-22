@@ -325,7 +325,7 @@ export function StockChartPanel({ symbol, section, lastPrice, range }) {
             aria-expanded={tableShown}
             aria-controls={tableId}
             onClick={() => setTableShown((shown) => !shown)}
-            className="focus-ring mt-3 inline-flex min-h-11 w-fit items-center gap-2 rounded-sm text-label font-bold text-ink underline"
+            className="mo-ulink focus-ring mt-3 inline-flex min-h-11 w-fit items-center gap-2 rounded-sm text-label font-bold text-ink underline"
           >
             {t(tableShown ? 'chart.hideTable' : 'chart.showTable')}
             <span className="mo-chevron"><Icon name="chevron-down" size={16} /></span>

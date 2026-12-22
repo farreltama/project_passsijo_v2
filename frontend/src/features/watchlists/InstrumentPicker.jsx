@@ -22,7 +22,7 @@ export function InstrumentPicker({ picker, busy, onAdd, onPage, onClose, id }) {
   const t = useT(WATCHLIST_MESSAGES);
   const list = picker.listName;
   return (
-    <section id={id} aria-labelledby={titleId} className="mt-6 rounded-md border border-line p-4 sm:p-6">
+    <section id={id} aria-labelledby={titleId} className="mo-enter mt-6 rounded-md border border-line p-4 sm:p-6">
       <div className="flex flex-wrap items-center justify-between gap-3">
         <h3 id={titleId} className="text-sub font-bold text-ink">{t('picker.title', { list })}</h3>
         <Button variant="secondary" onClick={onClose}>{t('picker.done')}</Button>

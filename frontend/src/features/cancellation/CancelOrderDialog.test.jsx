@@ -157,3 +157,15 @@ describe('CancelOrderDialog: nothing in the words is a money figure', () => {
     expect(document.body.textContent).not.toMatch(FORBIDDEN);
   });
 });
+
+describe('CancelOrderDialog: motion (guide L05)', () => {
+  it('the backdrop and the dialog come in together on opening; when it replaces the result panel it has no entrance', () => {
+    const { unmount } = show('confirm');
+    expect(screen.getByRole('dialog')).toHaveClass('mo-sheet');
+    expect(screen.getByRole('dialog').closest('.mo-backdrop')).not.toBeNull();
+    unmount();
+    show('confirm', { entrance: false });
+    expect(screen.getByRole('dialog')).not.toHaveClass('mo-sheet');
+    expect(document.querySelector('.mo-backdrop')).toBeNull();
+  });
+});

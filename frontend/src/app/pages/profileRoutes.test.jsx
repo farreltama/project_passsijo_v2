@@ -75,6 +75,23 @@ describe('the profile card in the account menu', () => {
     expect(await screen.findByRole('heading', { name: 'Edit profil' })).toHaveFocus();
   });
 
+  it('opens from its button, and opened again it shows the profile at once (no placeholder that grows back) while it reads it again behind', async () => {
+    const seen = [];
+    server.events.on('request:start', ({ request }) => seen.push(new URL(request.url).pathname));
+    open('/app/documents');
+    await press('Menu akun');
+    const panel = () => screen.getByRole('button', { name: 'Keluar' }).closest('[id]');
+    expect(panel()).toHaveClass('mo-pop');
+    expect(await within(panel()).findByText('Raka D.')).toBeInTheDocument();
+    const reads = seen.filter((path) => path === '/api/v1/me/profile').length;
+    await userEvent.keyboard('{Escape}');
+    await press('Menu akun');
+    expect(within(panel()).getByText('Raka D.')).toBeInTheDocument();
+    expect(within(panel()).queryByText('Memuat profil…')).not.toBeInTheDocument();
+    await waitFor(() => expect(seen.filter((path) => path === '/api/v1/me/profile').length).toBeGreaterThan(reads));
+    expect(within(panel()).getByText('Raka D.')).toBeInTheDocument();
+  });
+
   it('a customer without a profile is asked to make one; a failed read keeps the menu usable', async () => {
     resetCommunity({ ownProfile: false });
     const first = open('/app/documents');

@@ -18,7 +18,7 @@ export function NewRunDialogs({ newRun, returnFocusId, onOpenOrders }) {
   const [shown, setShown] = useState({ now: null, before: null });
   if (shown.now !== now) setShown({ now, before: shown.now });
 
-  if (newRun.dialog) return <NewRunDialog draft={newRun.dialog.draft} onConfirm={newRun.dialog.onConfirm} onBack={newRun.dialog.onBack} />;
+  if (newRun.dialog) return <NewRunDialog draft={newRun.dialog.draft} onConfirm={newRun.dialog.onConfirm} onBack={newRun.dialog.onBack} entrance={shown.before !== 'result'} />;
   if (!newRun.result) return null;
   const { result } = newRun;
   return (

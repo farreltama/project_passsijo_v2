@@ -20,7 +20,7 @@ export function OrderCancelDialogs({ cancel, label, lotSize = null, returnFocusI
   const [shown, setShown] = useState({ now: null, before: null });
   if (shown.now !== now) setShown({ now, before: shown.now });
 
-  if (cancel.dialog) return <CancelOrderDialog draft={cancel.dialog.draft} lotSize={lotSize} onConfirm={cancel.dialog.onConfirm} onBack={cancel.dialog.onBack} />;
+  if (cancel.dialog) return <CancelOrderDialog draft={cancel.dialog.draft} lotSize={lotSize} onConfirm={cancel.dialog.onConfirm} onBack={cancel.dialog.onBack} entrance={shown.before !== 'result'} />;
   if (!cancel.result) return null;
   const { result } = cancel;
   return (

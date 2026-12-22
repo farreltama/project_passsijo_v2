@@ -36,7 +36,7 @@ function AgreeText({ text, t }) {
     const name = part.slice(1, -1);
     if (!Object.hasOwn(LEGAL_LINKS, name)) return <Fragment key={index}>{part}</Fragment>;
     return (
-      <a key={index} href={LEGAL_LINKS[name]} target="_blank" rel="noopener noreferrer" className="focus-ring rounded-sm font-bold text-primary-ink underline underline-offset-2">
+      <a key={index} href={LEGAL_LINKS[name]} target="_blank" rel="noopener noreferrer" className="mo-ulink focus-ring rounded-sm font-bold text-primary-ink underline underline-offset-2">
         {t(`register.${name}`)}
         <span className="sr-only"> {t('register.newTab')}</span>
       </a>

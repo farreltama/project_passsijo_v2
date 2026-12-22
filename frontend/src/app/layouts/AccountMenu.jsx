@@ -15,7 +15,8 @@ import { useExit } from './useExit.js';
 const renderLink = (props) => <Link {...props} />;
 
 /**
- * The avatar button of the customer header and the panel it opens: the profile card (features/profile: cover, name, numbers, sign-in data; read each time the panel opens), then the routes of FE guide §6 that the prototype
+ * The avatar button of the customer header and the panel it opens (from the button, `mo-pop`): the profile card (features/profile: cover, name, numbers, sign-in data; read on the first opening, then read again
+ * behind the card each time the panel opens, so it never shrinks to a placeholder and grows back), then the routes of FE guide §6 that the prototype
  * does not show in the main navigation (Pantauan, Dana virtual, Dokumen, Bantuan, Pengaturan).
  * Disclosure pattern: a button with aria-expanded; Escape and a click outside close it. "Keluar" (prototype s15, no confirmation step)
  * Under the links: the display settings, theme and language (stored in the preference store, drawn by src/app/usePreferenceEffects.js). They change the page at once, and the menu stays open.
@@ -26,7 +27,9 @@ export function AccountMenu() {
   const containerRef = useRef(null);
   const menuId = useId();
   const user = useAuthStore((state) => state.user);
-  const profile = useOwnProfile({ enabled: open });
+  // Asked for on the first opening and kept while this session lasts (a new sign-in clears it): the card then opens at its full size with the last profile, which is read again behind it.
+  const [asked, setAsked] = useState(false);
+  const profile = useOwnProfile({ enabled: open || asked });
   const { pending, message, exit, clear } = useExit();
   const t = useT(SHELL_MESSAGES);
   const theme = usePreferencesStore((state) => state.theme);
@@ -62,6 +65,8 @@ export function AccountMenu() {
         onClick={() => {
           if (open && pending) return;
           if (open) clear();
+          else if (asked) profile.retry();
+          else setAsked(true);
           setOpen((value) => !value);
         }}
         className="focus-ring inline-flex items-center rounded-pill"
@@ -69,7 +74,7 @@ export function AccountMenu() {
         <UserAvatar />
       </button>
       {open ? (
-        <div id={menuId} className="mo-fade absolute inset-x-4 top-16 z-30 mt-2 overflow-hidden rounded-card border border-line bg-panel shadow-overlay sm:inset-x-auto sm:right-0 sm:top-full sm:w-88">
+        <div id={menuId} className="mo-pop absolute inset-x-4 top-16 z-30 mt-2 overflow-hidden rounded-card border border-line bg-panel shadow-overlay sm:inset-x-auto sm:right-0 sm:top-full sm:w-88">
           <ProfileLinkContext.Provider value={renderLink}>
             <ProfileCard section={profile} user={user} onNavigate={() => setOpen(false)} />
           </ProfileLinkContext.Provider>
