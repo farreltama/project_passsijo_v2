@@ -18,7 +18,7 @@ export function RegisterPage({ onSubmit, onRegistered, onGoToLogin }) {
     <div className="grid grid-cols-[minmax(0,1fr)] items-stretch gap-8 lg:grid-cols-[minmax(0,736fr)_minmax(0,478fr)] lg:gap-16">
       <AuthIllustration />
 
-      <section aria-labelledby="judul-daftar" className="mo-enter mx-auto w-full max-w-[478px] rounded-[40px] border border-line bg-panel p-6 sm:p-10 lg:mx-0 lg:flex lg:flex-col lg:justify-center">
+      <section aria-labelledby="judul-daftar" className="mx-auto w-full max-w-[478px] rounded-[40px] border border-line bg-panel p-6 sm:p-10 lg:mx-0 lg:flex lg:flex-col lg:justify-center">
         <h1 id="judul-daftar" className="text-section text-ink">{copy.title}</h1>
         <p className="mt-1 text-body text-ink-2">{copy.intro}</p>
         <RegisterForm onSubmit={onSubmit} onRegistered={onRegistered} onGoToLogin={onGoToLogin} />

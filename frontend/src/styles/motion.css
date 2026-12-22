@@ -46,6 +46,13 @@
 }
 :is(.mo-link:focus-visible, .mo-tile:has(:focus-visible)) .mo-link-text::after { transform: scaleX(1); }
 
+/* A14 for a link that is already underlined: on hover or focus its line turns teal and thickens. The words do not move. */
+.mo-ulink { text-decoration-thickness: 1px; }
+.mo-ulink:focus-visible { text-decoration-color: var(--color-primary); text-decoration-thickness: 2px; }
+
+/* M04, M09: a menu panel opens from its button (the top right corner on a wide screen). */
+.mo-pop { transform-origin: top right; }
+
 /* L02: the line under the current page in the main navigation. The links have different widths, so each has its own line (M07). */
 .mo-nav-link { position: relative; }
 .mo-nav-link::after {
@@ -106,6 +113,7 @@
 .mo-tip:focus-visible::after { opacity: 1; }
 
 @media (hover: hover) and (pointer: fine) {
+  .mo-ulink:hover { text-decoration-color: var(--color-primary); text-decoration-thickness: 2px; }
   .mo-post:hover { border-color: var(--color-primary); }
   .mo-tip:hover::after { opacity: 1; }
 }
@@ -135,6 +143,7 @@
 @keyframes mo-sheet { from { transform: translateY(12px); } to { transform: translateY(0); } }
 @keyframes mo-backdrop { from { background-color: transparent; } }
 @keyframes mo-fade { from { opacity: 0; } to { opacity: 1; } }
+@keyframes mo-pop { from { opacity: 0; transform: translateY(-6px) scale(0.98); } to { opacity: 1; transform: translateY(0) scale(1); } }
 @keyframes mo-mark { from { opacity: 1; } to { opacity: 0; } }
 @keyframes mo-spin { to { transform: rotate(360deg); } }
 @keyframes mo-sweep { to { transform: translateX(100%); } }
@@ -163,6 +172,10 @@
   :root:not([data-motion='reduce']) .mo-sheet { animation: mo-sheet var(--mo-panel) var(--mo-out); }
   :root:not([data-motion='reduce']) .mo-backdrop { animation: mo-backdrop var(--mo-panel) var(--mo-out); }
   :root:not([data-motion='reduce']) .mo-fade { animation: mo-fade var(--mo-fast) var(--mo-out); }
+  :root:not([data-motion='reduce']) .mo-pop { animation: mo-pop var(--mo-enter) var(--mo-out); }
+
+  /* L01, L02, P02: a new page comes in once (6 px, inside the layout: the header, navigation and footer stay still). Not on the first page of a visit (P09). */
+  :root:not([data-motion='reduce']) .mo-page { animation: mo-surface var(--mo-enter) var(--mo-out); }
 
   :root:not([data-motion='reduce']) .mo-accent { animation: mo-mark var(--mo-accent) var(--mo-out); }
 
@@ -177,6 +190,7 @@
 
   /* O15 for a post, A13 for the icon of a button, and its short name */
   :root:not([data-motion='reduce']) .mo-post { transition: border-color var(--mo-fast) var(--mo-out); }
+  :root:not([data-motion='reduce']) .mo-ulink { transition: text-decoration-color var(--mo-fast) var(--mo-out), text-decoration-thickness var(--mo-fast) var(--mo-out); }
   :root:not([data-motion='reduce']) .mo-list { transition: opacity var(--mo-fast) var(--mo-out); }
   :root:not([data-motion='reduce']) .mo-icon { transition: transform var(--mo-enter) var(--mo-out); }
   :root:not([data-motion='reduce']) :is(.mo-control, .mo-link):focus-visible .mo-icon { transform: translateY(-2px); }

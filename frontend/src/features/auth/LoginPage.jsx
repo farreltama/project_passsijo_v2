@@ -144,7 +144,7 @@ export function LoginPage({ onSubmit, notice = null, initialUsername = '', Forgo
     <div className="grid grid-cols-[minmax(0,1fr)] items-stretch gap-8 lg:grid-cols-[minmax(0,736fr)_minmax(0,478fr)] lg:gap-16">
       <AuthIllustration />
 
-      <section aria-labelledby="judul-masuk" className="mo-enter mx-auto w-full max-w-[478px] rounded-[40px] border border-line bg-panel p-6 sm:p-10 lg:mx-0 lg:flex lg:flex-col lg:justify-center">
+      <section aria-labelledby="judul-masuk" className="mx-auto w-full max-w-[478px] rounded-[40px] border border-line bg-panel p-6 sm:p-10 lg:mx-0 lg:flex lg:flex-col lg:justify-center">
         <h1 id="judul-masuk" className="text-section text-ink">{t('login.title')}</h1>
         <p className="mt-1 text-body text-ink-2">{t('login.intro')}</p>
 
@@ -211,7 +211,7 @@ export function LoginPage({ onSubmit, notice = null, initialUsername = '', Forgo
         </form>
 
         <p className="mt-6 text-center">
-          <ForgotLink to="/forgot-password" className="focus-ring inline-flex min-h-11 items-center rounded-sm px-1 text-label font-bold text-ink underline">{t('login.forgot')}</ForgotLink>
+          <ForgotLink to="/forgot-password" className="mo-ulink focus-ring inline-flex min-h-11 items-center rounded-sm px-1 text-label font-bold text-ink underline">{t('login.forgot')}</ForgotLink>
         </p>
       </section>
     </div>

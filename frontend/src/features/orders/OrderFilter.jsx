@@ -22,7 +22,7 @@ export function OrderFilter({ value, onChange }) {
         id={id}
         value={value ?? ''}
         onChange={(event) => onChange(event.target.value === '' ? null : event.target.value)}
-        className="focus-ring min-h-11 min-w-0 max-w-full flex-1 rounded-pill border border-line bg-panel px-4 text-label text-ink"
+        className="mo-tint focus-ring min-h-11 min-w-0 max-w-full flex-1 rounded-pill border border-line bg-panel px-4 text-label text-ink hover:border-ink-3"
       >
         <option value="">{t('filter.all')}</option>
         {FILTER_STATUSES.map((status) => (

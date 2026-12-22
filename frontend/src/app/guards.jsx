@@ -96,7 +96,7 @@ export function RequireSession({ area, staffRoles }) {
         <div role="alert" className="flex flex-col items-start gap-3 rounded-card bg-panel p-6 shadow-card md:p-8">
           <h1 className="text-section text-ink">{t('guard.forbidden')}</h1>
           <p className="text-body text-ink-2">{t('guard.forbiddenText')}</p>
-          <Link to="/" className="focus-ring inline-flex min-h-11 items-center rounded-sm font-bold text-ink underline">
+          <Link to="/" className="mo-ulink focus-ring inline-flex min-h-11 items-center rounded-sm font-bold text-ink underline">
             {t('backHome')}
           </Link>
         </div>

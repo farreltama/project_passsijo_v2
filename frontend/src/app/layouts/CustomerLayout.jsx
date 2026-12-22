@@ -10,6 +10,7 @@ import { NotificationFeedContext } from '../../features/notifications/notificati
 import { useNotificationFeed } from '../../features/notifications/useNotificationFeed.js';
 import { useT } from '../../i18n/index.js';
 import { CUSTOMER_NAV } from '../navigation.js';
+import { usePageEntrance } from '../usePageEntrance.js';
 import { useRouteFocus } from '../useRouteFocus.js';
 import { AccountMenu } from './AccountMenu.jsx';
 import { BrandLogo } from './BrandLogo.jsx';
@@ -35,6 +36,7 @@ export function CustomerLayout() {
   const [menuOpen, setMenuOpen] = useState(false);
   const panelId = useId();
   const mainRef = useRouteFocus();
+  const page = usePageEntrance();
   const isMock = useMemo(() => getConfig().isMock, []);
   const pantauan = usePantauan();
   const t = useT(SHELL_MESSAGES);
@@ -103,7 +105,9 @@ export function CustomerLayout() {
           </div>
         ) : null}
         <PantauanContext.Provider value={pantauan}>
-          <Outlet />
+          <div key={page.key} className={page.className}>
+            <Outlet />
+          </div>
         </PantauanContext.Provider>
       </main>
 

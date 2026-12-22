@@ -62,7 +62,7 @@ export function PostOptions({ label, edit, onReport }) {
         <span className="sr-only">{t('optionsFor', { label })}</span>
       </button>
       {open ? (
-        <ul id={listId} className="mo-enter absolute right-0 top-full z-20 mt-1 w-60 rounded-lg border border-line bg-panel p-2 shadow-overlay">
+        <ul id={listId} className="mo-pop absolute right-0 top-full z-20 mt-1 w-60 rounded-lg border border-line bg-panel p-2 shadow-overlay">
           {edit ? (
             <li>
               {edit.to ? (
